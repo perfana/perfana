@@ -1792,13 +1792,15 @@ estimates for `ds_metrics ⋈ application_dashboards` change. Nothing joins them
 but a plan regression there would point here. `down()` re-adds both `NOT VALID` — a plain
 `ADD CONSTRAINT` validates by reading the whole hypertable under ACCESS EXCLUSIVE.
 
-**Known residue, pre-existing and now optional.** `ApplicationDashboardsService.remove` issues
-`DELETE FROM ds_metrics WHERE application_dashboard_id = $1` with no `test_run_id` and no
-`time` — a predicate on neither the segmentby key nor the partitioning column, which is the
-shape root issue #23 is about (decompression, WAL, locks on every chunk). It was mandatory
-while the FK existed; it is now only the thing that stops orphans accumulating, so it is a
-candidate for being moved onto the deletion queue's own budget or rewritten per run. Not
-touched here. See TODOS.md.
+**A dashboard delete leaves its `ds_metrics` rows behind, on purpose (v0.2.97.120).**
+`ApplicationDashboardsService.delete` used to issue `DELETE FROM ds_metrics WHERE
+application_dashboard_id = $1`, a predicate on neither the segmentby key nor the partitioning
+column (root issue #23). Once the FK was gone it was optional, and in production it failed every
+delete of a dashboard with collected data: `tuple decompression limit exceeded by operation`
+(53400, 499,546 tuples against `timescaledb.max_tuples_decompressed_per_dml_transaction` 100,000).
+The orphans are unreachable and cost only disk; reclaiming them is the sweep filed in TODOS.md
+("ds_metrics orphans"). Do not restore the dashboard-keyed DELETE, and do not raise the limit to
+make it pass.
 
 ### SUT deletion is queued, not awaited
 

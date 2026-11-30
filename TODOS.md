@@ -1219,23 +1219,21 @@ the affected workloads after commit (`runAfterRequestCommit`).
 
 ## System under test deletion
 
-### The dashboard delete still writes a non-segmentby `ds_metrics` predicate (P2)
+### ds_metrics orphans: a deleted application dashboard leaves its measurement rows (P3)
 
-**Origin:** v0.2.97.34, dropping `ds_metrics`' two foreign keys (migration 1817).
+**Origin:** v0.2.97.34 dropped `ds_metrics`' foreign keys (migration 1817); v0.2.97.120 stopped
+deleting the rows. `ApplicationDashboardsService.delete` used to run `DELETE FROM ds_metrics WHERE
+application_dashboard_id = $1`, a predicate on neither `compress_segmentby` (test_run_id) nor
+`time`, so TimescaleDB decompressed whole chunks to apply it (root issue #23). In production it
+then hit `timescaledb.max_tuples_decompressed_per_dml_transaction` (499,546 of 100,000) and every
+dashboard delete with collected data answered 500.
 
-`ApplicationDashboardsService.remove` issues `DELETE FROM ds_metrics WHERE
-application_dashboard_id = $1` — no `test_run_id`, no `time`. That is a predicate on neither
-`compress_segmentby` nor the partitioning column, i.e. the exact shape root issue #23 is about:
-TimescaleDB decompresses to apply it, which on the measured production case was 162,743 ms and
-11 GB of WAL against 181 ms and 41 MB for the segment-targeted form.
-
-It was **mandatory** while the FK existed — the parent DELETE would have been refused
-otherwise. Now it is only what stops orphan measurement rows accumulating, so it has options it
-did not have before: run it per `test_run_id` (segment-targeted, many statements), or leave the
-orphans to a periodic sweep on the deletion queue's own budget.
-
-Not touched in v0.2.97.34, which was already three migrations wide. The cost is unchanged from
-before that version — this is a newly *available* fix, not a new defect.
+The rows it would have removed are unreachable (every read filters on a live dashboard id; uuids
+are not reused), so they only cost disk. Reclaim them with a sweep on the deletion queue's own
+budget: per `test_run_id` (segment-targeted) for the runs whose rows name a dashboard id with no
+`application_dashboards` row, outside any request transaction. Do not put the dashboard-keyed
+DELETE back, and do not "fix" it by raising the decompression limit: that trades the 500 for
+minutes of decompression and gigabytes of WAL inside a user's request.
 
 ### Nothing asserts the FK-index invariant (P3)
 

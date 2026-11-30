@@ -890,6 +890,13 @@ export class ApplicationDashboardsService {
         // DELETE fails with a 23503 FK violation (e.g. ds_metric_statistics,
         // provisioned_template_ds_compare_configs). ds_compare_config is
         // CASCADE so it is intentionally omitted.
+        //
+        // ds_metrics is omitted on purpose. Its FKs were dropped in migration 1817, so nothing refuses the
+        // parent delete, and `application_dashboard_id` sits inside the compressed payload (segmentby is
+        // test_run_id): a DELETE on it decompresses every chunk it touches. In production that hit
+        // timescaledb.max_tuples_decompressed_per_dml_transaction (499,546 of 100,000) and 500'd the delete.
+        // The rows left behind are unreachable: every read filters on a live dashboard id, and uuids are not
+        // reused. ponytail: orphans accumulate until a sweep exists (TODOS.md, "ds_metrics orphans").
         const dependentTables = [
           'ds_change_points',
           'ds_adapt_results',
@@ -898,7 +905,6 @@ export class ApplicationDashboardsService {
           'ds_control_group_statistics',
           'ds_metric_statistics',
           'ds_panels',
-          'ds_metrics',
           'provisioned_template_ds_compare_configs',
         ];
         for (const table of dependentTables) {
