@@ -202,6 +202,13 @@ export class GraphPresetsAPI {
   }
 }
 
+/** The API's limits (`CreateGraphPresetDto`): longer is refused with a 400. */
+export const PRESET_NAME_MAX = 255;
+export const PRESET_DESCRIPTION_MAX = 1000;
+
+/** Cut to `max` characters, marking the cut. */
+const clip = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
+
 /**
  * Utility functions for working with graph presets
  */
@@ -238,12 +245,14 @@ export const GraphPresetUtils = {
     });
 
     // Add dashboard and panel info
+    // Each panel once: listing it per series repeated one title forty times on a busy chart.
     dashboardGroups.forEach((configs, dashboardLabel) => {
-      const panelTitles = configs.map(c => c.panelTitle).join(', ');
+      const panelTitles = [...new Set(configs.map(c => c.panelTitle))].join(', ');
       parts.push(`${dashboardLabel}: ${panelTitles}`);
     });
 
-    return parts.join('. ') || 'Custom graph configuration';
+    // Clipped to what the API accepts, so the suggested text never fails the save.
+    return clip(parts.join('. ') || 'Custom graph configuration', PRESET_DESCRIPTION_MAX);
   },
 
   /**

@@ -479,15 +479,16 @@ describe('ChartSvgService', () => {
 
     it('names at most ten series in a readout, and counts the rest', () => {
       // The cap is what keeps the box inside the plot. Without the overflow line the
-      // readout silently stops at ten and the reader cannot tell.
-      const many = Array.from({ length: 14 }, (_, i) => series({ metricName: `m${i}`, unit: '' }));
+      // readout silently stops at ten and the reader cannot tell. 60 series is past what
+      // four stacked cells of ten can name, so every cell is full and counts the rest.
+      const many = Array.from({ length: 60 }, (_, i) => series({ metricName: `m${i}`, unit: '' }));
       const html = render(many);
       const band = html.slice(html.indexOf('class="chart-cursor-band"'));
       const firstReadout = band.slice(0, band.indexOf('</text>'));
 
       // One head line, ten readings, one overflow line.
       expect((firstReadout.match(/<tspan /g) ?? []).length).toBe(12);
-      expect(firstReadout).toContain('+4 more');
+      expect(firstReadout).toContain('+50 more');
     });
 
     it('trims a long series name in the readout but leaves a 28-character one whole', () => {
@@ -619,16 +620,43 @@ describe('ChartSvgService', () => {
       expect(html.slice(html.indexOf('</svg>'))).toContain('a'.repeat(40));
     });
 
-    it('counts the series past the tenth rather than growing a box taller than the plot', () => {
-      // 13 series at the same timestamps: ten are named, three are a count. An SVG tooltip
-      // cannot scroll, so a 13-line box would simply overhang the chart.
+    it('splits a band into stacked cells rather than growing a box taller than the plot', () => {
+      // 13 series at the same values: one 13-line box would overhang the chart, and the old
+      // cap named ten and dropped three for good. Two cells name seven and six, and between
+      // them every series.
       const many = Array.from({ length: 13 }, (_, i) => series({ metricName: `m${i}`, unit: '' }));
-      const svg = readouts(render(many));
+      const groups = readouts(render(many)).split('<g class="chart-cursor-band">').slice(1, 3);
 
-      expect(svg).toMatch(/<tspan[^>]*>\+3 more<\/tspan>/);
-      expect(svg).toMatch(/<tspan[^>]*>m0 {2}/);
-      // The eleventh onwards are not in the readout at all — not drawn behind the count.
-      expect(svg).not.toMatch(/<tspan[^>]*>m12 {2}/);
+      expect(groups[0]).toMatch(/<tspan[^>]*>\+6 more<\/tspan>/);
+      expect(groups[0]).toMatch(/<tspan[^>]*>m0 {2}/);
+      expect(groups[0]).not.toMatch(/<tspan[^>]*>m12 {2}/);
+      expect(groups[1]).toMatch(/<tspan[^>]*>m12 {2}/);
+    });
+
+    it('names the lines nearest the pointer when more series exist than one readout holds', () => {
+      // 40 flat lines, s0 lowest and s39 highest. One readout used to name s0..s9 in every
+      // band, so thirty lines had no value anywhere. Now each band is four stacked cells,
+      // and the lines are dealt to them top to bottom as drawn.
+      const many = Array.from({ length: 40 }, (_, i) =>
+        series({ metricName: `s${i}`, unit: '', dataPoints: points([i * 10, i * 10, i * 10]) }));
+      const html = render(many);
+      const groups = readouts(html).split('<g class="chart-cursor-band">').slice(1);
+      const named = (g: string) => [...g.matchAll(/<tspan[^>]*>(s\d+) {2}/g)].map((m) => m[1]!);
+
+      const [top, , , bottom] = groups.slice(0, 4).map(named);
+      expect(top).toContain('s39');
+      expect(top).not.toContain('s0');
+      expect(bottom).toContain('s0');
+      expect(bottom).not.toContain('s39');
+      // Top to bottom as the lines sit, not legend order.
+      expect(top![0]).toBe('s39');
+      // Between them the first band's four cells name every line.
+      expect(new Set(groups.slice(0, 4).flatMap(named)).size).toBe(40);
+      // Four cells per band, so half as many bands: the same byte budget as before. Dense
+      // data, so every band has readings: 900 wide is 36 bands for one series, 24 here.
+      const dense = Array.from({ length: 40 }, (_, i) =>
+        series({ metricName: `s${i}`, unit: '', dataPoints: points(Array(200).fill(i * 10)) }));
+      expect((render(dense).match(/class="chart-cursor-band"/g) ?? []).length).toBe(24 * 4);
     });
 
     it('heads a readout with the chart\'s own x label, taken from a real sample', () => {

@@ -650,6 +650,15 @@ about that arrangement are easy to get wrong:
    - **The band pitch (~22px, 48 max) is a size budget, not a precision dial**, and the
      readout sheds rows into "+N more" to fit the plot's height. Print hides the whole
      band, not just the readout — `opacity: 0` still lays a group out and embeds it.
+   - **A chart with more series than one readout names stacks each band into cells**
+     (v0.2.97.118, up to `CURSOR.maxCells` = 4). The band's lines, sorted top to bottom as
+     drawn, are dealt evenly over the cells, so pointing lower reads the lower lines and
+     every line is in exactly one readout. One readout used to name the first ten in legend
+     order in every band, so on a 40-series chart thirty lines had no value anywhere. Do
+     not pick each cell's lines by distance from its middle instead: that leaves a line on
+     the plot's edge in no cell at all (caught by the spec). The band count is
+     capped so bands x cells stays at most 96, twice the old 48: a 40-series chart has 24
+     bands of 4 cells.
 9. **`npm run preflight` runs the drift spec** (`test:chart-tokens`, 0.3 s). Before that it
    was a spec nothing executed: preflight is lint + type-check + two check scripts + the RLS
    suite, and `.github/workflows/pr-quality-gate.yml` is `workflow_dispatch` only, so a
