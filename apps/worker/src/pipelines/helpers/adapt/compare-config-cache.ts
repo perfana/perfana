@@ -60,23 +60,31 @@ export class CompareConfigCache {
   }
 
   /**
-   * Create and populate a temporary config cache table for efficient joins
+   * Create a temporary table holding the workload's compare configs, one row per
+   * (dashboard, panel, metric), for the with_compare_config CTE in the ADAPT SQL builders
+   * (results/sql-builder.ts, results/tracked-results-sql-builder.ts) to join against.
    *
-   * This creates a temporary table that holds compare configs at different
-   * hierarchy levels (metric, panel, dashboard, global) for efficient lookup
-   * during ADAPT processing.
+   * Filled with one INSERT ... SELECT straight from `ds_compare_config`: the rows never
+   * pass through JS. They used to, keyed as the string `dashboard:panel:metric` and
+   * split back on `:`, which cut every metric name containing a colon at that colon
+   * (`pod: api (count)`, `api, class: com.example.…`). The truncated name matched nothing, so
+   * every metric-level config on such a series was silently ignored and ADAPT fell
+   * back to the panel's: the unclassified series-grouping rows lost to a classified
+   * panel row and a pod scale-out read as a regression. Keep it in SQL.
    *
-   * @param manager - TypeORM entity manager for transactional operations
-   * @param configCache - Map of config keys to config data
-   * @param tableName - Name for the temporary table (default: 'temp_config_cache')
-   * @returns Result with number of entries inserted
+   * Where a key has a row for the run's own environment and one for the '' fallback,
+   * the run's own wins. The unique indexes allow at most one of each per key.
+   *
+   * Rows are copied as stored. The Map tested `row.panel_id` for truthiness, so a
+   * panel 0 row used to land dashboard-wide; it now applies to panel 0 only, as written.
    */
   async createTempConfigCache(
     manager: EntityManager,
-    configCache: Map<string, CompareConfig>,
+    systemUnderTestId: string,
+    testEnvironment: string,
+    workload: string,
     tableName = 'temp_config_cache'
   ): Promise<TempConfigCacheResult> {
-    // Create temporary table
     await manager.query(`
       CREATE TEMPORARY TABLE IF NOT EXISTS ${tableName} (
         application_dashboard_id uuid,
@@ -85,176 +93,29 @@ export class CompareConfigCache {
         config_data jsonb
       ) ON COMMIT DROP
     `);
+    // A second call in the same transaction must not double every row, which would
+    // multiply the rows the with_compare_config LEFT JOINs produce.
+    await manager.query(`TRUNCATE ${tableName}`);
 
-    // Build insert values from cache
-    const configInsertValues: string[] = [];
-    const configInsertParams: unknown[] = [];
-    let paramIndex = 1;
-
-    for (const [key, config] of configCache.entries()) {
-      // Skip default and global entries - they're handled separately
-      if (key === 'default' || key === 'global') {
-        continue;
-      }
-
-      const parts = key.split(':');
-      const dashId = parts[0] || null;
-      const panelId = parts[1] || null;
-      const metricName = parts[2] || null;
-
-      configInsertValues.push(
-        `($${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++})`
-      );
-      configInsertParams.push(dashId, panelId, metricName, JSON.stringify(config));
-    }
-
-    // Insert configs into temporary table
-    if (configInsertValues.length > 0) {
-      await manager.query(
-        `
-        INSERT INTO ${tableName} (application_dashboard_id, panel_id, metric_name, config_data)
-        VALUES ${configInsertValues.join(', ')}
-        ON CONFLICT DO NOTHING
-      `,
-        configInsertParams
-      );
-    }
-
-    this.logger.debug(
-      `Created temp config cache table '${tableName}' with ${configInsertValues.length} entries`
-    );
-
-    return {
-      entriesInserted: configInsertValues.length,
-      tableName,
-    };
-  }
-
-  /**
-   * Build SQL fragment for joining compare config from temp cache
-   *
-   * Creates a CTE that looks up compare config from the temp cache table
-   * using a hierarchical fallback: metric -> panel -> dashboard -> global -> default
-   *
-   * @param controlCte - Name of the CTE containing control group joined data
-   * @param tempTableName - Name of the temporary config cache table
-   * @param defaultConfigParamIndex - Parameter index for the default config
-   * @returns SQL fragment for the with_compare_config CTE
-   */
-  buildCompareConfigJoinSQL(
-    controlCte: string,
-    tempTableName: string,
-    defaultConfigParamIndex: number
-  ): string {
-    return `
-      with_compare_config AS (
-          SELECT
-              wc.*,
-              COALESCE(
-                  cfg_metric.config_data,
-                  cfg_panel.config_data,
-                  cfg_dashboard.config_data,
-                  cfg_global.config_data,
-                  $${defaultConfigParamIndex}::jsonb
-              ) as compare_config
-          FROM ${controlCte} wc
-          LEFT JOIN ${tempTableName} cfg_metric ON (
-              cfg_metric.application_dashboard_id = wc.application_dashboard_id
-              AND cfg_metric.panel_id = wc.panel_id::int
-              AND cfg_metric.metric_name = wc.metric_name
-          )
-          LEFT JOIN ${tempTableName} cfg_panel ON (
-              cfg_panel.application_dashboard_id = wc.application_dashboard_id
-              AND cfg_panel.panel_id = wc.panel_id::int
-              AND cfg_panel.metric_name IS NULL
-          )
-          LEFT JOIN ${tempTableName} cfg_dashboard ON (
-              cfg_dashboard.application_dashboard_id = wc.application_dashboard_id
-              AND cfg_dashboard.panel_id IS NULL
-              AND cfg_dashboard.metric_name IS NULL
-          )
-          LEFT JOIN ${tempTableName} cfg_global ON (
-              cfg_global.application_dashboard_id IS NULL
-              AND cfg_global.panel_id IS NULL
-              AND cfg_global.metric_name IS NULL
-          )
-      )
-    `;
-  }
-
-  /**
-   * Fetch all compare configs and create a hierarchical lookup map
-   *
-   * This eliminates the need for 6 correlated subqueries per metric by
-   * pre-loading all relevant configs into memory.
-   *
-   * @param manager - TypeORM entity manager for transactional operations
-   * @param systemUnderTestId - System under test ID for config lookup
-   * @param testEnvironment - Test environment for config lookup
-   * @param workload - Workload for config lookup
-   * @returns Map of config keys to config data
-   */
-  async fetchCompareConfigCache(
-    manager: EntityManager,
-    systemUnderTestId: string,
-    testEnvironment: string,
-    workload: string
-  ): Promise<Map<string, CompareConfig>> {
-    const result = await manager.query(
+    const inserted: unknown[] = await manager.query(
       `
-      SELECT
-        application_dashboard_id,
-        panel_id,
-        metric_name,
-        config_data,
-        -- Specificity level (lower = more specific)
-        CASE
-          WHEN metric_name IS NOT NULL THEN 1  -- metric-level
-          WHEN panel_id IS NOT NULL THEN 2     -- panel-level
-          WHEN application_dashboard_id IS NOT NULL THEN 3  -- dashboard-level
-          WHEN test_environment IS NOT NULL THEN 4  -- environment-level
-          ELSE 5  -- global-level
-        END as specificity
+      INSERT INTO ${tableName} (application_dashboard_id, panel_id, metric_name, config_data)
+      SELECT DISTINCT ON (application_dashboard_id, panel_id, NULLIF(metric_name, ''))
+             application_dashboard_id, panel_id, NULLIF(metric_name, ''), config_data
       FROM ds_compare_config
       WHERE system_under_test_id = $1
         AND (test_environment = $2 OR test_environment IS NULL OR test_environment = '')
         AND workload = $3
-      ORDER BY specificity ASC
+      ORDER BY application_dashboard_id, panel_id, NULLIF(metric_name, ''),
+               (test_environment = $2) DESC NULLS LAST, updated_at DESC, id
+      RETURNING 1
     `,
       [systemUnderTestId, testEnvironment, workload]
     );
+    const entriesInserted = Array.isArray(inserted) ? inserted.length : 0;
 
-    const cache = new Map<string, CompareConfig>();
+    this.logger.debug(`Created temp config cache table '${tableName}' with ${entriesInserted} entries`);
 
-    // Store configs by specificity - most specific wins
-    for (const row of result) {
-      const keys: string[] = [];
-
-      // Generate all possible lookup keys for this config
-      if (row.application_dashboard_id && row.panel_id && row.metric_name) {
-        keys.push(`${row.application_dashboard_id}:${row.panel_id}:${row.metric_name}`);
-      }
-      if (row.application_dashboard_id && row.panel_id && !row.metric_name) {
-        keys.push(`${row.application_dashboard_id}:${row.panel_id}:`);
-      }
-      if (row.application_dashboard_id && !row.panel_id) {
-        keys.push(`${row.application_dashboard_id}::`);
-      }
-      if (!row.application_dashboard_id && !row.panel_id) {
-        keys.push(`global`);
-      }
-
-      // Store in cache (first one wins due to ORDER BY specificity)
-      for (const key of keys) {
-        if (!cache.has(key)) {
-          cache.set(key, row.config_data);
-        }
-      }
-    }
-
-    // Add default config
-    cache.set('default', { ...DEFAULT_COMPARE_CONFIG });
-
-    return cache;
+    return { entriesInserted, tableName };
   }
 }

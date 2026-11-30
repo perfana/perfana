@@ -842,6 +842,9 @@ Residues from the same version:
   compared value, so the derived row can show a different number from its siblings with nothing
   saying why. Fixing it means reading the resolved panel config at write time and copying it, which
   then goes stale if the panel's config changes later — hence not done in v0.2.97.44.
+  Until v0.2.97.122 ADAPT never saw these rows when the group name contained a colon (`pod: api`):
+  `CompareConfigCache` truncated metric names at `:`, so those series fell back to the panel's
+  whole config instead. From that version the shadowing above applies to them as well.
 - **The next migration needing a bounded lock wait should copy 1819's block, not 1813's.** It
   captures `current_setting('lock_timeout')` on entry and restores *that* on both exit paths.
   `'0'` is wrong (it means unlimited, so it strips a deployment's configured value from the rest
@@ -2402,8 +2405,10 @@ no-op belt-and-braces rather than the fix. Note what is ALREADY known: indexing 
 *not* speed up the join itself — measured 150 ms vs 176 ms on a standalone repro, the planner
 hash-joins it fine either way. The open question is only whether it changes the COST ESTIMATE,
 which was never tested. Three of the four joins are also dead on current data (metric-level and
-dashboard-level configs are 0 rows, and `cfg_global` can never match because
-`createTempConfigCache` skips the `global` and `default` keys) — worth deleting regardless.
+dashboard-level configs are 0 rows, and `cfg_dashboard` / `cfg_global` can never match because
+`ds_compare_config.panel_id` and `application_dashboard_id` are NOT NULL; since v0.2.97.122
+`createTempConfigCache` copies rows as stored rather than skipping a `global` key) — worth deleting
+regardless.
 
 ### The ADAPT upsert rewrites every result row even when nothing changed
 

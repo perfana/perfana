@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.122] - 2026-11-30
+
+### Fixed
+- **Anomaly detection now applies per-series compare settings to series whose names contain a colon.** Most Prometheus legends do (`pod: api`, `api, class: …`). On those series ADAPT ignored the series' own settings and used the panel's: classification, direction, thresholds and Ignore saved for one series had no effect, and the unclassified member-count and sum series that series grouping writes were judged with the panel's direction, so a pod scale-out was reported as a regression while the card showed the series as Unclassified. Runs analysed earlier keep their stored verdicts until they are re-evaluated; a plain re-evaluate is enough.
+
 ## [0.2.97.121] - 2026-11-30
 
 ### Fixed

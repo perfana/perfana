@@ -242,7 +242,7 @@ the sample floor does not hold them back and the config shape is what governs th
 dashboard the panel row is classified `RED_errors`, lower is better, aggregation `mean`, and each
 code is compared against the baseline like any other series. On the roll-up dashboard 304 is the
 one exception to "no config at all" — it writes a panel row **without** a classification. A
-configless series is not unevaluated (the compare-config cache seeds a default entry), and what
+configless series is not unevaluated (the compare-config lookup falls back to the built-in default config), and what
 keeps the other roll-up series harmless is their single point tripping the sample floor, which
 304's do not. `higherIsBetter: null` is therefore the only thing keeping the roll-up out of the
 run verdict: the conclusion SQL emits `regression` only for `true`/`false`, so 304's roll-up lands
