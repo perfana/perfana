@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.116] - 2026-11-30
+
+### Changed
+- **The request table under an expanded transaction in Performance Analysis can be sorted by any column, and is sorted by request name by default.** Click a header to sort, again to reverse. Controller bands (loop, parallel, conditional) stay one block: their requests sort inside the band, and the band sorts by its controller name, or by where its first request lands for a numeric column. It used to show the requests in test-plan order with no way to re-sort.
+
 ## [0.2.97.115] - 2026-11-28
 
 ### Added

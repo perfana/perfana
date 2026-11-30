@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import {
   Box,
   Typography,
@@ -12,6 +13,7 @@ import {
   TableContainer,
   Paper,
   Tooltip,
+  TableSortLabel,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import {
@@ -30,6 +32,8 @@ import {
   ControllerKind,
   SamplerGroupSection,
   SamplerSection,
+  SamplerSortField,
+  sortSamplerSections,
 } from '../utils/controller-sections';
 import { TABLE_HEADER_CELL_SX } from '../utils/table-header-style';
 import { ClippedUrl, URL_CELL_SX } from '@/components/ui/clipped-url';
@@ -360,7 +364,32 @@ export function SamplerTable({
   onOpenSamplerActionMenu,
   onOpenSamplerErrors,
 }: SamplerTableProps) {
-  const sections = buildSamplerSections(samples, transactionName);
+  const [sortField, setSortField] = useState<SamplerSortField>('sampler_name');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const handleSort = (field: SamplerSortField) => {
+    if (field === sortField) setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+    else {
+      setSortField(field);
+      setSortOrder('asc');
+    }
+  };
+  const sortHeader = (field: SamplerSortField, label: string, align?: 'right') => (
+    <TableCell align={align} sx={TABLE_HEADER_CELL_SX} sortDirection={sortField === field ? sortOrder : false}>
+      <TableSortLabel
+        active={sortField === field}
+        direction={sortField === field ? sortOrder : 'asc'}
+        onClick={() => handleSort(field)}
+      >
+        {label}
+      </TableSortLabel>
+    </TableCell>
+  );
+
+  const sections = sortSamplerSections(
+    buildSamplerSections(samples, transactionName),
+    sortField,
+    sortOrder,
+  );
 
   // Every band is coloured. Non-parallel kinds take their kind's fixed hue, so the colour is
   // information rather than decoration; parallel groups rotate, because one transaction can
@@ -523,14 +552,14 @@ export function SamplerTable({
       <Table size="small">
         <TableHead>
           <TableRow sx={{ backgroundColor: 'rgba(0, 0, 0, 0.04)' }}>
-            <TableCell sx={TABLE_HEADER_CELL_SX}>Request Name</TableCell>
-            <TableCell align="right" sx={TABLE_HEADER_CELL_SX}>Avg Response (ms)</TableCell>
-            <TableCell align="right" sx={TABLE_HEADER_CELL_SX}>95th Pct (ms)</TableCell>
-            <TableCell align="right" sx={TABLE_HEADER_CELL_SX}>99th Pct (ms)</TableCell>
-            <TableCell align="right" sx={TABLE_HEADER_CELL_SX}>Passed</TableCell>
-            <TableCell align="right" sx={TABLE_HEADER_CELL_SX}>Failed</TableCell>
-            <TableCell align="right" sx={TABLE_HEADER_CELL_SX}>Apdex Threshold</TableCell>
-            <TableCell align="right" sx={TABLE_HEADER_CELL_SX}>Apdex Score</TableCell>
+            {sortHeader('sampler_name', 'Request Name')}
+            {sortHeader('avg_response_time', 'Avg Response (ms)', 'right')}
+            {sortHeader('p95_response_time', '95th Pct (ms)', 'right')}
+            {sortHeader('p99_response_time', '99th Pct (ms)', 'right')}
+            {sortHeader('passed_count', 'Passed', 'right')}
+            {sortHeader('failed_count', 'Failed', 'right')}
+            {sortHeader('active_threshold', 'Apdex Threshold', 'right')}
+            {sortHeader('apdex_score', 'Apdex Score', 'right')}
             <TableCell align="center" sx={TABLE_HEADER_CELL_SX}>Actions</TableCell>
           </TableRow>
         </TableHead>
