@@ -227,6 +227,49 @@ describe('SutImportService (integration)', () => {
     }
   });
 
+  // Value: protects=a SUT with a tracing service imports: the service follows its instance, onto the local
+  // instance holding the same (UNIQUE) label when the bundle's loses ON CONFLICT, and a service whose
+  // instance is nowhere is dropped instead of aborting the import; fails_when=tracing_instances leaves the
+  // export, the label remap is removed (23503 on tracing_services) or the orphan drop is removed (23503 on
+  // a bundle exported before instances travelled); why_new=no case carried a tracing service; seam=none;
+  // no_claim=what the tracing card shows for the remapped instance.
+  it('imports tracing services onto a local instance with the same label, and drops ones with no instance', async () => {
+    const manifestSut = '22222222-0000-0000-0000-00000000000a';
+    const bundleInstance = '22222222-0000-0000-0000-000000000001';
+    const localInstance = '22222222-0000-0000-0000-000000000002';
+    const goneInstance = '22222222-0000-0000-0000-000000000003';
+    const kept = '22222222-0000-0000-0000-000000000011';
+    const orphan = '22222222-0000-0000-0000-000000000012';
+    try {
+      await dataSource.query(
+        `INSERT INTO tracing_instances (id, label, tracing_url, tracing_ui, organization_id) VALUES ($1,'tr-tempo','https://tempo.local','tempo',$2)`,
+        [localInstance, targetOrg],
+      );
+      const svc = (id: string, instance: string) =>
+        JSON.stringify({ id, system_under_test_id: manifestSut, test_environment: 'test', workload: 'wl', tracing_instance_id: instance, service_names: ['api'], organization_id: srcOrg });
+      const lines = [
+        JSON.stringify({ __manifest__: { schemaVersion: 1, sourceSutId: manifestSut, sutName: 'tracing-sut' } }),
+        JSON.stringify({ __table__: 'tracing_instances' }),
+        JSON.stringify({ id: bundleInstance, label: 'tr-tempo', tracing_url: 'https://tempo.source', tracing_ui: 'tempo', organization_id: srcOrg }),
+        JSON.stringify({ __table__: 'systems_under_test' }),
+        JSON.stringify({ id: manifestSut, name: 'tracing-sut', description: 'd', organization_id: srcOrg }),
+        JSON.stringify({ __table__: 'tracing_services' }),
+        svc(kept, bundleInstance),
+        svc(orphan, goneInstance),
+      ];
+      const summary = await importService.import(gzipSync(Buffer.from(lines.join('\n') + '\n')), targetOrg);
+
+      expect(summary.rowCounts['tracing_services']).toBe(1);
+      expect(summary.droppedCounts['tracing_services']).toBe(1);
+      const rows = await dataSource.query(`SELECT id, tracing_instance_id FROM tracing_services WHERE system_under_test_id = $1`, [manifestSut]);
+      expect(rows).toEqual([{ id: kept, tracing_instance_id: localInstance }]);
+    } finally {
+      await dataSource.query(`DELETE FROM tracing_services WHERE system_under_test_id = $1`, [manifestSut]);
+      await dataSource.query(`DELETE FROM systems_under_test WHERE id = $1`, [manifestSut]);
+      await dataSource.query(`DELETE FROM tracing_instances WHERE id = ANY($1::uuid[])`, [[bundleInstance, localInstance]]);
+    }
+  });
+
   // Value: protects=a bundle exported before a NOT NULL DEFAULT column existed still imports, on both the
   // plain and the SERIAL_ID_TABLES insert path, with the column taking its DEFAULT; fails_when=writeRows
   // names a catalog column the bundle rows lack (json_populate_recordset turns the missing key into NULL
