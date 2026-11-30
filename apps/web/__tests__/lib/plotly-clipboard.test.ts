@@ -13,7 +13,8 @@ import {
   CHART_COPY_FAILED,
   copyPlotToClipboard,
   dataUrlToPngBlob,
-  dimOtherTraces,
+  focusTraces,
+  nearestTraceAt,
   downloadPng,
   plotSize,
   plotlyPngBlob,
@@ -334,62 +335,53 @@ describe('dataUrlToPngBlob edge cases', () => {
 });
 
 /**
- * Fading the other lines when a series row is hovered.
- *
- * This fires on every mouse move across the series table of three charts (Graphs, Trends,
- * Compare), so each guard is about not throwing from a bare pointer handler: a torn-down
- * graph div, a figure with no traces yet, a Plotly global that loaded without `restyle`,
- * and a `restyle` that rejects because the div went away mid-hover. An unhandled rejection
- * there surfaces as a page error, which is why the `.catch` exists.
+ * Fading the other lines when a series is focused. Declarative: Trends and Compare rebuild
+ * their traces on every cursor move, so a restyled opacity did not survive a chart hover.
  */
-describe('dimOtherTraces', () => {
-  const withPlotly = (plotly: unknown) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (window as any).Plotly = plotly;
-  };
-  afterEach(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete (window as any).Plotly;
-  });
+describe('focusTraces', () => {
+  const traces = [{ name: 'a' }, { name: 'b' }, { name: 'c' }];
 
-  it('fades every trace but the focused one, and restores them all on null', () => {
-    const restyle = jest.fn().mockResolvedValue(undefined);
-    withPlotly({ restyle });
-
-    dimOtherTraces({} as HTMLElement, 3, 1);
-    expect(restyle.mock.calls[0]![1]).toEqual({ opacity: [0.18, 1, 0.18] });
-
-    dimOtherTraces({} as HTMLElement, 3, null);
-    expect(restyle.mock.calls[1]![1]).toEqual({ opacity: [1, 1, 1] });
+  it('fades every trace but the focused one, without mutating the input', () => {
+    expect(focusTraces(traces, 1).map((t) => (t as { opacity?: number }).opacity)).toEqual([0.18, 1, 0.18]);
+    expect(traces[0]).not.toHaveProperty('opacity');
   });
 
   it('focuses trace 0, which a falsy check would treat as no focus', () => {
-    const restyle = jest.fn().mockResolvedValue(undefined);
-    withPlotly({ restyle });
-
-    dimOtherTraces({} as HTMLElement, 2, 0);
-    expect(restyle.mock.calls[0]![1]).toEqual({ opacity: [1, 0.18] });
+    expect(focusTraces(traces, 0).map((t) => (t as { opacity?: number }).opacity)).toEqual([1, 0.18, 0.18]);
   });
 
-  it('does nothing without a graph div, without traces, or without restyle', () => {
-    const restyle = jest.fn().mockResolvedValue(undefined);
-    withPlotly({ restyle });
+  it('returns the same array with no focus, so Plotly sees no change', () => {
+    expect(focusTraces(traces, null)).toBe(traces);
+  });
+});
 
-    dimOtherTraces(null, 3, 0);
-    dimOtherTraces(undefined, 3, 0);
-    dimOtherTraces({} as HTMLElement, 0, 0);
-    expect(restyle).not.toHaveBeenCalled();
+/**
+ * With `hovermode: 'x'` Plotly reports one point per trace and never which line the pointer
+ * is on; with dozens of series that row is off screen, so the chart picks the nearest line.
+ */
+describe('nearestTraceAt', () => {
+  // A y axis 100px below the div's top, one data unit per pixel, drawn downward from 200.
+  const yaxis = { _offset: 100, c2p: (v: unknown) => 200 - (v as number) };
+  const gd = (points: unknown[]) =>
+    Object.assign(document.createElement('div'), {
+      _hoverdata: points,
+      getBoundingClientRect: () => ({ top: 50 }) as DOMRect,
+    });
 
-    withPlotly({});
-    expect(() => dimOtherTraces({} as HTMLElement, 3, 0)).not.toThrow();
+  it('picks the trace whose point is vertically closest to the pointer', () => {
+    const div = gd([
+      { curveNumber: 0, y: 10, yaxis }, // pixel 290 in the div, 340 on screen
+      { curveNumber: 3, y: 150, yaxis }, // pixel 150, 200 on screen
+      { curveNumber: 7, y: 120, yaxis }, // pixel 180, 230 on screen
+    ]);
+    expect(nearestTraceAt(div, 205)).toBe(3);
+    expect(nearestTraceAt(div, 228)).toBe(7);
+    expect(nearestTraceAt(div, 400)).toBe(0);
   });
 
-  it('swallows a rejected restyle rather than leaving an unhandled rejection', async () => {
-    const restyle = jest.fn().mockRejectedValue(new Error('div is gone'));
-    withPlotly({ restyle });
-
-    expect(() => dimOtherTraces({} as HTMLElement, 3, 0)).not.toThrow();
-    await flush();
-    expect(restyle).toHaveBeenCalledTimes(1);
+  it('skips gaps and returns null when Plotly has no hover', () => {
+    expect(nearestTraceAt(gd([{ curveNumber: 2, y: null, yaxis }]), 200)).toBeNull();
+    expect(nearestTraceAt(gd([]), 200)).toBeNull();
+    expect(nearestTraceAt(document.createElement('div'), 200)).toBeNull();
   });
 });

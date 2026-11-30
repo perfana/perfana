@@ -12,7 +12,8 @@
 import React from 'react';
 import { Box, Typography } from '@mui/material';
 import { CallSplit } from '@mui/icons-material';
-import { MONO, SANS, SIZE, chartTheme, type ChartMode } from '@/lib/charts';
+import { MONO, SANS, SIZE, chartTheme, fv, unitText, type ChartMode } from '@/lib/charts';
+import type { SeriesRow } from './SeriesTable';
 
 export type AxisDisplayMode = 'overlay' | 'split';
 
@@ -88,6 +89,11 @@ interface AnalystChartCardProps {
    * element's `title` — an annotation is free text with no length bound.
    */
   cursor?: string;
+  /**
+   * The series nearest the pointer, named beside `cursor` with its value. With many series
+   * its table row may be scrolled away, so the header is the readout that is always on screen.
+   */
+  cursorSeries?: SeriesRow;
   /** Compare's panel-unit chip, which applies to baseline and current together. */
   headerExtra?: React.ReactNode;
   /** Shown when three or more unit families forced the chart into lanes. */
@@ -116,6 +122,7 @@ export default function AnalystChartCard({
   onAxisModeChange,
   viewToggle,
   cursor,
+  cursorSeries,
   headerExtra,
   lanesNote,
   addSeries,
@@ -202,27 +209,71 @@ export default function AnalystChartCard({
             ))}
           </Box>
         )}
-        <Typography
-          aria-live="off"
+        <Box
           sx={{
-            fontFamily: MONO,
-            fontSize: SIZE.valueFont,
-            color: theme.muted,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.75,
+            justifyContent: 'flex-end',
             flexShrink: 0,
             // Reserve the width so the header does not jitter as the cursor moves. The
-            // readout can carry a release and annotations too, so cap it rather than let
-            // it push the title.
+            // readout can carry a series name, a release and annotations too, so cap it
+            // rather than let it push the title.
             minWidth: 72,
             maxWidth: '55%',
-            textAlign: 'right',
           }}
-          noWrap
-          // The readout truncates, and the Analyst standard has no tooltip to recover it
-          // from: a free-text annotation is exactly the part the ellipsis eats.
-          title={cursor ?? ''}
         >
-          {cursor ?? ''}
-        </Typography>
+          {cursorSeries && (
+            <>
+              <Box
+                aria-hidden="true"
+                sx={{
+                  width: 12,
+                  height: 0,
+                  flexShrink: 0,
+                  borderTop: `2px ${cursorSeries.dashed ? 'dashed' : 'solid'} ${cursorSeries.color}`,
+                }}
+              />
+              <Typography
+                sx={{ fontFamily: MONO, fontSize: SIZE.valueFont, color: theme.text, minWidth: 0 }}
+                noWrap
+                title={cursorSeries.name}
+              >
+                {cursorSeries.name}
+              </Typography>
+              <Typography
+                sx={{
+                  fontFamily: MONO,
+                  fontSize: SIZE.valueFont,
+                  fontWeight: 600,
+                  color: theme.text,
+                  flexShrink: 0,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+                noWrap
+              >
+                {fv(cursorSeries.cursor)} {cursorSeries.displayUnit || unitText(cursorSeries.unit)}
+              </Typography>
+            </>
+          )}
+          <Typography
+            aria-live="off"
+            sx={{
+              fontFamily: MONO,
+              fontSize: SIZE.valueFont,
+              color: theme.muted,
+              minWidth: 0,
+              flexShrink: cursorSeries ? 1 : 0,
+              textAlign: 'right',
+            }}
+            noWrap
+            // The readout truncates, and the Analyst standard has no tooltip to recover it
+            // from: a free-text annotation is exactly the part the ellipsis eats.
+            title={cursor ?? ''}
+          >
+            {cursor ?? ''}
+          </Typography>
+        </Box>
       </Box>
 
       {lanesNote && (

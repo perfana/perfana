@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Box, CircularProgress, Typography, useTheme } from '@mui/material';
 import type { Config, Data, Layout } from 'plotly.js';
 import Plot from '@/components/ResponsivePlot';
 import { GraphData, Panel, RelatedTestRun } from '../types/compare.types';
 import { TestRun } from '@/types/test-runs';
-import { PlotlyGraphDiv, dimOtherTraces } from '@/lib/plotly';
-import { AnalystChartCard, ChartActions, SeriesTable, UnitPicker, type SeriesRow } from '@/components/charts';
+import { PlotlyGraphDiv, focusTraces } from '@/lib/plotly';
+import { AnalystChartCard, ChartActions, SeriesTable, UnitPicker, useSeriesFocus, type SeriesRow } from '@/components/charts';
 import {
   MONO,
   SIZE,
@@ -93,6 +93,9 @@ function analysisWindow(samples: Sample[], testRun: TestRun | null): {
  * `buildAnalysisWindowShapes` and the four-branch unit conversion that used to live in
  * this file are `@/lib/charts` now — the same code the Graphs and Trends cards run.
  */
+/** Trace 0 is the baseline, trace 1 the current run — the row ids in `plot.rows`. */
+const COMPARE_TRACE_IDS = ['baseline', 'current'];
+
 export default function ComparisonPlot({
   metricName,
   graphData,
@@ -116,7 +119,6 @@ export default function ComparisonPlot({
   const unit = unitOverride ?? storedUnit;
   const [pickerEl, setPickerEl] = useState<HTMLElement | null>(null);
   const [cursorIndex, setCursorIndex] = useState<number | null>(null);
-  const graphRef = useRef<HTMLElement | null>(null);
   // The actions live in the header, outside the plot, so they need a re-render when the
   // graph div appears: a ref alone would leave them permanently disabled.
   const [graphEl, setGraphEl] = useState<PlotlyGraphDiv | null>(null);
@@ -227,9 +229,8 @@ export default function ComparisonPlot({
     return { traces, layout, config, rows, display };
   }, [graphData, unit, testRun, theme, cursorIndex, againstControlGroup, controlGroupMean, controlGroupRuns]);
 
-  const onHoverRow = useCallback((seriesId: string | null) => {
-    dimOtherTraces(graphRef.current, 2, seriesId === 'baseline' ? 0 : seriesId === 'current' ? 1 : null);
-  }, []);
+  const { focusId, focusIndex, chartFocusId, onHoverRow } = useSeriesFocus(graphEl, COMPARE_TRACE_IDS);
+  const traces = useMemo(() => (plot ? focusTraces(plot.traces, focusIndex) : []), [plot, focusIndex]);
 
   if (graphLoading) {
     return (
@@ -263,6 +264,7 @@ export default function ComparisonPlot({
         title={metricName}
         subtitle="sample"
         cursor={cursorIndex !== null ? `sample ${cursorIndex}` : ''}
+        cursorSeries={chartFocusId ? plot.rows.find((r) => r.id === chartFocusId) : undefined}
         footerNote={againstControlGroup ? 'Applies to control group and current' : 'Applies to baseline and current'}
         actions={<ChartActions graph={graphEl} mode={mode} chartName={metricName} notify={showToast} />}
         headerExtra={
@@ -297,18 +299,16 @@ export default function ComparisonPlot({
             {chipLabel} ▾
           </Box>
         }
-        table={<SeriesTable rows={plot.rows} mode={mode} onHoverRow={onHoverRow} />}
+        table={<SeriesTable rows={plot.rows} mode={mode} onHoverRow={onHoverRow} focusId={focusId} />}
       >
         <Plot
-          data={plot.traces as unknown as Data[]}
+          data={traces as unknown as Data[]}
           layout={plot.layout as unknown as Partial<Layout>}
           config={plot.config as unknown as Partial<Config>}
           style={{ width: '100%', height: `${SIZE.compareHeight}px` }}
           onInitialized={(_fig, gd) => {
-            graphRef.current = gd as unknown as HTMLElement;
             setGraphEl(gd as unknown as PlotlyGraphDiv);
           }}
-          onUpdate={(_fig, gd) => { graphRef.current = gd as unknown as HTMLElement; }}
           onHover={(e) => setCursorIndex(Number(e.points?.[0]?.x ?? NaN))}
           onUnhover={() => setCursorIndex(null)}
         />

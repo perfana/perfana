@@ -27,8 +27,6 @@ export interface PlotlyGlobal {
     gd: PlotlyGraphDiv,
     opts: { format?: string; width?: number; height?: number; scale?: number },
   ) => Promise<string>;
-  /** Per-trace style update. An array value is distributed across the traces. */
-  restyle: (gd: PlotlyGraphDiv, update: Record<string, unknown>) => Promise<unknown>;
   Plots: {
     /**
      * Re-measure the graph div against its container and relayout. Rejects when the
@@ -174,26 +172,49 @@ export function plotSize(
 }
 
 /**
- * Fade every trace but one, so hovering a row of the series table picks its line out of
- * a dense chart. `focus === null` restores all of them.
+ * Fade every trace but one, so a hovered series row (or the line nearest the pointer)
+ * stands out in a dense chart. `focus === null` returns the traces untouched.
  *
- * `restyle` rather than a React re-render: the hover fires on every mouse move across the
- * table, and rebuilding the figure for each one re-runs the whole layout.
+ * Declarative rather than `Plotly.restyle`: Trends and Compare rebuild their traces on
+ * every cursor move, so a restyled opacity was reset by the next `Plotly.react` the moment
+ * the chart itself (not the table) was hovered. Copies, never mutates — Plotly keeps the
+ * objects it is handed.
  */
-export function dimOtherTraces(
-  gd: HTMLElement | null | undefined,
-  traceCount: number,
-  focus: number | null,
-): void {
-  if (!gd || traceCount === 0) return;
-  const plotly = getPlotly();
-  if (!plotly?.restyle) return;
-  const opacity = Array.from({ length: traceCount }, (_, i) =>
-    focus === null || i === focus ? 1 : 0.18,
-  );
-  // Rejects when the div has been torn down mid-hover; nothing to do, and an unhandled
-  // rejection would surface as a page error.
-  plotly.restyle(gd as PlotlyGraphDiv, { opacity }).catch(() => undefined);
+export function focusTraces<T extends object>(traces: readonly T[], focus: number | null): T[] {
+  if (focus === null) return traces as T[];
+  return traces.map((t, i) => ({ ...t, opacity: i === focus ? 1 : 0.18 }));
+}
+
+interface HoverPoint {
+  curveNumber: number;
+  y?: unknown;
+  yaxis?: { _offset?: number; c2p?: (v: unknown) => number };
+}
+
+/**
+ * The trace whose hovered point is vertically closest to the pointer.
+ *
+ * The charts hover with `hovermode: 'x'`, so Plotly reports one point per trace at the
+ * hovered x and never says which line the pointer is ON. With 40 series that is the
+ * question that matters. Reads Plotly's undocumented `_hoverdata` (the last hover's points)
+ * because `plotly_hover` only fires when the hovered x changes, not on a vertical move.
+ */
+export function nearestTraceAt(gd: HTMLElement, clientY: number): number | null {
+  const points = (gd as { _hoverdata?: HoverPoint[] })._hoverdata;
+  if (!points?.length) return null;
+  const pointerY = clientY - gd.getBoundingClientRect().top;
+  let best: number | null = null;
+  let bestDistance = Infinity;
+  for (const p of points) {
+    const ya = p.yaxis;
+    if (typeof p.y !== 'number' || !Number.isFinite(p.y) || !ya?.c2p) continue;
+    const distance = Math.abs((ya._offset ?? 0) + ya.c2p(p.y) - pointerY);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = p.curveNumber;
+    }
+  }
+  return best;
 }
 
 /** Trigger a browser download for an already-rendered blob — the clipboard fallback. */

@@ -11,9 +11,13 @@
  *
  * Because this table is the hover readout, the traces are drawn with `hoverinfo: 'none'`:
  * no floating tooltip covers the data.
+ *
+ * The rows scroll inside a fixed-height box, so a chart with dozens of series keeps the plot
+ * and the table on one screen, and `focusId` (the line nearest the pointer, see
+ * `useSeriesFocus`) is highlighted and scrolled into view inside that box — never the page.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import { EMPTY, MONO, SIZE, SOURCE_COLOR, chartTheme, fv, unitText, type ChartMode } from '@/lib/charts';
 import type { SeriesStats } from '@/lib/charts';
@@ -53,8 +57,12 @@ interface SeriesTableProps {
   onRemove?: (seriesId: string) => void;
   /** Hovering a row dims the other traces; null on leave. */
   onHoverRow?: (seriesId: string | null) => void;
-  /** Named in the unit picker's footer: "Panel unit from {this}". */
+  /** The series under the pointer: highlighted, and scrolled into view inside the table. */
+  focusId?: string | null;
 }
+
+/** About ten rows; past that the table scrolls rather than pushing the chart off screen. */
+const ROWS_MAX_HEIGHT = 264;
 
 const COLUMNS = '22px 1fr 92px 34px 52px 52px 52px 60px 22px';
 
@@ -65,9 +73,25 @@ export default function SeriesTable({
   onToggleVisibility,
   onRemove,
   onHoverRow,
+  focusId = null,
 }: SeriesTableProps) {
   const theme = chartTheme(mode);
   const [picker, setPicker] = useState<{ el: HTMLElement; row: SeriesRow } | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Scroll only the box: `scrollIntoView` would scroll the page too and drag the chart the
+  // pointer is on out from under it.
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!box || focusId === null) return;
+    const row = Array.from(box.children as HTMLCollectionOf<HTMLElement>).find(
+      (el) => el.dataset.seriesId === focusId,
+    );
+    if (!row) return;
+    if (row.offsetTop < box.scrollTop) box.scrollTop = row.offsetTop;
+    else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight)
+      box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
+  }, [focusId]);
 
   if (rows.length === 0) return null;
 
@@ -101,12 +125,14 @@ export default function SeriesTable({
         <Box />
       </Box>
 
+      <Box ref={scrollRef} sx={{ maxHeight: ROWS_MAX_HEIGHT, overflowY: 'auto', position: 'relative' }}>
       {rows.map((row) => {
         const overridden = !!row.panelUnit && row.unit !== row.panelUnit;
         const scaled = !!row.displayUnit && row.displayUnit !== unitText(row.unit);
         return (
           <Box
             key={row.id}
+            data-series-id={row.id}
             onMouseEnter={() => onHoverRow?.(row.id)}
             onMouseLeave={() => onHoverRow?.(null)}
             sx={{
@@ -118,7 +144,8 @@ export default function SeriesTable({
               py: '3px',
               borderBottom: `1px solid ${theme.grid}`,
               opacity: row.hidden ? 0.35 : 1,
-              '&:hover': { bgcolor: theme.hover },
+              bgcolor: row.id === focusId ? theme.selectedBg : undefined,
+              '&:hover': { bgcolor: row.id === focusId ? theme.selectedBg : theme.hover },
             }}
           >
             {/* swatch — click toggles the trace */}
@@ -264,6 +291,7 @@ export default function SeriesTable({
           </Box>
         );
       })}
+      </Box>
 
       {picker && onUpdateUnit && (
         <UnitPicker

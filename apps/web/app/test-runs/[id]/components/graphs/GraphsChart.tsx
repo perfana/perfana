@@ -2,7 +2,7 @@
 
 import type { PlotTrace } from './types/chart.types';
 import type { Config, Data, Layout } from 'plotly.js';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Box, Typography, useTheme } from '@mui/material';
 
 import { GraphsChartProps, SeriesConfig } from './types';
@@ -20,7 +20,7 @@ import type { RunComment } from '@/lib/test-run-comments';
 import { seriesRowName } from '@/lib/aggregated-perf-series';
 
 import Plot from '@/components/ResponsivePlot';
-import { AnalystChartCard, ChartActions, PillButton, SeriesTable, type SeriesRow } from '@/components/charts';
+import { AnalystChartCard, ChartActions, PillButton, SeriesTable, useSeriesFocus, type SeriesRow } from '@/components/charts';
 import {
   EMPTY,
   MONO,
@@ -38,7 +38,7 @@ import {
   windowStats,
   type AxisGroup,
 } from '@/lib/charts';
-import { dimOtherTraces, type PlotlyGraphDiv } from '@/lib/plotly';
+import { focusTraces, type PlotlyGraphDiv } from '@/lib/plotly';
 
 /**
  * GraphsChart — the Analyst chart card for the Graphs builder.
@@ -88,7 +88,6 @@ export default function GraphsChart({
   // list, which is every dashboard on the system, on each pointer move across the chart.
   const closeCascade = useCallback(() => setCascadeOpen(false), []);
   const cascadePanel = useMemo(() => cascade?.(closeCascade), [cascade, closeCascade]);
-  const graphRef = useRef<HTMLElement | null>(null);
   // The actions live in the header, outside the plot, so they need a re-render when
   // the graph div appears — a ref alone would leave them permanently disabled.
   const [graphEl, setGraphEl] = useState<PlotlyGraphDiv | null>(null);
@@ -284,15 +283,13 @@ export default function GraphsChart({
     [onZoomRange, plot, zoomed],
   );
 
-  const onHoverRow = useCallback(
-    (seriesId: string | null) => {
-      const gd = graphRef.current;
-      if (!gd || !plot) return;
-      const index = seriesId === null ? null : plot.traceIndexOf.get(seriesId) ?? null;
-      dimOtherTraces(gd, plot.traces.length, index);
-    },
-    [plot],
-  );
+  const traceIds = useMemo(() => {
+    const ids: string[] = [];
+    plot?.traceIndexOf.forEach((index, id) => { ids[index] = id; });
+    return ids;
+  }, [plot]);
+  const { focusId, focusIndex, chartFocusId, onHoverRow } = useSeriesFocus(graphEl, traceIds);
+  const traces = useMemo(() => (plot ? focusTraces(plot.traces, focusIndex) : []), [plot, focusIndex]);
 
   const markerMode = markerDraftTime !== null;
   // Only marker mode follows the cursor; depending on cursorIndex otherwise re-ran Plotly.react on
@@ -343,15 +340,13 @@ export default function GraphsChart({
     <ChartEmptyState variant="no-data" />
   ) : (
     <Plot
-      data={plot.traces as unknown as Data[]}
+      data={traces as unknown as Data[]}
       layout={layout as unknown as Partial<Layout>}
       config={plot.config as unknown as Partial<Config>}
       style={{ width: '100%', height: `${(plot.layout.height as number) ?? SIZE.overlayHeight}px` }}
       onInitialized={(_fig, gd) => {
-        graphRef.current = gd as unknown as HTMLElement;
         setGraphEl(gd as unknown as PlotlyGraphDiv);
       }}
-      onUpdate={(_fig, gd) => { graphRef.current = gd as unknown as HTMLElement; }}
       // The plot unmounts when the chart empties, and a purged div exports a blank image.
       onPurge={() => setGraphEl(null)}
       onHover={(e) => setCursorIndex(Number(e.points?.[0]?.x ?? NaN))}
@@ -379,6 +374,7 @@ export default function GraphsChart({
           ? fmtClock(plot.sortedTimestamps[cursorIndex])
           : ''
       }
+      cursorSeries={chartFocusId ? rows.find((r) => r.id === chartFocusId) : undefined}
       axisMode={onAxisModeChange ? axisMode : undefined}
       onAxisModeChange={onAxisModeChange}
       viewToggle={
@@ -462,6 +458,7 @@ export default function GraphsChart({
           onToggleVisibility={onToggleSeriesVisibility}
           onRemove={onRemoveSeries}
           onHoverRow={onHoverRow}
+          focusId={focusId}
         />
       }
     >

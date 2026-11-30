@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.117] - 2026-11-30
+
+### Fixed
+- **Hovering a chart with many series now shows which line you are on, even when its row is off screen.** On the Graphs, Trends and Compare cards the line nearest the pointer stays bright while the others fade, its name and value appear in the card header beside the time, and its row in the series table is highlighted and scrolled into view. The series table scrolls inside its own box past about ten rows, so the chart and the table fit on one screen. The table's cursor column used to be the only hover readout, and with dozens of series the row for the hovered line sat below the screen; scrolling to it moved the chart away.
+
 ## [0.2.97.116] - 2026-11-30
 
 ### Changed
