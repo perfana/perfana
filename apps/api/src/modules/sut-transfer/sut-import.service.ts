@@ -134,6 +134,8 @@ export class SutImportService {
     const droppedCounts: Record<string, number> = {};
     // (table, scope) pairs already cleared this import — see SERIAL_ID_SCOPE_COLUMN.
     const purgedScopes = new Set<string>();
+    // Bundle tracing_instances id -> the local id that holds its label, when they differ.
+    const tracingRemap = new Map<string, string>();
     const importedAt = new Date().toISOString();
 
     // Read the manifest first (line 1) so we can run the conflict check before writing.
@@ -203,6 +205,7 @@ export class SutImportService {
             currentTable,
             batch,
             purgedScopes,
+            tracingRemap,
           );
           rowCounts[currentTable] = (rowCounts[currentTable] ?? 0) + inserted;
           const skipped = batch.length - inserted - dropped;
@@ -276,6 +279,7 @@ export class SutImportService {
     table: string,
     rows: Record<string, unknown>[],
     purgedScopes: Set<string>,
+    tracingRemap: Map<string, string>,
   ): Promise<{ inserted: number; dropped: number }> {
     // Postgres reconstructs each row (jsonb/array/timestamp types) from JSON.
     // DO NOTHING on every table (not just the shared ones) is what makes a re-import a no-op
@@ -308,6 +312,23 @@ export class SutImportService {
 
     if (PURGE_BY_RUN_TABLES.has(table)) {
       await this.purgeRunScopes(manager, table, toInsert, purgedScopes);
+    }
+
+    if (table === 'tracing_instances') {
+      const inserted = await this.writeRows(manager, table, toInsert);
+      await this.resolveTracingInstances(manager, toInsert, tracingRemap);
+      return { inserted, dropped };
+    }
+    if (table === 'tracing_services') {
+      // Point each service at the instance that is actually here, then drop the ones whose instance
+      // is not: a bundle exported before tracing_instances travelled carries none.
+      const remapped = toInsert.map((r) => {
+        const local = tracingRemap.get(String(r.tracing_instance_id));
+        return local ? { ...r, tracing_instance_id: local } : r;
+      });
+      const kept = await this.dropRowsMissingParent(manager, table, remapped, 'tracing_instance_id', 'tracing_instances',
+        'their tracing instance is not in the bundle or here; re-export the SUT with the current version, or add the instance first.');
+      return { inserted: kept.length > 0 ? await this.writeRows(manager, table, kept) : 0, dropped: dropped + remapped.length - kept.length };
     }
 
     if (table === COMMENTS_TABLE) return this.insertComments(manager, toInsert);
@@ -501,6 +522,32 @@ export class SutImportService {
       );
     }
     return kept;
+  }
+
+  /**
+   * `tracing_instances.label` is UNIQUE, and an unqualified ON CONFLICT DO NOTHING arbitrates on it:
+   * a bundle instance whose label is already held here under another id is skipped, and services
+   * pointing at the bundle id would FK-violate. Record the local id holding that label instead.
+   */
+  private async resolveTracingInstances(
+    manager: EntityManager,
+    rows: Record<string, unknown>[],
+    tracingRemap: Map<string, string>,
+  ): Promise<void> {
+    const labels = rows.map((r) => r.label).filter((v): v is string => typeof v === 'string');
+    if (labels.length === 0) return;
+    const local: Array<{ id: string; label: string }> = await manager.query(
+      `SELECT id::text AS id, label FROM tracing_instances WHERE label = ANY($1::text[])`,
+      [labels],
+    );
+    const byLabel = new Map(local.map((l) => [l.label, l.id]));
+    for (const r of rows) {
+      const here = byLabel.get(String(r.label));
+      if (here && here !== String(r.id)) {
+        tracingRemap.set(String(r.id), here);
+        this.logger.warn(`Tracing instance "${String(r.label)}" already exists here as ${here}; its services use that one.`);
+      }
+    }
   }
 
   // Drop rows whose FK column points at a parent row absent from the target — used

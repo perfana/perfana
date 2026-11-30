@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.119] - 2026-11-30
+
+### Fixed
+- **Importing a SUT that has a tracing service no longer fails.** The export left out the tracing instance a tracing service points at, so the import stopped with a foreign key violation on `tracing_services` and wrote nothing. The instance now travels in the bundle; when this environment already has an instance with the same label, the service uses that one. A bundle exported before this fix still imports, without its tracing services (logged as dropped); re-export it to bring them along.
+
 ## [0.2.97.118] - 2026-11-30
 
 ### Fixed

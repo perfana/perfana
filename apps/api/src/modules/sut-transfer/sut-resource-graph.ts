@@ -87,6 +87,14 @@ export const SUT_RESOURCES: SutResource[] = [
                   UNION
                   SELECT loki_config_id FROM loki_queries WHERE system_under_test_id = $1
                 )` },
+  // tracing_services.tracing_instance_id is a NOT NULL FK here (ON DELETE CASCADE). Without the
+  // instance in the bundle a SUT with a tracing service FK-violates the whole import. Shared, like
+  // grafana_instances: not removed by the SUT delete cascade. No credentials, only URLs and flags.
+  // label is UNIQUE, so an instance already here under another id loses ON CONFLICT; the importer
+  // then points the service at that local instance (see resolveTracingInstances).
+  { table: 'tracing_instances', filter: 'byReference', group: 'shared',
+    customSql: `SELECT row_to_json(t) AS r FROM tracing_instances t
+                WHERE t.id IN (SELECT tracing_instance_id FROM tracing_services WHERE system_under_test_id = $1)` },
   // generated_reports.template_id → report_templates(id): a report that still has its
   // template needs it in the bundle or the import FK-violates (NULL once the template
   // is deleted, which IN simply never matches). Templates

@@ -10,7 +10,7 @@ describe('SUT_RESOURCES', () => {
     // If you add a table to the delete cascade, add it here too.
     const expected = [
       'pyroscope_instances', 'grafana_instances', 'grafana_dashboards', 'dynatrace_configs',
-      'report_templates',
+      'report_templates', 'tracing_instances',
       'systems_under_test', 'metrics_sources', 'test_runs', 'application_dashboards',
       'benchmarks', 'expected_config_changes', 'events', 'tracing_services',
       'deep_links', 'notification_channels', 'dynatrace_entity_mappings',
@@ -55,6 +55,8 @@ describe('SUT_RESOURCES', () => {
     expect(idx('loki_configs')).toBeLessThan(idx('loki_stream_mappings'));
     expect(idx('loki_configs')).toBeLessThan(idx('loki_queries'));
     expect(idx('application_dashboards')).toBeLessThan(idx('ds_control_group_statistics'));
+    // tracing_instances is the NOT NULL FK parent of tracing_services.tracing_instance_id.
+    expect(idx('tracing_instances')).toBeLessThan(idx('tracing_services'));
     // report_templates is the NOT NULL FK parent of generated_reports.template_id.
     expect(idx('report_templates')).toBeLessThan(idx('generated_reports'));
   });
