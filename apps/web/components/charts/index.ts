@@ -9,3 +9,4 @@ export { default as UnitPicker } from './UnitPicker';
  * the Analyst standard's name for it, so a card imports its whole chart kit from one place.
  */
 export { SeriesCascadePanel } from '@/app/test-runs/[id]/components/shared/MetricSeriesCascade';
+export { useSeriesFocus } from './useSeriesFocus';

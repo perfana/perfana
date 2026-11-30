@@ -99,7 +99,9 @@ it('caps the cursor readout and keeps it on one line, so it cannot push the titl
   );
 
   const readout = screen.getByText(/WEBSHOP-acc-loadTest-00021/);
-  expect(readout).toHaveStyle({ maxWidth: '55%', minWidth: '72px', whiteSpace: 'nowrap' });
+  // The cap sits on the readout's group, which also holds the focused series.
+  expect(readout.parentElement).toHaveStyle({ maxWidth: '55%', minWidth: '72px' });
+  expect(readout).toHaveStyle({ whiteSpace: 'nowrap' });
   // Capped and nowrap is only half of it: the overflow has to be elided rather than spill.
   expect(readout).toHaveStyle({ overflow: 'hidden', textOverflow: 'ellipsis' });
   // The title keeps its own line and is still readable beside it.

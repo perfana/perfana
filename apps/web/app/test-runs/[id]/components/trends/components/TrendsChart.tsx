@@ -1,13 +1,13 @@
 'use client';
 
 import type { Config, Data, Layout } from 'plotly.js';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Box, Typography, CircularProgress, Button, useTheme } from '@mui/material';
 import Plot from '@/components/ResponsivePlot';
 import { RunMeta, TrendsSeries } from '../types';
-import { AnalystChartCard, ChartActions, SeriesTable, type SeriesRow } from '@/components/charts';
+import { AnalystChartCard, ChartActions, SeriesTable, useSeriesFocus, type SeriesRow } from '@/components/charts';
 import { SIZE, chartTheme } from '@/lib/charts';
-import { dimOtherTraces, type PlotlyGraphDiv } from '@/lib/plotly';
+import { focusTraces, type PlotlyGraphDiv } from '@/lib/plotly';
 
 interface TrendsChartProps {
   addedSeries: TrendsSeries[];
@@ -79,7 +79,6 @@ export function TrendsChart({
   const mode = useTheme().palette.mode === 'dark' ? 'dark' : 'light';
   const theme = chartTheme(mode);
   const [cascadeOpen, setCascadeOpen] = useState(false);
-  const graphRef = useRef<HTMLElement | null>(null);
   // The actions live in the header, outside the plot, so they need a re-render when the
   // graph div appears: a ref alone would leave them permanently disabled.
   const [graphEl, setGraphEl] = useState<PlotlyGraphDiv | null>(null);
@@ -98,13 +97,13 @@ export function TrendsChart({
     .filter(Boolean)
     .join(' · ');
 
-  const onHoverRow = useCallback(
-    (seriesId: string | null) => {
-      const index = seriesId === null ? null : traceIndexOf.get(seriesId) ?? null;
-      dimOtherTraces(graphRef.current, plotData.length, index);
-    },
-    [plotData.length, traceIndexOf],
-  );
+  const traceIds = useMemo(() => {
+    const ids: string[] = [];
+    traceIndexOf.forEach((index, id) => { ids[index] = id; });
+    return ids;
+  }, [traceIndexOf]);
+  const { focusId, focusIndex, chartFocusId, onHoverRow } = useSeriesFocus(graphEl, traceIds);
+  const traces = useMemo(() => focusTraces(plotData as object[], focusIndex), [plotData, focusIndex]);
 
   const body = addedSeries.length === 0 ? (
     <ChartPlaceholder>
@@ -128,7 +127,7 @@ export function TrendsChart({
     </ChartPlaceholder>
   ) : (
     <Plot
-      data={plotData as Data[]}
+      data={traces as Data[]}
       layout={plotLayout as Partial<Layout>}
       config={plotConfig as Partial<Config>}
       useResizeHandler
@@ -137,10 +136,8 @@ export function TrendsChart({
         height: `${((plotLayout as { height?: number }).height ?? SIZE.trendsHeight)}px`,
       }}
       onInitialized={(_fig, gd) => {
-        graphRef.current = gd as unknown as HTMLElement;
         setGraphEl(gd as unknown as PlotlyGraphDiv);
       }}
-      onUpdate={(_fig, gd) => { graphRef.current = gd as unknown as HTMLElement; }}
       // The plot unmounts when the chart empties or reloads, and a purged div exports blank.
       onPurge={() => setGraphEl(null)}
       onHover={(e) => onCursorChange(Number(e.points?.[0]?.x ?? NaN))}
@@ -158,6 +155,7 @@ export function TrendsChart({
       title={title}
       subtitle={`${runIds.length} ${runIds.length === 1 ? 'run' : 'runs'}`}
       cursor={cursorText}
+      cursorSeries={chartFocusId ? rows.find((r) => r.id === chartFocusId) : undefined}
       lanesNote={lanesNote}
       actions={
         <>
@@ -189,6 +187,7 @@ export function TrendsChart({
           onToggleVisibility={onToggleSeriesVisibility}
           onRemove={onRemoveSeries}
           onHoverRow={onHoverRow}
+          focusId={focusId}
         />
       }
     >
