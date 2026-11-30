@@ -654,9 +654,9 @@ rewrites raw names to a group name with `applySeriesGrouping` (`@perfana/shared/
      metric name containing a colon (`pod: api (count)`, `api, class: com.example.…` — most Prometheus
      legends) arrived truncated, matched nothing, and fell back to the panel's config. The anomaly
      card showed "Unclassified" (the API resolves correctly) beside a `regression` from the panel's
-     direction; the same loss hit every hand-saved per-series override on such a name. On the
-     2026-11-30 data: 104 of 104 colon-named rows with a metric-level config ignored it, 0 of 34
-     without a colon. `createTempConfigCache` now fills the temp table with one
+     direction; the same loss hit every hand-saved per-series override on such a name. Measured on
+     one local dev dataset (2026-11-30), not production: 104 of 104 colon-named rows with a
+     metric-level config were ignored, 0 of 34 without a colon. `createTempConfigCache` now fills the temp table with one
      `INSERT … SELECT` from `ds_compare_config`, so names never pass through JS; do not
      reintroduce a string key. `adapt-compare-config-metric-names.test.ts` runs the real fill and
      join against the local database (mutation-verified). Stored results change on re-evaluate.
