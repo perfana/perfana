@@ -21,7 +21,7 @@ Four things to know before touching this path:
 
 5. **A timeout in `control-group-statistics` is not always a missing sketch.** The org-scope filter used to be two `IN (SELECT … WHERE organization_id = tr.organization_id)` subqueries correlated on a `test_runs` join. Correlated subqueries cannot be pulled up into a semi-join, so the planner emitted `Join Filter: ((SubPlan 1) OR (SubPlan 2))` — a seq scan of `application_dashboards` plus a sort+unique over `dynatrace_queries` — re-run for **every** `ds_metrics` row. 2.9 M rows × 163 dashboards ≈ 473 M subplan row evaluations. Fixed in v0.2.93.1 by resolving the org once into a `scoped_dashboards` CTE (17.8 s → 3.2 s on the legacy path, 751 ms → 315 ms on the fast path, byte-identical output). Keep it uncorrelated; both `organization_id` columns are NOT NULL, so the old `OR … IS NULL` arms were dead. On a deploy whose DB role lacks `BYPASSRLS` this shape is far worse still, because each of those rows also invokes the PL/pgSQL `can_access_resource` policy — the giveaway in the error is `where: 'PL/pgSQL function can_access_resource(uuid,uuid,text)'`.
 
-   The same planner failure recurs in a second disguise: an **OR between two `IN` subqueries** on the dashboard filter. An OR of two subqueries cannot be pulled up into a semi-join either, so the planner emits `Filter: ((hashed SubPlan 1) OR (hashed SubPlan 2))` and re-evaluates it per candidate row. Three sites are known, all now fixed — the control-group aggregation above, `buildValidDashboardFilterSQL()` in `apps/worker/src/pipelines/helpers/adapt/control-group-processor.ts` (single caller `results-processor.ts:135`), and the empty-control-group probe in `apps/worker/src/pipelines/helpers/adapt/adapt-validator.ts`; the latter two sat on the ADAPT insert path at 102 s and 5.2 M buffer hits. Write a new one as a single `IN` over a `UNION` of the two id sets, with a `WHERE application_dashboard_id IS NOT NULL` arm on the `dynatrace_queries` side (or as a MATERIALIZED CTE where the query owns its own CTE list). The plan then goes from that `Filter` over a full scan to a `Hash Join` over `Index Only Scan using uniq_ds_metric_statistics`, and the two dashboard-id sets are provably the same — a FULL JOIN of old against new returns 0 differing rows.
+   The same planner failure recurs in a second disguise: an **OR between two `IN` subqueries** on the dashboard filter. An OR of two subqueries cannot be pulled up into a semi-join either, so the planner emits `Filter: ((hashed SubPlan 1) OR (hashed SubPlan 2))` and re-evaluates it per candidate row. Three sites are known, all now fixed — the control-group aggregation above, `buildValidDashboardFilterSQL()` in `apps/worker/src/pipelines/helpers/adapt/control-group-processor.ts` (single caller `ResultsProcessor.processAdaptResults` in `results-processor.ts`), and the empty-control-group probe in `apps/worker/src/pipelines/helpers/adapt/adapt-validator.ts`; the latter two sat on the ADAPT insert path at 102 s and 5.2 M buffer hits. Write a new one as a single `IN` over a `UNION` of the two id sets, with a `WHERE application_dashboard_id IS NOT NULL` arm on the `dynatrace_queries` side (or as a MATERIALIZED CTE where the query owns its own CTE list). The plan then goes from that `Filter` over a full scan to a `Hash Join` over `Index Only Scan using uniq_ds_metric_statistics`, and the two dashboard-id sets are provably the same — a FULL JOIN of old against new returns 0 differing rows.
 
 6. **`ds_metrics` is compressed with `compress_segmentby = 'test_run_id'`, so anything that touches it per-group is a trap — and the write side is worse than the read side.** A compressed chunk holds one segment per run; nothing below `test_run_id` can be pushed into it. Compression starts at 2 days (migration 1805, v0.2.95.18; 7 days before that) and every run the sketch backfill visits is older than that, so this is the backfill's normal path, not an edge case. A dev database — where chunks are typically uncompressed — will never show either half. Both were fixed in v0.2.93.2:
 
@@ -648,6 +648,18 @@ rewrites raw names to a group name with `applySeriesGrouping` (`@perfana/shared/
      unclassified metric's change lands in `difference_count`. `avg` and `max` do NOT move with the
      replica count and deliberately get no row, so they inherit the panel's classification and a
      genuine regression in either still flags the run — which is the point of grouping.
+
+     **Until the fix below, ADAPT never saw those rows.** `CompareConfigCache` carried every
+     config through a JS Map keyed `dashboard:panel:metric` and split the key back on `:`, so a
+     metric name containing a colon (`pod: api (count)`, `api, class: com.example.…` — most Prometheus
+     legends) arrived truncated, matched nothing, and fell back to the panel's config. The anomaly
+     card showed "Unclassified" (the API resolves correctly) beside a `regression` from the panel's
+     direction; the same loss hit every hand-saved per-series override on such a name. Measured on
+     one local dev dataset (2026-11-30), not production: 104 of 104 colon-named rows with a
+     metric-level config were ignored, 0 of 34 without a colon. `createTempConfigCache` now fills the temp table with one
+     `INSERT … SELECT` from `ds_compare_config`, so names never pass through JS; do not
+     reintroduce a string key. `adapt-compare-config-metric-names.test.ts` runs the real fill and
+     join against the local database (mutation-verified). Stored results change on re-evaluate.
    - **Those rows are stamped `created_by`/`updated_by = 'worker-pipeline'` and carry
      `config_data.source = SERIES_GROUPING_DERIVED_SOURCE`.** The stamp is provenance, not a gate:
      the anomaly card's save rebuilds `config_data` from scratch, so one edit erases the marker.
@@ -856,8 +868,8 @@ things about it:
   step for no gain. **The roll-up dashboard's `All aggregated.<code>` series carry no config of
   their own** — the write is gated on `scenarioName !== ALL_AGGREGATED_SCENARIO` (item 3
   above). **That is not the same as ADAPT skipping them, and the difference is load-bearing:**
-  `buildCompareConfigCache` seeds a `'default'` entry unconditionally
-  (`compare-config-cache.ts:256`), so they resolve to `DEFAULT_COMPARE_CONFIG` and *are*
+  the `with_compare_config` CTE's `COALESCE` ends in a fallback bound from
+  `getDefaultCompareConfig()`, so they resolve to `DEFAULT_COMPARE_CONFIG` and *are*
   evaluated. They read `incomparable` because that default carries no `minSampleCount`, so the
   floor falls back to `ADAPT_MIN_SAMPLE_COUNT` (default **2**) while these panels hold exactly
   one point per run. Set it to **1** — the value this very file passes as
@@ -1001,9 +1013,9 @@ compare config on it was built against that shape. These three are the time seri
   as the same breakdown over time, so a rename on one side silently stops matching the other.
 - **304's roll-up gets a compare config, unlike every other processor's — an UNCLASSIFIED one,
   and that word is the run verdict.** Elsewhere the roll-up is left configless, and the thing
-  that actually keeps it harmless is NOT the missing row: `buildCompareConfigCache` seeds a
-  `'default'` entry unconditionally, so a configless series resolves to
-  `DEFAULT_COMPARE_CONFIG` and IS evaluated. What makes that benign is `higherIsBetter: null`
+  that actually keeps it harmless is NOT the missing row: the `with_compare_config` CTE's
+  `COALESCE` ends in a fallback bound from `getDefaultCompareConfig()`, so a configless series
+  resolves to `DEFAULT_COMPARE_CONFIG` and IS evaluated. What makes that benign is `higherIsBetter: null`
   — `buildConclusionLogic` (`adapt/results/sql-fragments.ts`) emits `'regression'` only under
   `= true` or `= false`, and `buildConclusionSQL` flips a run on `regression_count > 0` while
   `increase`/`decrease` land in `difference_count`. 301-303's roll-up is doubly safe: one point

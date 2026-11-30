@@ -150,8 +150,8 @@ Six things not to undo:
   shifts, so trending it would fail runs in which no individual transaction regressed. The
   exception is panel 304 (v0.2.97.19), which writes an **unclassified** panel-level row for the
   roll-up (`createDsCompareConfigRecordPanelLevelNoClassification`). A configless series is not
-  actually unevaluated — `buildCompareConfigCache` seeds a `'default'` entry, so it resolves to
-  `DEFAULT_COMPARE_CONFIG` — and what keeps 301-303's roll-up harmless is their one point per
+  actually unevaluated — the `with_compare_config` CTE's `COALESCE` falls back to
+  `DEFAULT_COMPARE_CONFIG` (bound from `getDefaultCompareConfig()`) — and what keeps 301-303's roll-up harmless is their one point per
   run tripping the sample floor. 304's zero-filled series clear that floor, so the missing
   classification (`higherIsBetter: null`, which `buildConclusionLogic` never turns into a
   `regression`) is the only thing keeping it out of the run verdict, and the row also pins the
