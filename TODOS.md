@@ -2405,8 +2405,10 @@ no-op belt-and-braces rather than the fix. Note what is ALREADY known: indexing 
 *not* speed up the join itself — measured 150 ms vs 176 ms on a standalone repro, the planner
 hash-joins it fine either way. The open question is only whether it changes the COST ESTIMATE,
 which was never tested. Three of the four joins are also dead on current data (metric-level and
-dashboard-level configs are 0 rows, and `cfg_global` can never match because
-`createTempConfigCache` skips the `global` and `default` keys) — worth deleting regardless.
+dashboard-level configs are 0 rows, and `cfg_dashboard` / `cfg_global` can never match because
+`ds_compare_config.panel_id` and `application_dashboard_id` are NOT NULL; since v0.2.97.122
+`createTempConfigCache` copies rows as stored rather than skipping a `global` key) — worth deleting
+regardless.
 
 ### The ADAPT upsert rewrites every result row even when nothing changed
 
