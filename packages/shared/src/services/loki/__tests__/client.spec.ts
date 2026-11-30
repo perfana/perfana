@@ -15,6 +15,7 @@ import {
   lokiExploreUrl,
   lokiPanelPoints,
   lokiPatterns,
+  lokiSeriesBase,
   LokiError,
   normalizeLevel,
   parseAggregation,
@@ -130,6 +131,29 @@ describe('buildMetricExpr', () => {
   it('refuses an unknown aggregation and an invalid split label', () => {
     expect(() => parseAggregation('stddev(x)')).toThrow(LokiError);
     expect(() => buildMetricExpr(shop, { logql: '$entities', bucketSeconds: 60, splitBy: 'a-b' })).toThrow(/split-by/);
+    // Value: protects=the connection's service label is checked like splitBy before it reaches `sum by (...)`, so it cannot inject grouping/closing parens into LogQL; fails_when=the serviceLabel LABEL_NAME_RE check is dropped or loosened; why_new=the service label joined the grouping on this branch; seam=none; no_claim=how Loki itself parses the refused expression
+    expect(() => buildMetricExpr(shop, { logql: '$entities', bucketSeconds: 60, serviceLabel: 'a-b' })).toThrow(LokiError);
+    expect(() => buildMetricExpr(shop, { logql: '$entities', bucketSeconds: 60, serviceLabel: 'x) or (y' })).toThrow(/service label/);
+  });
+
+  it('adds the service label to the grouping once, so every series names its application', () => {
+    expect(buildMetricExpr(shop, { logql: '$entities', splitBy: 'level', bucketSeconds: 60, serviceLabel: 'app' }))
+      .toBe('sum by (level, app) (count_over_time({app="shop"} [60s]))');
+    expect(buildMetricExpr(shop, { logql: '$entities', bucketSeconds: 60, serviceLabel: 'app' }))
+      .toBe('sum by (app) (count_over_time({app="shop"} [60s]))');
+    expect(buildMetricExpr(shop, { logql: '$entities', splitBy: 'app', bucketSeconds: 60, serviceLabel: 'app' }))
+      .toBe('sum by (app) (count_over_time({app="shop"} [60s]))');
+    expect(buildMetricExpr(shop, { logql: '$entities | json', bucketSeconds: 60, aggregation: 'avg(ms)', serviceLabel: 'app' }))
+      .toBe('avg_over_time({app="shop"} | json | unwrap ms | __error__="" [60s]) by (app)');
+  });
+
+  it('counts lines per level for error_rate, with the level parser straight after the selector', () => {
+    expect(buildMetricExpr(shop, { logql: '$entities |= "GET"', splitBy: 'app', bucketSeconds: 60, aggregation: 'error_rate', levelLabel: 'level', levelParser: 'json' }))
+      .toBe('sum by (app, level) (count_over_time({app="shop"} | json |= "GET" [60s]))');
+    expect(buildMetricExpr(shop, { logql: '$entities', splitBy: 'app', bucketSeconds: 60, aggregation: 'error_rate', levelLabel: 'detected_level', levelParser: 'none' }))
+      .toBe('sum by (app, detected_level) (count_over_time({app="shop"} [60s]))');
+    expect(parseAggregation('error_rate')).toEqual({ kind: 'error_rate', combine: null });
+    expect(() => buildMetricExpr(shop, { logql: '$entities', bucketSeconds: 60, aggregation: 'error_rate' })).toThrow(/level label/);
   });
 });
 
@@ -162,12 +186,13 @@ describe('lokiPanelPoints', () => {
   const to = new Date('2026-11-27T10:03:00Z');
   const t = (m: number) => Date.parse('2026-11-27T10:00:00Z') + m * 60_000;
 
-  it('sums one series across mappings, moves samples to the bucket start, and zero-fills counts', async () => {
+  it('sums one application\'s series across mappings, moves samples to the bucket start, and zero-fills counts', async () => {
     const fetchImpl = jest.fn()
-      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ level: 'error' }, [[t(1), 2]])] } } }))
-      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ level: 'error' }, [[t(1), 3]])] } } }));
-    const r = await lokiPanelPoints(conn, { logql: '$entities', splitBy: 'level', panelTitle: 'x' }, [shop, db], from, to, 60, undefined, { fetchImpl });
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ level: 'error', app: 'api' }, [[t(1), 2]])] } } }))
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ level: 'error', app: 'api' }, [[t(1), 3]])] } } }));
+    const r = await lokiPanelPoints(conn, { logql: '$entities', splitBy: 'level', panelTitle: 'x', serviceLabel: 'app' }, [shop, db], from, to, 60, undefined, { fetchImpl });
     expect(r.exprs).toHaveLength(2);
+    expect(new Set(r.points.map((p) => p.series))).toEqual(new Set(['api / error']));
     const byTime = Object.fromEntries(r.points.map((p) => [p.time.toISOString(), p.value]));
     expect(byTime).toEqual({
       '2026-11-27T10:00:00.000Z': 5,
@@ -180,32 +205,152 @@ describe('lokiPanelPoints', () => {
     expect(JSON.parse(init.body).queries[0]).toMatchObject({ datasource: { type: 'loki', uid: 'loki' }, queryType: 'range', step: '60s' });
   });
 
-  it('keeps avg series apart per mapping, since averages do not add', async () => {
+  const totalsOf = (points: Array<{ series: string; value: number }>) => {
+    const totals: Record<string, number> = {};
+    for (const p of points) totals[p.series] = (totals[p.series] ?? 0) + p.value;
+    return totals;
+  };
+
+  it('keeps each mapping\'s series apart as <application> / <split value>', async () => {
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ level: 'error' }, [[t(1), 2]]), seriesFrame({ level: 'info' }, [[t(1), 8]])] } } }))
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ level: 'error' }, [[t(1), 3]])] } } }));
+    const r = await lokiPanelPoints(conn, { logql: '$entities', splitBy: 'level', panelTitle: 'x', serviceLabel: 'app' }, [shop, db], from, to, 60, undefined, { fetchImpl });
+    // The series carry no app label here, so each mapping's own app="..." matcher names it.
+    expect(totalsOf(r.points)).toEqual({ 'shop / error': 2, 'shop / info': 8, 'db / error': 3 });
+    expect(r.exprs).toEqual([
+      'sum by (level, app) (count_over_time({app="shop"} [60s]))',
+      'sum by (level, app) (count_over_time({app="db"} [60s]))',
+    ]);
+  });
+
+  it('names a series by its own service-label value, and a mapping with no service matcher by its matchers', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(jsonResponse({ results: { A: { frames: [
+      seriesFrame({ level: 'error', service_name: 'checkout' }, [[t(1), 4]]),
+      seriesFrame({ level: 'error' }, [[t(1), 1]]),
+    ] } } }));
+    const r = await lokiPanelPoints(conn, { logql: '$entities', splitBy: 'level', panelTitle: 'x' }, [shop], from, to, 60, undefined, { fetchImpl });
+    expect(totalsOf(r.points)).toEqual({ 'checkout / error': 4, 'app="shop" / error': 1 });
+    expect(r.exprs[0]).toBe('sum by (level, service_name) (count_over_time({app="shop"} [60s]))');
+  });
+
+  it('keeps the plain split value for a panel split by the service label itself', async () => {
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ app: 'shop' }, [[t(1), 2]])] } } }))
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ app: 'db' }, [[t(1), 3]])] } } }));
+    const r = await lokiPanelPoints(conn, { logql: '$entities', splitBy: 'app', panelTitle: 'x', serviceLabel: 'app' }, [shop, db], from, to, 60, undefined, { fetchImpl });
+    expect(totalsOf(r.points)).toEqual({ shop: 2, db: 3 });
+    expect(r.exprs[0]).toBe('sum by (app) (count_over_time({app="shop"} [60s]))');
+  });
+
+  it('keeps a split-by-service panel\'s names unchanged when lines lack the label: (none), summed, never the mapping', async () => {
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({}, [[t(1), 2]])] } } }))
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({}, [[t(1), 3]])] } } }));
+    const r = await lokiPanelPoints(conn, { logql: '$entities', splitBy: 'service_name', panelTitle: 'x', serviceLabel: 'service_name' }, [shop, db], from, to, 60, undefined, { fetchImpl });
+    expect(totalsOf(r.points)).toEqual({ '(none)': 5 });
+  });
+
+  it('names an unsplit panel\'s series by the application alone', async () => {
     const fetchImpl = jest.fn()
       .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({}, [[t(1), 10]])] } } }))
       .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({}, [[t(1), 20]])] } } }));
-    const r = await lokiPanelPoints(conn, { logql: '$entities | json', aggregation: 'avg(ms)', panelTitle: 'Latency' }, [shop, db], from, to, 60, undefined, { fetchImpl });
-    expect([...new Set(r.points.map((p) => p.series))].sort()).toEqual(['Latency [app="db"]', 'Latency [app="shop"]']);
+    const r = await lokiPanelPoints(conn, { logql: '$entities | json', aggregation: 'avg(ms)', panelTitle: 'Latency', serviceLabel: 'app' }, [shop, db], from, to, 60, undefined, { fetchImpl });
+    expect(totalsOf(r.points)).toEqual({ shop: 10, db: 20 });
   });
 
-  it('caps series and folds the rest into OTHER for counts', async () => {
-    const frames = ['a', 'b', 'c'].map((lvl, i) => seriesFrame({ level: lvl }, [[t(1), 10 - i]]));
+  it('keeps an avg series of an application two mappings share apart, since averages do not add', async () => {
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ app: 'api' }, [[t(1), 10]])] } } }))
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ app: 'api' }, [[t(1), 20]])] } } }));
+    const r = await lokiPanelPoints(conn, { logql: '$entities | json', aggregation: 'avg(ms)', splitBy: 'route', panelTitle: 'Latency', serviceLabel: 'app' }, [shop, db], from, to, 60, undefined, { fetchImpl });
+    expect(totalsOf(r.points)).toEqual({ 'api / (none)': 10, 'api [app="db"] / (none)': 20 });
+  });
+
+  // Value: protects=an avg panel split BY the service label keeps a second mapping's same-named series apart as `<value> [<its matchers>]`, neither summed nor overwritten; fails_when=the app===null arm of the owner/tag rename is dropped (series merge into one sum) or names it `<value> / ...`; why_new=existing avg case covers only app!==null; seam=none; no_claim=whether Loki would ever return the same service value from two disjoint selectors in practice
+  it('keeps a split-by-service avg series two mappings share apart as <value> [<matchers>]', async () => {
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ app: 'api' }, [[t(1), 10]])] } } }))
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ app: 'api' }, [[t(1), 20]])] } } }));
+    const r = await lokiPanelPoints(conn, { logql: '$entities | json', aggregation: 'avg(ms)', splitBy: 'app', panelTitle: 'Latency', serviceLabel: 'app' }, [shop, db], from, to, 60, undefined, { fetchImpl });
+    expect(totalsOf(r.points)).toEqual({ api: 10, 'api [app="db"]': 20 });
+    expect(r.exprs[1]).toMatch(/ by \(app\)$/); // grouped by the split label once, no second service grouping
+  });
+
+  it('caps after the split, ranking every application\'s series together, and folds the rest into one OTHER', async () => {
+    const frames = [
+      seriesFrame({ app: 'api', level: 'info' }, [[t(1), 10]]),
+      seriesFrame({ app: 'checkout', level: 'info' }, [[t(1), 9]]),
+      seriesFrame({ app: 'api', level: 'error' }, [[t(1), 3]]),
+      seriesFrame({ app: 'checkout', level: 'error' }, [[t(1), 5]]),
+    ];
     const fetchImpl = jest.fn().mockResolvedValue(jsonResponse({ results: { A: { frames } } }));
-    const r = await lokiPanelPoints(conn, { logql: '$entities', splitBy: 'level', panelTitle: 'x', maxSeries: 2 }, [shop], from, to, 60, undefined, { fetchImpl });
-    const totals: Record<string, number> = {};
-    for (const p of r.points) totals[p.series] = (totals[p.series] ?? 0) + p.value;
-    expect(totals).toEqual({ a: 10, b: 9, OTHER: 8 });
-    expect(r.seriesBeforeCap).toBe(3);
+    const r = await lokiPanelPoints(conn, { logql: '$entities', splitBy: 'level', panelTitle: 'x', maxSeries: 2, serviceLabel: 'app' }, [shop], from, to, 60, undefined, { fetchImpl });
+    expect(totalsOf(r.points)).toEqual({ 'api / info': 10, 'checkout / info': 9, OTHER: 8 });
+    expect(r.seriesBeforeCap).toBe(4);
+  });
+
+  // Value: protects=a level panel past its series cap keeps its overflow's error lines readable as errors (`OTHER / error`), so the card's error rate counts them; fails_when=the overflow folds into one OTHER again, whose lines count as lines but never as errors (the error rate reads low once applications x levels pass the cap); why_new=per-application series multiply a level panel's series by the application count; seam=none; no_claim=levelTotals itself (loki.service tests)
+  it('folds a level panel\'s overflow per level, so capped applications\' errors stay errors', async () => {
+    const frames = [
+      seriesFrame({ app: 'api', level: 'info' }, [[t(1), 10]]),
+      seriesFrame({ app: 'checkout', level: 'info' }, [[t(1), 9]]),
+      seriesFrame({ app: 'api', level: 'error' }, [[t(1), 3]]),
+      seriesFrame({ app: 'checkout', level: 'error' }, [[t(1), 5]]),
+      seriesFrame({ app: 'billing', level: 'info' }, [[t(1), 1]]),
+    ];
+    const fetchImpl = jest.fn().mockResolvedValue(jsonResponse({ results: { A: { frames } } }));
+    const r = await lokiPanelPoints(conn, { logql: '$entities', splitBy: 'level', panelTitle: 'x', maxSeries: 2, serviceLabel: 'app', levelLabel: 'level' }, [shop], from, to, 60, undefined, { fetchImpl });
+    const totals = totalsOf(r.points);
+    expect(totals).toEqual({ 'api / info': 10, 'checkout / info': 9, 'OTHER / error': 8, 'OTHER / info': 1 });
+    expect(lokiSeriesBase('OTHER / error')).toBe('error');
+  });
+
+  it('pools error_rate line counts across mappings before dividing: 0 with lines and no errors, no point without lines', async () => {
+    // Bucket 1: shop has 1 error in 10 lines (10%), db 3 in 90 (3.3%): pooled 4 / 100 = 4%, never the mean 6.7%.
+    // Bucket 2: info lines only, so 0. Bucket 3: no lines at all, so no point.
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [
+        seriesFrame({ app: 'api', level: 'ERROR' }, [[t(1), 1]]),
+        seriesFrame({ app: 'api', level: 'info' }, [[t(1), 9], [t(2), 5]]),
+      ] } } }))
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [
+        seriesFrame({ app: 'api', level: 'fatal' }, [[t(1), 3]]),
+        seriesFrame({ app: 'api', level: 'info' }, [[t(1), 87]]),
+      ] } } }));
+    const r = await lokiPanelPoints(conn, { logql: '$entities', aggregation: 'error_rate', splitBy: 'app', panelTitle: 'Error rate by service', serviceLabel: 'app', levelLabel: 'level', levelParser: 'logfmt' }, [shop, db], from, to, 60, undefined, { fetchImpl });
+    expect(r.points).toEqual([
+      { time: new Date('2026-11-27T10:00:00.000Z'), series: 'api', value: 4 },
+      { time: new Date('2026-11-27T10:01:00.000Z'), series: 'api', value: 0 },
+    ]);
+    expect(r.exprs[0]).toBe('sum by (app, level) (count_over_time({app="shop"} | logfmt [60s]))');
+  });
+
+  it('caps error_rate by lines and folds nothing into OTHER', async () => {
+    const frames = [
+      seriesFrame({ app: 'api', level: 'error' }, [[t(1), 1]]),
+      seriesFrame({ app: 'api', level: 'info' }, [[t(1), 99]]),
+      seriesFrame({ app: 'checkout', level: 'error' }, [[t(1), 5]]),
+    ];
+    const fetchImpl = jest.fn().mockResolvedValue(jsonResponse({ results: { A: { frames } } }));
+    const r = await lokiPanelPoints(conn, { logql: '$entities', aggregation: 'error_rate', splitBy: 'app', panelTitle: 'x', maxSeries: 1, serviceLabel: 'app', levelLabel: 'level' }, [shop], from, to, 60, undefined, { fetchImpl });
+    expect(r.points).toEqual([{ time: new Date('2026-11-27T10:00:00.000Z'), series: 'api', value: 1 }]);
   });
 
   // Value: protects=max(f) panels combine one series across mappings by max, and never fold capped series into a summed OTHER; fails_when=combine falls through to addition, or OTHER is built for non-additive aggregations; why_new=only sum/count and avg are covered; seam=none; no_claim=Loki's own max_over_time (mocked fetch)
   it('takes the max across mappings for max(f), and drops capped series rather than summing them into OTHER', async () => {
     const fetchImpl = jest.fn()
-      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ route: 'a' }, [[t(1), 7]]), seriesFrame({ route: 'b' }, [[t(1), 1]])] } } }))
-      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ route: 'a' }, [[t(1), 12]])] } } }));
-    const r = await lokiPanelPoints(conn, { logql: '$entities | json', aggregation: 'max(ms)', splitBy: 'route', panelTitle: 'x', maxSeries: 1 }, [shop, db], from, to, 60, undefined, { fetchImpl });
-    expect(r.points).toEqual([{ time: new Date('2026-11-27T10:00:00.000Z'), series: 'a', value: 12 }]);
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ route: 'a', app: 'api' }, [[t(1), 7]]), seriesFrame({ route: 'b', app: 'api' }, [[t(1), 1]])] } } }))
+      .mockResolvedValueOnce(jsonResponse({ results: { A: { frames: [seriesFrame({ route: 'a', app: 'api' }, [[t(1), 12]])] } } }));
+    const r = await lokiPanelPoints(conn, { logql: '$entities | json', aggregation: 'max(ms)', splitBy: 'route', panelTitle: 'x', maxSeries: 1, serviceLabel: 'app' }, [shop, db], from, to, 60, undefined, { fetchImpl });
+    expect(r.points).toEqual([{ time: new Date('2026-11-27T10:00:00.000Z'), series: 'api / a', value: 12 }]);
     expect(r.seriesBeforeCap).toBe(2);
+  });
+
+  it('reads a series name\'s split value after its application, and an older plain name as it is', () => {
+    expect(lokiSeriesBase('api / error')).toBe('error');
+    expect(lokiSeriesBase('app="shop" / (none)')).toBe('(none)');
+    expect(lokiSeriesBase('error')).toBe('error');
   });
 
   it('turns a query error inside a 200 into a LokiError, marking load refusals retryable', async () => {

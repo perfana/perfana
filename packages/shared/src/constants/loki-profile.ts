@@ -21,4 +21,4 @@ export const LOKI_BENCHMARK_SOURCE = 'loki';
 export const LOKI_DASHBOARD_UID_PATTERN_DEFAULT = '^perfana-loki-';
 
 /** The panels POST /loki/queries/starter creates, and what a profile SLO can target before any exist. */
-export const LOKI_STARTER_PANEL_TITLES = ['Log lines by level', 'Error lines by service', 'Log volume by service'] as const;
+export const LOKI_STARTER_PANEL_TITLES = ['Log lines by level', 'Error lines by service', 'Log volume by service', 'Error rate by service'] as const;
