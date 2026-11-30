@@ -20,7 +20,7 @@ import {
 } from '@mui/material';
 import { Save } from '@mui/icons-material';
 import type { SeriesConfig } from '@/lib/graph-presets';
-import { GraphPresetUtils } from '@/lib/graph-presets';
+import { GraphPresetUtils, PRESET_DESCRIPTION_MAX, PRESET_NAME_MAX } from '@/lib/graph-presets';
 
 interface SaveGraphPresetModalProps {
   open: boolean;
@@ -77,7 +77,8 @@ export default function SaveGraphPresetModal({
   useEffect(() => {
     if (open) {
       // Use defaultName if provided, otherwise auto-generate from series config
-      const suggestedName = defaultName || GraphPresetUtils.generatePresetName(currentSeriesConfig);
+      // A typed chart title has no limit of its own; the API refuses a name past 255.
+      const suggestedName = (defaultName || GraphPresetUtils.generatePresetName(currentSeriesConfig)).slice(0, PRESET_NAME_MAX);
       const suggestedDescription = GraphPresetUtils.generateDescription(currentSeriesConfig);
 
       setFormData({
@@ -113,6 +114,13 @@ export default function SaveGraphPresetModal({
 
     if (!formData.name.trim()) {
       newErrors.name = 'Preset name is required';
+    } else if (formData.name.length > PRESET_NAME_MAX) {
+      newErrors.name = `At most ${PRESET_NAME_MAX} characters`;
+    }
+
+    // The fields stop typing at the limit; this catches a suggested name or a paste.
+    if (formData.description.length > PRESET_DESCRIPTION_MAX) {
+      newErrors.description = `At most ${PRESET_DESCRIPTION_MAX} characters`;
     }
 
     if (formData.series_config.length === 0) {
@@ -185,6 +193,7 @@ export default function SaveGraphPresetModal({
               onChange={(e) => handleInputChange('name', e.target.value)}
               error={!!errors.name}
               helperText={errors.name}
+              inputProps={{ maxLength: PRESET_NAME_MAX }}
               sx={{ mb: 2 }}
               placeholder="e.g., Response Time Analysis"
             />
@@ -197,6 +206,9 @@ export default function SaveGraphPresetModal({
               value={formData.description}
               onChange={(e) => handleInputChange('description', e.target.value)}
               placeholder="Describe what this graph preset is used for..."
+              inputProps={{ maxLength: PRESET_DESCRIPTION_MAX }}
+              error={!!errors.description}
+              helperText={errors.description || `${formData.description.length} / ${PRESET_DESCRIPTION_MAX}`}
             />
           </Box>
 

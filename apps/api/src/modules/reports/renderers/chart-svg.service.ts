@@ -76,6 +76,9 @@ const ANALYSIS_BOUNDARY_COLOR = '#f59e0b';
  * no shrink-wrap, so nothing sizes a rect to the text inside it.
  * `bandPx` / `maxBands`: how coarse the hover bands are. The band markup is the largest
  * part of a chart's bytes, so this is a size budget, not a precision dial.
+ * `maxCells`: how many stacked hover cells a band splits into when the chart has more
+ * series than one readout can name — each cell's readout names the series drawn nearest
+ * it, so pointing low on the plot reads the low lines instead of the first ten.
  */
 /**
  * The band readout's and x axis' clock format. Hoisted because `toLocaleTimeString` builds
@@ -95,6 +98,7 @@ const CURSOR = {
   labelChars: 28,
   bandPx: 22,
   maxBands: 48,
+  maxCells: 4,
 } as const;
 
 /** A series name in a cursor readout, trimmed to keep the box narrower than the chart. */
@@ -483,9 +487,29 @@ export class ChartSvgService {
     // practice by `TREND_PRESET_MAX_RUNS` (graphs-renderer.ts), but that is a caller's
     // constant, and a band carries up to ten readings — 200 runs would be ~300 KB on one
     // chart. No readout beats a report nobody can open.
+    // How many series a readout can name HERE. `maxSeries` is the ceiling; the plot's own
+    // height is the real bound — a full 12-cell box is 158px against the 152px plot of the
+    // `low` quality preset, and `chartHeight` comes from an unvalidated section config. The
+    // box sheds rows into its "+N more" line rather than overhanging the x-axis labels.
+    const maxReadings = Math.max(1, Math.min(
+      CURSOR.maxSeries, Math.floor((chartHeight - 14) / CURSOR.rowHeight) - 2,
+    ));
+    // More series than one readout names: stack the band into cells, each naming the series
+    // drawn nearest it. The first ten in legend order used to be all a reader could ever see
+    // — on a 40-series chart, thirty lines had no value anywhere on the page. Each cell is a
+    // full readout, so the band count shrinks to keep the layer inside the same byte budget.
+    const cellCount = Math.min(
+      CURSOR.maxCells,
+      Math.ceil(lines.length / maxReadings),
+      Math.max(1, Math.floor(chartHeight / (2 * CURSOR.rowHeight))),
+    );
     const bandCount = style.categorical
       ? Math.max(labelSource.length, 1)
-      : Math.min(CURSOR.maxBands, Math.max(6, Math.round(chartWidth / CURSOR.bandPx)));
+      : Math.min(
+        Math.floor((CURSOR.maxBands * 2) / cellCount),
+        CURSOR.maxBands,
+        Math.max(6, Math.round(chartWidth / CURSOR.bandPx)),
+      );
     const bandWidth = style.categorical ? chartWidth / tRange : chartWidth / bandCount;
     const bandStep = tRange / bandCount;
     const bandTimes = style.categorical
@@ -509,13 +533,6 @@ export class ChartSvgService {
     // layer costs one pass over the data instead of a search per band per series.
     const walk = lines.map(() => 0);
     const esc = (text: string) => this.utils.escapeHtml(text);
-    // How many series a readout can name HERE. `maxSeries` is the ceiling; the plot's own
-    // height is the real bound — a full 12-cell box is 158px against the 152px plot of the
-    // `low` quality preset, and `chartHeight` comes from an unvalidated section config. The
-    // box sheds rows into its "+N more" line rather than overhanging the x-axis labels.
-    const maxReadings = Math.max(1, Math.min(
-      CURSOR.maxSeries, Math.floor((chartHeight - 14) / CURSOR.rowHeight) - 2,
-    ));
     // Name and unit are fixed per series; they were being truncated again in every band
     // (480 calls on a 12-series chart). Deliberately NOT escaped here — escaping happens
     // once, at the emit site below, because `charWidth` measures the glyphs the browser
@@ -523,36 +540,26 @@ export class ChartSvgService {
     const seriesLabel = lines.map((line) =>
       truncateLabel(line.series.metricName || line.series.panelTitle || ''));
     const seriesUnit = lines.map((line) => line.axis.unit || line.series.unit || '');
-    const hoverLayer = bandTimes.map((t, bandIdx) => {
-      const readings: Array<{ color: string; text: string }> = [];
-      let hidden = 0;
-      // The point the band is labelled by: a real sample, so `xLabelOf` (a trend's run
-      // label) gets the data point it expects rather than the band's synthetic centre.
-      let anchor: MetricsDataPoint | undefined;
-      lines.forEach((line, li) => {
-        const points = line.series.dataPoints;
-        let i = walk[li]!;
-        while (i + 1 < points.length
-          && Math.abs(points[i + 1]!.time.getTime() - t) <= Math.abs(points[i]!.time.getTime() - t)) i++;
-        walk[li] = i;
-        const dp = points[i];
-        if (!dp || Math.abs(dp.time.getTime() - t) > bandSpan / 2 + bandSlack) return;
-        if (!anchor) anchor = dp;
-        // ponytail: a chart with more series than fits gets a count instead of a 30-line
-        // box taller than the plot. Scrolling is not available to a cursor on an SVG.
-        if (readings.length >= maxReadings) { hidden++; return; }
-        readings.push({
-          color: line.color,
-          text: `${seriesLabel[li]}  ${this.formatValue(dp.value!, seriesUnit[li]!)}`,
-        });
-      });
-      if (readings.length === 0 || !anchor) return '';
-
+    /**
+     * One hover cell: an invisible rect over `[cellTop, cellTop + cellHeight)` of the band,
+     * and the crosshair plus readout it reveals. `centerY` places the box beside the cell it
+     * answers for; null keeps it at the top of the plot.
+     */
+    const cursorCell = (
+      cx: number,
+      bandX: number,
+      cellTop: number,
+      cellHeight: number,
+      head: string,
+      readings: Array<{ color: string; text: string }>,
+      hidden: number,
+      centerY: number | null,
+    ): string => {
       // ONE list, measured and drawn. Sizing the box from one array and filling it from
       // another is how a readout ends up clipped by a word nobody re-measured.
       // Raw text, escaped once when it is written out. See `seriesLabel` above.
       const cells: Array<{ text: string; fill: string }> = [
-        { text: xLabelFor(anchor), fill: CHART_INK.text },
+        { text: head, fill: CHART_INK.text },
         ...readings.map((r) => ({ text: r.text, fill: r.color })),
         ...(hidden > 0 ? [{ text: `+${hidden} more`, fill: CHART_INK.faint }] : []),
       ];
@@ -566,7 +573,6 @@ export class ChartSvgService {
         2 * CURSOR.padding, Math.min(boxWidth, Math.max(chartWidth - CURSOR.padding, 0)),
       );
       const boxHeight = cells.length * CURSOR.rowHeight + 14;
-      const cx = scaleX(t);
       // Flipped to the near side past the midpoint, then clamped: a readout must not run
       // off the plot, and on a narrow chart the clamp is what keeps it on the page.
       const preferred = cx > padding.left + chartWidth / 2
@@ -578,10 +584,10 @@ export class ChartSvgService {
       // A full readout is 12 cells (head + `maxSeries` + the overflow line) = 158px, which
       // is taller than the 152px plot of the `low` quality preset — and `chartHeight` comes
       // from an unvalidated section config, so it can be anything. Clamped, not constant.
+      const wantedY = centerY === null ? padding.top + 6 : Math.round(centerY - boxHeight / 2);
       const boxY = Math.max(padding.top + 2, Math.min(
-        padding.top + 6, padding.top + chartHeight - boxHeight - 2,
+        wantedY, padding.top + chartHeight - boxHeight - 2,
       ));
-      const bandX = style.categorical ? cx - bandWidth / 2 : padding.left + bandIdx * bandWidth;
       const textX = px(boxX + CURSOR.padding);
 
       // Only geometry and the per-series colour are inline. The crosshair's stroke, the
@@ -590,8 +596,8 @@ export class ChartSvgService {
       // the band rect so a stylesheet-less consumer gets an invisible rect, not a black
       // bar, and `opacity="0"` stays on the readout so it is hidden there too.
       return `<g class="chart-cursor-band">`
-        + `<rect x="${px(Math.max(bandX, padding.left))}" y="${padding.top}" width="${px(Math.max(bandWidth, 0))}"`
-        + ` height="${chartHeight}" fill="transparent"/>`
+        + `<rect x="${px(Math.max(bandX, padding.left))}" y="${px(cellTop)}" width="${px(Math.max(bandWidth, 0))}"`
+        + ` height="${px(cellHeight)}" fill="transparent"/>`
         + `<g class="chart-cursor" opacity="0">`
         + `<line x1="${px(cx)}" y1="${padding.top}" x2="${px(cx)}" y2="${padding.top + chartHeight}"/>`
         + `<rect x="${px(boxX)}" y="${boxY}" width="${px(boxWidth)}" height="${boxHeight}" rx="4"/>`
@@ -600,6 +606,55 @@ export class ChartSvgService {
           ? `y="${boxY + CURSOR.firstBaseline}"`
           : `dy="${CURSOR.rowHeight}"`} fill="${cell.fill}">${esc(cell.text)}</tspan>`).join('')
         + `</text></g></g>`;
+    };
+    const hoverLayer = bandTimes.map((t, bandIdx) => {
+      const inBand: Array<{ color: string; text: string; y: number }> = [];
+      // The point the band is labelled by: a real sample, so `xLabelOf` (a trend's run
+      // label) gets the data point it expects rather than the band's synthetic centre.
+      let anchor: MetricsDataPoint | undefined;
+      lines.forEach((line, li) => {
+        const points = line.series.dataPoints;
+        let i = walk[li]!;
+        while (i + 1 < points.length
+          && Math.abs(points[i + 1]!.time.getTime() - t) <= Math.abs(points[i]!.time.getTime() - t)) i++;
+        walk[li] = i;
+        const dp = points[i];
+        if (!dp || Math.abs(dp.time.getTime() - t) > bandSpan / 2 + bandSlack) return;
+        if (!anchor) anchor = dp;
+        inBand.push({
+          color: line.color,
+          text: `${seriesLabel[li]}  ${this.formatValue(dp.value!, seriesUnit[li]!)}`,
+          y: scaleYOn(line.axis, dp.value!),
+        });
+      });
+      if (inBand.length === 0 || !anchor) return '';
+
+      const cx = scaleX(t);
+      const bandX = style.categorical ? cx - bandWidth / 2 : padding.left + bandIdx * bandWidth;
+      const head = xLabelFor(anchor);
+
+      // Everything fits: one cell over the whole height, in legend order, as before.
+      if (inBand.length <= maxReadings || cellCount === 1) {
+        return cursorCell(cx, bandX, padding.top, chartHeight, head, inBand.slice(0, maxReadings),
+          inBand.length - Math.min(inBand.length, maxReadings), null);
+      }
+      // ponytail: the band's lines, top to bottom as drawn, are split evenly over the cells,
+      // so pointing lower on the plot reads the lower lines and every line is in exactly one
+      // readout. A CSS-only stand-in for "the line under the pointer": the report has no
+      // script to read the pointer's height with. Past `maxCells x maxReadings` lines each
+      // cell still sheds its tail into "+N more".
+      const cellHeight = chartHeight / cellCount;
+      const byHeight = inBand
+        .map((r, order) => ({ r, order }))
+        .sort((a, b) => a.r.y - b.r.y || a.order - b.order)
+        .map(({ r }) => r);
+      const perCell = Math.ceil(byHeight.length / cellCount);
+      return Array.from({ length: cellCount }, (_, k) => {
+        const cellTop = padding.top + k * cellHeight;
+        const shown = byHeight.slice(k * perCell, (k + 1) * perCell).slice(0, maxReadings);
+        return cursorCell(cx, bandX, cellTop, cellHeight, head, shown,
+          inBand.length - shown.length, cellTop + cellHeight / 2);
+      }).join('');
     }).join('');
 
     // Marker callouts: a dashed rule across the plot and a numbered badge at its top. Drawn

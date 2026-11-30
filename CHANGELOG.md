@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.118] - 2026-11-30
+
+### Fixed
+- **Report charts with many series show every series' value on hover.** The hover box on a Graphs, Comparisons or Trends chart in a report named at most ten series, always the first ten in legend order, so on a 40-series chart thirty lines had no value anywhere. A chart with more series than one box holds now splits each hover column into up to four stacked areas, and the series are shared across them top to bottom as drawn: pointing lower reads the lower lines, and every series is in one box. Reports generated earlier keep their old charts until regenerated.
+- **Saving a graph preset no longer fails on a long description.** The save dialog pre-filled the description by naming the panel once per series, so a busy chart produced more than the 1000 characters the API accepts and the save failed with only a generic toast. Each panel is now named once, the suggestion is cut to fit, and the name and description fields stop at the API's limits with a character counter.
+
 ## [0.2.97.117] - 2026-11-30
 
 ### Fixed
