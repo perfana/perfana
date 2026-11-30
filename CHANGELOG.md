@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.123] - 2026-11-30
+
+### Changed
+- **The anomaly card shows one short warning for series groups whose members report at different timestamps, not one warning per group.** On a run with several such groups the warnings filled the top of the expanded card and pushed the table down. One group now reads its own message on a single line, several read as a count ("2 series groups have members that report at different timestamps."), and **Details** lists each group with the explanation given once.
+
 ## [0.2.97.121] - 2026-11-30
 
 ### Fixed
