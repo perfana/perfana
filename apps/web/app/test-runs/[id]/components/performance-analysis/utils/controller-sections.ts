@@ -194,3 +194,45 @@ function prune(sections: SamplerSection[]): SamplerSection[] {
     return collapse ? children : [{ ...section, children }];
   });
 }
+
+export type SamplerSortField =
+  | 'sampler_name'
+  | 'avg_response_time'
+  | 'p95_response_time'
+  | 'p99_response_time'
+  | 'passed_count'
+  | 'failed_count'
+  | 'active_threshold'
+  | 'apdex_score';
+
+/**
+ * Sorts each level of the section tree on its own, so a controller band stays one contiguous
+ * block with its members sorted inside it. By name a band sorts on its controller name; by a
+ * number it takes the position of its first member after that member list is sorted, i.e. a band
+ * sorted by p95 descending sits where its slowest request would.
+ */
+export function sortSamplerSections(
+  sections: SamplerSection[],
+  field: SamplerSortField,
+  order: 'asc' | 'desc',
+): SamplerSection[] {
+  const dir = order === 'asc' ? 1 : -1;
+  const sorted = sections.map((s) =>
+    s.kind === 'group' ? { ...s, children: sortSamplerSections(s.children, field, order) } : s,
+  );
+  const keyOf = (s: SamplerSection): string | number => {
+    if (field === 'sampler_name') return s.kind === 'group' ? s.name : s.sample.sampler_name;
+    const first = s.kind === 'group' ? sectionSamples(s)[0] : s.sample;
+    return first ? Number(first[field]) || 0 : 0;
+  };
+  return sorted.sort((a, b) => {
+    const ka = keyOf(a);
+    const kb = keyOf(b);
+    return (
+      dir *
+      (typeof ka === 'string' && typeof kb === 'string'
+        ? ka.localeCompare(kb, undefined, { numeric: true, sensitivity: 'base' })
+        : (ka as number) - (kb as number))
+    );
+  });
+}
