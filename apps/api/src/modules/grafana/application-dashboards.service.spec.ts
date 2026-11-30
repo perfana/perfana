@@ -1249,10 +1249,12 @@ describe('ApplicationDashboardsService', () => {
         'ds_control_group_statistics',
         'ds_metric_statistics',
         'ds_panels',
-        'ds_metrics',
         'provisioned_template_ds_compare_configs',
       ];
       expect(queryMock).toHaveBeenCalledTimes(expectedTables.length);
+      // Never ds_metrics by dashboard: that column is inside the compressed payload, so the DELETE
+      // decompresses whole chunks and trips TimescaleDB's DML decompression limit in production.
+      expect(queryMock.mock.calls.map((c) => c[0]).join('\n')).not.toMatch(/ds_metrics\b/);
       expectedTables.forEach((table, index) => {
         expect(queryMock.mock.calls[index][0]).toBe(
           `DELETE FROM ${table} WHERE application_dashboard_id = $1`
