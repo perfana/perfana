@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.120] - 2026-11-30
+
+### Fixed
+- **Deleting an application dashboard with collected metrics no longer fails.** The delete also removed the dashboard's rows from `ds_metrics`, filtering on a column inside the compressed data, so TimescaleDB had to decompress whole chunks and refused once that passed its per-transaction limit (`tuple decompression limit exceeded by operation`). Those rows are now left in place: nothing can reach them once the dashboard is gone, and reclaiming the space is a follow-up sweep.
+
 ## [0.2.97.118] - 2026-11-30
 
 ### Fixed
