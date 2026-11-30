@@ -98,7 +98,8 @@ is checked by the same ReDoS guard the worker uses, and the dialog refuses an un
   between runs."* **Group series…** opens the dialog with that preset, **Show rows** filters the
   table to the panel, **Dismiss** hides it in this browser. A second notice appears when the run
   was analysed under different rules than the ones now in force, with a button to recalculate the
-  run and its baseline, and a warning per group whose members never report at the same timestamps.
+  run and its baseline. Groups whose members never report at the same timestamps share one compact
+  warning (one group reads its own message, several read as a count); **Details** lists each group.
 - **System configuration → Grafana dashboards → Edit.** A *Series grouping* section lists the
   dashboard's rules for the selected workload, with add, edit, enable/disable and delete. There is
   no run here, so the preview uses the workload's most recent completed run.
