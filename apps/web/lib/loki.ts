@@ -7,7 +7,7 @@ import { authenticatedFetch } from './api';
 import type { LokiMatcher, LokiMatcherOp } from '@perfana/shared/services/loki/client';
 
 export type { LokiMatcher, LokiMatcherOp };
-export { LOKI_MATCHER_OPS, validateMatchers, validateLogqlPipeline, buildStreamSelector } from '@perfana/shared/services/loki/client';
+export { LOKI_MATCHER_OPS, validateMatchers, validateLogqlPipeline, buildStreamSelector, lokiSeriesBase, LOKI_APP_SEPARATOR } from '@perfana/shared/services/loki/client';
 
 export interface LokiConfig {
   id: string;

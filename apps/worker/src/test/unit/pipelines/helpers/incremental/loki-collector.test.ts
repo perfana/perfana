@@ -13,7 +13,7 @@ const QUERY = {
   logql: '$entities', split_by: 'detected_level', aggregation: 'count', metric_unit: 'short', max_series: 20,
 };
 const CONFIG = {
-  id: 'cfg', label: 'logs', datasource_uid: 'loki-uid', level_label: 'detected_level', level_parser: 'none', max_concurrent_queries: 2,
+  id: 'cfg', label: 'logs', datasource_uid: 'loki-uid', level_label: 'detected_level', level_parser: 'none', service_label: 'service_name', max_concurrent_queries: 2,
   organization_id: 'org', grafana_label: 'grafana', base_url: 'https://grafana.internal', grafana_org_id: '1',
   api_key: 'plain-key', username: null, password: null, use_proxy: false, grafana_organization_id: 'org',
 };
@@ -50,7 +50,7 @@ function frames(series: Array<{ level: string; points: Array<[number, number]> }
       A: {
         status: 200,
         frames: series.map((s) => ({
-          schema: { fields: [{ name: 'Time', type: 'time' }, { name: 'Value', type: 'number', labels: { detected_level: s.level } }] },
+          schema: { fields: [{ name: 'Time', type: 'time' }, { name: 'Value', type: 'number', labels: { detected_level: s.level, service_name: 'api' } }] },
           data: { values: [s.points.map((p) => p[0]), s.points.map((p) => p[1])] },
         })),
       },
@@ -76,12 +76,12 @@ describe('LokiCollector', () => {
     expect(init.headers).toMatchObject({ Authorization: 'Bearer plain-key', 'X-Grafana-Org-Id': '1' });
     const body = JSON.parse(init.body);
     expect(body.queries[0].datasource).toEqual({ type: 'loki', uid: 'loki-uid' });
-    expect(body.queries[0].expr).toMatch(/^sum by \(detected_level\) \(count_over_time\(\{namespace="perf"\} \[\d+s\]\)\)$/);
+    expect(body.queries[0].expr).toMatch(/^sum by \(detected_level, service_name\) \(count_over_time\(\{namespace="perf"\} \[\d+s\]\)\)$/);
     // The live lookback widens the window behind the cursor.
     expect(Number(body.from)).toBeLessThanOrEqual(from.getTime() - LOKI_INGEST_LOOKBACK_MS + 60_000);
     const [docs] = batchProcessor.processLokiDocuments.mock.calls[0];
     expect(docs[0]).toMatchObject({ applicationDashboardId: 'ad1', dashboardUid: 'perfana-loki-loki-logs', panelId: 1 });
-    expect(docs[0].data.some((d: { metricName: string; value: number }) => d.metricName === 'error' && d.value === 3)).toBe(true);
+    expect(docs[0].data.some((d: { metricName: string; value: number }) => d.metricName === 'api / error' && d.value === 3)).toBe(true);
   });
 
   it('keeps the tick when one panel fails, but records the error', async () => {
@@ -140,6 +140,31 @@ describe('LokiCollector', () => {
     expect(Number(body.from)).toBe(Math.floor(from.getTime() / bucketMs) * bucketMs + bucketMs);
   });
 
+  // Value: protects=a live tick collects an "Error rate by service" panel with the connection's own service label, level label and level parser, and writes each application's pooled error percentage; fails_when=runQueries stops passing level_label/level_parser (every error_rate panel throws and records an error each tick) or service_label (series fall back to service_name and lose their application); why_new=the collector tests cover a count panel only, and that path needs no level settings; seam=none; no_claim=the ds_metrics write (mocked batch processor)
+  it('collects an error_rate panel with the connection\'s service label, level label and parser', async () => {
+    const t = Date.parse('2026-11-17T10:30:00Z');
+    const frame = (labels: Record<string, string>, v: number) => ({
+      schema: { fields: [{ name: 'Time', type: 'time' }, { name: 'Value', type: 'number', labels }] },
+      data: { values: [[t], [v]] },
+    });
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ results: { A: { status: 200, frames: [
+      frame({ app: 'checkout', lvl: 'error' }, 2), frame({ app: 'checkout', lvl: 'info' }, 38),
+    ] } } }), { status: 200 }));
+    const { collector, batchProcessor } = makeCollector({ config: { ...CONFIG, service_label: 'app', level_label: 'lvl', level_parser: 'logfmt' } });
+    const db = (collector as unknown as { db: { query: ReturnType<typeof vi.fn> } }).db;
+    const base = db.query.getMockImplementation()!;
+    db.query.mockImplementation(async (sql: string, params?: unknown[]) =>
+      sql.includes('FROM loki_queries')
+        ? [{ ...QUERY, panel_title: 'Error rate by service', panel_id: 4, split_by: 'app', aggregation: 'error_rate', metric_unit: 'percent' }]
+        : base(sql, params));
+    const result = await collector.collect('run-1', liveRun, undefined, from, to);
+    expect(result).toMatchObject({ success: true, errors: [] });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.queries[0].expr).toMatch(/^sum by \(app, lvl\) \(count_over_time\(\{namespace="perf"\} \| logfmt \[\d+s\]\)\)$/);
+    const [docs] = batchProcessor.processLokiDocuments.mock.calls[0];
+    expect(docs[0].data).toEqual([expect.objectContaining({ metricName: 'checkout', value: 5 })]);
+  });
+
   it('fails the tick when the connection is gone', async () => {
     const result = await makeCollector({ config: null }).collector.collect('run-1', liveRun, undefined, from, to);
     expect(result.success).toBe(false);
@@ -147,18 +172,31 @@ describe('LokiCollector', () => {
 });
 
 describe('seedLokiCompareConfigs', () => {
-  // Value: protects=the Error lines panel is classified USE_errors lower-is-better for ADAPT, and nothing else is; fails_when=another starter panel gets classified, or a saved row is overwritten; why_new=the seed is new; seam=none; no_claim=the INSERT against Postgres (mocked db)
+  // Value: protects=both Loki error panels (lines and rate) are classified USE_errors lower-is-better, only the lines panel with a 0 default for an absent baseline, and nothing else is classified; fails_when=another starter panel gets classified, the rate panel is left out, the lines default is lost or reaches the rate panel, or a saved row is overwritten; why_new=the rate panel and the default are new; seam=none; no_claim=the INSERT against Postgres (mocked db)
   const run = { systemUnderTestId: 's', testEnvironment: 'e', workload: 'w' } as never;
   const q = (panel_title: string, panel_id: number, application_dashboard_id: string | null = 'ad1') => ({ panel_title, panel_id, application_dashboard_id });
 
-  it('writes one panel-level USE_errors row for the Error lines panel only, never overwriting', async () => {
+  it('writes one panel-level USE_errors row per Loki error panel only, never overwriting', async () => {
     const db = { query: vi.fn(async () => []) };
-    await seedLokiCompareConfigs(db as never, logger, run, [q('Log lines by level', 1), q('Error lines by service', 2), q('Log volume by service', 3)]);
+    await seedLokiCompareConfigs(db as never, logger, run, [
+      q('Log lines by level', 1), q('Error lines by service', 2), q('Log volume by service', 3), q('Error rate by service', 4),
+    ]);
     expect(db.query).toHaveBeenCalledTimes(1);
     const [sql, params] = db.query.mock.calls[0] as unknown as [string, unknown[]];
     expect(sql).toContain('ON CONFLICT DO NOTHING');
-    expect(params.slice(0, 5)).toEqual(['s', 'e', 'w', ['ad1'], [2]]);
-    expect(JSON.parse(params[5] as string).metricClassification).toEqual({ classification: 'USE_errors', higherIsBetter: false });
+    expect(sql).toMatch(/metric_name, config_data[\s\S]*\$3, t\.dashboard_id, t\.panel_id, NULL, t\.config::jsonb/);
+    expect(params.slice(0, 5)).toEqual(['s', 'e', 'w', ['ad1', 'ad1'], [2, 4]]);
+    const [lines, rate] = (params[5] as string[]).map((c) => JSON.parse(c));
+    for (const config of [lines, rate]) {
+      expect(config.metricClassification).toEqual({ classification: 'USE_errors', higherIsBetter: false });
+      expect(config.thresholds.aggregation).toBe('mean');
+      expect(config.source).toBe('loki-starter');
+    }
+    // Error lines: an application going from no errors to some reads as a regression, not incomparable.
+    expect(lines.defaultValueIfControlGroupMissing).toBe(0);
+    // Error rate: a new series no baseline holds yet reads incomparable, never a regression against 0.
+    expect(rate).not.toHaveProperty('defaultValueIfControlGroupMissing');
+    // Migration 1842 matches this literal when it backfills the default onto older seeds.
     expect(LOKI_ERROR_PANEL_CONFIG.source).toBe('loki-starter');
   });
 

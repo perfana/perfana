@@ -168,7 +168,10 @@ describe('level parser', () => {
       ['Log lines by level', '$entities | json', 'level'],
       ['Error lines by service', '$entities | json | level=~"(?i)(error|err|fatal|critical|crit|panic|emerg|alert|severe)"', 'service_name'],
       ['Log volume by service', '$entities', 'service_name'],
+      // error_rate applies the parser itself (buildMetricExpr), so its LogQL carries none.
+      ['Error rate by service', '$entities', 'service_name'],
     ]);
+    expect(created.find((q) => q.panelTitle === 'Error rate by service')).toMatchObject({ aggregation: 'error_rate', metricUnit: 'percent' });
     for (const q of created) expect(validateLogqlPipeline(q.logql)).toBeNull();
   });
 
@@ -207,6 +210,15 @@ describe('levelTotals', () => {
 
   it('is null when no series has a total', () => {
     expect(levelTotals([{ name: 'error', total: null }])).toBeNull();
+  });
+
+  // Value: protects=the card's error rate and its "no level" guard read per-application level series (`api / error`) as well as older plain ones; fails_when=the application prefix is compared against the level set (every error reads as info, the rate reads 0%); why_new=series are per application from this version; seam=none; no_claim=the stored names themselves (shared client tests)
+  it('reads per-application level series by the level after the application', () => {
+    expect(levelTotals([
+      { name: 'api / info', total: 90 }, { name: 'api / ERROR', total: 10 }, { name: 'checkout / fatal', total: 5 }, { name: 'checkout / info', total: 95 },
+    ])).toEqual({ total: 200, errors: 15 });
+    expect(levelLabelMissing([{ name: 'api / (none)' }, { name: 'app="shop" / (none)' }])).toBe(true);
+    expect(levelLabelMissing([{ name: 'api / (none)' }, { name: 'api / error' }])).toBe(false);
   });
 });
 
@@ -382,7 +394,8 @@ describe('LokiService panel Explore links', () => {
 
   it('takes every stream on All, and the application\'s own stream on its tab', () => {
     const both = [mapping('be'), mapping('fe')];
-    expect(exprOf(link(both))).toBe('sum by (detected_level) (count_over_time({service_name=~"be|fe"} [60s]))');
+    // All groups by application, as collection does; one application's tab needs no extra grouping.
+    expect(exprOf(link(both))).toBe('sum by (detected_level, service_name) (count_over_time({service_name=~"be|fe"} [60s]))');
     expect(exprOf(link(both, 'be'))).toBe('sum by (detected_level) (count_over_time({service_name="be"} [60s]))');
   });
 
@@ -617,5 +630,111 @@ describe('LokiService run insights: levels and pattern links', () => {
     expect(linkOf('be')).toBe('{service_name="be"}');
     expect(linkOf('checkout')).toBe('{service_name=~"be|fe"} | service_name="checkout"');
     expect(linkOf('(none)')).toBe('{service_name=~"be|fe"} | service_name=""');
+  });
+});
+
+describe('LokiService per-application series (preview, baseline, error_rate links)', () => {
+  // Value: protects=a pinned or control baseline run collected with per-application level series (`api / error`) still counts its error lines; fails_when=levelRatio compares the whole name against the level set again (every baseline reads 0% errors and the card reports a rise on every run); why_new=levelTotals is covered, levelRatio (the baseline half) only with plain names; seam=none; no_claim=the ds_metrics SQL (mocked query runner)
+  it('reads a baseline run\'s per-application level series by the level after the application', async () => {
+    const { service, dataSource } = build();
+    dataSource.manager.query.mockImplementation((async (sql: string) => {
+      if (sql.includes('FROM test_runs WHERE test_run_id = $1')) return [{ start_time: new Date('2026-11-01T10:00:00Z'), end_time: null }];
+      if (sql.includes('FROM ds_metrics')) {
+        return [
+          { test_run_id: 'run-5', metric_name: 'api / error', total: 3 },
+          { test_run_id: 'run-5', metric_name: 'api / info', total: 97 },
+          { test_run_id: 'run-5', metric_name: 'checkout / FATAL', total: 1 },
+          { test_run_id: 'run-5', metric_name: 'checkout / info', total: 99 },
+        ];
+      }
+      return [];
+    }) as never);
+    const panels = [{
+      isLevelPanel: true, panelId: 1, applicationDashboardId: 'dash', metricsSourceId: null,
+      series: [{ name: 'api / error', total: 10, mean: 1 }, { name: 'api / info', total: 990, mean: 99 }],
+    }];
+    const rate = await (service as unknown as { errorRate: (...a: unknown[]) => Promise<{ errorRatePct: number; baseline: { errorRatePct: number; runs: number } | null }> })
+      .errorRate('run-9', panels, { kind: 'run', testRunIds: ['run-5'], errorRateRunIds: ['run-5'] });
+    expect(rate.errorRatePct).toBe(1);
+    // 4 error lines in 200.
+    expect(rate.baseline).toEqual({ errorRatePct: 2, runs: 1 });
+  });
+
+  describe('previewQuery', () => {
+    const BUCKET_MS = 30_000; // 60 minutes over 120 buckets
+    const frame = (labels: Record<string, string>, points: Array<[number, number]>) => ({
+      schema: { fields: [{ name: 'Time', type: 'time' }, { name: 'Value', type: 'number', labels }] },
+      data: { values: [points.map((p) => p[0]), points.map((p) => p[1])] },
+    });
+    let fetchSpy: jest.SpyInstance;
+    afterEach(() => fetchSpy?.mockRestore());
+
+    function preview(dto: Record<string, unknown>, frames: unknown[], config: Record<string, unknown> = {}) {
+      const b = build();
+      b.configRepo.findOne.mockResolvedValue({
+        id: CFG, organizationId: ORG_A, grafanaInstanceId: GI, datasourceUid: 'loki', levelLabel: 'level', levelParser: 'json', serviceLabel: 'app',
+        label: 'logs', grafanaInstance: grafana, ...config,
+      });
+      b.mappingRepo.createQueryBuilder.mockReturnValue({
+        where: jest.fn().mockReturnThis(), andWhere: jest.fn().mockReturnThis(), orderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn(async () => [{ id: 'm1', lokiConfigId: CFG, level: 'sut', selector: '{namespace="perf"}', matchers: [{ label: 'namespace', op: '=', value: 'perf' }], labels: [] }]),
+      });
+      const bodies: string[] = [];
+      fetchSpy = jest.spyOn(global, 'fetch').mockImplementation((async (_url: unknown, init?: { body?: string }) => {
+        if (init?.body?.includes('"queries"')) {
+          bodies.push(init.body);
+          return new Response(JSON.stringify({ results: { A: { status: 200, frames } } }), { status: 200 });
+        }
+        return new Response('{}', { status: 404 });
+      }) as never);
+      return {
+        result: b.service.previewQuery({ lokiConfigId: CFG, systemUnderTestId: SUT, testEnvironment: 'acc', workload: 'load', logql: '$entities', ...dto } as never, 'u', []),
+        bodies,
+      };
+    }
+
+    // Value: protects=an error_rate preview describes each application by its mean percentage, applies the connection's level label and parser, and treats an application with lines and no errors as data (0%), not as an empty query; fails_when=the preview sums percentages, drops the connection's level settings (the query throws), or reverts to "any non-zero point" so a healthy app reads "Loki returned no lines"; why_new=previewQuery had only an authorization test; seam=none; no_claim=Grafana's /api/ds/query itself (mocked fetch)
+    it('describes an error_rate series by its mean %, and a healthy application at 0% is not an empty query', async () => {
+      const t = Math.floor(Date.now() / BUCKET_MS) * BUCKET_MS - 10 * BUCKET_MS;
+      const { result, bodies } = preview({ aggregation: 'error_rate', splitBy: 'app' }, [
+        frame({ app: 'api', level: 'error' }, [[t, 1]]),
+        frame({ app: 'api', level: 'info' }, [[t, 9], [t + BUCKET_MS, 10]]),
+        frame({ app: 'shop', level: 'info' }, [[t, 50]]),
+      ]);
+      const r = await result as { series: Array<{ name: string; total: number }>; message?: string; exprs: string[] };
+      expect(r.exprs[0]).toBe('sum by (app, level) (count_over_time({namespace="perf"} | json [30s]))');
+      expect(JSON.parse(bodies[0]!).queries[0].expr).toBe(r.exprs[0]);
+      // api: 10% then 0% → mean 5; shop: 0% in its one bucket.
+      expect(r.series).toEqual([{ name: 'api', total: 5 }, { name: 'shop', total: 0 }]);
+      expect(r.message).toBeUndefined();
+
+      fetchSpy.mockRestore();
+      const healthy = await preview({ aggregation: 'error_rate', splitBy: 'app' }, [frame({ app: 'shop', level: 'info' }, [[t, 50]])]).result as { series: unknown[]; message?: string };
+      expect(healthy.series).toEqual([{ name: 'shop', total: 0 }]);
+      expect(healthy.message).toBeUndefined();
+    });
+
+    // Value: protects=the preview's "no line carries that label" hint fires when every per-application series is `<app> / (none)`; fails_when=the check goes back to a single plain "(none)" series, so a multi-application scope gets the generic "no lines" message and the user is not told to add a parser; why_new=series are per application from this version; seam=none; no_claim=which labels Loki lists
+    it('says the split label is missing when every application\'s series is (none)', async () => {
+      const t = Math.floor(Date.now() / BUCKET_MS) * BUCKET_MS - 10 * BUCKET_MS;
+      const r = await preview({ aggregation: 'count', splitBy: 'route' }, [
+        frame({ app: 'api' }, [[t, 0]]),
+        frame({ app: 'shop' }, [[t, 0]]),
+      ]).result as { series: Array<{ name: string }>; message?: string };
+      expect(r.series.map((s) => s.name).sort()).toEqual(['api / (none)', 'shop / (none)']);
+      expect(r.message).toMatch(/No line in the window carries the label "route"/);
+    });
+  });
+
+  // Value: protects=an error_rate panel's Explore link carries the connection's level label and parser, grouped by application on All; fails_when=the link stops passing levelLabel/levelParser (buildMetricExpr throws, the catch turns it into no link at all, silently); why_new=the explore-link tests cover a count panel only; seam=none; no_claim=Explore itself
+  it('builds an Explore link for an error_rate panel with the connection\'s level label and parser', () => {
+    const query = { lokiConfigId: CFG, logql: '$entities', aggregation: 'error_rate', splitBy: 'service_name' };
+    const config = { id: CFG, datasourceUid: 'loki', serviceLabel: 'service_name', levelLabel: 'level', levelParser: 'logfmt', grafanaInstance: grafana };
+    const mappings = [{ lokiConfigId: CFG, matchers: [{ label: 'namespace', op: '=', value: 'perf' }], labels: [] }];
+    const url = (build().service as unknown as { panelExploreLink: (...a: unknown[]) => string | null })
+      .panelExploreLink(query, config, mappings, 'run-1', new Date(0), new Date(60_000));
+    expect(url).not.toBeNull();
+    const expr = JSON.parse(new URL(url!).searchParams.get('panes')!).a.queries[0].expr as string;
+    expect(expr).toBe('sum by (service_name, level) (count_over_time({namespace="perf"} | logfmt [60s]))');
   });
 });

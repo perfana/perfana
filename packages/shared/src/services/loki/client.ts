@@ -229,23 +229,28 @@ export function validateLogqlPipeline(logql: string): string | null {
 // Metric queries
 // ---------------------------------------------------------------------------
 
-/** count | bytes | sum(f) | avg(f) | max(f) | min(f) | p50..p99(f) */
-const AGGREGATION_RE = /^(count|bytes|(sum|avg|max|min|p\d{1,2})\(([a-zA-Z_][a-zA-Z0-9_]*)\))$/;
+/** count | bytes | error_rate | sum(f) | avg(f) | max(f) | min(f) | p50..p99(f) */
+const AGGREGATION_RE = /^(count|bytes|error_rate|(sum|avg|max|min|p\d{1,2})\(([a-zA-Z_][a-zA-Z0-9_]*)\))$/;
 
 export interface ParsedAggregation {
-  kind: 'count' | 'bytes' | 'sum' | 'avg' | 'max' | 'min' | 'quantile';
+  kind: 'count' | 'bytes' | 'error_rate' | 'sum' | 'avg' | 'max' | 'min' | 'quantile';
   field?: string;
   quantile?: number;
-  /** How the same series from two mappings combine; null = they cannot, keep them apart. */
+  /**
+   * How the same series from two mappings combine; null = they cannot, keep them apart. Null for
+   * `error_rate` too: its line counts are pooled before the ratio is taken (never its percentages),
+   * and a panel total of percentages means nothing.
+   */
   combine: 'sum' | 'max' | 'min' | null;
 }
 
 export function parseAggregation(raw: string | null | undefined): ParsedAggregation {
   const agg = raw?.trim() || 'count';
   const m = AGGREGATION_RE.exec(agg);
-  if (!m) throw new LokiError(`Unsupported aggregation: ${agg}. Use count, bytes, sum(field), avg(field), max(field), min(field) or p95(field)`);
+  if (!m) throw new LokiError(`Unsupported aggregation: ${agg}. Use count, bytes, error_rate, sum(field), avg(field), max(field), min(field) or p95(field)`);
   if (m[1] === 'count') return { kind: 'count', combine: 'sum' };
   if (m[1] === 'bytes') return { kind: 'bytes', combine: 'sum' };
+  if (m[1] === 'error_rate') return { kind: 'error_rate', combine: null };
   const fn = m[2]!;
   const field = m[3]!;
   if (fn.startsWith('p')) {
@@ -269,11 +274,34 @@ export interface MetricQuerySpec {
   splitBy?: string | null;
   bucketSeconds: number;
   testRunId?: string;
+  /**
+   * The connection's service label. When set (and not the split label itself) it joins the
+   * grouping, so every series carries the application its lines came from: what `lokiPanelPoints`
+   * names per-application series by.
+   */
+  serviceLabel?: string | null;
+  /** The connection's level label: required by `error_rate`, which groups on it. */
+  levelLabel?: string | null;
+  /** The connection's level parser (`none` | `json` | `logfmt`), applied by `error_rate` before it groups. */
+  levelParser?: string | null;
+}
+
+/** The labels a metric query groups by: the split, the service label, and the level for `error_rate`. */
+function groupLabels(spec: MetricQuerySpec, agg: ParsedAggregation): string[] {
+  const out: string[] = [];
+  for (const l of [spec.splitBy, spec.serviceLabel, agg.kind === 'error_rate' ? spec.levelLabel : null]) {
+    if (l && !out.includes(l)) out.push(l);
+  }
+  return out;
 }
 
 /**
  * The LogQL Perfana sends for one mapping: the mapping's selector, the user's pipeline, and
  * Perfana's own aggregation over `[bucket]`. Validates what it builds, so no caller can skip it.
+ *
+ * `error_rate` counts lines per level, `sum by (<split>, <level>) (count_over_time(...))`, with the
+ * connection's level parser straight after the selector so the level label exists before anything
+ * groups or filters on it. The ratio is taken in `lokiPanelPoints`, after the counts are pooled.
  */
 export function buildMetricExpr(mapping: LokiStreamMappingLike, spec: MetricQuerySpec): string {
   const problem = validateLogqlPipeline(spec.logql);
@@ -281,15 +309,21 @@ export function buildMetricExpr(mapping: LokiStreamMappingLike, spec: MetricQuer
   const matcherProblem = validateMatchers(mapping.matchers);
   if (matcherProblem) throw new LokiError(`Refusing to run the query: ${matcherProblem}`);
   if (spec.splitBy && !LABEL_NAME_RE.test(spec.splitBy)) throw new LokiError(`Invalid split-by label: ${spec.splitBy}`);
+  if (spec.serviceLabel && !LABEL_NAME_RE.test(spec.serviceLabel)) throw new LokiError(`Invalid service label: ${spec.serviceLabel}`);
   const agg = parseAggregation(spec.aggregation);
+  if (agg.kind === 'error_rate' && !(spec.levelLabel && LABEL_NAME_RE.test(spec.levelLabel))) {
+    throw new LokiError('error_rate needs the connection\'s level label');
+  }
   const range = `[${Math.max(1, Math.round(spec.bucketSeconds))}s]`;
-  const inner = `${buildStreamSelector(mapping.matchers)}${expandPipeline(spec.logql, spec.testRunId)}`.trim();
+  const parser = agg.kind === 'error_rate' ? levelParserStage(spec.levelParser) : '';
+  const inner = `${buildStreamSelector(mapping.matchers)}${parser}${expandPipeline(spec.logql, spec.testRunId)}`.trim();
+  const labels = groupLabels(spec, agg);
   // `by ()` on a range aggregation collapses every stream into one series (LogQL grammar allows the
   // empty grouping); without it an unwrapped aggregation keeps one series per stream.
-  const by = `by (${spec.splitBy ?? ''})`;
-  if (agg.kind === 'count' || agg.kind === 'bytes') {
-    const fn = agg.kind === 'count' ? 'count_over_time' : 'bytes_over_time';
-    return spec.splitBy ? `sum ${by} (${fn}(${inner} ${range}))` : `sum(${fn}(${inner} ${range}))`;
+  const by = `by (${labels.join(', ')})`;
+  if (agg.kind === 'count' || agg.kind === 'bytes' || agg.kind === 'error_rate') {
+    const fn = agg.kind === 'bytes' ? 'bytes_over_time' : 'count_over_time';
+    return labels.length > 0 ? `sum ${by} (${fn}(${inner} ${range}))` : `sum(${fn}(${inner} ${range}))`;
   }
   const unwrapped = `${inner} | unwrap ${agg.field} | __error__="" ${range}`;
   if (agg.kind === 'quantile') return `quantile_over_time(${agg.quantile}, ${unwrapped}) ${by}`;
@@ -648,6 +682,47 @@ export interface PanelQuery {
   maxSeries?: number | null;
   /** Series name when the panel is not split. */
   panelTitle: string;
+  /** The connection's service label (default `service_name`): what names an application. */
+  serviceLabel?: string | null;
+  /** The connection's level label and parser, for `error_rate`. */
+  levelLabel?: string | null;
+  levelParser?: string | null;
+}
+
+/** Between the application and the rest of a per-application series name: `api / error`. */
+export const LOKI_APP_SEPARATOR = ' / ';
+
+/**
+ * The part of a Loki series name after its application, for a panel split by a label whose values
+ * carry no ` / ` (a level, a status): `api / error` → `error`. A name with no application, from a
+ * run collected before per-application series or a panel split by the service label, is returned
+ * as it is.
+ */
+export function lokiSeriesBase(name: string): string {
+  const i = name.lastIndexOf(LOKI_APP_SEPARATOR);
+  return i < 0 ? name : name.slice(i + LOKI_APP_SEPARATOR.length);
+}
+
+/**
+ * The application one series of one mapping belongs to, the way the Loki card counts applications:
+ * the series' own value of the service label (the query groups by it), else the mapping's own
+ * `<service label>="x"` matcher, else the mapping itself, described by its matchers.
+ */
+export function lokiApplicationOf(labels: Record<string, string>, mapping: LokiStreamMappingLike, serviceLabel: string): string {
+  const own = labels[serviceLabel];
+  if (own) return own;
+  const matcher = mapping.matchers.find((m) => m.label === serviceLabel && m.op === '=' && m.value);
+  return matcher ? matcher.value : describeMatchers(mapping.matchers);
+}
+
+/**
+ * A per-application series name. A panel split by the service label keeps its split value (it IS
+ * the application); an unsplit panel is named by the application alone; any other panel is
+ * `<application> / <split value>`.
+ */
+function seriesNameOf(app: string | null, base: string, split: boolean): string {
+  if (app === null) return base;
+  return split ? `${app}${LOKI_APP_SEPARATOR}${base}` : app;
 }
 
 export interface PanelResult {
@@ -660,10 +735,17 @@ export interface PanelResult {
 
 /**
  * Everything one panel collects for a window: one metric query per mapping its `$entities`
- * selects, the same series from different mappings combined (summed for count/bytes/sum, max/min
- * for those, kept apart with a ` [mapping]` suffix for avg and percentiles, which cannot be
- * combined), capped at `maxSeries` (the rest summed into OTHER where that is meaningful), and each
- * sample moved to the START of its bucket so it lands on the same grid as every other source.
+ * selects, each series named per application (see `seriesNameOf`; the query groups by the
+ * connection's service label, so a mapping that covers several applications yields one series per
+ * application), capped at `maxSeries` (the rest summed into one OTHER where that is meaningful), and
+ * each sample moved to the START of its bucket so it lands on the same grid as every other source.
+ *
+ * Two mappings that yield the same name are the same application: summed for count/bytes/sum,
+ * max/min for those, line counts pooled for error_rate. avg and percentiles cannot be combined, so
+ * a second mapping's series of an already-taken name gets ` [<its matchers>]` after the application.
+ *
+ * `error_rate` is 100 x error lines / all lines per application and bucket, from counts pooled across
+ * mappings first; a bucket with lines and no errors is 0, a bucket with no lines has no point.
  *
  * Points sit on epoch-aligned buckets: ticks re-query overlapping windows and the ds_metrics write
  * upserts on `time`, so the grid must not move with the window.
@@ -684,42 +766,92 @@ export async function lokiPanelPoints(
   const bucketMs = bucket * 1000;
   const firstEval = Math.floor(from.getTime() / bucketMs) * bucketMs + bucketMs;
   const lastEval = Math.ceil(to.getTime() / bucketMs) * bucketMs;
+  const serviceLabel = panel.serviceLabel?.trim() || 'service_name';
+  // Split by the service label: the split value already is the application, so no prefix and no
+  // second grouping label.
+  const splitIsService = panel.splitBy === serviceLabel;
+  const isRate = agg.kind === 'error_rate';
+  const levelLabel = panel.levelLabel ?? '';
   const exprs: string[] = [];
-  // series name → bucket start ms → value
+  // series name → bucket start ms → value (for error_rate: all lines; errors in `errorLines`)
   const combined = new Map<string, Map<number, number>>();
-  for (const mapping of selected) {
-    const expr = buildMetricExpr(mapping, { logql: panel.logql, aggregation: panel.aggregation, splitBy: panel.splitBy, bucketSeconds: bucket, testRunId });
+  const errorLines = new Map<string, Map<number, number>>();
+  // Which mapping produced a name first, so an uncombinable series of another mapping stays apart.
+  const owner = new Map<string, number>();
+  // Each name's split value, so a level panel's overflow can be folded per level (see below).
+  const baseOf = new Map<string, string>();
+  const add = (target: Map<string, Map<number, number>>, name: string, t: number, v: number) => {
+    let byTime = target.get(name);
+    if (!byTime) target.set(name, (byTime = new Map()));
+    const prev = byTime.get(t);
+    if (prev === undefined) byTime.set(t, v);
+    else if (agg.combine === 'max') byTime.set(t, Math.max(prev, v));
+    else if (agg.combine === 'min') byTime.set(t, Math.min(prev, v));
+    else byTime.set(t, prev + v);
+  };
+  for (const [index, mapping] of selected.entries()) {
+    const expr = buildMetricExpr(mapping, {
+      logql: panel.logql, aggregation: panel.aggregation, splitBy: panel.splitBy, bucketSeconds: bucket, testRunId,
+      serviceLabel: splitIsService ? null : serviceLabel, levelLabel: panel.levelLabel, levelParser: panel.levelParser,
+    });
     exprs.push(expr);
     const series = await lokiRangeQuery(conn, expr, new Date(firstEval), new Date(lastEval), bucket, opts);
-    const suffix = agg.combine === null && selected.length > 1 ? ` [${describeMatchers(mapping.matchers)}]` : '';
     for (const s of series) {
       const base = panel.splitBy ? (s.labels[panel.splitBy] ?? NO_LABEL_VALUE) : panel.panelTitle;
-      const name = `${base}${suffix}`;
-      let byTime = combined.get(name);
-      if (!byTime) combined.set(name, (byTime = new Map()));
+      const app = splitIsService ? null : lokiApplicationOf(s.labels, mapping, serviceLabel);
+      let name = seriesNameOf(app, base, !!panel.splitBy);
+      if (agg.combine === null && !isRate) {
+        const first = owner.get(name);
+        if (first !== undefined && first !== index) {
+          const tag = ` [${describeMatchers(mapping.matchers)}]`;
+          name = app === null ? `${base}${tag}` : seriesNameOf(`${app}${tag}`, base, !!panel.splitBy);
+        }
+        if (!owner.has(name)) owner.set(name, index);
+      }
+      baseOf.set(name, base);
+      const isError = isRate && isErrorLevel(s.labels[levelLabel]);
       for (const p of s.points) {
         const t = p.time.getTime() - bucketMs;
-        const prev = byTime.get(t);
-        if (prev === undefined) byTime.set(t, p.value);
-        else if (agg.combine === 'max') byTime.set(t, Math.max(prev, p.value));
-        else if (agg.combine === 'min') byTime.set(t, Math.min(prev, p.value));
-        else byTime.set(t, prev + p.value);
+        add(combined, name, t, p.value);
+        if (isRate) add(errorLines, name, t, isError ? p.value : 0);
       }
     }
   }
 
   const limit = Math.max(1, Math.min(100, panel.maxSeries ?? 20));
+  // Ranked across every application's series together. error_rate ranks by lines, so the
+  // applications with most traffic are the ones kept; the rest have no OTHER (a pooled rate of
+  // whatever fell off the list judges nothing).
   const ranked = [...combined.entries()]
     .map(([name, byTime]) => ({ name, byTime, total: [...byTime.values()].reduce((a, b) => a + Math.abs(b), 0) }))
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
   const kept = ranked.slice(0, limit);
   const rest = ranked.slice(limit);
-  if (rest.length > 0 && agg.combine === 'sum') {
-    const other = new Map<number, number>();
-    for (const r of rest) for (const [t, v] of r.byTime) other.set(t, (other.get(t) ?? 0) + v);
-    const existing = kept.find((k) => k.name === 'OTHER');
-    if (existing) for (const [t, v] of other) existing.byTime.set(t, (existing.byTime.get(t) ?? 0) + v);
-    else kept.push({ name: 'OTHER', byTime: other, total: 0 });
+  if (isRate) {
+    for (const k of kept) {
+      const errors = errorLines.get(k.name);
+      const rate = new Map<number, number>();
+      for (const [t, lines] of k.byTime) if (lines > 0) rate.set(t, (100 * (errors?.get(t) ?? 0)) / lines);
+      k.byTime = rate;
+    }
+  } else if (rest.length > 0 && agg.combine === 'sum') {
+    // A panel split by the level label folds its overflow per level, `OTHER / error`, so the error
+    // lines of the applications past the cap still read as errors (lokiSeriesBase): one OTHER would
+    // count them as lines but never as errors, and the card's error rate would read low. Any other
+    // panel folds into one OTHER, since its split values can be many.
+    const perLevel = !!panel.splitBy && panel.splitBy === panel.levelLabel && !splitIsService;
+    const others = new Map<string, Map<number, number>>();
+    for (const r of rest) {
+      const otherName = perLevel ? `OTHER${LOKI_APP_SEPARATOR}${baseOf.get(r.name) ?? NO_LABEL_VALUE}` : 'OTHER';
+      let other = others.get(otherName);
+      if (!other) others.set(otherName, (other = new Map()));
+      for (const [t, v] of r.byTime) other.set(t, (other.get(t) ?? 0) + v);
+    }
+    for (const [otherName, other] of others) {
+      const existing = kept.find((k) => k.name === otherName);
+      if (existing) for (const [t, v] of other) existing.byTime.set(t, (existing.byTime.get(t) ?? 0) + v);
+      else kept.push({ name: otherName, byTime: other, total: 0 });
+    }
   }
 
   // Count and bytes are zero where Loki has no sample: "zero errors" is the value an SLO wants,

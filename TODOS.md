@@ -425,6 +425,43 @@ for count/bytes/sum. Two mappings selecting overlapping streams count those line
 not warn. A merge of mappings that differ in one label into a single `=~` selector would cover the
 common case.
 
+### Error rate by service reads 0% when lines carry no level label (P2)
+
+`lokiPanelPoints` counts a line as an error only when `isErrorLevel(labels[levelLabel])`, so on
+JSON or logfmt logs with no level parser set (or a Loki without `detected_level`) every bucket emits 0%
+and ADAPT and SLOs see a clean panel. The card already refuses that case (root CLAUDE.md #83). Emit no
+point for a bucket in which none of an application's series carries the level label. Found in the
+v0.2.97.124 ship review.
+
+### Error rate by service averages bucket ratios unweighted (P2)
+
+Each bucket stores `100 x errors / lines`, and the seeded compare config reads `mean`, so one error in a
+quiet minute weighs as much as a busy minute at 0.1%: the same shape root CLAUDE.md #32 fixed for the
+perf-test error-rate SLO. Store the bucket's line count alongside, or have readers pool
+`SUM(errors) / SUM(lines)` over the window, or set a minimum line count before a bucket gets a rate.
+
+### Per-application series multiply against maxSeries, and the cap re-ranks every tick (P2)
+
+`maxSeries` (default 20) now counts application x split value. On a count/bytes panel whole
+applications fold into OTHER (the level panel folds per level since v0.2.97.124); on avg/max/min and
+percentile panels they are dropped. The ranking is per query window and live ticks overlap by
+`LOKI_INGEST_LOOKBACK_MS`, so a series near the boundary can be written under its own name in one tick
+and under OTHER in the next for the same buckets, which double-counts those lines in the card's totals.
+Cap per application, or decide kept vs OTHER once per run.
+
+### Loki series naming edge cases from per-application series (P3)
+
+- A second mapping's avg/percentile series of the same application is tagged `api [<matchers>] / v`;
+  the card's application tab matches only `api` and `api / ...`, so those rows are hidden there. The tag
+  is also added only when the name was already taken in the same window, so it can differ between ticks.
+  Put the tag after the value, and tag deterministically.
+- Streams without the service label are named by their mapping's matchers in panels, but `(none)` on
+  the card's application list.
+- Label values containing ` / ` confuse `lokiSeriesBase` and the card's prefix match.
+- The error_rate panel's Explore link shows the per-level line counts, not the stored percentage.
+- The starter picks `MAX(panel_id) + 1`, so a new panel can reuse a deleted panel's id and inherit its
+  `ds_compare_config` row (the seed is `ON CONFLICT DO NOTHING`) and its baseline series.
+
 ### The Loki host-equivalent SSRF caveat is the Grafana instance's (P3)
 
 Loki calls go to the Grafana instance's `server_url`/`client_url`, with that instance's existing
