@@ -159,10 +159,15 @@ export function lokiConfigBelongsTo(config: LokiConfigRow, organizationId: strin
 
 /** The starter panel whose rise is a regression: error lines, lower is better. */
 export const LOKI_ERROR_PANEL_TITLE: string = LOKI_STARTER_PANEL_TITLES[1];
-/** `config_data.source` of the row seedLokiCompareConfigs writes. */
+/** The starter panel of each application's error lines as a share of its lines, lower is better. */
+export const LOKI_ERROR_RATE_PANEL_TITLE: string = LOKI_STARTER_PANEL_TITLES[3];
+/** The starter panels seedLokiCompareConfigs classifies. */
+export const LOKI_ERROR_PANEL_TITLES: readonly string[] = [LOKI_ERROR_PANEL_TITLE, LOKI_ERROR_RATE_PANEL_TITLE];
+/** `config_data.source` of the row seedLokiCompareConfigs writes. Migration 1842 matches this literal. */
 export const LOKI_STARTER_COMPARE_SOURCE = 'loki-starter';
 
-export const LOKI_ERROR_PANEL_CONFIG = {
+/** The error rate panel's config: USE_errors, lower is better, mean, the default thresholds. */
+export const LOKI_ERROR_RATE_PANEL_CONFIG = {
   metricClassification: { classification: 'USE_errors', higherIsBetter: false },
   thresholds: {
     aggregation: 'mean',
@@ -170,13 +175,29 @@ export const LOKI_ERROR_PANEL_CONFIG = {
     iqrThreshold: DEFAULT_PERFORMANCE_THRESHOLDS.iqrThreshold,
     absoluteThreshold: DEFAULT_PERFORMANCE_THRESHOLDS.absoluteThreshold,
   },
+  // No defaultValueIfControlGroupMissing, deliberately. The panel is new, so no baseline holds its
+  // series yet, and against a 0 default every application with any error would read as a regression
+  // on the first runs after deploy. It writes a point (0% included) for every application that logs
+  // lines, so its baseline fills in by itself; until then it reads incomparable.
   source: LOKI_STARTER_COMPARE_SOURCE,
 };
 
+/** The error lines panel's config: the error rate's plus a 0 default for an absent baseline. */
+export const LOKI_ERROR_PANEL_CONFIG = {
+  ...LOKI_ERROR_RATE_PANEL_CONFIG,
+  // Split by the service label, so its series keep the names they had before per-application
+  // series, and a count panel is zero-filled: an application with no control row logged no error
+  // line in any baseline run, so judging its first errors against 0 is a regression, not incomparable.
+  // Only an ABSENT baseline takes it (apps/worker/CLAUDE.md, "defaultValueIfControlGroupMissing").
+  defaultValueIfControlGroupMissing: 0,
+};
+
 /**
- * Classify the "Error lines by service" panel for ADAPT, so more error lines than the baseline is a
- * regression rather than an unclassified difference. Only that panel: lines by level mixes error
- * and info lines, and log volume moves with load, so both stay unclassified.
+ * Classify the two Loki error starter panels, "Error lines by service" and "Error rate by service",
+ * for ADAPT, so more errors than the baseline is a regression rather than an unclassified
+ * difference. Only those: lines by level mixes error and info lines, and log volume moves with
+ * load, so both stay unclassified; warn lines are not judged. Only the error lines panel carries the
+ * 0 default (see LOKI_ERROR_RATE_PANEL_CONFIG for why the rate panel does not).
  *
  * Panel-level, `ON CONFLICT DO NOTHING`: a row someone saved (or a template wrote) wins. Stamped
  * `worker-pipeline` like the perf-test pipeline's own rows, so a golden-path template merges into
@@ -189,25 +210,25 @@ export async function seedLokiCompareConfigs(
   testRun: TestRunData,
   queries: Array<Pick<LokiQueryRow, 'panel_title' | 'panel_id' | 'application_dashboard_id'>>,
 ): Promise<void> {
-  const targets = queries.filter((q) => q.panel_title === LOKI_ERROR_PANEL_TITLE && q.application_dashboard_id);
+  const targets = queries.filter((q) => LOKI_ERROR_PANEL_TITLES.includes(q.panel_title) && q.application_dashboard_id);
   if (targets.length === 0) {return;}
   try {
     await db.query(
       `INSERT INTO ds_compare_config (
           system_under_test_id, test_environment, workload, application_dashboard_id, panel_id,
           metric_name, config_data, organization_id, team_id, created_by, updated_by)
-       SELECT $1, $2, $3, t.dashboard_id, t.panel_id, NULL, $6::jsonb, ad.organization_id, ad.team_id, 'worker-pipeline', 'worker-pipeline'
-         FROM unnest($4::uuid[], $5::int[]) AS t(dashboard_id, panel_id)
+       SELECT $1, $2, $3, t.dashboard_id, t.panel_id, NULL, t.config::jsonb, ad.organization_id, ad.team_id, 'worker-pipeline', 'worker-pipeline'
+         FROM unnest($4::uuid[], $5::int[], $6::text[]) AS t(dashboard_id, panel_id, config)
          JOIN application_dashboards ad ON ad.id = t.dashboard_id
        ON CONFLICT DO NOTHING`,
       [
         testRun.systemUnderTestId, testRun.testEnvironment, testRun.workload,
         targets.map((q) => q.application_dashboard_id), targets.map((q) => q.panel_id),
-        JSON.stringify(LOKI_ERROR_PANEL_CONFIG),
+        targets.map((q) => JSON.stringify(q.panel_title === LOKI_ERROR_RATE_PANEL_TITLE ? LOKI_ERROR_RATE_PANEL_CONFIG : LOKI_ERROR_PANEL_CONFIG)),
       ],
     );
   } catch (err) {
-    logger.warn(`Loki: could not classify the error lines panel for ADAPT: ${err instanceof Error ? err.message : String(err)}`);
+    logger.warn(`Loki: could not classify the error panels for ADAPT: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
@@ -274,7 +295,7 @@ export class LokiCollector {
           .filter((m) => m.loki_config_id === configId)
           .map((m) => ({ matchers: m.matchers, labels: m.labels }));
         const documents = await this.runQueries(
-          lokiConnectionOf(config), configQueries, configMappings, testRunId, from, toTime, bucketSeconds,
+          lokiConnectionOf(config), config, configQueries, configMappings, testRunId, from, toTime, bucketSeconds,
           Math.max(1, config.max_concurrent_queries), dispatcher, errors,
         );
         const batch = await this.batchProcessor.processLokiDocuments(documents, context);
@@ -296,6 +317,7 @@ export class LokiCollector {
   /** At most `concurrency` panels at once per connection, to spare Loki's query frontend. */
   private async runQueries(
     conn: LokiConnection,
+    config: Pick<LokiConfigRow, 'service_label' | 'level_label' | 'level_parser'>,
     queries: LokiQueryRow[],
     mappings: LokiStreamMappingLike[],
     testRunId: string,
@@ -319,7 +341,10 @@ export class LokiCollector {
           const result = await this.withRetry(() =>
             lokiPanelPoints(
               conn,
-              { logql: q.logql, aggregation: q.aggregation, splitBy: q.split_by, maxSeries: q.max_series, panelTitle: q.panel_title },
+              {
+                logql: q.logql, aggregation: q.aggregation, splitBy: q.split_by, maxSeries: q.max_series, panelTitle: q.panel_title,
+                serviceLabel: config.service_label, levelLabel: config.level_label, levelParser: config.level_parser,
+              },
               mappings, from, to, bucketSeconds, testRunId,
               {
                 dispatcher,
