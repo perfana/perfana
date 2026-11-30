@@ -842,6 +842,9 @@ Residues from the same version:
   compared value, so the derived row can show a different number from its siblings with nothing
   saying why. Fixing it means reading the resolved panel config at write time and copying it, which
   then goes stale if the panel's config changes later — hence not done in v0.2.97.44.
+  Until v0.2.97.122 ADAPT never saw these rows when the group name contained a colon (`pod: api`):
+  `CompareConfigCache` truncated metric names at `:`, so those series fell back to the panel's
+  whole config instead. From that version the shadowing above applies to them as well.
 - **The next migration needing a bounded lock wait should copy 1819's block, not 1813's.** It
   captures `current_setting('lock_timeout')` on entry and restores *that* on both exit paths.
   `'0'` is wrong (it means unlimited, so it strips a deployment's configured value from the rest
