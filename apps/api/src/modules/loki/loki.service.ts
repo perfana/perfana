@@ -14,6 +14,7 @@ import {
   lokiLabels,
   lokiLabelValues,
   lokiPanelPoints,
+  lokiSeriesBase,
   lokiTestConnection,
   mergeMappings,
   patternLineFilter,
@@ -73,7 +74,7 @@ function levelRatio(rows: Array<{ metric_name: string | null; total: number | nu
   for (const r of rows) {
     if (r.total === null || r.metric_name === null) continue;
     all += r.total;
-    if (isErrorLevel(r.metric_name)) err += r.total;
+    if (isErrorLevel(lokiSeriesBase(r.metric_name))) err += r.total;
   }
   return all > 0 ? err / all : null;
 }
@@ -113,6 +114,9 @@ export const STARTER_PANELS = [
     aggregation: 'count',
   },
   { panelTitle: LOKI_STARTER_PANEL_TITLES[2], logql: '$entities', splitBy: '{service}', aggregation: 'bytes', metricUnit: 'bytes' },
+  // error_rate applies the connection's level parser itself (buildMetricExpr), so no {parser} here;
+  // the error levels are the shared client's isErrorLevel, the set the card's error rate counts.
+  { panelTitle: LOKI_STARTER_PANEL_TITLES[3], logql: '$entities', splitBy: '{service}', aggregation: 'error_rate', metricUnit: 'percent' },
 ] as const;
 
 export interface ScopeRef {
@@ -138,7 +142,7 @@ export function describeLevelProbe(configured: { parser: string; label: string }
  * the panel cannot tell an error from anything else and its "0 errors" means nothing.
  */
 export function levelLabelMissing(series: Array<{ name: string }>): boolean {
-  return series.length > 0 && series.every((s) => s.name === NO_LABEL_VALUE);
+  return series.length > 0 && series.every((s) => lokiSeriesBase(s.name) === NO_LABEL_VALUE);
 }
 
 /** `{ totalLines, errorLines }` from a level panel's series totals. */
@@ -150,7 +154,7 @@ export function levelTotals(series: Array<{ name: string; total: number | null }
     if (s.total === null) continue;
     any = true;
     total += s.total;
-    if (isErrorLevel(s.name)) errors += s.total;
+    if (isErrorLevel(lokiSeriesBase(s.name))) errors += s.total;
   }
   return any ? { total, errors } : null;
 }
@@ -559,25 +563,37 @@ export class LokiService {
     const opts = await this.requestOptions(instance);
     try {
       const [result, labels] = await Promise.all([
-        lokiPanelPoints(conn, { logql: dto.logql, aggregation: dto.aggregation, splitBy: dto.splitBy, maxSeries: dto.maxSeries, panelTitle: 'value' },
+        lokiPanelPoints(conn, {
+          logql: dto.logql, aggregation: dto.aggregation, splitBy: dto.splitBy, maxSeries: dto.maxSeries, panelTitle: 'value',
+          serviceLabel: config.serviceLabel || 'service_name', levelLabel: config.levelLabel, levelParser: config.levelParser || 'none',
+        },
           mappings, from, to, bucketSeconds, undefined, {
             ...opts,
             onQuery: (expr, info) => this.logger.debug(`Loki preview query (${info.ms}ms, ${info.frames} frames): ${expr}`),
           }),
         lokiLabels(conn, from, to, opts).catch(() => [] as string[]),
       ]);
+      // error_rate points are percentages: a series is described by its mean, never their sum, and a
+      // bucket at 0% still means lines were read.
+      const rate = parseAggregation(dto.aggregation).kind === 'error_rate';
       const totals = new Map<string, number>();
-      for (const p of result.points) totals.set(p.series, (totals.get(p.series) ?? 0) + p.value);
-      const nonZero = result.points.some((p) => p.value !== 0);
+      const counts = new Map<string, number>();
+      for (const p of result.points) {
+        totals.set(p.series, (totals.get(p.series) ?? 0) + p.value);
+        counts.set(p.series, (counts.get(p.series) ?? 0) + 1);
+      }
+      const nonZero = rate ? result.points.length > 0 : result.points.some((p) => p.value !== 0);
       return {
         exprs: result.exprs,
         bucketSeconds,
-        series: [...totals.entries()].map(([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total),
+        series: [...totals.entries()]
+          .map(([name, total]) => ({ name, total: rate ? total / (counts.get(name) ?? 1) : total }))
+          .sort((a, b) => b.total - a.total),
         points: result.points.length,
         seriesBeforeCap: result.seriesBeforeCap,
         labels,
         ...(!nonZero
-          ? { message: dto.splitBy && totals.size === 1 && totals.has('(none)')
+          ? { message: dto.splitBy && totals.size > 0 && [...totals.keys()].every((k) => lokiSeriesBase(k) === NO_LABEL_VALUE)
               ? `No line in the window carries the label "${dto.splitBy}". Pick one of the labels listed below, or add a parser stage (| json, | logfmt) that extracts it.`
               : 'Loki returned no lines for this query in the window.' }
           : {}),
@@ -751,7 +767,13 @@ export class LokiService {
     if (!mapping) return null;
     try {
       const logql = service !== undefined && !own ? `${query.logql} ${labelFilter(label, service === NO_LABEL_VALUE ? '' : service)}` : query.logql;
-      const expr = buildMetricExpr(mapping, { logql, aggregation: query.aggregation, splitBy: query.splitBy, bucketSeconds: 60, testRunId });
+      // On All, grouped by application as collection is, so Explore shows the series Perfana stored;
+      // narrowed to one application the extra grouping would add nothing.
+      const expr = buildMetricExpr(mapping, {
+        logql, aggregation: query.aggregation, splitBy: query.splitBy, bucketSeconds: 60, testRunId,
+        serviceLabel: query.splitBy === label || service !== undefined ? null : label,
+        levelLabel: config.levelLabel, levelParser: config.levelParser || 'none',
+      });
       return lokiExploreUrl(g.client_url, g.orgId, config.datasourceUid, expr, start, end);
     } catch {
       return null;
