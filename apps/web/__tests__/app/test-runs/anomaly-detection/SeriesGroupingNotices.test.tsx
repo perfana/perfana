@@ -144,10 +144,49 @@ describe('SeriesGroupingNotices', () => {
     expect(screen.getByText(/Recalculation requested/)).toBeInTheDocument();
   });
 
-  it('warns about a misaligned group, by its panel title', async () => {
+  it('warns about one misaligned group on a single line, and explains it on expand', async () => {
     route([], { stale: [], misaligned: [{ applicationDashboardId: 'dash-1', panelId: 7, group: 'api', members: 3, avgMembers: 1 }] });
+    const user = userEvent.setup();
     renderNotices();
     expect(await screen.findByText(/"api" on Memory per pod: its 3 members report at/)).toBeInTheDocument();
+    expect(screen.queryByText(/Grouping assumes a source that aligns its samples/)).not.toBeInTheDocument();
+
+    const toggle = screen.getByRole('button', { name: 'Details' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    const hide = screen.getByRole('button', { name: 'Hide' });
+    expect(hide).toHaveAttribute('aria-expanded', 'true');
+    const explanation = screen.getByText(/Grouping assumes a source that aligns its samples/);
+    // aria-controls names the details region, and only while that region exists.
+    expect(document.getElementById(hide.getAttribute('aria-controls') ?? '')).toContainElement(explanation);
+
+    await user.click(hide);
+    await waitFor(() =>
+      expect(screen.queryByText(/Grouping assumes a source that aligns its samples/)).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('button', { name: 'Details' })).not.toHaveAttribute('aria-controls');
+  });
+
+  it('collapses several misaligned groups into one counted line, listing each on expand', async () => {
+    route([], {
+      stale: [],
+      misaligned: [
+        { applicationDashboardId: 'dash-1', panelId: 7, group: 'api', members: 3, avgMembers: 1 },
+        { applicationDashboardId: 'dash-1', panelId: 8, group: 'checkout', members: 2, avgMembers: 1.2 },
+      ],
+    });
+    const user = userEvent.setup();
+    renderNotices();
+
+    expect(await screen.findByText('2 series groups have members that report at different timestamps.')).toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.queryByText(/"api" on/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.getByText(/"api" on Memory per pod: its 3 members report at .* \(on average 1\.0 per timestamp\)/)).toBeInTheDocument();
+    expect(screen.getByText(/"checkout" on panel 8: its 2 members report at .* \(on average 1\.2 per timestamp\)/)).toBeInTheDocument();
+    // The explanation is said once, not once per group.
+    expect(screen.getAllByText(/Grouping assumes a source that aligns its samples/)).toHaveLength(1);
   });
 
   it('renders nothing when both endpoints return empty', async () => {
