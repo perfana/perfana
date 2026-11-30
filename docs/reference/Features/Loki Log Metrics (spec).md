@@ -103,8 +103,11 @@ The application prefix applies with a single mapping too, so a panel's series do
 when a second mapping is added. Readers that need the split value of a level panel use
 `lokiSeriesBase()` (the part after the last ` / `), which also reads a plain name from a run
 collected before per-application series. `LOKI_APP_SEPARATOR` is the one spelling of ` / `. On an
-application's tab the card narrows every panel to that application's series (`appPanelSeries`), and
-falls back to all series for a run collected before the change.
+application's tab the card narrows every panel to that application's series (`appPanelSeries`). It
+falls back to all series only for a run collected before the change, which it tells from the stored
+names, never from whether the application matched: a split panel in which no name carries ` / `, or
+an unsplit panel whose only name is the panel title. An application with no series in a current
+run's panel gets an empty panel, never every application's rows.
 
 ### Several mappings: one query each
 
@@ -137,8 +140,11 @@ points per series (Loki's ceiling is 11,000); longer windows are split.
 
 Series cap: applied after the per-application split, ranking every application's series together,
 so the top `max_series` series by total survive whichever application they belong to. For additive
-aggregations the rest are summed into ONE `OTHER` across all applications, so totals stay right.
-`error_rate` ranks by lines and has no `OTHER`. A series whose lines lack the split label has
+aggregations the rest are summed across all applications, so totals stay right: into ONE `OTHER`,
+except on a panel split by the connection's level label (and not by the service label), which folds
+them per level as `OTHER / <level>` (`OTHER / error`). That keeps the error lines of the applications
+past the cap counted as errors by `lokiSeriesBase()`, so the card's error rate does not read low; one
+`OTHER` would count them as lines only. `error_rate` ranks by lines and has no `OTHER`. A series whose lines lack the split label has
 `(none)` as its split value (`checkout / (none)`).
 
 ## Collection
@@ -213,7 +219,7 @@ Mixing the two made an application's tab show more errors than the All tab.
    takes all of the connection's streams in one selector when they combine (`mergeMappings`), or
    the application's own stream; it used to take the first stream only.
 3. **Latest error and warning lines**, from the snapshot.
-   On an application's tab the level panel, which is not split by application, shows that
+   On an application's tab the level panel shows that
    application's lines per level from `loki_run_services.level_lines` (migration 1841). A snapshot
    taken before 1841 has only error and warning counts, so the rest reads "other levels" until the
    run is force-refetched. Its panel links come from `GET /loki/runs/:testRunId/panel-links?service=`,
@@ -267,7 +273,7 @@ pass as the patterns.
 - **The card**: a tab per application next to **All applications**, and on that tab an
   Applications table, worst first, with the error rate drawn against a baseline
   tick; selecting one narrows the KPIs, patterns, lines (falling back to the all-streams lines that
-  carry its label) and every panel split by the service label. A comment on an application's
+  carry its label) and every panel, to that application's own series (see "Series names"). A comment on an application's
   pattern switches the card to that application when it is opened.
 
 Before migration 1839 the worker writes the all-streams snapshot only and the API returns no
