@@ -5,7 +5,6 @@
  * - SQL query building (AdaptResultsSQLBuilder, TrackedResultsSQLBuilder)
  * - Status updates (AdaptStatusUpdater)
  * - Realtime publishing (AdaptRealtimePublisher)
- * - Config cache fetching (CompareConfigCache)
  * - Control group processing (ControlGroupProcessor)
  *
  * This processor coordinates the final stages of ADAPT analysis:
@@ -15,9 +14,7 @@
 
 import type { Logger } from 'pino';
 import type { EntityManager } from 'typeorm';
-import type { CompareConfig } from './types.js';
 import { ControlGroupProcessor } from './control-group-processor.js';
-import { CompareConfigCache } from './compare-config-cache.js';
 import {
   AdaptResultsSQLBuilder,
   TrackedResultsSQLBuilder,
@@ -44,11 +41,9 @@ interface MetricFilter {
  * - SQL builders for complex query generation
  * - Status updater for final test run status
  * - Realtime publisher for frontend updates
- * - Config cache for efficient config lookups
  */
 export class ResultsProcessor {
   private controlGroupProcessor: ControlGroupProcessor;
-  private configCache: CompareConfigCache;
   private resultsSQLBuilder: AdaptResultsSQLBuilder;
   private trackedResultsSQLBuilder: TrackedResultsSQLBuilder;
   private statusUpdater: AdaptStatusUpdater;
@@ -56,7 +51,6 @@ export class ResultsProcessor {
 
   constructor(private logger: Logger) {
     this.controlGroupProcessor = new ControlGroupProcessor(logger);
-    this.configCache = new CompareConfigCache(logger);
     this.resultsSQLBuilder = new AdaptResultsSQLBuilder();
     this.trackedResultsSQLBuilder = new TrackedResultsSQLBuilder();
     this.statusUpdater = new AdaptStatusUpdater(logger);
@@ -105,20 +99,14 @@ export class ResultsProcessor {
 
     const { system_under_test_id, test_environment, workload } = testRunInfo[0];
 
-    // Pre-fetch all compare configs to avoid correlated subqueries
-    const configCacheMap = await this.configCache.fetchCompareConfigCache(
+    await this.controlGroupProcessor.createTempConfigCache(
       manager,
       system_under_test_id,
       test_environment,
-      workload
+      workload,
+      'temp_config_cache'
     );
-
-    // Create and populate temporary config cache table
-    await this.controlGroupProcessor.createTempConfigCache(manager, configCacheMap, 'temp_config_cache');
-
-    // Get default config from cache or use the standard default
-    const defaultConfig =
-      configCacheMap.get('default') || this.controlGroupProcessor.getDefaultCompareConfig();
+    const defaultConfig = this.controlGroupProcessor.getDefaultCompareConfig();
 
     // Build filter conditions for metric filtering
     const metricFilterResult = this.controlGroupProcessor.buildMetricFilterSQL(
@@ -346,24 +334,14 @@ export class ResultsProcessor {
 
     const { system_under_test_id, test_environment, workload } = testRunInfo[0];
 
-    // Pre-fetch config cache (same as processAdaptResults)
-    const configCacheMap = await this.configCache.fetchCompareConfigCache(
+    await this.controlGroupProcessor.createTempConfigCache(
       manager,
       system_under_test_id,
       test_environment,
-      workload
-    );
-
-    // Create and populate temporary config cache table
-    await this.controlGroupProcessor.createTempConfigCache(
-      manager,
-      configCacheMap,
+      workload,
       'temp_tracked_config_cache'
     );
-
-    // Get default config from cache or use the standard default
-    const defaultConfig =
-      configCacheMap.get('default') || this.controlGroupProcessor.getDefaultCompareConfig();
+    const defaultConfig = this.controlGroupProcessor.getDefaultCompareConfig();
 
     const trackedResultsSQL = this.trackedResultsSQLBuilder.buildTrackedResultsSQL(
       placeholders,
@@ -394,33 +372,6 @@ export class ResultsProcessor {
    */
   async updateFinalStatus(manager: EntityManager, testRunIds: string[]): Promise<void> {
     await this.statusUpdater.updateFinalStatus(manager, testRunIds);
-  }
-
-  /**
-   * Fetch all compare configs and create a hierarchical lookup map
-   *
-   * Delegates to CompareConfigCache for efficient config lookups.
-   * This eliminates the need for 6 correlated subqueries per metric by
-   * pre-loading all relevant configs into memory.
-   *
-   * @param manager - TypeORM entity manager for transactional operations
-   * @param systemUnderTestId - System under test ID for config lookup
-   * @param testEnvironment - Test environment for config lookup
-   * @param workload - Workload for config lookup
-   * @returns Map of config keys to config data
-   */
-  async fetchCompareConfigCache(
-    manager: EntityManager,
-    systemUnderTestId: string,
-    testEnvironment: string,
-    workload: string
-  ): Promise<Map<string, CompareConfig>> {
-    return this.configCache.fetchCompareConfigCache(
-      manager,
-      systemUnderTestId,
-      testEnvironment,
-      workload
-    );
   }
 
   /**

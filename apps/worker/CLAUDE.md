@@ -648,6 +648,18 @@ rewrites raw names to a group name with `applySeriesGrouping` (`@perfana/shared/
      unclassified metric's change lands in `difference_count`. `avg` and `max` do NOT move with the
      replica count and deliberately get no row, so they inherit the panel's classification and a
      genuine regression in either still flags the run — which is the point of grouping.
+
+     **Until the fix below, ADAPT never saw those rows.** `CompareConfigCache` carried every
+     config through a JS Map keyed `dashboard:panel:metric` and split the key back on `:`, so a
+     metric name containing a colon (`pod: api (count)`, `api, class: com.example.…` — most Prometheus
+     legends) arrived truncated, matched nothing, and fell back to the panel's config. The anomaly
+     card showed "Unclassified" (the API resolves correctly) beside a `regression` from the panel's
+     direction; the same loss hit every hand-saved per-series override on such a name. On the
+     2026-11-30 data: 104 of 104 colon-named rows with a metric-level config ignored it, 0 of 34
+     without a colon. `createTempConfigCache` now fills the temp table with one
+     `INSERT … SELECT` from `ds_compare_config`, so names never pass through JS; do not
+     reintroduce a string key. `adapt-compare-config-metric-names.test.ts` runs the real fill and
+     join against the local database (mutation-verified). Stored results change on re-evaluate.
    - **Those rows are stamped `created_by`/`updated_by = 'worker-pipeline'` and carry
      `config_data.source = SERIES_GROUPING_DERIVED_SOURCE`.** The stamp is provenance, not a gate:
      the anomaly card's save rebuilds `config_data` from scratch, so one edit erases the marker.

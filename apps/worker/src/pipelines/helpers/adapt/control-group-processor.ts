@@ -45,45 +45,22 @@ export class ControlGroupProcessor {
   }
 
   /**
-   * Create and populate a temporary config cache table for efficient joins
-   *
-   * This creates a temporary table that holds compare configs at different
-   * hierarchy levels (metric, panel, dashboard, global) for efficient lookup
-   * during ADAPT processing.
-   *
-   * @param manager - TypeORM entity manager for transactional operations
-   * @param configCache - Map of config keys to config data
-   * @param tableName - Name for the temporary table (default: 'temp_config_cache')
-   * @returns Result with number of entries inserted
+   * Create the temporary compare-config table for the workload. See
+   * CompareConfigCache.createTempConfigCache.
    */
   async createTempConfigCache(
     manager: EntityManager,
-    configCache: Map<string, CompareConfig>,
+    systemUnderTestId: string,
+    testEnvironment: string,
+    workload: string,
     tableName = 'temp_config_cache'
   ): Promise<TempConfigCacheResult> {
-    return this.compareConfigCache.createTempConfigCache(manager, configCache, tableName);
-  }
-
-  /**
-   * Build SQL fragment for joining compare config from temp cache
-   *
-   * Creates a CTE that looks up compare config from the temp cache table
-   * using a hierarchical fallback: metric -> panel -> dashboard -> global -> default
-   *
-   * @param controlCte - Name of the CTE containing control group joined data
-   * @param tempTableName - Name of the temporary config cache table
-   * @param defaultConfigParamIndex - Parameter index for the default config
-   * @returns SQL fragment for the with_compare_config CTE
-   */
-  buildCompareConfigJoinSQL(
-    controlCte: string,
-    tempTableName: string,
-    defaultConfigParamIndex: number
-  ): string {
-    return this.compareConfigCache.buildCompareConfigJoinSQL(
-      controlCte,
-      tempTableName,
-      defaultConfigParamIndex
+    return this.compareConfigCache.createTempConfigCache(
+      manager,
+      systemUnderTestId,
+      testEnvironment,
+      workload,
+      tableName
     );
   }
 
