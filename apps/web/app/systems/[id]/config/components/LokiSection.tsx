@@ -464,7 +464,8 @@ function StarterDialog({ open, levelLabel, levelParser, serviceLabel, configId, 
       <DialogContent>
         <Typography variant="body2" sx={{ mb: 2 }}>
           Adds <strong>Log lines by level</strong> (split by <code>{levelParser !== 'none' ? `| ${levelParser} → ` : ''}{levelLabel}</code>, the connection&apos;s level),
-          {' '}<strong>Error lines by service</strong> and <strong>Log volume by service</strong>. A panel with the same title is left alone.
+          {' '}<strong>Error lines by service</strong>, <strong>Log volume by service</strong> and <strong>Error rate by service</strong>
+          {' '}(each application&apos;s error lines as a share of its lines). Every panel keeps its series per application. A panel with the same title is left alone.
         </Typography>
         <Autocomplete
           freeSolo
@@ -494,7 +495,7 @@ function StarterDialog({ open, levelLabel, levelParser, serviceLabel, configId, 
 // Add / edit a panel, with a preview over the last hour
 // ---------------------------------------------------------------------------
 
-const AGGREGATION_HELP = 'count (lines), bytes, or sum(f), avg(f), max(f), min(f), p95(f) of a number a parser extracts';
+const AGGREGATION_HELP = 'count (lines), bytes, error_rate (% error lines per application), or sum(f), avg(f), max(f), min(f), p95(f) of a number a parser extracts';
 
 function PanelDialog({ target, configId, levelLabel, scope, onClose, onSaved }: {
   target: LokiQuery | 'new' | null;

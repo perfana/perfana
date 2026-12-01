@@ -64,10 +64,17 @@ A panel's `logql` is `$entities` (or `$entities[tag]`) followed only by pipeline
 writes the rest:
 
 ```
-count / bytes:   sum by (<split>) (count_over_time(<selector> <pipeline> [<bucket>s]))
-sum/avg/max/min: <fn>_over_time(<selector> <pipeline> | unwrap <f> | __error__="" [<bucket>s]) by (<split>)
-pNN:             quantile_over_time(0.NN, <selector> <pipeline> | unwrap <f> | __error__="" [<bucket>s]) by (<split>)
+count / bytes:   sum by (<split>, <service>) (count_over_time(<selector> <pipeline> [<bucket>s]))
+error_rate:      sum by (<split>, <service>, <level>) (count_over_time(<selector><level parser> <pipeline> [<bucket>s]))
+sum/avg/max/min: <fn>_over_time(<selector> <pipeline> | unwrap <f> | __error__="" [<bucket>s]) by (<split>, <service>)
+pNN:             quantile_over_time(0.NN, <selector> <pipeline> | unwrap <f> | __error__="" [<bucket>s]) by (<split>, <service>)
 ```
+
+`<service>` is the connection's service label (`loki_configs.service_label`), added so every series
+carries the application it came from (see "Series names" below); it is left out when the panel is
+split by that label already. `error_rate` applies `levelParserStage()` straight after the selector,
+so the level label exists before the user's pipeline filters on it; the ratio is taken client-side,
+never in LogQL.
 
 `validateLogqlPipeline` (shared, also run in the browser) is the boundary, quote-aware over `"…"`
 and raw `` `…` `` strings: outside a string the pipeline may not contain `{ } [ ]` (another
@@ -77,13 +84,50 @@ function wrapped around it. `buildMetricExpr` re-validates what it builds. Label
 selector are always escaped string literals. A mapping whose matchers all accept the empty string
 is refused, as Loki refuses it.
 
+### Series names: one per application
+
+Every panel stores its series per application, the way the card counts applications, and no
+all-applications series is written (the card's totals come from `loki_run_services` and the level
+panel). The application of a series is, in order: the series' own value of the connection's service
+label (the query groups by it), the mapping's own `<service label>="x"` matcher, or the mapping
+described by its matchers (`describeMatchers`). The name is:
+
+| Panel | Name | Example |
+|---|---|---|
+| split by a label other than the service label | `<application> / <split value>` | `checkout / error`, `checkout / (none)` |
+| not split | `<application>` | `checkout` |
+| split by the service label itself | `<split value>` (it is the application) | `checkout` |
+| `error_rate`, split by the service label (the starter) | `<application>` | `checkout` |
+
+The application prefix applies with a single mapping too, so a panel's series do not change name
+when a second mapping is added. Readers that need the split value of a level panel use
+`lokiSeriesBase()` (the part after the last ` / `), which also reads a plain name from a run
+collected before per-application series. `LOKI_APP_SEPARATOR` is the one spelling of ` / `. On an
+application's tab the card narrows every panel to that application's series (`appPanelSeries`). It
+falls back to all series only for a run collected before the change, which it tells from the stored
+names, never from whether the application matched: a split panel in which no name carries ` / `, or
+an unsplit panel whose only name is the panel title. An application with no series in a current
+run's panel gets an empty panel, never every application's rows.
+
 ### Several mappings: one query each
 
 LogQL cannot OR two stream selectors, and its `or` / `+` vector operators drop or require matching
-label sets. So each mapping the panel's `$entities` selects is queried separately and the same
-series name is combined client-side: summed for `count`/`bytes`/`sum`, max/min for those, and kept
-apart with a ` [<matchers>]` suffix for `avg` and percentiles, which cannot be combined. Two
-mappings that select overlapping streams therefore double-count; map disjoint streams.
+label sets. So each mapping the panel's `$entities` selects is queried separately. Two mappings that
+produce the same name are the same application: summed for `count`/`bytes`/`sum`, max/min for those,
+line counts pooled for `error_rate`. `avg` and percentiles cannot be combined, so the second
+mapping's series of a name already taken gets ` [<matchers>]` after the application
+(`api [app="db"] / (none)`); that is the only place the old suffix survives. Two mappings that
+select overlapping streams therefore double-count; map disjoint streams.
+
+### `error_rate`
+
+Per application and bucket: `100 x error lines / all lines`, from line counts pooled across mappings
+and levels first, never an average of percentages. Error lines are the levels `isErrorLevel()`
+accepts (error, err, fatal, critical, crit, panic, emerg, emergency, alert, severe), the set the
+card's error rate counts. A bucket with lines and no errors is 0; a bucket with no lines has no
+point (not zero-filled, unlike `count`). The panel's mean over buckets is therefore unweighted by
+line count: a quiet bucket with one error weighs as much as a busy one. The API treats the
+aggregation as non-additive (no panel total) and refuses it without the connection's level label.
 
 ### The grid
 
@@ -94,8 +138,14 @@ from `planned_duration`, the same function as Splunk's. `count` and `bytes` are 
 the window (a bucket with no errors is 0, not missing). A request never asks for more than 10,000
 points per series (Loki's ceiling is 11,000); longer windows are split.
 
-Series cap: the top `max_series` by total; for additive aggregations the rest are summed into
-`OTHER`, so totals stay right. A series whose lines lack the split label is named `(none)`.
+Series cap: applied after the per-application split, ranking every application's series together,
+so the top `max_series` series by total survive whichever application they belong to. For additive
+aggregations the rest are summed across all applications, so totals stay right: into ONE `OTHER`,
+except on a panel split by the connection's level label (and not by the service label), which folds
+them per level as `OTHER / <level>` (`OTHER / error`). That keeps the error lines of the applications
+past the cap counted as errors by `lokiSeriesBase()`, so the card's error rate does not read low; one
+`OTHER` would count them as lines only. `error_rate` ranks by lines and has no `OTHER`. A series whose lines lack the split label has
+`(none)` as its split value (`checkout / (none)`).
 
 ## Collection
 
@@ -110,12 +160,14 @@ fails it. A force refetch with panel errors is never marked complete. Load refus
 
 ## Where the level comes from
 
-The connection's level label is read in four places: the starter panels **Log lines by level**
-and **Error lines by service**, the card's error rate (`isLevelPanel`: split by exactly that label,
-aggregation `count`), the worker's per-application totals (`serviceLevelExpr`), and its error and
-warning sample-line filters. `level_parser` is the stage that makes the label exist before any of
-them groups or filters on it. `levelParserStage()` in `packages/shared/src/services/loki/client.ts`
-turns it into ` | json`, ` | logfmt` or nothing, and every one of those four call sites applies it.
+The connection's level label is read in five places: the starter panels **Log lines by level**
+and **Error lines by service**, the `error_rate` aggregation (**Error rate by service**), the card's
+error rate (`isLevelPanel`: split by exactly that label, aggregation `count`), the worker's
+per-application totals (`serviceLevelExpr`), and its error and warning sample-line filters.
+`level_parser` is the stage that makes the label exist before any of them groups or filters on it.
+`levelParserStage()` in `packages/shared/src/services/loki/client.ts` turns it into ` | json`,
+` | logfmt` or nothing, and every one of those call sites applies it (`error_rate` inside
+`buildMetricExpr`, the starter panels through their `{parser}` placeholder).
 A new reader of the level label has to as well. The failure mode is silent: Loki groups the
 missing label as one empty series, which the panel names `(none)`.
 
@@ -130,7 +182,8 @@ missing label as one empty series, which the panel names `(none)`.
   It does not fall back to the per-application snapshot either, because that grouped on the same
   label.
 - **Existing panels keep their LogQL.** A starter panel is filled once, at creation, so changing
-  the parser later needs the two level panels re-added. A run's stored series change only when
+  the parser later needs the two level panels re-added (**Error rate by service** reads the parser
+  from the connection at query time and needs nothing). A run's stored series change only when
   it is re-analysed.
 
 ## What the card shows
@@ -166,7 +219,7 @@ Mixing the two made an application's tab show more errors than the All tab.
    takes all of the connection's streams in one selector when they combine (`mergeMappings`), or
    the application's own stream; it used to take the first stream only.
 3. **Latest error and warning lines**, from the snapshot.
-   On an application's tab the level panel, which is not split by application, shows that
+   On an application's tab the level panel shows that
    application's lines per level from `loki_run_services.level_lines` (migration 1841). A snapshot
    taken before 1841 has only error and warning counts, so the rest reads "other levels" until the
    run is force-refetched. Its panel links come from `GET /loki/runs/:testRunId/panel-links?service=`,
@@ -220,7 +273,7 @@ pass as the patterns.
 - **The card**: a tab per application next to **All applications**, and on that tab an
   Applications table, worst first, with the error rate drawn against a baseline
   tick; selecting one narrows the KPIs, patterns, lines (falling back to the all-streams lines that
-  carry its label) and every panel split by the service label. A comment on an application's
+  carry its label) and every panel, to that application's own series (see "Series names"). A comment on an application's
   pattern switches the card to that application when it is opened.
 
 Before migration 1839 the worker writes the all-streams snapshot only and the API returns no
@@ -241,14 +294,51 @@ grafana-sync through `loki_queries`, provisioned SLOs stored with `benchmarks.so
 - The pattern ingester keeps hours, so a run analysed long after it ended (a worker outage) gets
   sampled patterns or none.
 - Overlapping mappings double-count (see "Several mappings").
+- `error_rate`'s ADAPT and SLO mean is over buckets, unweighted by line count (see "`error_rate`").
 
 ## ADAPT classification out of the box
 
 `seedLokiCompareConfigs` (worker, `loki-collector.ts`) writes one panel-level `ds_compare_config`
-row for the **Error lines by service** starter panel, matched by its title, on every Loki
-collection: `USE_errors`, `higherIsBetter: false`, `mean`, the default thresholds,
-`config_data.source = 'loki-starter'`. It is `ON CONFLICT DO NOTHING`, so a row someone saved or a
+row for each of the two error starter panels, **Error lines by service** and **Error rate by
+service**, matched by title, on every Loki collection: `USE_errors`, `higherIsBetter: false`, `mean`,
+the default thresholds, `config_data.source = 'loki-starter'`, and on the error lines panel only
+`defaultValueIfControlGroupMissing: 0`. It is `ON CONFLICT DO NOTHING`, so a row someone saved or a
 template wrote wins, and it is stamped `worker-pipeline`, like the perf-test pipeline's rows, so a
 golden-path template merges into it rather than reading it as a hand edit. Lines by level and log
 volume stay unclassified on purpose: the first mixes error and info lines in one panel, and the
-second moves with load. Best effort: a failure logs a warning and collection goes on.
+second moves with load. Warn lines per application are not judged. Best effort: a failure logs a
+warning and collection goes on.
+
+**The 0 default is on the error lines panel only.** That panel is split by the service label, so its
+series keep the names they had before per-application series, and it is zero-filled: an application
+with no control row logged no error line in any baseline run, so its first errors read as a
+regression against 0 rather than `incomparable`. It stands in for an ABSENT baseline only, never a
+thin one (apps/worker/CLAUDE.md, "`defaultValueIfControlGroupMissing` stands in for an ABSENT
+baseline"). The error rate panel has no default on purpose: its series are new, so no baseline holds
+them yet, and against 0 every application with any error would read as a regression on the first
+runs. It writes a point (0% included) for every application that logs lines, so its baseline fills
+in by itself after a few runs; until then it reads `incomparable`.
+
+Migration 1842 adds the key to error lines rows seeded before it (`config_data` and
+`template_base`, panel-level, still carrying the `loki-starter` marker, no value of their own), with
+`trigger_mark_stale_on_config_update` held off. It matches each row to its `loki_queries` panel (same
+scope, dashboard and panel id, the starter's title, aggregation `count`, split label equal to the
+connection's `service_label`), so it can never reach an error rate row, even one a worker rolled out
+before the migration already seeded. A starter created with a different "Label that names a
+service" than the connection's service label now writes `<application> / <value>`, names no baseline
+holds, so the migration leaves its row without the default too.
+
+**What existing runs see after the change.** The error lines starter keeps its series names (split by
+the service label: the split value, or `(none)`, as before), so its baselines keep matching and the
+default only covers applications genuinely absent from them. The error rate panel is new and reads
+`incomparable` until its baseline has run it. Every other panel's series are renamed (`error` became
+`checkout / error`) and read `incomparable` until the control group has been collected under the new
+names: no run verdict flips on the rename. Old runs keep their old names until they are
+force-refetched, which re-queries Loki and so works only while Loki still holds their window. SLOs,
+graph presets and report sections that name a renamed series stop matching. The card reads both
+shapes.
+
+One case the default does not fit: the error lines panel added to a workload that already has runs.
+Its baseline runs never collected the panel, so every application is absent from them, and the
+first runs judge their errors against 0. Remove the default from that panel's compare config (or
+wait for the baseline to fill) if that matters.

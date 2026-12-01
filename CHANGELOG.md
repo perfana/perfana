@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.124] - 2026-11-30
+
+### Added
+- **A Loki "Error rate by service" panel: each application's error lines as a share of its own lines.** It is a new starter panel; on a workload that already has the Loki starter panels, press **Add starter panels** again to get it. Error and total line counts are added up across stream mappings before dividing, a minute with lines and no errors reads 0%, and a minute with no lines has no point. Anomaly detection treats a rise as a regression. The panel reads incomparable until baseline runs have collected it.
+
+### Changed
+- **Every Loki panel now keeps one series per application, so an application's tab on the Loki card shows that application's own numbers.** A series is named `<application> / <value>` (for example `checkout / error`); a panel split by the connection's service label keeps its plain names, and a panel without a split is named by the application. The merged all-application series are no longer written. Series under the old names, and SLOs, graph presets and report sections that name them, stop matching on new runs, and anomaly detection reads those series as incomparable until the baselines have been collected again. To rebuild an older run with the new names, force a re-fetch while Loki still holds its logs. A level panel with more series than its cap folds the rest per level (`OTHER / error`), so the card's error rate still counts every error line.
+- **On "Error lines by service", an application that logs errors when no baseline run did is now a regression rather than incomparable.** Migration 1842 adds that setting to existing workloads' panels. A panel added to a workload that already has runs is judged against 0 on its first runs.
+
 ## [0.2.97.123] - 2026-11-30
 
 ### Changed

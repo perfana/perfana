@@ -177,15 +177,17 @@ instance's Loki datasource, never directly. Full design: [[Loki Log Metrics (spe
 guide: `docs-user/docs/integrations/connect-loki.md`.
 
 ### Capabilities
-- **Log metrics** — line counts, bytes, or `sum`/`avg`/`max`/`min`/`pNN` of an unwrapped field per
-  bucket, split by a label, per panel
-- **Starter panels** — log lines by level, error lines by service, log volume by service
+- **Log metrics** — line counts, bytes, an error rate (`error_rate`: error lines as a percentage of
+  all lines), or `sum`/`avg`/`max`/`min`/`pNN` of an unwrapped field per bucket, split by a label,
+  per panel, with every series kept per application (`<application> / <split value>`)
+- **Starter panels** — log lines by level, error lines by service, log volume by service, error
+  rate by service
 - **Run card** — *Loki Logs* in Root Cause Analysis: error rate vs a baseline picked in the card
   (the control group, else the workload's five previous runs, or any run of the workload), a tab
   and an Applications row per application (`service_label`), top log patterns flagged new against
   the baseline runs' snapshots, latest error/warning lines, panel totals, Grafana Explore links
-- **ADAPT** — the *Error lines by service* starter panel is classified `USE_errors`, lower is
-  better, out of the box; the other panels stay unclassified
+- **ADAPT** — the *Error lines by service* and *Error rate by service* starter panels are classified
+  `USE_errors`, lower is better, out of the box; the other panels stay unclassified
 
 ### Configuration
 ```

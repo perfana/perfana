@@ -23,7 +23,7 @@ jest.mock('@/lib/control-group-baseline', () => ({
 }));
 
 import { fetchLokiPanelLinks, fetchLokiRunSummary, LokiRunSummary } from '@/lib/loki';
-import LokiCard, { appLevelSeries, errorRateTrend, formatPct, isErrorName, scopeOf } from '../LokiCard';
+import LokiCard, { appLevelSeries, appPanelSeries, errorRateTrend, formatPct, isErrorName, scopeOf } from '../LokiCard';
 
 const mockSummary = fetchLokiRunSummary as jest.MockedFunction<typeof fetchLokiRunSummary>;
 const testRun = { test_run_id: 'run-1' };
@@ -112,6 +112,21 @@ it('judges the error rate against the baseline as a ratio, ignoring sub-0.1-poin
   expect(isErrorName('warn')).toBe(false);
 });
 
+// Value: protects=an application's tab narrows every panel to that application's own series (`api / error`, or `api` on a panel split by the service label) and falls back to all series for a run collected before per-application series; fails_when=the prefix match leaks another application (`api-gateway` on the `api` tab) or an old run's panel goes blank; why_new=series are per application from this version; seam=none; no_claim=rendering of the rows
+it('narrows a panel to one application\'s series by their name, and gives up on a run with no per-application series', () => {
+  const s = (name: string) => ({ name, total: 1, mean: null, peak: null });
+  const perApp = [s('api / error'), s('api / info'), s('api-gateway / error'), s('checkout / error')];
+  expect(appPanelSeries(perApp, 'api', false, null)!.map((x) => x.name)).toEqual(['api / error', 'api / info']);
+  expect(appPanelSeries([s('api'), s('checkout')], 'api', false, 'Latency')!.map((x) => x.name)).toEqual(['api']);
+  expect(appPanelSeries([s('api'), s('api / x')], 'api', true, null)!.map((x) => x.name)).toEqual(['api']);
+  expect(appPanelSeries([s('checkout')], 'api', true, null)).toEqual([]);
+  expect(appPanelSeries([s('error'), s('info')], 'api', false, null)).toBeNull();
+  expect(appPanelSeries([s('Latency')], 'api', false, 'Latency')).toBeNull();
+  // A current run where this application logged nothing on the panel: empty, never the others' rows.
+  expect(appPanelSeries([s('checkout / 500')], 'api', false, null)).toEqual([]);
+  expect(appPanelSeries([s('checkout')], 'api', false, 'Latency')).toEqual([]);
+});
+
 it('lists the applications, worst first, and flags the one whose error rate rose', async () => {
   mockSummary.mockResolvedValue(configured);
   render(<LokiCard testRun={testRun} expanded onExpand={() => {}} />);
@@ -141,7 +156,7 @@ it('narrows patterns and lines to the selected application, and clears back to a
   // The level panel is not split by service_name: it reads payments' own levels from the snapshot.
   expect(screen.getByText("payments only, from the run's log snapshot")).toBeInTheDocument();
   expect(screen.getByText('other levels')).toBeInTheDocument();
-  expect(screen.queryByText('Panels not split by service_name show all applications.')).not.toBeInTheDocument();
+  expect(screen.queryByText(/show all applications/)).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('tab', { name: /All applications/ }));
   expect(screen.getByText(/db timeout after <_>/)).toBeInTheDocument();
@@ -272,4 +287,44 @@ it('says an application tab has no patterns, rather than that the run has no sna
   fireEvent.click(await screen.findByRole('tab', { name: 'checkout' }));
   expect(screen.getByText('No patterns for this application')).toBeInTheDocument();
   expect(screen.queryByText('No pattern snapshot for this run')).not.toBeInTheDocument();
+});
+
+// Value: protects=on an application tab a panel split by another label (detected_level) lists only that application's rows by their split value (no `payments / ` prefix), shares them of the application's own lines, styles the error row as an error, and an error_rate panel's value column reads "Error rate (mean %)"; fails_when=rowName stops stripping the application, the share is taken of the whole panel, isErrorName is fed the prefixed name, or error_rate falls through to "Mean"; why_new=appPanelSeries was only unit-tested, the rendered rows/share/header were not; seam=none; no_claim=the theme's exact error colour (only that the error row differs from the info row) and the chart cards the menu opens
+it('renders an application tab\'s split panel rows by their split value, shared of that application\'s lines', async () => {
+  mockSummary.mockResolvedValue({
+    ...configured,
+    panels: [
+      {
+        panelId: 7, dashboardLabel: 'Loki logs', title: 'Lines per app and level', aggregation: 'count', splitBy: 'detected_level', unit: 'short',
+        isLevelPanel: false, link: null,
+        series: [
+          { name: 'checkout / info', mean: 10, peak: 20, total: 70 },
+          { name: 'checkout / error', mean: 3, peak: 5, total: 30 },
+          { name: 'payments / info', mean: 3, peak: 6, total: 30 },
+          { name: 'payments / error', mean: 1, peak: 2, total: 10 },
+        ],
+      },
+      {
+        panelId: 8, dashboardLabel: 'Loki logs', title: 'Error rate per app', aggregation: 'error_rate', splitBy: null, unit: 'percent',
+        isLevelPanel: false, link: null,
+        series: [{ name: 'checkout', mean: 3.5, peak: 9, total: null }, { name: 'payments', mean: 1, peak: 4, total: null }],
+      },
+    ],
+  } as LokiRunSummary);
+  render(<LokiCard testRun={testRun} expanded onExpand={() => {}} />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'payments' }));
+
+  const panel = screen.getByText('Lines per app and level').closest('[data-comment-item]') as HTMLElement;
+  const rows = within(panel).getAllByRole('row').slice(1);
+  expect(rows.map((r) => within(r).getAllByRole('cell').map((c) => c.textContent))).toEqual([
+    ['info', '30', '75.0%', '6'],
+    ['error', '10', '25.0%', '2'],
+  ]);
+  expect(within(panel).queryByText(/checkout|payments \//)).not.toBeInTheDocument();
+  const nameColor = (row: HTMLElement) => getComputedStyle(within(row).getAllByRole('cell')[0]!.querySelector('[aria-hidden]')!).backgroundColor;
+  expect(nameColor(rows[1]!)).not.toBe(nameColor(rows[0]!));
+
+  const rate = screen.getByText('Error rate per app').closest('[data-comment-item]') as HTMLElement;
+  expect(within(rate).getByRole('columnheader', { name: 'Error rate (mean %)' })).toBeInTheDocument();
+  expect(within(rate).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]!.textContent)).toEqual(['payments']);
 });

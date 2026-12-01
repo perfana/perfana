@@ -22,6 +22,7 @@ import { controlGroupOption } from '../compare/utils/compare-utils';
 import { BaselineTestRunSelect } from '../shared/BaselineTestRunSelect';
 import {
   fetchLokiPanelLinks, fetchLokiRunSummary, LokiErrorRate, LokiRunBaseline, LokiRunPanel, LokiRunPattern, LokiRunSample, LokiRunService, LokiRunSummary, NO_SERVICE,
+  LOKI_APP_SEPARATOR, lokiSeriesBase,
 } from '@/lib/loki';
 import ExpandableCardHeader from '../shared/ExpandableCardHeader';
 import { buildSystemConfigUrl } from '@/lib/system-config-url';
@@ -369,9 +370,10 @@ export default function LokiCard({ testRun, expanded, onExpand }: LokiCardProps)
                     );
                   })}
                 </Box>
-                {scope?.app && configured.panels.some((p) => p.splitBy !== serviceLabel && !p.isLevelPanel) && (
+                {scope?.app && configured.panels.some((p) => !p.isLevelPanel && p.series.length > 0
+                  && appPanelSeries(p.series, scope.app!, p.splitBy === serviceLabel, p.splitBy ? null : p.title) === null) && (
                   <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-                    Panels not split by {serviceLabel} show all applications.
+                    Panels whose series carry no application (collected before series were kept per application) show all applications.
                   </Typography>
                 )}
               </Box>
@@ -805,6 +807,26 @@ function useAppPanelLinks(testRunId: string, app: string | null) {
   return app !== null && links?.app === app ? links.map : null;
 }
 
+/**
+ * One application's series of a panel. A panel split by the service label holds the application's
+ * own row; every other panel's series are named `<application> / <split value>` (or `<application>`
+ * when unsplit) since Loki series are per application. Null only for a run collected before
+ * per-application series, told apart by the stored names rather than by whether this application
+ * matched: a split panel whose names carry no ` / `, or an unsplit panel (`unsplitTitle`, its title)
+ * whose only name is that title. The panel then shows every series. An application that simply
+ * has no series in a current run's panel gets an empty list, never another application's rows.
+ */
+export function appPanelSeries(
+  series: LokiRunPanel['series'], app: string, splitIsService: boolean, unsplitTitle: string | null,
+): LokiRunPanel['series'] | null {
+  const own = series.filter((s) => s.name === app || (!splitIsService && s.name.startsWith(`${app}${LOKI_APP_SEPARATOR}`)));
+  if (own.length > 0 || splitIsService) return own;
+  const legacy = unsplitTitle !== null
+    ? series.every((s) => s.name === unsplitTitle)
+    : !series.some((s) => s.name.includes(LOKI_APP_SEPARATOR));
+  return legacy ? null : own;
+}
+
 function PanelSummary({ panel, commentCounts, app, service, serviceLabel, link }: {
   panel: LokiRunPanel; commentCounts: CommentItemCounts; app: string | null; service?: LokiRunService; serviceLabel: string;
   /** This panel's Explore link for the scope on screen (all applications, or the selected one). */
@@ -813,15 +835,20 @@ function PanelSummary({ panel, commentCounts, app, service, serviceLabel, link }
   const additive = /^(count|bytes|sum\()/.test(panel.aggregation.trim());
   const levels = app !== null && panel.isLevelPanel ? appLevelSeries(service) : null;
   // A panel split by the service label narrows to the selected application's row; its share stays
-  // a share of the whole panel, which is what "how much of the log volume is this app" asks. The
-  // level panel's shares are of the application's own lines.
-  const narrowed = levels !== null || (app !== null && panel.splitBy === serviceLabel);
-  const rows = (levels ?? (narrowed ? panel.series.filter((s) => s.name === app) : panel.series)).slice(0, MAX_ROWS);
-  const total = additive ? (levels ?? panel.series).reduce((n, s) => n + (s.total ?? 0), 0) : 0;
+  // a share of the whole panel, which is what "how much of the log volume is this app" asks. Every
+  // other panel narrows to the application's own series, and so does its share, like the level
+  // panel's, which comes from the application's own lines.
+  const splitIsService = panel.splitBy === serviceLabel;
+  const own = app !== null && levels === null ? appPanelSeries(panel.series, app, splitIsService, panel.splitBy ? null : panel.title) : null;
+  const shown = levels ?? own ?? panel.series;
+  const rows = shown.slice(0, MAX_ROWS);
+  const total = additive ? (levels ?? (own && !splitIsService ? own : panel.series)).reduce((n, s) => n + (s.total ?? 0), 0) : 0;
+  // On an application's tab its name in front of every row says nothing.
+  const rowName = (name: string) => (own && !splitIsService ? lokiSeriesBase(name) : name);
   const top = Math.max(1, ...rows.map((s) => (additive ? s.total : s.mean) ?? 0));
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const closeMenu = () => setMenuAnchor(null);
-  const valueLabel = panel.aggregation === 'count' ? 'Lines' : panel.aggregation === 'bytes' ? 'Bytes' : additive ? 'Total' : 'Mean';
+  const valueLabel = panel.aggregation === 'error_rate' ? 'Error rate (mean %)' : panel.aggregation === 'count' ? 'Lines' : panel.aggregation === 'bytes' ? 'Bytes' : additive ? 'Total' : 'Mean';
 
   return (
     <Box
@@ -889,7 +916,7 @@ function PanelSummary({ panel, commentCounts, app, service, serviceLabel, link }
           <TableBody>
             {rows.map((s) => {
               const value = additive ? s.total : s.mean;
-              const isError = isErrorName(s.name);
+              const isError = isErrorName(lokiSeriesBase(s.name));
               return (
                 <TableRow key={s.name}>
                   <TableCell sx={{ position: 'relative', ...MONO }}>
@@ -902,7 +929,7 @@ function PanelSummary({ panel, commentCounts, app, service, serviceLabel, link }
                         bgcolor: isError ? 'error.main' : LOKI_ORANGE, opacity: 0.14,
                       }}
                     />
-                    <Box component="span" sx={{ position: 'relative', color: isError ? 'readable.error' : 'text.primary' }}>{s.name}</Box>
+                    <Box component="span" sx={{ position: 'relative', color: isError ? 'readable.error' : 'text.primary' }}>{rowName(s.name)}</Box>
                   </TableCell>
                   <TableCell align="right" sx={MONO}>{fmt(value, additive ? 0 : 2)}</TableCell>
                   {additive && <TableCell align="right" sx={MONO}>{total > 0 && s.total !== null ? formatPct((s.total / total) * 100) : '–'}</TableCell>}
@@ -913,8 +940,8 @@ function PanelSummary({ panel, commentCounts, app, service, serviceLabel, link }
           </TableBody>
         </Table>
       )}
-      {!narrowed && panel.series.length > MAX_ROWS && (
-        <Typography variant="caption" color="text.secondary">and {panel.series.length - MAX_ROWS} more</Typography>
+      {levels === null && shown.length > MAX_ROWS && (
+        <Typography variant="caption" color="text.secondary">and {shown.length - MAX_ROWS} more</Typography>
       )}
     </Box>
   );
