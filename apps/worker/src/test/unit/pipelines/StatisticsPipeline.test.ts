@@ -311,7 +311,7 @@ describe('StatisticsPipeline', () => {
       });
 
       const warnings = mockLogger.warn.mock.calls.map((c: any[]) => String(c[0])).join('\n');
-      expect(warnings).toContain('No ds_metrics rows for test run(s): test-run-001');
+      expect(warnings).toContain('No ds_metrics rows, or metrics purged by retention, for test run(s): test-run-001');
       expect(warnings).toContain('MetricsPipeline may not have run');
     });
 

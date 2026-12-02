@@ -350,6 +350,22 @@ describe('PerformanceTestMetricsPipeline', () => {
       expect(result.error?.message).toContain('no start time');
     });
 
+    // Every full-collection arm reads requests_raw/transactions, and the rebuild deletes first.
+    it('keeps the existing perf-test metrics when retention purged the samples', async () => {
+      mockDatabaseService.getTestRunByTestRunId.mockResolvedValue(
+        createMockTestRun({ samplesPurgedAt: new Date('2026-12-01T05:00:00Z') }),
+      );
+      mockDataSource.query.mockResolvedValue([]);
+      mockWriteDataSource.query.mockResolvedValue([]);
+
+      const result = await pipeline.execute({ testRunId: 'tr-purged' });
+
+      expect(result.success).toBe(true);
+      expect((result.data as any).skipped).toBe('samples-purged');
+      const sql = [...mockDataSource.query.mock.calls, ...mockWriteDataSource.query.mock.calls].map((c: any[]) => String(c[0]));
+      expect(sql.filter((q) => /DELETE|INSERT/i.test(q))).toEqual([]);
+    });
+
     it('should not query the systems_under_test table for SUT id (uuid is taken from testRun)', async () => {
       const run = createMockTestRun();
       mockDatabaseService.getTestRunByTestRunId.mockResolvedValue(run);

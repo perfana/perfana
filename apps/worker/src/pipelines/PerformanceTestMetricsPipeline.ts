@@ -166,6 +166,15 @@ export class PerformanceTestMetricsPipeline extends BasePipelineTypeORM {
     // Whether the run has a perf-test collection status row, i.e. was ticked at all.
     let ticked = false;
     if (!isIncremental) {
+      // Every full-collection arm writes from requests_raw/transactions, and the rebuild deletes
+      // the run's perf-test ds_metrics first. After retention those are partly or wholly gone.
+      if (originalTestRun.samples_purged_at) {
+        this.logger.warn(`⏭️ Samples for ${testRunId} were purged by retention — keeping its existing perf-test ds_metrics`);
+        return this.createSuccessResult(
+          { testRunId, metricsCreated: 0, compareConfigsCreated: 0, skipped: 'samples-purged' },
+          Date.now() - startTime
+        );
+      }
       const plan = await this.planFullCollection(originalTestRun, tick, final);
       ticked = plan.ticked;
       if (plan.kind === 'skip') {
@@ -637,6 +646,7 @@ export class PerformanceTestMetricsPipeline extends BasePipelineTypeORM {
       planned_duration: testRun.plannedDuration ?? null,
       organization_id: testRun.organizationId || null,
       team_id: testRun.teamId || null,
+      samples_purged_at: testRun.samplesPurgedAt ?? null,
     };
   }
 

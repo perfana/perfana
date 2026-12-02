@@ -3,6 +3,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { CommonModule } from '../common/common.module.js';
 import { IncrementalCollectionScheduler } from './IncrementalCollectionScheduler.js';
 import { AuditRetentionManager } from './AuditRetentionManager.js';
+import { DataRetentionManager } from './DataRetentionManager.js';
 
 /**
  * Schedulers Module
@@ -12,6 +13,8 @@ import { AuditRetentionManager } from './AuditRetentionManager.js';
  * - IncrementalCollectionScheduler: Polls for in-progress test runs and triggers incremental metric collection
  * - AuditRetentionManager: deletes audit_logs rows past AUDIT_RETENTION_MONTHS,
  *   on boot and daily
+ * - DataRetentionManager: drops raw chunks past SAMPLES_RETENTION_DAYS /
+ *   METRICS_RETENTION_DAYS, daily at 05:00 UTC (off unless set)
  *
  * Uses @nestjs/schedule for cron-based scheduling.
  */
@@ -23,10 +26,12 @@ import { AuditRetentionManager } from './AuditRetentionManager.js';
   providers: [
     IncrementalCollectionScheduler,
     AuditRetentionManager,
+    DataRetentionManager,
   ],
   exports: [
     IncrementalCollectionScheduler,
     AuditRetentionManager,
+    DataRetentionManager,
   ],
 })
 export class SchedulersModule {}

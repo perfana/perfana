@@ -66,8 +66,11 @@ export class DataSanityCheckPipeline extends BasePipelineTypeORM {
       // ::text and a string compare, matching every other query in this file. The check
       // fails closed, so a driver that handed back 't' instead of true would mark every
       // run 'No metrics data collected' — and a mocked-driver unit test could never see it.
+      // A run whose series retention dropped (`metrics_purged_at`, migration 1844) did collect
+      // metrics; re-evaluating it must not turn that into an invalid run.
       const metricsProbe = await this.query<{ has_metrics: string }>(
-        `SELECT EXISTS (SELECT 1 FROM ds_metrics WHERE test_run_id = $1)::text AS has_metrics`,
+        `SELECT (EXISTS (SELECT 1 FROM ds_metrics WHERE test_run_id = $1)
+              OR EXISTS (SELECT 1 FROM test_runs WHERE test_run_id = $1 AND metrics_purged_at IS NOT NULL))::text AS has_metrics`,
         [testRunId]
       );
       const hasMetrics = metricsProbe[0]?.has_metrics === 'true';

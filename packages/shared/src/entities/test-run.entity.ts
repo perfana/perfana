@@ -157,6 +157,14 @@ export class TestRun {
   @Column({ name: 'deletion_status', type: 'varchar', length: 20, nullable: true, default: null })
   deletionStatus?: string | null;
 
+  // Set by the worker's DataRetentionManager before it drops this run's raw chunks
+  // (migration 1844). NULL = intact. Pipelines that rebuild a summary from raw data skip a marked run.
+  @Column({ name: 'samples_purged_at', type: 'timestamp with time zone', nullable: true, default: null })
+  samplesPurgedAt?: Date | null;
+
+  @Column({ name: 'metrics_purged_at', type: 'timestamp with time zone', nullable: true, default: null })
+  metricsPurgedAt?: Date | null;
+
   // Ownership tracking (added for multi-tenant support)
   @Column({ type: 'uuid', nullable: true, name: 'organization_id' })
   organizationId?: string;
