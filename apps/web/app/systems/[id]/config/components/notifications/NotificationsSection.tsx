@@ -12,7 +12,8 @@ import {
   Snackbar,
 } from '@mui/material';
 import { Add as AddIcon } from '@mui/icons-material';
-import { NotificationsSectionProps, SnackbarState } from './types';
+import { NotificationChannel, NotificationsSectionProps, SnackbarState } from './types';
+import { CopyToScopeDialog, type CopyTarget } from '../shared/CopyToScopeDialog';
 import { useNotificationsData } from './hooks';
 import {
   NotificationChannelDialog,
@@ -22,6 +23,7 @@ import {
 
 export default function NotificationsSection({
   systemId,
+  systemName,
 }: NotificationsSectionProps) {
   // Snackbar state
   const [snackbar, setSnackbar] = useState<SnackbarState>({
@@ -31,6 +33,7 @@ export default function NotificationsSection({
   });
 
   const [proxyConfigured, setProxyConfigured] = useState(false);
+  const [copyingChannel, setCopyingChannel] = useState<NotificationChannel | null>(null);
 
   useEffect(() => {
     authenticatedFetch('/proxy').then(r => r.ok ? r.json() : null).then(data => {
@@ -62,6 +65,29 @@ export default function NotificationsSection({
     setEditDialogOpen,
     setDeleteDialogOpen,
   } = useNotificationsData({ systemId, onSnackbar: setSnackbar });
+
+  // The webhook URL never reaches the browser, so the API does the copy.
+  const handleCopyChannel = async (target: CopyTarget) => {
+    if (!copyingChannel) return;
+    const response = await authenticatedFetch(`/notifications/channels/${copyingChannel.id}/copy`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        targetSystemUnderTestId: target.systemUnderTestId,
+        overwrite: target.conflictStrategy === 'overwrite',
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || 'Failed to copy notification channel');
+    setSnackbar({
+      open: true,
+      message:
+        data.status === 'skipped'
+          ? `A channel named "${copyingChannel.name}" already exists there; not copied`
+          : `Channel "${copyingChannel.name}" ${data.status === 'overwritten' ? 'overwritten' : 'copied'}`,
+      severity: data.status === 'skipped' ? 'warning' : 'success',
+    });
+  };
 
   // Loading state
   if (loading) {
@@ -116,6 +142,7 @@ export default function NotificationsSection({
           testing={testing}
           onTest={handleTestChannel}
           onEdit={openEditDialog}
+          onCopy={setCopyingChannel}
           onDelete={openDeleteDialog}
         />
       )}
@@ -142,6 +169,18 @@ export default function NotificationsSection({
         onFormChange={setFormData}
         onClose={() => setEditDialogOpen(false)}
         onSubmit={handleEditChannel}
+      />
+
+      <CopyToScopeDialog
+        open={copyingChannel !== null}
+        onClose={() => setCopyingChannel(null)}
+        onCopy={handleCopyChannel}
+        currentScope={{ systemId, systemName, environment: '' }}
+        itemCount={1}
+        selectedCount={1}
+        itemType={copyingChannel ? `channel "${copyingChannel.name}"` : 'channel'}
+        supportsWorkload={false}
+        supportsEnvironment={false}
       />
 
       {/* Delete Confirmation Dialog */}

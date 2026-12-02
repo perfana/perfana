@@ -18,6 +18,7 @@ import {
   Edit as EditIcon,
   Delete as DeleteIcon,
   Send as SendIcon,
+  ContentCopy as CopyIcon,
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon,
 } from '@mui/icons-material';
@@ -32,6 +33,7 @@ interface ChannelsTableProps {
   testing: string | null;
   onTest: (channel: NotificationChannel) => void;
   onEdit: (channel: NotificationChannel) => void;
+  onCopy: (channel: NotificationChannel) => void;
   onDelete: (channel: NotificationChannel) => void;
 }
 
@@ -40,6 +42,7 @@ export function ChannelsTable({
   testing,
   onTest,
   onEdit,
+  onCopy,
   onDelete,
 }: ChannelsTableProps) {
   return (
@@ -115,6 +118,11 @@ export function ChannelsTable({
                 <Tooltip title="Edit">
                   <IconButton size="small" onClick={() => onEdit(channel)}>
                     <EditIcon />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Copy to another system">
+                  <IconButton size="small" onClick={() => onCopy(channel)}>
+                    <CopyIcon />
                   </IconButton>
                 </Tooltip>
                 <Tooltip title="Delete">

@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.125] - 2026-12-02
+
+### Added
+- **A notification channel can be copied to another system under test.** The channel's row on the Notifications tab has a **Copy to another system** button; the copy keeps the webhook URL and settings, which the browser never sees, so the copy is done by the API (`POST /api/notifications/channels/:id/copy`). A same-named channel on the target is skipped unless overwrite is chosen. Needs `sut:manage` on both systems. Channels are scoped to a system, so there is no environment or workload to copy to.
+
 ## [0.2.97.124] - 2026-11-30
 
 ### Added

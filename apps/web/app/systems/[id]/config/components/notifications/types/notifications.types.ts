@@ -68,7 +68,7 @@ export const INITIAL_FORM_DATA: NotificationChannelFormData = {
 export interface SnackbarState {
   open: boolean;
   message: string;
-  severity: 'success' | 'error';
+  severity: 'success' | 'error' | 'warning';
 }
 
 /**

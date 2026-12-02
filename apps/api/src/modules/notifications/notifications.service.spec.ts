@@ -243,6 +243,71 @@ describe('NotificationsService tenant scoping', () => {
     });
   });
 
+  describe('copy', () => {
+    const TARGET = '00000000-0000-0000-0000-00000000005c';
+    beforeEach(() => {
+      const base = sutRepo.findOne.getMockImplementation();
+      sutRepo.findOne.mockImplementation(async (q: any) =>
+        q.where.id === TARGET ? { id: TARGET, name: 'shop-2', organization_id: ORG, team_id: 't1' } : base(q),
+      );
+    });
+
+    it('creates a copy on the target system with the stored URL and the target\'s ownership', async () => {
+      const result = await service.copy(CHANNEL, { targetSystemUnderTestId: TARGET }, USER, []);
+
+      expect(result.status).toBe('created');
+      const saved = channelRepo.save.mock.calls[0][0];
+      expect(saved).toMatchObject({ systemUnderTestId: TARGET, name: '#perf', webhookUrl: URL, organizationId: ORG, teamId: 't1' });
+      expect(result.channel!.webhookUrl).toBe(MASKED_WEBHOOK_URL);
+    });
+
+    it('refuses a target system in another organization and writes nothing', async () => {
+      await expect(service.copy(CHANNEL, { targetSystemUnderTestId: OTHER_SUT }, USER, [])).rejects.toBeInstanceOf(BadRequestException);
+      expect(channelRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 for another organization\'s channel', async () => {
+      await expect(service.copy(OTHER_CHANNEL, { targetSystemUnderTestId: TARGET }, USER, [])).rejects.toBeInstanceOf(ResourceNotFoundException);
+    });
+
+    it('refuses a caller without sut:manage', async () => {
+      authz.getCapabilities.mockResolvedValue([]);
+      await expect(service.copy(CHANNEL, { targetSystemUnderTestId: TARGET }, USER, [])).rejects.toBeInstanceOf(ForbiddenException);
+      expect(channelRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('skips a same-named channel on the target unless overwrite is set', async () => {
+      const existing = channel({ id: 'existing', systemUnderTestId: TARGET, webhookUrl: 'https://hooks.slack.com/services/old' });
+      channelRepo.findOne.mockImplementation(async ({ where }: any) =>
+        where.systemUnderTestId === TARGET ? existing : where.id === CHANNEL ? channel() : null,
+      );
+
+      await expect(service.copy(CHANNEL, { targetSystemUnderTestId: TARGET }, USER, [])).resolves.toEqual({ status: 'skipped' });
+      expect(channelRepo.save).not.toHaveBeenCalled();
+
+      const result = await service.copy(CHANNEL, { targetSystemUnderTestId: TARGET, overwrite: true }, USER, []);
+      expect(result.status).toBe('overwritten');
+      expect(channelRepo.save.mock.calls[0][0]).toMatchObject({ id: 'existing', webhookUrl: URL });
+    });
+
+    it('refuses to overwrite a same-named channel owned by another organization', async () => {
+      const foreign = channel({ id: 'foreign', systemUnderTestId: TARGET, organizationId: OTHER_ORG });
+      channelRepo.findOne.mockImplementation(async ({ where }: any) =>
+        where.systemUnderTestId === TARGET ? foreign : where.id === CHANNEL ? channel() : null,
+      );
+      await expect(
+        service.copy(CHANNEL, { targetSystemUnderTestId: TARGET, overwrite: true }, USER, []),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(channelRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses to copy a URL that could not be decrypted', async () => {
+      channelRepo.findOne.mockResolvedValueOnce(channel({ webhookUrl: encrypt(URL) }));
+      await expect(service.copy(CHANNEL, { targetSystemUnderTestId: TARGET }, USER, [])).rejects.toBeInstanceOf(BadRequestException);
+      expect(channelRepo.save).not.toHaveBeenCalled();
+    });
+  });
+
   describe('boot-time encryption of existing rows', () => {
     const originalKey = process.env.ENCRYPTION_KEY;
     beforeEach(() => {
