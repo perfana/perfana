@@ -38,6 +38,9 @@ Perfana encrypts the URL with the `ENCRYPTION_KEY` set on the Perfana API, so tw
 - **Saving a channel fails with "ENCRYPTION_KEY is missing or invalid on the API".** The key is not set, or is not a 64-character hex string. Every save needs it, renaming a channel or switching it on or off included. Ask the administrator of your Perfana installation to set it and restart the API.
 - **Sending fails with "Webhook URL could not be decrypted".** The key changed since the URL was saved, or the system was imported from another Perfana installation that uses a different key. Restore the original key, or paste the webhook URL into the channel again and save it.
 
+**Links point to the wrong address**
+The links in a message start with `FRONTEND_URL` set on the Perfana API, the address of the Perfana web app. If it is not set, links point to `http://localhost:4001`. Ask the administrator of your Perfana installation to set `FRONTEND_URL` on the API to the address you open Perfana at, for example `https://perfana.example.com`, and restart the API.
+
 ## Copy a channel to another system
 
 Channels apply to every environment and workload of their system, so a channel is copied to another system, not to an environment or workload. Click **Copy to another system** on the channel's row, pick the **System** and click **Copy**. The copy keeps the webhook URL and all settings, so you do not need the URL again.

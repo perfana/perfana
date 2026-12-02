@@ -69,10 +69,9 @@ export class NotificationsService implements OnApplicationBootstrap {
     private readonly proxyResolver: ProxyResolverService,
     private readonly authzService: AuthorizationService,
   ) {
-    // Get Perfana URL for deeplinks, fallback to localhost
-    this.perfanaUrl = this.configService.get<string>('PERFANA_URL')
-      || this.configService.get<string>('NEXT_PUBLIC_APP_URL')
-      || 'http://localhost:4001';
+    // Host of every link in a notification: the web app's browser address, which the API
+    // already knows as its CORS/Socket.IO origin.
+    this.perfanaUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:4001';
 
     this.slackBuilder = new SlackMessageBuilder(this.perfanaUrl);
     this.teamsBuilder = new TeamsMessageBuilder(this.perfanaUrl);

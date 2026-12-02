@@ -14,7 +14,7 @@ export interface CommentDigest {
   authorName: string;
   /** Human label of the newest comment's card. */
   cardLabel: string;
-  /** `/test-runs/<uuid>?card=<cardKey>&comment=<id>` on `PERFANA_URL`. */
+  /** `testRunLink(...)` with `card=<cardKey>&comment=<id>`. */
   link: string;
 }
 
@@ -57,7 +57,7 @@ export interface StoryAnnouncement {
   publishedByName?: string | null;
   title: string;
   stepCount: number;
-  /** `/test-runs/<uuid>?story=<id>` on `PERFANA_URL`: the reader's intro screen. */
+  /** `testRunLink(...)` with `story=<id>`: the reader's intro screen. */
   link: string;
 }
 

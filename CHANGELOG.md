@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.126] - 2026-12-02
+
+### Fixed
+- **Links in comment and investigation notifications name the run by its test run id, not its internal uuid.** They now have the same shape as the finished-run link: `/test-runs/<test run id>?system=…&environment=…&workload=…`.
+- **The finished-run notification link now opens the right run when the same test run id exists in another system, environment or workload.** It sent `systemUnderTest` and `testEnvironment`, which the test-run page does not read, so the page looked the id up without a scope. All notification links now carry `system`, `environment`, `workload` and `organizationId`.
+
+### Changed
+- **Notification links take their host from the API's `FRONTEND_URL`, and `PERFANA_URL` and `NEXT_PUBLIC_APP_URL` on the API are no longer read.** `FRONTEND_URL` is already the web app's address for CORS and Socket.IO. A deploy that set `PERFANA_URL` on the API to an address other than `FRONTEND_URL` should move that value to `FRONTEND_URL`.
+
 ## [0.2.97.125] - 2026-12-02
 
 ### Added

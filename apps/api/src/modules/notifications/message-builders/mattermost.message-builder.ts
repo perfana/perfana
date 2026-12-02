@@ -1,4 +1,5 @@
 import { TestRun } from '@perfana/shared';
+import { testRunLink } from './test-run-link';
 import { CommentDigest, commentDetail, commentHeadline } from './comment-digest';
 import { StoryAnnouncement, storyDetail, storyHeadline } from './comment-digest';
 
@@ -178,12 +179,13 @@ export class MattermostMessageBuilder {
   }
 
   private generateDeeplink(testRun: TestRun, systemName: string): string {
-    const encodedTestRunId = encodeURIComponent(testRun.testRunId);
-    const encodedSystem = encodeURIComponent(systemName);
-    const encodedWorkload = encodeURIComponent(testRun.workload);
-    const encodedEnv = encodeURIComponent(testRun.testEnvironment);
-
-    return `${this.perfanaUrl}/test-runs/${encodedTestRunId}?systemUnderTest=${encodedSystem}&workload=${encodedWorkload}&testEnvironment=${encodedEnv}`;
+    return testRunLink(this.perfanaUrl, {
+      testRunId: testRun.testRunId,
+      systemName,
+      environment: testRun.testEnvironment,
+      workload: testRun.workload,
+      organizationId: testRun.organizationId,
+    });
   }
 
   private sanitizeTestRunId(testRunId: string): string {
