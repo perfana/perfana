@@ -290,6 +290,17 @@ describe('NotificationsService tenant scoping', () => {
       expect(channelRepo.save.mock.calls[0][0]).toMatchObject({ id: 'existing', webhookUrl: URL });
     });
 
+    it('refuses to overwrite a same-named channel owned by another organization', async () => {
+      const foreign = channel({ id: 'foreign', systemUnderTestId: TARGET, organizationId: OTHER_ORG });
+      channelRepo.findOne.mockImplementation(async ({ where }: any) =>
+        where.systemUnderTestId === TARGET ? foreign : where.id === CHANNEL ? channel() : null,
+      );
+      await expect(
+        service.copy(CHANNEL, { targetSystemUnderTestId: TARGET, overwrite: true }, USER, []),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(channelRepo.save).not.toHaveBeenCalled();
+    });
+
     it('refuses to copy a URL that could not be decrypted', async () => {
       channelRepo.findOne.mockResolvedValueOnce(channel({ webhookUrl: encrypt(URL) }));
       await expect(service.copy(CHANNEL, { targetSystemUnderTestId: TARGET }, USER, [])).rejects.toBeInstanceOf(BadRequestException);

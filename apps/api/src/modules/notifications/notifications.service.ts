@@ -520,6 +520,14 @@ export class NotificationsService implements OnApplicationBootstrap {
         where: { systemUnderTestId: target.id, name: source.name },
       });
       if (existing && !dto.overwrite) return { status: 'skipped' };
+      // The existing row carries its own ownership, which can differ from its system's
+      // (a system moved between organizations), so authorize the row being replaced too.
+      if (existing) {
+        if (!NotificationsService.inOrgs(existing.organizationId, orgIds)) {
+          throw new BadRequestException('A channel with this name exists on the target system and cannot be replaced');
+        }
+        await this.assertCanManage(userId, roles, existing.organizationId, existing.teamId);
+      }
 
       const fields = {
         type: source.type,
