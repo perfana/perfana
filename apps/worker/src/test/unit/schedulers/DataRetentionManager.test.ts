@@ -11,10 +11,11 @@ const METRICS = RETENTION_FAMILIES.find((f) => f.env === 'METRICS_RETENTION_DAYS
 const CUTOFF = new Date('2026-09-03T00:00:00Z');
 
 /** Records every statement, top-level and in-transaction, in order. `failDrop` names tables whose drop throws. */
-function fakeDataSource(failDrop: string[] = []) {
+function fakeDataSource(failDrop: string[] = [], callable = true) {
   const calls: { sql: string; params?: unknown[] }[] = [];
   const query = vi.fn(async (sql: string, params?: unknown[]) => {
     calls.push({ sql, params });
+    if (sql.includes('AS callable')) return [{ callable }];
     if (sql.includes('AS cutoff')) return [{ cutoff: CUTOFF }];
     if (sql.includes('UPDATE test_runs')) return [{ marked: 3 }];
     if (sql.includes('perfana_drop_chunks')) {
@@ -54,7 +55,7 @@ describe('DataRetentionManager', () => {
     await new DataRetentionManager(ds).runFamily(SAMPLES, 30);
 
     const markAt = calls.findIndex((c) => c.sql.includes('UPDATE test_runs'));
-    const firstDropAt = calls.findIndex((c) => c.sql.includes('perfana_drop_chunks'));
+    const firstDropAt = calls.findIndex((c) => c.sql.includes('AS dropped'));
     expect(markAt).toBeGreaterThan(-1);
     expect(markAt).toBeLessThan(firstDropAt);
 
@@ -62,7 +63,7 @@ describe('DataRetentionManager', () => {
     expect(calls[markAt]!.sql).toContain('COALESCE(start_time, created_at) < $1');
     expect(calls[markAt]!.params).toEqual([CUTOFF]);
 
-    const drops = calls.filter((c) => c.sql.includes('perfana_drop_chunks'));
+    const drops = calls.filter((c) => c.sql.includes('AS dropped'));
     expect(drops.map((c) => c.params)).toEqual([
       ['public.requests_raw', CUTOFF],
       ['public.transactions', CUTOFF],
@@ -89,9 +90,20 @@ describe('DataRetentionManager', () => {
 
     await manager.runFamily(SAMPLES, 30);
 
-    expect(calls.filter((c) => c.sql.includes('perfana_drop_chunks'))).toHaveLength(3);
+    expect(calls.filter((c) => c.sql.includes('AS dropped'))).toHaveLength(3);
     expect(String(warn.mock.calls[0]![0])).toContain('could not drop requests_raw');
     expect(String(log.mock.calls[0]![0])).toContain('marked 3 run(s), dropped 4 chunk(s)');
+  });
+
+  it('marks nothing when the wrapper is missing or not executable', async () => {
+    const { ds, calls } = fakeDataSource([], false);
+    const manager = new DataRetentionManager(ds);
+    const error = vi.spyOn((manager as any).logger, 'error').mockImplementation(() => undefined);
+
+    await manager.runFamily(SAMPLES, 30);
+
+    expect(calls.map((c) => c.sql).filter((s) => s.includes('UPDATE test_runs') || s.includes('AS dropped'))).toEqual([]);
+    expect(String(error.mock.calls[0]![0])).toContain('nothing marked or dropped');
   });
 
   it('does nothing at all when neither setting is on', async () => {
@@ -100,11 +112,31 @@ describe('DataRetentionManager', () => {
     expect(ds.query).not.toHaveBeenCalled();
   });
 
+  it('drops nothing for a family whose marking fails, and still runs the other family', async () => {
+    process.env.SAMPLES_RETENTION_DAYS = '30';
+    process.env.METRICS_RETENTION_DAYS = '180';
+    const { ds, calls } = fakeDataSource();
+    const query = ds.query.getMockImplementation();
+    ds.query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (sql.includes('SET samples_purged_at')) throw new Error('deadlock detected');
+      return query(sql, params);
+    });
+    const manager = new DataRetentionManager(ds);
+    const error = vi.spyOn((manager as any).logger, 'error').mockImplementation(() => undefined);
+
+    await manager.cron();
+
+    // Unmarked runs must keep their samples: a drop without the mark leaves readers unaware.
+    const drops = calls.filter((c) => c.sql.includes('AS dropped')).map((c) => c.params?.[0]);
+    expect(drops).toEqual(['public.ds_metrics']);
+    expect(String(error.mock.calls[0]![0])).toContain('SAMPLES_RETENTION_DAYS retention run failed: deadlock detected');
+  });
+
   it('runs only the family that is switched on', async () => {
     process.env.METRICS_RETENTION_DAYS = '180';
     const { ds, calls } = fakeDataSource();
     await new DataRetentionManager(ds).cron();
-    const drops = calls.filter((c) => c.sql.includes('perfana_drop_chunks')).map((c) => c.params?.[0]);
+    const drops = calls.filter((c) => c.sql.includes('AS dropped')).map((c) => c.params?.[0]);
     expect(drops).toEqual(['public.ds_metrics']);
     expect(calls.find((c) => c.sql.includes('AS cutoff'))!.params).toEqual([180]);
   });

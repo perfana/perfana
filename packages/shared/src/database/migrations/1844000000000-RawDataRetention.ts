@@ -92,6 +92,7 @@ export class RawDataRetention1844000000000 implements MigrationInterface {
           AS $fn$
           DECLARE
             dropped int;
+            materialized_to timestamptz;
           BEGIN
             IF target NOT IN ('public.ds_metrics'::regclass, 'public.requests_raw'::regclass,
                               'public.transactions'::regclass, 'public.requests_error'::regclass) THEN
@@ -99,6 +100,17 @@ export class RawDataRetention1844000000000 implements MigrationInterface {
             END IF;
             IF older_than IS NULL OR older_than > now() - INTERVAL '14 days' THEN
               RAISE EXCEPTION 'perfana_drop_chunks: older_than % is within 14 days; the continuous aggregates still refresh from that range', older_than;
+            END IF;
+            -- A starved job scheduler stops the refresh policies silently. Raw data above an
+            -- aggregate's watermark exists nowhere else yet, and a refresh 7 days back would
+            -- never reach it again. NULL (no aggregate on target, e.g. ds_metrics) passes.
+            SELECT min(_timescaledb_functions.to_timestamp(_timescaledb_functions.cagg_watermark(ca.mat_hypertable_id)))
+              INTO materialized_to
+              FROM _timescaledb_catalog.continuous_agg ca
+              JOIN _timescaledb_catalog.hypertable h ON h.id = ca.raw_hypertable_id
+             WHERE format('%I.%I', h.schema_name, h.table_name)::regclass = target;
+            IF older_than > materialized_to THEN
+              RAISE EXCEPTION 'perfana_drop_chunks: older_than % is past the % aggregates'' watermark %; their refresh policies are behind', older_than, target, materialized_to;
             END IF;
             SELECT count(*) INTO dropped FROM drop_chunks(target, older_than => older_than);
             RETURN dropped;

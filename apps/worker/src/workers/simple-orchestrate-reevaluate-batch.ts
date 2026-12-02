@@ -563,11 +563,19 @@ export function simpleOrchestrateReevaluateBatchWorker() {
             // Load test run to get start/end time
             const testRun = await db.testRunRepo.findOne({
               where: { testRunId },
-              select: ['testRunId', 'startTime', 'endTime'],
+              select: ['testRunId', 'startTime', 'endTime', 'samplesPurgedAt', 'metricsPurgedAt'],
             });
 
             if (!testRun || !testRun.startTime || !testRun.endTime) {
               logger.warn(`  ${testRunId}: missing startTime/endTime, skipping`);
+              continue;
+            }
+
+            // Retention dropped this run's ds_metrics chunks. A re-fetch would write rows back
+            // into a range the next retention pass deletes again, beside statistics that are
+            // no longer rebuilt from them.
+            if (testRun.metricsPurgedAt) {
+              logger.warn(`  ${testRunId}: metrics purged at ${testRun.metricsPurgedAt.toISOString()}, skipping re-fetch`);
               continue;
             }
 
@@ -661,6 +669,13 @@ export function simpleOrchestrateReevaluateBatchWorker() {
                   sourcesToRefetch = [...sourcesToRefetch, ...added.map((id) => ({ source_type: 'loki', source_id: id }))];
                 }
               }
+            }
+
+            // Retention dropped this run's requests_raw/transactions, so the perf-test rows
+            // cannot be rebuilt: re-fetching them would delete the only copy left in ds_metrics.
+            if (testRun.samplesPurgedAt && sourcesToRefetch.some((s) => s.source_type === 'performance_test')) {
+              logger.warn(`  ${testRunId}: samples purged at ${testRun.samplesPurgedAt.toISOString()}, keeping its performance_test metrics`);
+              sourcesToRefetch = sourcesToRefetch.filter((s) => s.source_type !== 'performance_test');
             }
 
             if (sourcesToRefetch.length === 0) {

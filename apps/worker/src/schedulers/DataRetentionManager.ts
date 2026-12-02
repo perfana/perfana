@@ -88,6 +88,16 @@ export class DataRetentionManager {
   async runFamily(family: RetentionFamily, days: number): Promise<void> {
     const ds = this.getDataSource();
 
+    // A mark disables a run's re-analysis for good, so never mark when no drop can follow:
+    // migration 1844 skips the wrapper without TimescaleDB and the grant without perfana_system.
+    const [{ callable }] = await ds.query<{ callable: boolean }[]>(
+      `SELECT COALESCE(has_function_privilege(to_regprocedure('public.perfana_drop_chunks(regclass,timestamptz)'), 'EXECUTE'), false) AS callable`,
+    );
+    if (!callable) {
+      this.logger.error(`${family.env}=${days}: perfana_drop_chunks is missing or not executable by this role (migration 1844); nothing marked or dropped`);
+      return;
+    }
+
     const [{ cutoff }] = await ds.query<{ cutoff: Date }[]>(
       `SELECT (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') - make_interval(days => $1) AS cutoff`,
       [days],

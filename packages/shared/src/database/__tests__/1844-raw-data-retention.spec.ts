@@ -29,6 +29,13 @@ describe('RawDataRetention (1844)', () => {
     expect(await run('up')).toContain("older_than IS NULL OR older_than > now() - INTERVAL '14 days'");
   });
 
+  it('refuses a cutoff past the watermark of an aggregate built on the target', async () => {
+    const sql = await run('up');
+    expect(sql).toContain('_timescaledb_functions.cagg_watermark(ca.mat_hypertable_id)');
+    expect(sql).toContain("WHERE format('%I.%I', h.schema_name, h.table_name)::regclass = target");
+    expect(sql).toContain('IF older_than > materialized_to THEN');
+  });
+
   it('grants EXECUTE to perfana_system only', async () => {
     const sql = await run('up');
     expect(sql).toContain('REVOKE ALL ON FUNCTION public.perfana_drop_chunks(regclass, timestamptz) FROM PUBLIC');
