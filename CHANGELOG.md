@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.128] - 2026-12-02
+
+### Changed
+- **The continuous aggregates are compressed, and four that nothing reads are dropped (migration 1843).** On production the 15 aggregates held 82.5 GB uncompressed, more than the raw tables. `requests_raw_passed_1m/5m` and `transactions_passed_1m/5m` are dropped (~8.1 GB); neither Perfana nor the Grafana TimescaleDB templates read them. The other 11 are compressed once their data is 14 days old (first run at the next 04:00 UTC; 59 MB to 2.8 MB on a dev database), and get 7-day chunks instead of the 70 days they inherited, so the 90-day retention drops a week at a time. Grafana dashboards and the API keep reading them unchanged. Existing 70-day chunks keep their range and age out under the current retention.
+
 ## [0.2.97.127] - 2026-12-02
 
 ### Changed
