@@ -3,6 +3,7 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Box, Button, CircularProgress, Alert, Snackbar, Tabs, Tab } from '@mui/material';
+import { purgeNotice, PURGED_ACTION_REASON } from '@/lib/retention';
 import { TestRun } from '@/types/test-runs';
 
 // Hooks
@@ -319,6 +320,14 @@ export default function TestRunDetailsPage() {
         </Alert>
       ) : null}
 
+      {purgeNotice(testRun) && (
+        <Alert severity="info" sx={{ mx: 3, mt: 2 }}>
+          {purgeNotice(testRun)} Statistics, SLO results, ADAPT verdicts and stored reports are kept;
+          graphs, error samples and request details that read raw data are empty, and the run cannot
+          be re-analysed or reported on again.
+        </Alert>
+      )}
+
       {/* Header */}
       <TestRunHeader
         testRun={testRun}
@@ -464,6 +473,7 @@ export default function TestRunDetailsPage() {
                     if (wasCollapsed) scrollToCard('report-card-expanded');
                   }}
                   onGenerateReport={() => setGenerateReportDialogOpen(true)}
+                  generateDisabledReason={purgeNotice(testRun) ? PURGED_ACTION_REASON : undefined}
                   onSnackbar={onReportSnackbar}
                   refreshTrigger={reportRefreshTrigger}
                 />

@@ -700,7 +700,7 @@ export default function PerformanceAnalysisCard({
 
             {/* Tab Panel 4: Error Analysis */}
             {activeTab === 4 && (
-              <ErrorAnalysisCard testRunId={testRunId} selectedScenarios={selectedScenarios} excludeRampUp={excludeRampUp} />
+              <ErrorAnalysisCard testRunId={testRunId} selectedScenarios={selectedScenarios} excludeRampUp={excludeRampUp} samplesPurged={!!testRun?.samples_purged_at} />
             )}
           </Collapse>
         </CardContent>

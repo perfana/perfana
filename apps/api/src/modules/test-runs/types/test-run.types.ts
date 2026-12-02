@@ -54,6 +54,10 @@ export interface TestRun {
   ci_build_results_url?: string;
   expires?: string;
   expired?: boolean;
+  /** Set by the worker's retention job (migration 1844): raw samples are gone, summaries kept. */
+  samples_purged_at?: string;
+  /** Set by the worker's retention job (migration 1844): raw metric series are gone, summaries kept. */
+  metrics_purged_at?: string;
   valid?: boolean;
   reasons_not_valid?: string[];
   data_warnings?: string[];

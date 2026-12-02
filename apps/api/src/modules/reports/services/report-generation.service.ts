@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOneOptions, Repository, SelectQueryBuilder } from 'typeorm';
 import {
@@ -27,6 +27,7 @@ import { AuditService } from '../../audit/audit.service';
 import { ReportGenerationValidatorService } from './report-generation-validator.service';
 import { ReportUtilsService } from './report-utils.service';
 import { ReportHtmlCompilerService } from './report-html-compiler.service';
+import { assertNotPurged } from '../../test-runs/purge-guard';
 
 
 // ==================== Interfaces ====================
@@ -339,6 +340,9 @@ export class ReportGenerationService {
       if (!accessible || !testRun) {
         throw new ResourceNotFoundException('Test Run', options.testRunId);
       }
+      // A report reads raw samples and metric series that retention has removed, so it
+      // would render half its sections empty. Stored reports stay viewable.
+      assertNotPurged(testRun, 'reported on');
 
       // Template selection, in order of precedence: explicit uuid, name within the
       // test run's own scope, then the scope's default. CI/CD pipelines don't know
@@ -396,7 +400,7 @@ export class ReportGenerationService {
 
       return savedReport;
     } catch (error) {
-      if (error instanceof ResourceNotFoundException) {
+      if (error instanceof ResourceNotFoundException || error instanceof ConflictException) {
         throw error;
       }
       this.logger.error(`Failed to create report from template: ${(error as Error).message}`);
@@ -424,6 +428,9 @@ export class ReportGenerationService {
       if (!accessible || !testRun) {
         throw new ResourceNotFoundException('Test Run', options.testRunId);
       }
+      // A report reads raw samples and metric series that retention has removed, so it
+      // would render half its sections empty. Stored reports stay viewable.
+      assertNotPurged(testRun, 'reported on');
 
       if (!options.sections || options.sections.length === 0) {
         throw new ValidationException('At least one section is required');
@@ -530,7 +537,11 @@ export class ReportGenerationService {
 
       return savedReport;
     } catch (error) {
-      if (error instanceof ResourceNotFoundException || error instanceof ValidationException) {
+      if (
+        error instanceof ResourceNotFoundException ||
+        error instanceof ValidationException ||
+        error instanceof ConflictException
+      ) {
         throw error;
       }
       this.logger.error(`Failed to create ad-hoc report: ${(error as Error).message}`);
@@ -1171,6 +1182,7 @@ export class ReportGenerationService {
         );
 
         if (accessible && accessibleTestRun) {
+          assertNotPurged(accessibleTestRun, 'previewed');
           testRun = accessibleTestRun;
         } else {
           this.logger.warn(`Test run ${testRunId} not found or not accessible, using mock data for preview`);
@@ -1184,6 +1196,7 @@ export class ReportGenerationService {
 
       return previewHtml;
     } catch (error) {
+      if (error instanceof ConflictException) throw error;
       this.logger.error(`Failed to preview section: ${(error as Error).message}`);
       throw new ValidationException(
         `Failed to preview section: ${(error as Error).message}`,

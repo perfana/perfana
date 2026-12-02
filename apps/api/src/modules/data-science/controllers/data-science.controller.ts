@@ -26,6 +26,7 @@ import { UserCtx, UserContext } from '../../../common/decorators/user-context.de
 import { AuthorizationService } from '../../../common/services/authorization.service';
 import { AdminOnly } from '../../../decorators/admin-only.decorator';
 import type { OwnedResource } from '@perfana/shared';
+import { purgedFamily, purgeMessage } from '../../test-runs/purge-guard';
 
 @ApiTags('data-science')
 @ApiBearerAuth()
@@ -69,6 +70,22 @@ export class DataScienceController {
     }
 
     return result[0].test_run_id;
+  }
+
+  /** Retention marks (migration 1844) for canonical `test_run_id`s; only marked runs are returned. */
+  private async loadPurgeMarks(
+    testRunIds: string[],
+  ): Promise<Map<string, { samplesPurgedAt: Date | null; metricsPurgedAt: Date | null }>> {
+    const rows: { test_run_id: string; samples_purged_at: Date | null; metrics_purged_at: Date | null }[] =
+      await this.dataSource.query(
+        `SELECT test_run_id, samples_purged_at, metrics_purged_at FROM test_runs
+          WHERE test_run_id = ANY($1::text[])
+            AND (samples_purged_at IS NOT NULL OR metrics_purged_at IS NOT NULL)`,
+        [testRunIds],
+      );
+    return new Map(
+      rows.map((r) => [r.test_run_id, { samplesPurgedAt: r.samples_purged_at, metricsPurgedAt: r.metrics_purged_at }]),
+    );
   }
 
   @Post('analyzeTest/:testRunId')
@@ -207,7 +224,12 @@ export class DataScienceController {
       'baseline may be missing. Use it on a baseline run when ADAPT reports that the control-group ' +
       'aggregation failed.',
   })
-  @ApiResponse({ status: 200, description: 'Statistics recalculation enqueued' })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Statistics recalculation enqueued, or `status: "skipped"` when data retention has removed the ' +
+      "run's raw metric series (its stored statistics are then the only copy and are left alone)",
+  })
   @ApiResponse({ status: 400, description: 'Invalid test run ID' })
   @ApiResponse({ status: 403, description: 'Access denied to this test run' })
   @ApiResponse({ status: 404, description: 'Test run not found' })
@@ -220,6 +242,18 @@ export class DataScienceController {
     }
 
     const resolvedTestRunId = await this.verifyTestRunAccess(testRunId, ctx.userId, ctx.roles);
+
+    // Skipped, not refused: the web posts this for every baseline run in an ADAPT
+    // conclusion, and one baseline past retention must not fail the repair of the others.
+    // The worker would skip it anyway; answering here says so instead of reporting a job.
+    const purged = (await this.loadPurgeMarks([resolvedTestRunId])).get(resolvedTestRunId);
+    if (purged?.metricsPurgedAt) {
+      return {
+        status: 'skipped',
+        testRunId: resolvedTestRunId,
+        reason: purgeMessage(resolvedTestRunId, 'metrics', purged.metricsPurgedAt, 'recalculated'),
+      };
+    }
 
     try {
       const jobId = await this.bullmqClient.enqueueStatisticsCalculation(resolvedTestRunId);
@@ -415,7 +449,12 @@ export class DataScienceController {
     }
   })
   @ApiResponse({ status: 400, description: 'Invalid request data' })
-  @ApiResponse({ status: 409, description: 'One or more jobs blocked by active jobs' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'One or more jobs blocked by active jobs, or (with forceRefetch) a run whose raw data was removed by ' +
+      'data retention. Neither is an idempotent-provisioning 409: nothing is returned and the caller must act.',
+  })
   @ApiResponse({ status: 500, description: 'Failed to initiate batch processing' })
   async refreshBatch(@Body() dto: BatchRefreshDto, @UserCtx() ctx: UserContext) {
     try {
@@ -423,9 +462,28 @@ export class DataScienceController {
         throw new BadRequestException('testRunIds must be a non-empty array');
       }
 
-      // Verify access to all test runs
+      // Verify access to all test runs. Collect the canonical ids: the purge check below
+      // and the pipelines key on test_run_id, and the body may carry UUIDs.
+      const resolvedIds: string[] = [];
       for (const testRunId of dto.testRunIds) {
-        await this.verifyTestRunAccess(testRunId, ctx.userId, ctx.roles);
+        resolvedIds.push(await this.verifyTestRunAccess(testRunId, ctx.userId, ctx.roles));
+      }
+
+      // A force re-fetch re-collects and rebuilds from raw data, which retention has
+      // removed: the worker would skip the run and the user would be told it refreshed.
+      if (dto.forceRefetch) {
+        const marks = await this.loadPurgeMarks(resolvedIds);
+        const first = [...marks.entries()]
+          .map(([id, m]) => ({ id, hit: purgedFamily(m) }))
+          .find((e) => e.hit !== null);
+        if (first?.hit) {
+          throw new ConflictException(
+            marks.size === 1
+              ? purgeMessage(first.id, first.hit.family, first.hit.at, 're-fetched')
+              : `${marks.size} of the selected test runs cannot be re-fetched: data retention removed their raw data ` +
+                  `(first: ${first.id}, on ${first.hit.at.toISOString().slice(0, 10)}). Deselect them and try again.`,
+          );
+        }
       }
 
       // Deduplicate and limit to reasonable size

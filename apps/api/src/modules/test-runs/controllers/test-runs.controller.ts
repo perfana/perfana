@@ -293,6 +293,7 @@ export class TestRunsController {
   @ApiResponse({ status: 200, description: 'Analysis start offset updated successfully' })
   @ApiResponse({ status: 404, description: 'Test run not found' })
   @ApiResponse({ status: 400, description: 'Invalid request data' })
+  @ApiResponse({ status: 409, description: 'Data retention removed this run\'s raw data (samples_purged_at / metrics_purged_at). Not an idempotent-provisioning 409: nothing is returned.' })
   async updateAnalysisStartOffset(
     @Param('id') id: string,
     @Body() body: { analysisStartOffset: number },
@@ -325,6 +326,7 @@ export class TestRunsController {
   @ApiResponse({ status: 200, description: 'Time range updated, re-collection queued' })
   @ApiResponse({ status: 400, description: 'Invalid times, or the test run is still running' })
   @ApiResponse({ status: 404, description: 'Test run not found' })
+  @ApiResponse({ status: 409, description: 'Data retention removed this run\'s raw data (samples_purged_at / metrics_purged_at). Not an idempotent-provisioning 409: nothing is returned.' })
   async updateTestRunTimes(
     @Param('id', UuidValidationPipe) id: string,
     @Body() body: { startTime?: unknown; endTime?: unknown },
@@ -403,6 +405,7 @@ export class TestRunsController {
   @ApiResponse({ status: 200, description: 'Analysis time range updated successfully' })
   @ApiResponse({ status: 404, description: 'Test run not found' })
   @ApiResponse({ status: 400, description: 'Invalid request data' })
+  @ApiResponse({ status: 409, description: 'Data retention removed this run\'s raw data (samples_purged_at / metrics_purged_at). Not an idempotent-provisioning 409: nothing is returned.' })
   async updateAnalysisTimeRange(
     @Param('id', UuidValidationPipe) id: string,
     @Body() body: { analysisStartOffset: number; analysisEndOffset: number; applyToAll?: boolean },

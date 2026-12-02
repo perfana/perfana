@@ -14,9 +14,11 @@ interface ErrorAnalysisCardProps {
   testRunId: string;
   selectedScenarios?: string[];
   excludeRampUp?: boolean;
+  /** Retention removed requests_error, so an empty result says nothing about whether the run had errors. */
+  samplesPurged?: boolean;
 }
 
-export default function ErrorAnalysisCard({ testRunId, selectedScenarios = [], excludeRampUp = false }: ErrorAnalysisCardProps) {
+export default function ErrorAnalysisCard({ testRunId, selectedScenarios = [], excludeRampUp = false, samplesPurged = false }: ErrorAnalysisCardProps) {
   const {
     loading,
     error,
@@ -43,6 +45,14 @@ export default function ErrorAnalysisCard({ testRunId, selectedScenarios = [], e
     return (
       <Alert severity="error" sx={{ my: 2 }}>
         {error}
+      </Alert>
+    );
+  }
+
+  if ((!summary || summary.totalErrors === 0) && samplesPurged) {
+    return (
+      <Alert severity="info" sx={{ my: 2 }}>
+        The error samples of this run were removed by data retention, so no error breakdown is available.
       </Alert>
     );
   }

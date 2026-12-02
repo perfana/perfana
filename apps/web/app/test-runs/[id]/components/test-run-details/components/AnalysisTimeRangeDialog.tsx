@@ -30,7 +30,7 @@ interface SummaryTimeseriesResponse {
 interface ScopeSkip {
   testRunId: string;
   completed: boolean;
-  skipped?: 'running' | 'too-short' | 'not-writable';
+  skipped?: 'running' | 'too-short' | 'not-writable' | 'purged';
 }
 
 interface ScopePreview {
@@ -385,6 +385,7 @@ export function AnalysisTimeRangeDialog({ open, testRun, timeseriesData, onClose
                   {skipCount('running') > 0 && ` ${skipCount('running')} still running,`}
                   {skipCount('too-short') > 0 && ` ${skipCount('too-short')} shorter than these offsets,`}
                   {skipCount('not-writable') > 0 && ` ${skipCount('not-writable')} on another team,`}
+                  {skipCount('purged') > 0 && ` ${skipCount('purged')} past data retention,`}
                   {' '}so their analysis is untouched.
                 </Typography>
               )}
