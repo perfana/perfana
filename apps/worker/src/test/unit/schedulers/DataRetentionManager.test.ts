@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
+  AGGREGATE_VIEWS,
   DataRetentionManager,
+  DEFAULT_AGGREGATE_RETENTION_DAYS,
+  resolveAggregateRetentionDays,
   MIN_RETENTION_DAYS,
   RETENTION_FAMILIES,
   parseRetentionDays,
@@ -18,7 +21,7 @@ function fakeDataSource(failDrop: string[] = [], callable = true) {
     if (sql.includes('AS callable')) return [{ callable }];
     if (sql.includes('AS cutoff')) return [{ cutoff: CUTOFF }];
     if (sql.includes('UPDATE test_runs')) return [{ marked: 3 }];
-    if (sql.includes('perfana_drop_chunks')) {
+    if (sql.includes('perfana_drop_chunks') || sql.includes('perfana_drop_aggregate_chunks')) {
       if (failDrop.some((t) => params?.[0] === `public.${t}`)) throw new Error('canceling statement due to lock timeout');
       return [{ dropped: 2 }];
     }
@@ -44,11 +47,38 @@ describe('parseRetentionDays', () => {
   });
 });
 
+describe('resolveAggregateRetentionDays', () => {
+  it('defaults to 90 when unset, empty, unreadable or under the floor, never to off', () => {
+    for (const raw of [undefined, '', '13', '90d', '-1']) {
+      expect(resolveAggregateRetentionDays(raw, null)).toBe(DEFAULT_AGGREGATE_RETENTION_DAYS);
+    }
+  });
+
+  it('reads 0 as keep forever, even with samples retention on', () => {
+    expect(resolveAggregateRetentionDays('0', 180)).toBeNull();
+  });
+
+  it('accepts whole days from the floor up', () => {
+    expect(resolveAggregateRetentionDays('365', null)).toBe(365);
+    expect(resolveAggregateRetentionDays(String(MIN_RETENTION_DAYS), null)).toBe(MIN_RETENTION_DAYS);
+  });
+
+  it('never keeps the aggregates shorter than the samples they summarise', () => {
+    expect(resolveAggregateRetentionDays(undefined, 180)).toBe(180);
+    expect(resolveAggregateRetentionDays('120', 180)).toBe(180);
+    expect(resolveAggregateRetentionDays('365', 180)).toBe(365);
+  });
+});
+
 describe('DataRetentionManager', () => {
   afterEach(() => {
     delete process.env.SAMPLES_RETENTION_DAYS;
     delete process.env.METRICS_RETENTION_DAYS;
+    delete process.env.AGGREGATE_RETENTION_DAYS;
   });
+
+  const aggregateDrops = (calls: { sql: string; params?: unknown[] }[]) =>
+    calls.filter((c) => c.sql.includes('perfana_drop_aggregate_chunks($1')).map((c) => c.params);
 
   it('marks the runs before it drops anything, and drops all three sample tables at the same cutoff', async () => {
     const { ds, calls } = fakeDataSource();
@@ -106,15 +136,41 @@ describe('DataRetentionManager', () => {
     expect(String(error.mock.calls[0]![0])).toContain('nothing marked or dropped');
   });
 
-  it('does nothing at all when neither setting is on', async () => {
+  it('drops only aggregate chunks, at 90 days, when no raw setting is on', async () => {
+    const { ds, calls } = fakeDataSource();
+    await new DataRetentionManager(ds).cron();
+    expect(calls.some((c) => c.sql.includes('UPDATE test_runs') || c.sql.includes('perfana_drop_chunks('))).toBe(false);
+    expect(calls.find((c) => c.sql.includes('AS cutoff'))!.params).toEqual([DEFAULT_AGGREGATE_RETENTION_DAYS]);
+    expect(aggregateDrops(calls)).toEqual(AGGREGATE_VIEWS.map((v) => [`public.${v}`, CUTOFF]));
+  });
+
+  it('does nothing at all when aggregates are kept forever and no raw setting is on', async () => {
+    process.env.AGGREGATE_RETENTION_DAYS = '0';
     const { ds } = fakeDataSource();
     await new DataRetentionManager(ds).cron();
     expect(ds.query).not.toHaveBeenCalled();
   });
 
+  it('keeps the aggregates as long as the samples when samples retention is longer', async () => {
+    process.env.SAMPLES_RETENTION_DAYS = '180';
+    const { ds, calls } = fakeDataSource();
+    await new DataRetentionManager(ds).cron();
+    expect(calls.filter((c) => c.sql.includes('AS cutoff')).map((c) => c.params)).toEqual([[180], [180]]);
+  });
+
+  it('drops no aggregate chunk when the aggregate wrapper is not executable', async () => {
+    const { ds, calls } = fakeDataSource([], false);
+    const manager = new DataRetentionManager(ds);
+    const error = vi.spyOn((manager as any).logger, 'error').mockImplementation(() => undefined);
+    await manager.runAggregates(90);
+    expect(aggregateDrops(calls)).toEqual([]);
+    expect(String(error.mock.calls[0]![0])).toContain('perfana_drop_aggregate_chunks is missing');
+  });
+
   it('drops nothing for a family whose marking fails, and still runs the other family', async () => {
     process.env.SAMPLES_RETENTION_DAYS = '30';
     process.env.METRICS_RETENTION_DAYS = '180';
+    process.env.AGGREGATE_RETENTION_DAYS = '0';
     const { ds, calls } = fakeDataSource();
     const query = ds.query.getMockImplementation();
     ds.query.mockImplementation(async (sql: string, params?: unknown[]) => {
@@ -134,6 +190,7 @@ describe('DataRetentionManager', () => {
 
   it('runs only the family that is switched on', async () => {
     process.env.METRICS_RETENTION_DAYS = '180';
+    process.env.AGGREGATE_RETENTION_DAYS = '0';
     const { ds, calls } = fakeDataSource();
     await new DataRetentionManager(ds).cron();
     const drops = calls.filter((c) => c.sql.includes('AS dropped')).map((c) => c.params?.[0]);
