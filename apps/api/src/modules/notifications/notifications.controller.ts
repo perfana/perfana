@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiParam, ApiBearerAuth } from '@nestjs/swagger';
 import { NotificationsService } from './notifications.service';
-import { CreateNotificationChannelDto, UpdateNotificationChannelDto } from './dto';
+import { CopyNotificationChannelDto, CreateNotificationChannelDto, UpdateNotificationChannelDto } from './dto';
 import { NotificationChannel } from '@perfana/shared';
 import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
 
@@ -127,6 +127,25 @@ export class NotificationsController {
   ): Promise<{ message: string }> {
     await this.notificationsService.delete(id, ctx.userId, ctx.roles);
     return { message: 'Notification channel deleted successfully' };
+  }
+
+  @Post('channels/:id/copy')
+  @ApiOperation({
+    summary: 'Copy a notification channel to another system',
+    description:
+      'Copies the channel, webhook URL included, to another system under test. A channel with the same name on the target is skipped unless overwrite is true.',
+  })
+  @ApiParam({ name: 'id', description: 'Notification channel ID', type: String })
+  @ApiResponse({ status: 201, description: "Copy result: status is 'created', 'overwritten' or 'skipped'" })
+  @ApiResponse({ status: 400, description: 'Unknown target system, same system, or invalid webhook URL' })
+  @ApiResponse({ status: 403, description: 'Missing sut:manage on the source or target system' })
+  @ApiResponse({ status: 404, description: 'Notification channel not found' })
+  async copy(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CopyNotificationChannelDto,
+    @UserCtx() ctx: UserContext,
+  ): Promise<{ status: 'created' | 'overwritten' | 'skipped'; channel?: NotificationChannel }> {
+    return await this.notificationsService.copy(id, dto, ctx.userId, ctx.roles);
   }
 
   @Post('channels/:id/test')

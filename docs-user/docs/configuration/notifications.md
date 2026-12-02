@@ -41,6 +41,12 @@ Perfana encrypts the URL with the `ENCRYPTION_KEY` set on the Perfana API, so tw
 **Links point to the wrong address**
 The links in a message start with `FRONTEND_URL` set on the Perfana API, the address of the Perfana web app. If it is not set, links point to `http://localhost:4001`. Ask the administrator of your Perfana installation to set `FRONTEND_URL` on the API to the address you open Perfana at, for example `https://perfana.example.com`, and restart the API.
 
+## Copy a channel to another system
+
+Channels apply to every environment and workload of their system, so a channel is copied to another system, not to an environment or workload. Click **Copy to another system** on the channel's row, pick the **System** and click **Copy**. The copy keeps the webhook URL and all settings, so you do not need the URL again.
+
+If the other system already has a channel with the same name, it is left alone unless you turn on **Overwrite existing items**. You need to be an organization admin or member for both systems.
+
 ## Notify on comments
 
 With **Notify when test run comments are added** on, the channel also gets a message when people [comment on a test run](../test-runs/comments.md) of this system. The setting is off for every channel until you turn it on, and it is set per channel, so you can send comments to one channel and run results to another.
