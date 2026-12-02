@@ -207,13 +207,26 @@ export class TestRunsTimeSeriesQueryService {
         WHERE tr.test_run_id = $1
       ),
       scenarios AS (
-        -- The only raw-hypertable read in this query; everything below it is a CAGG,
-        -- bucket-bounded by the run CTE. Bounded by PARAMETERS, never by run.start_time:
-        -- a correlated read excludes no chunks and locks more (#674).
-        SELECT DISTINCT scenario_name
+        -- The scenarios this transaction ran under, from the rollups: both halves, since
+        -- the sampler half can be empty beside a populated transaction half. They survive
+        -- raw-data retention, which the raw read does not.
+        SELECT scenario_name FROM test_run_transaction_stats
+        WHERE test_run_id = $1 AND transaction_name = $2
+        UNION
+        SELECT scenario_name FROM test_run_sampler_stats
+        WHERE test_run_id = $1 AND transaction_name = $2
+        UNION
+        -- Raw fallback, executed only when the run has no rollup rows at all (the NOT
+        -- EXISTS are uncorrelated, so they gate the scan as a one-time filter). The only
+        -- raw-hypertable read in this query; everything below is a CAGG, bucket-bounded by
+        -- the run CTE. Bounded by PARAMETERS, never by run.start_time: a correlated read
+        -- excludes no chunks and locks more (#674).
+        SELECT scenario_name
         FROM transactions
         WHERE test_run_id = $1 AND transaction_name = $2
           ${scenarioTimeClause}
+          AND NOT EXISTS (SELECT 1 FROM test_run_transaction_stats WHERE test_run_id = $1)
+          AND NOT EXISTS (SELECT 1 FROM test_run_sampler_stats WHERE test_run_id = $1)
       ),
       bounds AS (
         SELECT CASE WHEN ${excludeRampParam}::boolean

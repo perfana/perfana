@@ -2493,28 +2493,52 @@ export class ReportDataFetcherService {
         return null;
       }
 
-      // One bounded read for every run's stats, spanning all of their windows. The ids
-      // came from the org-filtered query above, so this one needs no org clause of its own.
+      // Per-run stats come from the transaction rollup's full-run rows (ramp_up_excluded =
+      // false), which cover the same padded run window the raw read below does. The rollup
+      // survives raw-data retention; the raw read is only for runs that have no rollup rows.
+      // The ids came from the org-filtered query above, so neither read needs an org clause.
+      // ponytail: p95/p99 are tdigest approximations here, exact PERCENTILE_CONT on the raw path.
       const runIds = (rows as Record<string, unknown>[]).map((r) => r.test_run_id as string);
-      const time = timeBoundsSql(
-        spanBounds((rows as Record<string, unknown>[]).map((r) => analysisBoundsFromRow(r, false))),
-        't.time',
-        2,
-      );
-      const statRows: Array<Record<string, unknown>> = await withRequestEm(this.testRunRepo).query(
+      const em = withRequestEm(this.testRunRepo);
+      const statRows: Array<Record<string, unknown>> = await em.query(
         `SELECT
-           t.test_run_id,
-           ROUND(AVG(t.response_time)::numeric, 2) as avg_ms,
-           ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY t.response_time)::numeric, 2) as p95_ms,
-           ROUND(PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY t.response_time)::numeric, 2) as p99_ms,
-           ROUND((COUNT(*) FILTER (WHERE t.success = false)::numeric / COUNT(*)::numeric) * 100, 2) as error_rate,
-           COUNT(*)::integer as total_transactions
-         FROM transactions t
-         WHERE t.test_run_id = ANY($1)
-         ${time.clause}
-         GROUP BY t.test_run_id`,
-        [runIds, ...time.params],
+           s.test_run_id,
+           ROUND((SUM(s.avg_response_time * s.total_count) / NULLIF(SUM(s.total_count), 0))::numeric, 2) as avg_ms,
+           ROUND(approx_percentile(0.95, rollup(s.pct_agg))::numeric, 2) as p95_ms,
+           ROUND(approx_percentile(0.99, rollup(s.pct_agg))::numeric, 2) as p99_ms,
+           ROUND((SUM(s.failed_count)::numeric / NULLIF(SUM(s.total_count), 0)::numeric) * 100, 2) as error_rate,
+           SUM(s.total_count)::integer as total_transactions
+         FROM test_run_transaction_stats s
+         WHERE s.test_run_id = ANY($1) AND s.ramp_up_excluded = false AND s.total_count > 0
+         GROUP BY s.test_run_id`,
+        [runIds],
       );
+      const rolledUp = new Set(statRows.map((r) => r.test_run_id as string));
+      const rawRuns = (rows as Record<string, unknown>[]).filter((r) => !rolledUp.has(r.test_run_id as string));
+      if (rawRuns.length > 0) {
+        // One bounded read for every un-rolled run, spanning all of their windows.
+        const time = timeBoundsSql(
+          spanBounds(rawRuns.map((r) => analysisBoundsFromRow(r, false))),
+          't.time',
+          2,
+        );
+        statRows.push(
+          ...(await em.query(
+            `SELECT
+               t.test_run_id,
+               ROUND(AVG(t.response_time)::numeric, 2) as avg_ms,
+               ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY t.response_time)::numeric, 2) as p95_ms,
+               ROUND(PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY t.response_time)::numeric, 2) as p99_ms,
+               ROUND((COUNT(*) FILTER (WHERE t.success = false)::numeric / COUNT(*)::numeric) * 100, 2) as error_rate,
+               COUNT(*)::integer as total_transactions
+             FROM transactions t
+             WHERE t.test_run_id = ANY($1)
+             ${time.clause}
+             GROUP BY t.test_run_id`,
+            [rawRuns.map((r) => r.test_run_id as string), ...time.params],
+          )),
+        );
+      }
       const statsByRun = new Map(statRows.map((r) => [r.test_run_id as string, r]));
 
       const mapRow = (row: Record<string, unknown>): TrendRunSummary => {

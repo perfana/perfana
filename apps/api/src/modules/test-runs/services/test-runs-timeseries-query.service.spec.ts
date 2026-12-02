@@ -168,6 +168,27 @@ describe('TestRunsTimeSeriesQueryService', () => {
         buildTimeSeriesQuery: (opts: { kind: typeof kind; aggSec: number }) => string;
       }).buildTimeSeriesQuery({ kind, aggSec });
 
+    // The scenario names must survive raw-data retention: rollup first, raw only for a run
+    // with no rollup rows at all. Postgres decides at run time, so the SQL shape is the test.
+    describe.each(['transaction', 'sampler', 'sampler-single'] as const)('scenarios CTE (%s kind)', (kind) => {
+      const cte = () => build(kind, 5).match(/scenarios AS \(([\s\S]*?)\),/)![1]!;
+
+      it('takes scenario names from both rollup halves', () => {
+        expect(cte()).toMatch(/FROM test_run_transaction_stats\s+WHERE test_run_id = \$1 AND transaction_name = \$2/);
+        expect(cte()).toMatch(/FROM test_run_sampler_stats\s+WHERE test_run_id = \$1 AND transaction_name = \$2/);
+      });
+
+      it('gates the raw fallback on the run having no rollup rows in either half', () => {
+        const raw = cte().split(/FROM\s+transactions\b/)[1]!;
+        expect(raw).toContain('NOT EXISTS (SELECT 1 FROM test_run_transaction_stats WHERE test_run_id = $1)');
+        expect(raw).toContain('NOT EXISTS (SELECT 1 FROM test_run_sampler_stats WHERE test_run_id = $1)');
+      });
+
+      it('reads raw transactions exactly once', () => {
+        expect(cte().match(/FROM\s+transactions\b/g)).toHaveLength(1);
+      });
+    });
+
     describe('transaction kind', () => {
       const sql = () => build('transaction', 10);
 
@@ -176,7 +197,7 @@ describe('TestRunsTimeSeriesQueryService', () => {
       });
 
       it('does NOT scan the raw transactions hypertable in the time-series body', () => {
-        // The scenarios CTE intentionally hits raw to derive scenario_name; the
+        // The scenarios CTE may fall back to raw to derive scenario_name; the
         // main aggregation must NOT. Strip the scenarios CTE before the assertion.
         const body = sql().replace(/scenarios AS \([\s\S]*?\),/, '');
         expect(body).not.toMatch(/FROM\s+transactions\s+(?!_5s)/);
@@ -194,7 +215,7 @@ describe('TestRunsTimeSeriesQueryService', () => {
         expect(sql()).toContain('sum(c.avg_rt * c.n) / NULLIF(sum(c.n), 0)');
       });
 
-      it('filters by sut/env from test_runs and scenario_name from raw lookup', () => {
+      it('filters by sut/env from test_runs and scenario_name from the scenarios lookup', () => {
         const q = sql();
         expect(q).toContain('c.system_under_test = r.sut');
         expect(q).toContain('c.test_environment  = r.env');
