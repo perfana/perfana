@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 - **Notification links take their host from the API's `FRONTEND_URL`, and `PERFANA_URL` and `NEXT_PUBLIC_APP_URL` on the API are no longer read.** `FRONTEND_URL` is already the web app's address for CORS and Socket.IO. A deploy that set `PERFANA_URL` on the API to an address other than `FRONTEND_URL` should move that value to `FRONTEND_URL`.
 
+## [0.2.97.126] - 2026-12-02
+
+### Security
+- **`cross-spawn` updated from 7.0.6 to 7.1.2** for GHSA-ghv9-86vm-4v8m (critical; command injection on Windows when spawning batch files). The advisory failed the web image build's `npm audit --audit-level=critical` gate on main. Lockfile only.
+
 ## [0.2.97.125] - 2026-12-02
 
 ### Added
