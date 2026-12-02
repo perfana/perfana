@@ -1,4 +1,4 @@
--- Retention sizing for Perfana. Five independent, read-only queries.
+-- Retention sizing for Perfana. Eight independent, read-only queries.
 -- Run each one on its own (select the query, execute). No psql meta-commands.
 
 
