@@ -11,6 +11,51 @@ with the version it landed in.
 
 ---
 
+## Test suite
+
+### The API unit suite is red on main: 77 suites fail on stale spec signatures (P0)
+
+**What:** Make `npm run test:unit --workspace=apps/api` green again. 77 suites / 34 tests fail, nearly all at ts-jest compile time: specs call services with signatures that have since changed (e.g. `src/modules/adapt/adapt.service.spec.ts:131` passes `['admin']` where a `string` is now expected; `test-runs.service.spec.ts:552`), plus a Phase 5 suite that fails on missing `AwrReport#testRun` entity metadata.
+
+**Why:** A red suite hides real API regressions: a new failure looks like the old noise. Preflight does not run this suite (only lint, type-check and the RLS specs), and `apps/api`'s `tsconfig` excludes specs from `type-check`, so the rot went unnoticed.
+
+**Context:** Found on the v0.2.97.129 ship (raw-data retention, which changes no `apps/api` file). Reproduced on `origin/main` at `adf742a7` in a scratch worktree: `adapt.service.spec.ts` fails with the identical TS2345 errors. Worth adding the API unit lane to preflight, or the spec files to a type-check, once green so it cannot drift again.
+
+**Effort:** M
+**Priority:** P0
+**Depends on:** None
+
+## Data retention
+
+### Aggregate retention: hand the 11 CAGGs to the retention job (P2)
+
+**What:** Remove the native 90-day `add_retention_policy` on the 11 continuous aggregates migration 1843 keeps (`down()` re-adds them), add `AGGREGATE_RETENTION_DAYS` (default 90, raised to `SAMPLES_RETENTION_DAYS` with a warning when lower), extend `perfana_drop_chunks`' allowlist to the CAGG views (without the 14-day floor, which guards the raw tables' refresh window), and have `DataRetentionManager` drop their chunks daily.
+
+**Why:** With `SAMPLES_RETENTION_DAYS` above 90 the aggregates expire before the raw samples, so graphs that read the 5 s CAGGs go empty while the data they summarise still exists. Aggregate retention should be a runtime setting that can stay at or above samples retention.
+
+**Context:** Phase 1 plan item deferred from v0.2.97.129 (decision on the ship, 2026-12-02); the operator note in root CLAUDE.md says to keep samples retention at 90 days or below until this lands. Migration 1843 already compresses those 11 and dropped the other four.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** None
+
+### Raw-data retention: smaller gaps from the v0.2.97.129 review (P3)
+
+**What / why**, each found by the ship review and left out on purpose:
+- **No preflight test runs `perfana_drop_chunks` against Postgres.** The allowlist, the 14-day floor, the watermark check and the grants were verified by hand in rolled-back transactions on TimescaleDB 2.30.2; the committed specs read the migration's text. Add an RLS-lane spec (`apps/api/src/test/rls/`) that calls it as `perfana_system` and `perfana_app`. The watermark refusal itself could not be triggered locally (the floor fires first on that data); a spec should seed a lagging watermark.
+- **Marking is coarser than dropping.** Every run that started before the cutoff is marked, but `drop_chunks` only removes chunks that END before it, so a run in a chunk straddling the cutoff (7-day chunks on `transactions`/`requests_error` from before migration 1815) or behind a drop that keeps losing its lock wait is marked with its data intact, and nothing ever clears a mark. Mark only runs before the newest dropped chunk's end (`show_chunks`), and document `UPDATE test_runs SET samples_purged_at = NULL` for a run whose data is intact.
+- **Marker check vs. 05:00 drop race.** `TransactionStatsRollupPipeline` and `PerformanceTestMetricsPipeline` check the marker on an entity loaded before their rebuild transaction, so a rebuild of an old run that crosses 05:00 UTC can write a partial rollup from what survived. Re-check with `FOR SHARE` inside the rebuild transaction.
+- **Samples timestamped before `start_time`** (clock skew, the hour of `RUN_WINDOW_PAD_MS`) can be dropped from a run started just after the cutoff, which is then not marked. Mark with a margin of an hour.
+- **A metrics-purged baseline run with `pct_agg = NULL` rows leaves ADAPT's baseline silently**: `backfillMissingSketches` cannot rebuild it and the legacy path reads raw `ds_metrics`. Exclude purged runs from control groups with a log line, or document it.
+- **The first marking pass rewrites `updated_at` on every historical run** through `update_test_runs_updated_at`. Harmless today; note it if anything starts keying on it.
+- **A drop that fails every day is only a WARN.** Surface it (metric, or ERROR after N consecutive days).
+
+**Context:** gstack ship review of PR #805 (2026-12-02), four reviewers. The blocking findings (checks stage rebuilding SLO results from purged data, force re-fetch on purged runs, marking without a callable wrapper, dropping past a lagging aggregate) were fixed on the branch.
+
+**Effort:** M
+**Priority:** P3
+**Depends on:** None
+
 ## Grafana integration
 
 ### grafana-sync's Grafana calls have no timeout, and auto-config repeats the same variable query per run (P1)

@@ -297,6 +297,14 @@ describe('StatisticsPipeline', () => {
       expect(mockEntityManager.query).not.toHaveBeenCalled();
     });
 
+    test('treats a run marked by metrics retention as having no metrics', async () => {
+      // A run straddling the cutoff keeps its tail; statistics rebuilt from it would replace
+      // the whole-run ones. The probe must veto on metrics_purged_at, not only on row presence.
+      await pipeline.execute({ testRunIds: ['test-run-001'] });
+      const probe = mockDb.query.mock.calls.map((c: any[]) => String(c[0])).find((sql: string) => sql.includes('has_metrics'));
+      expect(probe).toMatch(/AND NOT EXISTS \(SELECT 1 FROM test_runs WHERE test_run_id = \$1 AND metrics_purged_at IS NOT NULL\)/);
+    });
+
     test('should handle no metrics found for test runs', async () => {
       const testRunIds = ['test-run-001'];
 
@@ -311,7 +319,7 @@ describe('StatisticsPipeline', () => {
       });
 
       const warnings = mockLogger.warn.mock.calls.map((c: any[]) => String(c[0])).join('\n');
-      expect(warnings).toContain('No ds_metrics rows for test run(s): test-run-001');
+      expect(warnings).toContain('No ds_metrics rows, or metrics purged by retention, for test run(s): test-run-001');
       expect(warnings).toContain('MetricsPipeline may not have run');
     });
 

@@ -92,6 +92,9 @@ describe('ChecksPipeline', () => {
       delete: vi.fn().mockResolvedValue({ affected: 0 }),
     };
 
+    // A real driver always answers with rows; the purge probe reads `[]` as "nothing purged".
+    mockDb.query.mockResolvedValue([]);
+
     // Setup default transaction behavior
     mockDb.transaction.mockImplementation(async (callback: any) => {
       return await callback(mockManager);
@@ -1138,6 +1141,21 @@ describe('ChecksPipeline', () => {
         evaluatingChecks: 'ERROR',
         lastUpdate: expect.any(String),
       });
+    });
+  });
+
+  describe('retention', () => {
+    // Evaluation deletes check_results and rebuilds from raw tables retention dropped, so a
+    // purged run's stored verdicts would become NO_DATA / ERROR on any re-evaluate.
+    it('keeps the stored check results of a run purged by retention', async () => {
+      mockDb.query.mockResolvedValue([{ test_run_id: 'test-run-1' }]);
+
+      const result = await (pipeline as any).runCheckPipeline(['test-run-1']);
+
+      expect(mockDb.query).toHaveBeenCalledWith(expect.stringContaining('samples_purged_at IS NOT NULL OR metrics_purged_at IS NOT NULL'), [['test-run-1']]);
+      expect(mockDb.transaction).not.toHaveBeenCalled();
+      expect(result.processed_test_runs).toBe(0);
+      expect(String(mockLogger.warn.mock.calls[0]?.[0])).toContain('Keeping the stored check results of test-run-1');
     });
   });
 

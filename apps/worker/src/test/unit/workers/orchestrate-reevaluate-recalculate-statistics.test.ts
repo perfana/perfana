@@ -46,9 +46,16 @@ vi.mock('../../../lib/utils/logger.js', () => ({
 }));
 
 const findOne = vi.fn();
+const getAllCollectionStatuses = vi.fn().mockResolvedValue([]);
+const deletePerfTestMetricsForRun = vi.fn().mockResolvedValue({ deleted: 0, restored: 0 });
 vi.mock('../../../common/database-accessor.js', () => ({
   getDatabaseService: vi.fn(() => ({
     testRunRepo: { findOne },
+    getAllCollectionStatuses,
+    getRunMetricsSourceTypes: vi.fn().mockResolvedValue(['performance_test']),
+    deletePerfTestMetricsForRun,
+    decompressChunksForRange: vi.fn().mockResolvedValue(undefined),
+    resetCollectionStatus: vi.fn().mockResolvedValue(undefined),
     // #563: the force-refetch stage puts back whatever it decompressed before it reports done.
     recompressTouchedChunks: vi.fn().mockResolvedValue(undefined),
   })),
@@ -134,6 +141,7 @@ beforeEach(() => {
     workload: 'loadTest',
   });
   acquireLock.mockResolvedValue({ acquired: true });
+  getAllCollectionStatuses.mockResolvedValue([]);
   sanityExecute.mockResolvedValue({ status: 'success' });
 
   let seq = 0;
@@ -468,6 +476,40 @@ describe('orchestrate-reevaluate-batch — refreshMode + recalculateStatistics',
     });
 
     expect(enqueued.map((job) => job.name)).not.toContain('statistics-calculation');
+  });
+
+  // Retention dropped the run's requests_raw/transactions, so its perf-test ds_metrics
+  // cannot be rebuilt. Deleting them for a re-fetch would destroy the only copy left.
+  const perfTestRun = (samplesPurgedAt: Date | null, metricsPurgedAt: Date | null = null) => {
+    findOne.mockResolvedValue({
+      testRunId: 'run-001',
+      startTime: new Date('2026-01-01T00:00:00Z'),
+      endTime: new Date('2026-01-01T01:00:00Z'),
+      samplesPurgedAt,
+      metricsPurgedAt,
+    });
+    getAllCollectionStatuses.mockResolvedValue([
+      { source_type: 'performance_test', source_id: '', is_complete: true, collected_ranges: [] },
+    ]);
+  };
+
+  it('keeps the perf-test metrics of a samples-purged run on a force refresh', async () => {
+    perfTestRun(new Date('2026-03-01T05:00:00Z'));
+    await run({ testRunIds: ['run-001'], batchId: 'force-3', checks: false, adapt: false, refreshMode: 'force' });
+    expect(deletePerfTestMetricsForRun).not.toHaveBeenCalled();
+  });
+
+  it('re-fetches nothing for a metrics-purged run', async () => {
+    perfTestRun(null, new Date('2026-03-01T05:00:00Z'));
+    await run({ testRunIds: ['run-001'], batchId: 'force-5', checks: false, adapt: false, refreshMode: 'force' });
+    expect(getAllCollectionStatuses).not.toHaveBeenCalled();
+    expect(deletePerfTestMetricsForRun).not.toHaveBeenCalled();
+  });
+
+  it('still rebuilds the perf-test metrics of a run whose samples are kept', async () => {
+    perfTestRun(null);
+    await run({ testRunIds: ['run-001'], batchId: 'force-4', checks: false, adapt: false, refreshMode: 'force' });
+    expect(deletePerfTestMetricsForRun).toHaveBeenCalledWith('run-001', ['performance_test']);
   });
 
   it('recalculates statistics after a missing-data refresh that found no gaps', async () => {

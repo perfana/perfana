@@ -117,6 +117,17 @@ describe('TransactionStatsRollupPipeline', () => {
       expect(mockDb.transaction).not.toHaveBeenCalled();
     });
 
+    // The rollup deletes before it re-inserts from raw rows; after retention its rows are the only copy.
+    it('keeps the existing rollup when retention purged the samples', async () => {
+      mockDb.getTestRunByTestRunId.mockResolvedValue(makeTestRun({ samplesPurgedAt: new Date('2026-12-01T05:00:00Z') }));
+
+      const result = await pipeline.execute({ testRunId: 'run-001' });
+
+      expect(result.success).toBe(true);
+      expect((result.data as any).skipped).toBe('samples-purged');
+      expect(mockDb.transaction).not.toHaveBeenCalled();
+    });
+
     it('skips when start_time is missing', async () => {
       mockDb.getTestRunByTestRunId.mockResolvedValue(makeTestRun({ startTime: null }));
 

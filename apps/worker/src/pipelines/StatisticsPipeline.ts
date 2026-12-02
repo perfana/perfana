@@ -164,7 +164,7 @@ export class StatisticsPipeline extends BasePipelineTypeORM {
       const agedOut = testRunIds.filter((id) => !runIds.includes(id));
       if (agedOut.length > 0) {
         this.logger.warn(
-          `⚠️ No ds_metrics rows for test run(s): ${agedOut.join(', ')} — leaving their ` +
+          `⚠️ No ds_metrics rows, or metrics purged by retention, for test run(s): ${agedOut.join(', ')} — leaving their ` +
             `existing statistics and ramp_up flags untouched (nothing could rebuild them)`
         );
       }
@@ -318,8 +318,12 @@ export class StatisticsPipeline extends BasePipelineTypeORM {
   private async filterRunsWithMetrics(testRunIds: string[]): Promise<string[]> {
     const withMetrics: string[] = [];
     for (const testRunId of testRunIds) {
+      // A run marked by the retention job (`metrics_purged_at`, migration 1844) counts as
+      // having no metrics even when rows remain: a run straddling the cutoff keeps only its
+      // tail, and statistics rebuilt from that would replace the whole-run ones.
       const probe = await this.db.query(
-        'SELECT EXISTS (SELECT 1 FROM ds_metrics WHERE test_run_id = $1) AS has_metrics',
+        `SELECT EXISTS (SELECT 1 FROM ds_metrics WHERE test_run_id = $1)
+            AND NOT EXISTS (SELECT 1 FROM test_runs WHERE test_run_id = $1 AND metrics_purged_at IS NOT NULL) AS has_metrics`,
         [testRunId]
       );
       if (probe[0]?.has_metrics) { withMetrics.push(testRunId); }

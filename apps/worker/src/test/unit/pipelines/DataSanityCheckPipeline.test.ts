@@ -260,6 +260,16 @@ describe('DataSanityCheckPipeline', () => {
       });
     });
 
+    it('counts a run whose metrics retention dropped as having collected metrics', async () => {
+      mockDb.getTestRunByTestRunId.mockResolvedValue(createMockTestRun());
+      setupQueryMock({});
+
+      await pipeline.execute({ testRunId: 'test-run-001' });
+
+      const probe = mockDb.query.mock.calls.map((c: any[]) => String(c[0])).find((sql: string) => sql.includes('has_metrics'));
+      expect(probe).toMatch(/OR EXISTS \(SELECT 1 FROM test_runs WHERE test_run_id = \$1 AND metrics_purged_at IS NOT NULL\)/);
+    });
+
     it('should pass when all checks are clean', async () => {
       const testRun = createMockTestRun({
         adaptConfig: null,

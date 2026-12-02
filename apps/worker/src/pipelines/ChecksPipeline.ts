@@ -128,8 +128,25 @@ export class ChecksPipeline extends BasePipelineTypeORM {
     };
 
     try {
+      // A run marked by the retention job (migration 1844) keeps its check_results: the
+      // evaluation below deletes them first and rebuilds from raw tables that may be gone
+      // (percentile aggregates, grouped-panel members, the raw Apdex fallback), which
+      // would turn a stored verdict into NO_DATA, ERROR or a verdict on the surviving tail.
+      const purged = new Set(
+        (await this.query<{ test_run_id: string }>(
+          `SELECT test_run_id FROM test_runs
+            WHERE test_run_id = ANY($1::text[])
+              AND (samples_purged_at IS NOT NULL OR metrics_purged_at IS NOT NULL)`,
+          [testRunIds]
+        )).map((r) => r.test_run_id)
+      );
+
       // Process each test run in its own transaction (connection held only for writes)
       for (const testRunId of testRunIds) {
+        if (purged.has(testRunId)) {
+          this.logger.warn(`⏭️ Keeping the stored check results of ${testRunId}: its raw data was purged by retention`);
+          continue;
+        }
         try {
           // Set status to IN_PROGRESS in a separate transaction BEFORE the main work
           // This ensures the frontend sees the status update immediately

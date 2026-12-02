@@ -157,6 +157,9 @@ export interface TestRunMetadata {
   /** Team ID for RBAC ownership tracking (nullable) */
   team_id?: string | null;
 
+  /** Set when the retention job dropped this run's raw samples (migration 1844); a full collection then has nothing to rebuild from. */
+  samples_purged_at?: Date | null;
+
   /**
    * Optional filter start time for incremental collection.
    * If set, the WHERE clause will filter data >= filter_from_time.

@@ -88,6 +88,18 @@ export class TransactionStatsRollupPipeline extends BasePipelineTypeORM {
         );
       }
 
+      // The rollup deletes its three tables before re-inserting from requests_raw/transactions;
+      // once retention has dropped (part of) those, the rows it holds are the only copy.
+      if (testRun.samplesPurgedAt) {
+        this.logger.warn(
+          `Skipping stats rollup for ${testRunId}: samples purged by retention at ${testRun.samplesPurgedAt.toISOString()}, keeping the existing rollup`
+        );
+        return this.createSuccessResult(
+          { testRunId, skipped: 'samples-purged' },
+          Date.now() - startTime
+        );
+      }
+
       if (!testRun.completed) {
         this.logger.info(
           `Skipping stats rollup for ${testRunId}: test run not completed yet`
