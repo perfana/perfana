@@ -1929,7 +1929,9 @@ up and are worth copying:
 - **A correlated `LATERAL`** — cannot be fixed with a predicate at all. `getTrendsData` had one
   aggregating `transactions` per outer `test_runs` row; the window is only known per row, so
   there is nothing a planner can exclude on. It is now two queries: fetch the runs, then one
-  bounded `ANY(...)` aggregate over their ids. Same answer, one read instead of eleven.
+  bounded `ANY(...)` aggregate over their ids. Same answer, one read instead of eleven. Since
+  v0.2.97.127 that aggregate reads `test_run_transaction_stats` (full-run rows) and the raw
+  read runs only for the runs the rollup has no rows for.
 - **Two table aliases, one parameter set** — `timeBoundsSql(bounds, 't.time', 2)` and
   `timeBoundsSql(bounds, 'rr.time', 2)` built from the same `startIndex` give two clauses that
   bind to the same values. The throughput fallback, the errors modal, the summary-timeseries

@@ -54,12 +54,38 @@ describe('ReportDataFetcherService trend window', () => {
     expect(data!.currentRun.annotations).toEqual(['note']);
     expect(data!.currentRun.avgMs).toBe(100);
 
-    // The stats query is bounded and keyed on the run ids, not correlated per run.
+    // Both runs have rollup rows, so the stats come from the rollup and raw is never read.
     const [statsSql, statsParams] = repo.query.mock.calls[2]!;
-    expect(statsSql).toContain('t.test_run_id = ANY($1)');
-    expect(statsSql).toContain('t.time >= $2');
-    expect(statsParams[0]).toEqual(['run-009', 'run-008']);
-    expect(statsParams[1]).toBeInstanceOf(Date);
+    expect(statsSql).toContain('FROM test_run_transaction_stats s');
+    expect(statsSql).toContain('s.ramp_up_excluded = false');
+    expect(statsSql).not.toMatch(/FROM\s+transactions\b/);
+    expect(statsParams).toEqual([['run-009', 'run-008']]);
+    expect(repo.query).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads raw transactions, bounded, only for the runs the rollup has no rows for', async () => {
+    const dataSource = { query: jest.fn().mockResolvedValue([]) };
+    const repo = {
+      query: jest.fn()
+        .mockResolvedValueOnce([runRow('run-009', '2026-08-18T10:00:00Z'), runRow('run-008', '2026-08-17T10:00:00Z')])
+        .mockResolvedValueOnce([statRow('run-009')]) // rollup: run-008 was never rolled up
+        .mockResolvedValueOnce([{ ...statRow('run-008'), avg_ms: '150' }]),
+    } as any;
+    const svc = new ReportDataFetcherService(repo, authzStub, dataSource as any);
+
+    const data = await svc.getTrendsData(
+      { testRunId: 'run-009', systemUnderTestId: 's', testEnvironment: 'acc', workload: 'load', startTime: new Date() } as never,
+      10, '', [],
+    );
+
+    const [rawSql, rawParams] = repo.query.mock.calls[2]!;
+    expect(rawSql).toMatch(/FROM\s+transactions\s+t\b/);
+    expect(rawSql).toContain('t.test_run_id = ANY($1)');
+    expect(rawSql).toContain('t.time >= $2');
+    expect(rawParams[0]).toEqual(['run-008']);
+    expect(rawParams[1]).toBeInstanceOf(Date);
+    expect(data!.currentRun.avgMs).toBe(100);
+    expect(data!.previousRuns[0]!.avgMs).toBe(150);
   });
 
   it('falls back to the run count when no change point has been recorded', async () => {

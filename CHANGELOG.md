@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.127] - 2026-12-02
+
+### Changed
+- **The transaction and sampler time-series charts take their scenario names from the transaction rollup.** `GET /test-runs/:id/transactions/:name/timeseries` and `.../samplers/:sampler/timeseries` used to read raw `transactions` to find which scenarios the transaction ran under. They now read `test_run_transaction_stats` and `test_run_sampler_stats`, and fall back to raw only for a run that has no rollup rows at all. The charts keep working for runs whose raw data has been removed.
+- **The report's Trends section reads each run's averages, percentiles, error rate and count from `test_run_transaction_stats`** instead of aggregating raw `transactions` for every historical run. A run with no rollup rows still uses the raw read. P95 and P99 are now tdigest approximations, within about half a percent of the exact values on the runs checked. A report generated earlier keeps its numbers until it is regenerated.
+
 ## [0.2.97.126] - 2026-12-02
 
 ### Fixed
