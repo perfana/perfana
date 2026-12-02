@@ -50,6 +50,8 @@ with the version it landed in.
 - **The first marking pass rewrites `updated_at` on every historical run** through `update_test_runs_updated_at`. Harmless today; note it if anything starts keying on it.
 - **A drop that fails every day is only a WARN.** Surface it (metric, or ERROR after N consecutive days).
 
+- **From the v0.2.97.130 review (PR #806):** `POST /data/analyzeTest/:testRunId` re-runs the full pipeline with no purge check (the gap-filler's skip plan should cover an old finished run, unverified); the run page disables Re-fetch on either mark while the API refuses only `forceRefetch`, so a plain missing-data refresh is unreachable from that menu; report generate/preview refuse on any mark even for sections that read only stored statistics or SLO results; a bulk force re-fetch refuses the whole batch where the analysis-window apply skips purged runs.
+
 **Context:** gstack ship review of PR #805 (2026-12-02), four reviewers. The blocking findings (checks stage rebuilding SLO results from purged data, force re-fetch on purged runs, marking without a callable wrapper, dropping past a lagging aggregate) were fixed on the branch.
 
 **Effort:** M
