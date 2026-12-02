@@ -7,6 +7,7 @@ import { TestRun } from '@/types/test-runs';
 import { authenticatedFetch } from '@/lib/api';
 import { formatDuration } from '../utils/test-run-formatters';
 import { AnalysisTimeRangeDialog } from './AnalysisTimeRangeDialog';
+import { purgeNotice } from '@/lib/retention';
 
 interface SummaryTimeseriesResponse {
   duration: number;
@@ -108,7 +109,9 @@ export function TimingInformationSection({ testRun, onTestRunUpdate, showToast }
   // formatDuration(0) returns "N/A" which is wrong for a zero start offset
   const formatOffset = (seconds: number) => seconds === 0 ? '0s' : formatDuration(seconds);
 
-  const showButton = testRun.completed && !timeseriesLoading && timeseriesData !== null;
+  // A purged run's window and times are frozen: the API refuses both edits with a 409.
+  const purged = purgeNotice(testRun) !== null;
+  const showButton = testRun.completed && !purged && !timeseriesLoading && timeseriesData !== null;
 
   return (
     <Box sx={{
@@ -227,7 +230,7 @@ export function TimingInformationSection({ testRun, onTestRunUpdate, showToast }
               {testRun.end_time ? new Date(testRun.end_time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : <span style={{ fontStyle: 'italic', opacity: 0.5 }}>Not available</span>}
             </Typography>
           </Box>
-          {testRun.completed && (
+          {testRun.completed && !purged && (
             <Button
               size="small"
               variant="outlined"

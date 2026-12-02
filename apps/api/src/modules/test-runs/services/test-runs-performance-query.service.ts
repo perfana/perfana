@@ -399,6 +399,10 @@ export class TestRunsPerformanceQueryService {
    *  - `requests_raw` has rows with `transaction_name IS NOT NULL` — mirrors
    *    `SAMPLER_ROLLUP_BASE_SQL`'s own predicate exactly. A guard that passes where
    *    the rollup declines to write is the same permanent loop.
+   *  - `samples_purged_at IS NULL` — retention marks a run before it drops the
+   *    chunks, so the raw rows can still answer the probes below while the
+   *    rollup's worker guard refuses the run; without this every expand of a
+   *    marked run would enqueue a job that does nothing.
    *  - zero sampler rows for the WHOLE run — distinguishes this from the
    *    legitimate per-transaction miss (an unsampled high-cardinality sampler,
    *    fall-through case 1 at the call site).
@@ -452,6 +456,7 @@ export class TestRunsPerformanceQueryService {
             AND tr.completed = true
             AND tr.start_time IS NOT NULL
             AND tr.end_time IS NOT NULL
+            AND tr.samples_purged_at IS NULL
             ${!isAdmin ? 'AND sut.organization_id = ANY($2::uuid[])' : ''}
             AND NOT EXISTS (
               SELECT 1 FROM test_run_sampler_stats s WHERE s.test_run_id = tr.test_run_id

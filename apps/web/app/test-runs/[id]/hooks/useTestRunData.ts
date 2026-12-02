@@ -57,6 +57,8 @@ function normalizeTestRun(updatedTestRun: TestRun): TestRun {
     isChangepoint: boolean;
     isControlGroup: boolean;
     systemUnderTest: TestRun['systems_under_test'];
+    samplesPurgedAt: string;
+    metricsPurgedAt: string;
   }>;
   return {
     ...updatedTestRun,
@@ -80,6 +82,8 @@ function normalizeTestRun(updatedTestRun: TestRun): TestRun {
     is_changepoint: rawTestRun.isChangepoint ?? updatedTestRun.is_changepoint,
     is_control_group: rawTestRun.isControlGroup ?? updatedTestRun.is_control_group,
     systems_under_test: rawTestRun.systemUnderTest ?? updatedTestRun.systems_under_test,
+    samples_purged_at: rawTestRun.samplesPurgedAt ?? updatedTestRun.samples_purged_at,
+    metrics_purged_at: rawTestRun.metricsPurgedAt ?? updatedTestRun.metrics_purged_at,
   };
 }
 
@@ -109,6 +113,8 @@ function areTestRunsEqual(a: TestRun | null, b: TestRun | null): boolean {
     a.application_release === b.application_release &&
     a.is_changepoint === b.is_changepoint &&
     a.is_control_group === b.is_control_group &&
+    a.samples_purged_at === b.samples_purged_at &&
+    a.metrics_purged_at === b.metrics_purged_at &&
     JSON.stringify(a.tags || []) === JSON.stringify(b.tags || []) &&
     JSON.stringify(a.annotations || []) === JSON.stringify(b.annotations || []) &&
     JSON.stringify(a.deep_links || {}) === JSON.stringify(b.deep_links || {}) &&

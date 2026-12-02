@@ -509,6 +509,15 @@ describe('partitionAnalysisTimeRangeScope', () => {
     expect(skipped).toEqual([{ testRunId: 'run-002', completed: true, skipped: 'too-short' }]);
   });
 
+  it('skips a sibling whose raw data retention removed as purged', () => {
+    // Its statistics would never be recalculated: the worker skips a marked run.
+    const sibling = run({ id: 'uuid-2', testRunId: 'run-002', metricsPurgedAt: new Date('2026-11-20') });
+    const { applicable, skipped } = partitionAnalysisTimeRangeScope([target, sibling], target, 30, 60);
+
+    expect(applicable.map((r) => r.testRunId)).toEqual(['run-001']);
+    expect(skipped).toEqual([{ testRunId: 'run-002', completed: true, skipped: 'purged' }]);
+  });
+
   it('keeps a sibling with no recorded duration', () => {
     const noDuration = run({ id: 'uuid-2', testRunId: 'run-002', duration: null });
     const undef = run({ id: 'uuid-3', testRunId: 'run-003', duration: undefined });

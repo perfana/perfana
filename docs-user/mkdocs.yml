@@ -88,5 +88,6 @@ nav:
       - Manage organizations: administration/organizations.md
       - Manage teams: administration/teams.md
       - Review audit logs: administration/audit-logs.md
+      - Set up data retention: administration/data-retention.md
   - API: api.md
   - Concepts: concepts.md

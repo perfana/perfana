@@ -57,6 +57,8 @@ export class TestRunsMapperService {
       ci_build_results_url: entity.ciBuildResultsUrl,
       expires: entity.expires?.toISOString(),
       expired: entity.expired,
+      samples_purged_at: entity.samplesPurgedAt?.toISOString(),
+      metrics_purged_at: entity.metricsPurgedAt?.toISOString(),
       valid: entity.valid,
       reasons_not_valid: entity.reasonsNotValid ?? undefined,
       data_warnings: entity.dataWarnings ?? undefined,

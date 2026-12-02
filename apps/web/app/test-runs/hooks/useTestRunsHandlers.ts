@@ -101,7 +101,11 @@ export function useTestRunsHandlers({
       });
 
       if (!response.ok) {
-        throw new Error('Failed to start batch refresh');
+        // A 409 names the runs data retention refuses; pass the API's sentence on.
+        const body = response.status === 409 ? await response.json().catch(() => null) : null;
+        const reason = typeof body?.message === 'string' ? body.message : null;
+        onSnackbar({ open: true, message: reason ?? 'Failed to start batch re-fetch' });
+        return;
       }
 
       onSnackbar({ open: true, message: `Re-fetch started for ${testRunIds.length} test run(s)` });

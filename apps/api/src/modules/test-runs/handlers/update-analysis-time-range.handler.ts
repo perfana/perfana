@@ -18,6 +18,7 @@ import { TestRunsGateway } from '../gateways/test-runs.gateway';
 import { TestRunEventType } from '../types/realtime-events.types';
 import { mapEntityToTestRun } from './entity-mapper';
 import { AuditService } from '../../audit/audit.service';
+import { purgedFamily } from '../purge-guard';
 
 export interface UpdateAnalysisTimeRangeData {
   id: string;
@@ -41,7 +42,7 @@ export interface AnalysisTimeRangeScopeEntry {
   testRunId: string;
   completed: boolean;
   /** Reason it was left alone; absent when the run was written. */
-  skipped?: 'running' | 'too-short' | 'not-writable';
+  skipped?: 'running' | 'too-short' | 'not-writable' | 'purged';
 }
 
 export interface UpdateAnalysisTimeRangeResult {
@@ -193,6 +194,10 @@ export function partitionAnalysisTimeRangeScope(
       // MAX_BULK_ANALYSIS_TIME_RANGE_RUNS cap check share this partition and have no such throw.
       // Exempt it and the dialog counts an impossible target as applicable, omits its `too-short`
       // entry, promises a scope the PUT answers 400 to, and reads one high at the cap boundary.
+    } else if (purgedFamily(run)) {
+      // Retention dropped its raw data: the worker would skip its re-analysis, so writing
+      // the offsets would leave statistics that no longer match them.
+      skipped.push({ testRunId: run.testRunId, completed: run.completed === true, skipped: 'purged' });
     } else if (!offsetsFitRun(run, analysisStartOffset, analysisEndOffset)) {
       skipped.push({ testRunId: run.testRunId, completed: run.completed === true, skipped: 'too-short' });
     } else {
@@ -336,7 +341,7 @@ export class UpdateAnalysisTimeRangeHandler {
         this.logger.log(
           `Left ${skipped.length} run(s) of the workload unchanged: ` +
             `${bucket('running')} still running, ${bucket('too-short')} shorter than the offsets, ` +
-            `${bucket('not-writable')} on another team or organization`,
+            `${bucket('not-writable')} on another team or organization, ${bucket('purged')} past data retention`,
         );
       }
       const testRun = mapEntityToTestRun(updatedEntity);

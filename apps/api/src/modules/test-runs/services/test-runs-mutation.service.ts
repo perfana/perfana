@@ -51,6 +51,7 @@ import { AuthorizationService } from '../../../common/services/authorization.ser
 import { Capability } from '../../../constants/capabilities.constants';
 import { TestRunsGateway } from '../gateways/test-runs.gateway';
 import { TestRunEventType } from '../types/realtime-events.types';
+import { assertNotPurged } from '../purge-guard';
 
 // Re-export types for backward compatibility
 export { TestRun, SystemUnderTest, TestEnvironment, Workload };
@@ -96,6 +97,9 @@ const ANALYSIS_TIME_RANGE_SCOPE_COLUMNS: FindOptionsSelect<TestRunEntity> = {
   systemUnderTestId: true,
   testEnvironment: true,
   workload: true,
+  // partitionAnalysisTimeRangeScope skips a run that data retention has marked.
+  samplesPurgedAt: true,
+  metricsPurgedAt: true,
 };
 
 @Injectable()
@@ -539,10 +543,20 @@ export class TestRunsMutationService {
     return this.updateAnnotationsHandler.execute({ id, annotations });
   }
 
+  /** 409 when retention has marked the run: see purge-guard.ts. */
+  private async assertRunNotPurged(id: string, action: string): Promise<void> {
+    const run = await withRequestEm(this.testRunRepo).findOne({
+      where: { id },
+      select: { id: true, testRunId: true, samplesPurgedAt: true, metricsPurgedAt: true },
+    });
+    if (run) assertNotPurged(run, action);
+  }
+
   async updateAnalysisStartOffset(id: string, analysisStartOffset: number, userId: string, roles: string[]): Promise<TestRun> {
     this.logger.debug(`updateAnalysisStartOffset: id=${id}, analysisStartOffset=${analysisStartOffset}, userId=${userId}`);
 
     await this.assertCanModify({ id }, id, userId, roles);
+    await this.assertRunNotPurged(id, 'given a new analysis window');
 
     const result = await this.updateAnalysisStartOffsetHandler.execute({ id, analysisStartOffset });
 
@@ -595,9 +609,20 @@ export class TestRunsMutationService {
     // starts in between still wins the lock; a queued follow-up would close that.
     const scope = await withRequestEm(this.testRunRepo).findOne({
       where: { id },
-      select: { id: true, systemUnderTestId: true, testEnvironment: true, workload: true },
+      select: {
+        id: true,
+        testRunId: true,
+        systemUnderTestId: true,
+        testEnvironment: true,
+        workload: true,
+        samplesPurgedAt: true,
+        metricsPurgedAt: true,
+      },
     });
     if (scope) {
+      // The force re-fetch below would rebuild nothing on a purged run, leaving the new
+      // bounds over statistics computed for the old ones.
+      assertNotPurged(scope, 'given new start and end times');
       const block = await this.jobProgressService.isJobBlocked(
         scope.systemUnderTestId,
         scope.testEnvironment,
@@ -733,6 +758,9 @@ export class TestRunsMutationService {
     );
 
     await this.assertCanModify({ id }, id, userId, roles);
+    // Siblings that are purged are skipped by partitionAnalysisTimeRangeScope; the target
+    // itself is refused, since the user asked for it by name.
+    await this.assertRunNotPurged(id, 'given a new analysis window');
 
     if (applyToAll) {
       // Refuse before the handler writes anything. The bulk apply is unbounded on its

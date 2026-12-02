@@ -159,6 +159,7 @@ describe('ReportGenerationController', () => {
             createAdHocReport: jest.fn(),
             updateStatus: jest.fn(),
             incrementRetryCount: jest.fn(),
+            assertRunNotPurgedForRetry: jest.fn(),
             incrementDownloadCount: jest.fn(),
             delete: jest.fn(),
             updateJobId: jest.fn(),

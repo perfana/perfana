@@ -110,7 +110,7 @@ const makeAuthzServiceMock = () => ({
 });
 
 const makeDataSourceMock = () => ({
-  query: jest.fn(),
+  query: jest.fn().mockResolvedValue([]), // unqueued reads (e.g. the purge-mark lookup) find nothing
 });
 
 // ---------------------------------------------------------------------------
@@ -641,6 +641,37 @@ describe('DataScienceController', () => {
       });
     });
 
+    describe('data retention', () => {
+      it('refuses a force re-fetch of a run whose raw data retention removed, before enqueueing', async () => {
+        const { controller, bullmqClient, dataSource } = await buildModule();
+        dataSource.query
+          .mockResolvedValueOnce([{ test_run_id: 'run-1', organization_id: null }]) // verifyTestRunAccess
+          .mockResolvedValueOnce([
+            { test_run_id: 'run-1', samples_purged_at: null, metrics_purged_at: new Date('2026-11-20T05:00:00Z') },
+          ]); // purge marks
+
+        await expect(
+          controller.refreshBatch({ testRunIds: ['run-1'], adapt: true, forceRefetch: true }, mockUserContext),
+        ).rejects.toThrow(new ConflictException(
+          'Test run run-1 cannot be re-fetched: its raw metric series were removed by data retention on 2026-11-20. ' +
+            'Its stored statistics, SLO results and reports are kept.',
+        ));
+        expect(bullmqClient.refreshBatch).not.toHaveBeenCalled();
+      });
+
+      it('does not consult purge marks for a plain re-evaluate', async () => {
+        const { controller, bullmqClient, dataSource } = await buildModule();
+        dataSource.query
+          .mockResolvedValueOnce([{ test_run_id: 'run-1', organization_id: null }])
+          .mockResolvedValueOnce([{ system_under_test_id: 'sys-1', test_environment: 'prod', workload: 'load' }]);
+
+        await controller.refreshBatch({ testRunIds: ['run-1'], adapt: true }, mockUserContext);
+
+        expect(bullmqClient.refreshBatch).toHaveBeenCalled();
+        expect(dataSource.query.mock.calls.some(([sql]) => String(sql).includes('purged_at'))).toBe(false);
+      });
+    });
+
     describe('Error Scenarios', () => {
       it('should throw BadRequestException when testRunIds is empty', async () => {
         const { controller } = await buildModule();
@@ -1124,6 +1155,20 @@ describe('DataScienceController', () => {
   // -------------------------------------------------------------------------
   describe('recalculateStatistics', () => {
     describe('Happy Path', () => {
+      it('skips, rather than enqueues, a run whose raw metric series retention removed', async () => {
+        const { controller, bullmqClient, dataSource } = await buildModule();
+        dataSource.query
+          .mockResolvedValueOnce([{ test_run_id: 'run-001', organization_id: null }])
+          .mockResolvedValueOnce([
+            { test_run_id: 'run-001', samples_purged_at: null, metrics_purged_at: new Date('2026-11-20T05:00:00Z') },
+          ]);
+
+        const result = await controller.recalculateStatistics('run-001', mockUserContext);
+
+        expect(result).toMatchObject({ status: 'skipped', testRunId: 'run-001' });
+        expect(bullmqClient.enqueueStatisticsCalculation).not.toHaveBeenCalled();
+      });
+
       it('should enqueue statistics recalculation and echo the job id', async () => {
         const { controller, bullmqClient, dataSource } = await buildModule({
           bullmqClient: {

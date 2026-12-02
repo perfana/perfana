@@ -190,6 +190,22 @@ describe('planRecalculation', () => {
     ]);
   });
 
+  it('reports a run whose raw metric series retention removed as purged, not enqueued', async () => {
+    // The worker's statistics pass would skip it anyway; listing it as enqueued is a silent no-op.
+    query
+      .mockResolvedValueOnce([{ test_runs: ['b-1', 'b-2'] }])
+      .mockResolvedValueOnce([
+        run({ id: 'uuid-b1', testRunId: 'b-1', metricsPurgedAt: new Date('2026-11-20T05:00:00Z') }),
+        run({ id: 'uuid-b2', testRunId: 'b-2' }),
+      ]);
+
+    const plan = await planRecalculation(q, target, 'baseline');
+
+    expect(plan.enqueue).toEqual(['run-001', 'b-2']);
+    expect(plan.skipped).toEqual([{ testRunId: 'b-1', completed: true, skipped: 'purged' }]);
+    expect(query.mock.calls[1][0]).toMatch(/metrics_purged_at AS "metricsPurgedAt"/);
+  });
+
   it('a still-running target is reported and left out, but its baseline is still recalculated', async () => {
     // Re-evaluating a live run is wrong (its own analysis picks the rule up on completion), yet
     // the baselines it will be compared against are worth recalculating now.

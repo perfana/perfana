@@ -36,4 +36,12 @@
 
     [:octicons-arrow-right-24: Review audit logs](audit-logs.md)
 
+-   :material-database-clock:{ .lg .middle } **Set up data retention**
+
+    ---
+
+    Remove old runs' raw data and keep their results.
+
+    [:octicons-arrow-right-24: Set up data retention](data-retention.md)
+
 </div>

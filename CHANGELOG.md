@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.130] - 2026-12-02
+
+### Added
+- **Data retention can now be switched on for a deploy with users.** The API refuses, with `409 Conflict` and a message naming the purge date, every action that would rebuild a run from raw data that retention has removed: changing its analysis time range or its start/end time, a force re-fetch, and generating, previewing or retrying a report. A bulk analysis-window change skips such runs and lists them as "past data retention", and so does recalculating after a series grouping rule change. The test-runs list's bulk re-fetch shows the API's reason when it refuses. **Recalculate baseline statistics** skips a baseline run whose metric series are gone instead of queuing a job that would do nothing. Stored reports, SLO results, ADAPT verdicts and statistics stay readable, and a plain re-evaluate still works.
+- **A run past retention says so.** The test-run page shows a banner naming what was removed and when; Re-fetch and Generate report are disabled with the reason, the analysis-window and start/end-time edits are hidden, and Error Analysis says the error samples were removed instead of "No errors detected". The test-run API returns `samples_purged_at` and `metrics_purged_at`.
+- **Operator documentation:** "Set up data retention" under Administration in the user guide.
+
+### Changed
+- **Expanding a transaction on a run past retention no longer queues a transaction-rollup repair.** The worker already skips the rollup for such a run, which keeps its stored transaction statistics; the API now stops asking.
+
 ## [0.2.97.129] - 2026-12-02
 
 ### Added

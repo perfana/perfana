@@ -69,10 +69,11 @@ export class SeriesGroupingStatusDto {
 export class SeriesGroupingApplySkipDto {
   @ApiProperty() testRunId!: string;
   @ApiProperty() completed!: boolean;
-  @ApiProperty({ enum: ['running', 'too-short', 'not-writable'], required: false }) skipped?:
+  @ApiProperty({ enum: ['running', 'too-short', 'not-writable', 'purged'], required: false }) skipped?:
     | 'running'
     | 'too-short'
-    | 'not-writable';
+    | 'not-writable'
+    | 'purged';
 }
 
 export class SeriesGroupingApplyResultDto {

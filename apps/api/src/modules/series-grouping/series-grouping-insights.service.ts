@@ -83,7 +83,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const RUN_COLUMNS = `tr.id, tr.test_run_id AS "testRunId", tr.system_under_test_id AS "systemUnderTestId",
        tr.test_environment AS "testEnvironment", tr.workload, tr.completed,
        tr.organization_id AS "organizationId", tr.team_id AS "teamId",
-       sut.organization_id AS "sutOrganizationId"`;
+       tr.metrics_purged_at AS "metricsPurgedAt", sut.organization_id AS "sutOrganizationId"`;
 
 interface RunRow extends RecalculationTarget {
   /** The organization of the run's SYSTEM: the tenancy decision is made on this. */
@@ -603,7 +603,7 @@ export class SeriesGroupingInsightsService {
     const bucket = (reason: string) => plan.skipped.filter((s) => s.skipped === reason).length;
     this.logger.log(
       `series-grouping apply ${run.testRunId} scope=${dto.scope}: ${plan.enqueue.length} run(s) to re-evaluate, ` +
-        `${plan.skipped.length} skipped (${bucket('running')} running, ${bucket('not-writable')} on another team or organization)`,
+        `${plan.skipped.length} skipped (${bucket('running')} running, ${bucket('not-writable')} on another team or organization, ${bucket('purged')} past data retention)`,
     );
 
     if (plan.enqueue.length > 0) {

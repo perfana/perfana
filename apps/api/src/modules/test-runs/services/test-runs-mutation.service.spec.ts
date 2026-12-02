@@ -524,6 +524,17 @@ describe('TestRunsMutationService', () => {
       }).updateAnalysisStartOffsetHandler;
     });
 
+    it('refuses a run whose raw data retention removed, before the handler writes', async () => {
+      testRunRepo.findOne.mockResolvedValue(
+        createMockTestRunEntity({ testRunId: 'run-42', metricsPurgedAt: new Date('2026-11-20') }),
+      );
+
+      await expect(
+        service.updateAnalysisStartOffset('test-uuid-123', 60, mockUserId, mockRoles),
+      ).rejects.toThrow(/run-42 cannot be given a new analysis window: its raw metric series/);
+      expect(updateAnalysisStartOffsetHandler.execute).not.toHaveBeenCalled();
+    });
+
     it('delegates to the handler with { id, analysisStartOffset }', async () => {
       const mockTestRun = createMockTestRun(createMockTestRunEntity());
       updateAnalysisStartOffsetHandler.execute.mockResolvedValue(mockTestRun);
@@ -577,6 +588,20 @@ describe('TestRunsMutationService', () => {
       expect(result).toBeDefined();
       expect(result.test_run_id).toBe('run-99');
       expect(bullmqClientService.enqueueTransactionStatsRollup).toHaveBeenCalledWith('run-99');
+    });
+  });
+
+  describe('updateTestRunTimes', () => {
+    it('refuses a run whose raw data retention removed, before writing or re-fetching', async () => {
+      testRunRepo.findOne.mockResolvedValue(
+        createMockTestRunEntity({ testRunId: 'run-42', samplesPurgedAt: new Date('2026-11-20') }),
+      );
+
+      await expect(
+        service.updateTestRunTimes('test-uuid-123', { startTime: new Date('2026-11-01') }, mockUserId, mockRoles),
+      ).rejects.toThrow(/run-42 cannot be given new start and end times: its raw samples/);
+      expect(testRunRepo.update).not.toHaveBeenCalled();
+      expect(bullmqClientService.refreshBatch).not.toHaveBeenCalled();
     });
   });
 

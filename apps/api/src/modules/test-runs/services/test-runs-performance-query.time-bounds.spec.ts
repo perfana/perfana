@@ -231,6 +231,18 @@ describe('TestRunsPerformanceQueryService raw-hypertable time bounds (#674)', ()
     expect(params).toEqual([TEST_RUN_ID, WINDOW_START, WINDOW_END]);
   });
 
+  /** The worker skips the rollup for a samples-purged run, so enqueueing it would be a no-op on every expand. */
+  it('repairEmptySamplerRollup never fires for a samples-purged run', async () => {
+    await (service as unknown as {
+      repairEmptySamplerRollup: (
+        id: string, isAdmin: boolean, orgs: string[], bounds: unknown,
+      ) => Promise<void>;
+    }).repairEmptySamplerRollup(
+      TEST_RUN_ID, true, [], { startCutoff: WINDOW_START, endCutoff: WINDOW_END });
+
+    expect(hypertableReads()[0]![0]).toContain('tr.samples_purged_at IS NULL');
+  });
+
   /**
    * The non-admin arm shifts the bounds to $3 because the org uuid[] takes $2. Getting
    * that backwards is NOT a test failure in production: the query throws, the probe's

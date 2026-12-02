@@ -21,6 +21,7 @@ import { TestRun } from '@/types/test-runs';
 import { useJobProgress } from '@/hooks/useJobProgress';
 import { RefreshMissingDataDialog, RefreshSources } from '@/components/dialogs/RefreshSourcesDialog';
 import { AvailableSources, fetchAvailableSources, getTestRunScope } from '@/lib/refresh-sources';
+import { purgeNotice, PURGED_ACTION_REASON } from '@/lib/retention';
 
 interface TestRunActionsMenuProps {
   testRun: TestRun;
@@ -58,6 +59,8 @@ export default function TestRunActionsMenu({
 
   // Determine if actions should be disabled
   const actionsDisabled = isLoading || isRunning || isBlocked || isStuck;
+  // Re-fetch re-collects and rebuilds from raw data; the API refuses it once retention ran.
+  const purged = purgeNotice(testRun) !== null;
 
   const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
@@ -355,7 +358,9 @@ export default function TestRunActionsMenu({
         </Tooltip>
         <Tooltip
           title={
-            isStuck
+            purged
+              ? PURGED_ACTION_REASON
+              : isStuck
               ? 'Job is stuck - release the lock from the progress indicator to retry'
               : isRunning && progress
               ? `Job in progress: ${progress.stageName} - ${progress.overallProgress}%`
@@ -367,7 +372,7 @@ export default function TestRunActionsMenu({
           arrow
         >
           <span>
-            <MenuItem onClick={handleRefreshClick} disabled={actionsDisabled}>
+            <MenuItem onClick={handleRefreshClick} disabled={actionsDisabled || purged}>
               <Sync sx={{ mr: 1.5, fontSize: '1.2rem' }} />
               Re-fetch
             </MenuItem>

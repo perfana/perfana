@@ -130,6 +130,10 @@ export interface TestRun {
   ci_build_results_url?: string;
   expires?: string;
   expired?: boolean;
+  /** Set when data retention removed the run's raw samples (requests, transactions, errors). */
+  samples_purged_at?: string;
+  /** Set when data retention removed the run's raw metric series (ds_metrics). */
+  metrics_purged_at?: string;
   valid?: boolean;
   reasons_not_valid?: string[];
   data_warnings?: string[];
