@@ -20,6 +20,7 @@ import {
   type WritableCompletedRun,
 } from '../test-runs/handlers/update-analysis-time-range.handler';
 import { MAX_BULK_ANALYSIS_TIME_RANGE_RUNS } from '../test-runs/services/test-runs-mutation.service';
+import { purgedFamily, type PurgeMarks } from '../test-runs/purge-guard';
 
 /** Anything with a `query(sql, params)`: an EntityManager or a Repository. */
 export interface SqlRunner {
@@ -32,7 +33,10 @@ export const BASELINE_FALLBACK_RUN_COUNT = 5;
 
 export type RecalculationScope = 'baseline' | 'recent';
 
-export interface RecalculationTarget extends WritableCompletedRun {
+/** A candidate run, with the retention mark a recalculation depends on. */
+type CandidateRun = WritableCompletedRun & Pick<PurgeMarks, 'metricsPurgedAt'>;
+
+export interface RecalculationTarget extends CandidateRun {
   systemUnderTestId: string;
   testEnvironment: string;
   workload: string;
@@ -119,7 +123,8 @@ export async function resolveControlGroupId(q: SqlRunner, testRunId: string): Pr
 }
 
 const CANDIDATE_COLUMNS = `r.id, r.test_run_id AS "testRunId", r.completed,
-       r.organization_id AS "organizationId", r.team_id AS "teamId"`;
+       r.organization_id AS "organizationId", r.team_id AS "teamId",
+       r.metrics_purged_at AS "metricsPurgedAt"`;
 
 /**
  * Which runs a recalculation covers, and which it leaves alone.
@@ -142,7 +147,7 @@ export async function planRecalculation(
   target: RecalculationTarget,
   scope: RecalculationScope,
 ): Promise<RecalculationPlan> {
-  let others: WritableCompletedRun[];
+  let others: CandidateRun[];
   if (scope === 'baseline') {
     const baselineIds = await resolveBaselineRunIds(q, target.testRunId);
     others =
@@ -176,13 +181,19 @@ export async function planRecalculation(
     );
   }
 
-  const candidates: WritableCompletedRun[] = [target, ...others.filter((r) => r.id !== target.id)];
+  const candidates: CandidateRun[] = [target, ...others.filter((r) => r.id !== target.id)];
   const { applicable, skipped } = partitionWritableCompletedRuns(candidates, target);
 
   const enqueue: string[] = [];
   for (const run of applicable) {
     if (run.id === target.id && run.completed !== true) {
       skipped.push({ testRunId: run.testRunId, completed: false, skipped: 'running' });
+      continue;
+    }
+    // Recalculating statistics re-reads ds_metrics; the worker would skip a run whose raw
+    // metric series retention has dropped, so say so instead of reporting it enqueued.
+    if (purgedFamily(run, ['metrics'])) {
+      skipped.push({ testRunId: run.testRunId, completed: run.completed === true, skipped: 'purged' });
       continue;
     }
     enqueue.push(run.testRunId);

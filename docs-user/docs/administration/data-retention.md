@@ -41,4 +41,4 @@ Results stay readable. Actions that would rebuild them from raw data are no long
 
 **Re-evaluate** still works. It re-checks SLOs and ADAPT against the stored statistics.
 
-The API refuses these actions with `409 Conflict` and a message that names the date. A bulk analysis-window change skips such runs and lists them as "past data retention". A force re-fetch of several runs is refused while any of them is past retention, so deselect those runs and try again.
+The API refuses these actions with `409 Conflict` and a message that names the date. A bulk analysis-window change skips such runs and lists them as "past data retention", and so does recalculating runs after a series grouping rule change. Retrying a failed report on such a run is refused too. A force re-fetch of several runs is refused while any of them is past retention, so deselect those runs and try again.

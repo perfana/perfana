@@ -221,6 +221,18 @@ export class ReportGenerationService {
   }
 
   /**
+   * A retry regenerates from the run's raw data like a fresh generate does, so it is refused
+   * the same way once retention has removed that data. A run that no longer exists is left to
+   * the generation job, which already fails such a report.
+   */
+  async assertRunNotPurgedForRetry(testRunId: string): Promise<void> {
+    const run = await this.findTestRunByEitherId(testRunId, {
+      select: ['id', 'testRunId', 'samplesPurgedAt', 'metricsPurgedAt'],
+    });
+    if (run) assertNotPurged(run, 'reported on');
+  }
+
+  /**
    * The DB uuid for a test run identified either way, or null if there is no such run.
    *
    * `generated_reports.test_run_id` is a uuid foreign key, so a human id handed to it is a 22P02

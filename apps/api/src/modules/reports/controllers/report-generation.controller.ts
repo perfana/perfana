@@ -983,6 +983,7 @@ export class ReportGenerationController {
   @ApiResponse({ status: 400, description: 'Report is not in failed state, max retries exceeded, or its template has been deleted' })
   @ApiResponse({ status: 401, description: 'Unauthorized - valid authentication required' })
   @ApiResponse({ status: 404, description: 'Report not found' })
+  @ApiResponse({ status: 409, description: 'Data retention removed this run\'s raw data (samples_purged_at / metrics_purged_at). Not an idempotent-provisioning 409: nothing is returned.' })
   async retryGeneration(
     @Param('reportId') reportId: string,
     @UserCtx() ctx: UserContext,
@@ -1012,6 +1013,8 @@ export class ReportGenerationController {
           HttpStatus.BAD_REQUEST,
         );
       }
+
+      await this.reportGenerationService.assertRunNotPurgedForRetry(report.test_run_id);
 
       // Reset status to pending for retry
       await this.reportGenerationService.updateStatus(reportId, 'pending');

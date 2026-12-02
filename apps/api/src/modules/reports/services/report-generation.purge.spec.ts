@@ -36,4 +36,24 @@ describe('ReportGenerationService on a run past data retention', () => {
       service.createAdHocReport({ testRunId: 'run-1', userId: 'u1', roles: [], sections: [{}] } as never),
     ).rejects.toThrow(/run-1 cannot be reported on: its raw samples were removed by data retention on 2026-11-20/);
   });
+
+  it('refuses a retry of a report whose run retention has since marked', async () => {
+    const service = Object.create(ReportGenerationService.prototype) as ReportGenerationService;
+    const findTestRunByEitherId = jest.fn().mockResolvedValue(purged);
+    Object.assign(service, { findTestRunByEitherId });
+
+    await expect(service.assertRunNotPurgedForRetry('run-1')).rejects.toThrow(ConflictException);
+    expect(findTestRunByEitherId.mock.calls[0][1].select).toEqual(
+      expect.arrayContaining(['samplesPurgedAt', 'metricsPurgedAt']),
+    );
+  });
+
+  it('lets a retry through for a run that keeps its raw data', async () => {
+    const service = Object.create(ReportGenerationService.prototype) as ReportGenerationService;
+    Object.assign(service, {
+      findTestRunByEitherId: jest.fn().mockResolvedValue({ id: 'uuid-2', testRunId: 'run-2', samplesPurgedAt: null, metricsPurgedAt: null }),
+    });
+
+    await expect(service.assertRunNotPurgedForRetry('run-2')).resolves.toBeUndefined();
+  });
 });
