@@ -129,7 +129,7 @@ describe('CommentNotificationScheduler stories against a real database', () => {
     expect(story).toEqual({
       systemName: `story-notify-spec-sut-${suffix}`, testRunId: runHuman, authorName: 'Daniel', authorKind: 'user', publishedByName: null,
       title: 'Checkout latency after deploy', stepCount: 2,
-      link: `https://perfana.example/test-runs/${runUuid}?story=${published}`,
+      link: `https://perfana.example/test-runs/${runHuman}?system=story-notify-spec-sut-${suffix}&environment=acc&workload=load&organizationId=${org}&story=${published}`,
     });
     expect((await stamps())[published].notified_at).not.toBeNull();
 

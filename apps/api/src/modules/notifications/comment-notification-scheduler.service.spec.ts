@@ -42,7 +42,7 @@ describe('CommentNotificationScheduler', () => {
     });
     query = jest.fn(async (sql: string) => {
       if (sql.includes('FROM test_runs')) {
-        return [{ test_run_id: 'run-7', system_under_test_id: 'sut1', system_name: 'Shop' }];
+        return [{ test_run_id: 'run-7', system_under_test_id: 'sut1', system_name: 'Shop', test_environment: 'acc', workload: 'load test', organization_id: 'org1' }];
       }
       if (sql.includes('notified_at = NULL')) events.push('release');
       return [];
@@ -75,7 +75,8 @@ describe('CommentNotificationScheduler', () => {
     expect(send).toHaveBeenCalledTimes(1);
     const digest = send.mock.calls[0][1];
     expect(digest).toMatchObject({ count: 2, authorName: 'Bob', cardLabel: 'Graphs', testRunId: 'run-7', systemName: 'Shop' });
-    expect(digest.link).toBe(`https://perfana.example/test-runs/${RUN}?card=graphs&comment=c2`);
+    // The human id plus the scope the test-run page reads, never the row uuid.
+    expect(digest.link).toBe('https://perfana.example/test-runs/run-7?system=Shop&environment=acc&workload=load+test&organizationId=org1&card=graphs&comment=c2');
     expect(find.mock.calls[0][0].where).toMatchObject({ systemUnderTestId: 'sut1', enabled: true, notifyOnComment: true });
   });
 

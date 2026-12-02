@@ -47,7 +47,7 @@ describe('CommentNotificationScheduler stories', () => {
     });
     query = jest.fn(async (sql: string) => {
       if (sql.includes('FROM test_runs')) {
-        return [{ test_run_id: 'run-7', system_under_test_id: 'sut1', system_name: 'Shop' }];
+        return [{ test_run_id: 'run-7', system_under_test_id: 'sut1', system_name: 'Shop', test_environment: 'acc', workload: 'load test', organization_id: 'org1' }];
       }
       if (sql.includes('notified_at = NULL')) events.push('release');
       return [];
@@ -79,7 +79,7 @@ describe('CommentNotificationScheduler stories', () => {
     const story = send.mock.calls[0][1] as StoryAnnouncement;
     expect(story).toEqual({
       systemName: 'Shop', testRunId: 'run-7', authorName: 'Daniel', title: 'Checkout latency after deploy',
-      stepCount: 6, link: `https://perfana.example/test-runs/${RUN}?story=${STORY}`,
+      stepCount: 6, link: `https://perfana.example/test-runs/run-7?system=Shop&environment=acc&workload=load+test&organizationId=org1&story=${STORY}`,
     });
     expect(find.mock.calls[0][0].where).toMatchObject({ systemUnderTestId: 'sut1', enabled: true, notifyOnComment: true });
   });
@@ -144,7 +144,7 @@ describe('CommentNotificationScheduler stories', () => {
   it('the sweep finds only published, unannounced stories, bounded, and announces each', async () => {
     query.mockImplementation(async (sql: string) => {
       if (sql.includes('FROM test_run_stories')) return [{ id: STORY }];
-      if (sql.includes('FROM test_runs')) return [{ test_run_id: 'run-7', system_under_test_id: 'sut1', system_name: 'Shop' }];
+      if (sql.includes('FROM test_runs')) return [{ test_run_id: 'run-7', system_under_test_id: 'sut1', system_name: 'Shop', test_environment: 'acc', workload: 'load test', organization_id: 'org1' }];
       return [];
     });
     await scheduler.sweep();
@@ -158,7 +158,7 @@ describe('CommentNotificationScheduler stories', () => {
     query.mockImplementation(async (sql: string) => {
       if (sql.includes('FROM test_run_comments')) throw new Error('boom');
       if (sql.includes('FROM test_run_stories')) return [{ id: STORY }];
-      if (sql.includes('FROM test_runs')) return [{ test_run_id: 'run-7', system_under_test_id: 'sut1', system_name: 'Shop' }];
+      if (sql.includes('FROM test_runs')) return [{ test_run_id: 'run-7', system_under_test_id: 'sut1', system_name: 'Shop', test_environment: 'acc', workload: 'load test', organization_id: 'org1' }];
       return [];
     });
     jest.spyOn((scheduler as never as { logger: { error: () => void } }).logger, 'error').mockImplementation();

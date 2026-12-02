@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
 import { NotificationChannel } from '@perfana/shared';
-import { CommentDigest, commentCardLabel } from './message-builders';
+import { CommentDigest, TestRunLinkScope, commentCardLabel, testRunLink } from './message-builders';
 import type { StoryAnnouncement } from './message-builders';
 import { NotificationsService } from './notifications.service';
 
@@ -53,6 +53,25 @@ interface ClaimedComment {
  * because the API's login role bypasses RLS (the same assumption the boot-time webhook
  * encryption pass makes); each run's channels are those of that run's own system only.
  */
+interface RunScopeRow {
+  test_run_id: string;
+  system_under_test_id: string;
+  system_name: string;
+  test_environment: string;
+  workload: string;
+  organization_id: string | null;
+}
+
+function runScope(run: RunScopeRow): TestRunLinkScope {
+  return {
+    testRunId: run.test_run_id,
+    systemName: run.system_name,
+    environment: run.test_environment,
+    workload: run.workload,
+    organizationId: run.organization_id,
+  };
+}
+
 @Injectable()
 export class CommentNotificationScheduler {
   private readonly logger = new Logger(CommentNotificationScheduler.name);
@@ -117,9 +136,10 @@ export class CommentNotificationScheduler {
     const ids = claimed.map((c) => c.id);
     const newest = claimed[claimed.length - 1]!;
 
-    const [run]: Array<{ test_run_id: string; system_under_test_id: string; system_name: string }> =
+    const [run]: RunScopeRow[] =
       await this.dataSource.query(
-        `SELECT tr.test_run_id, tr.system_under_test_id, s.name AS system_name
+        `SELECT tr.test_run_id, tr.system_under_test_id, s.name AS system_name,
+                tr.test_environment, tr.workload, s.organization_id
            FROM test_runs tr JOIN systems_under_test s ON s.id = tr.system_under_test_id
           WHERE tr.id = $1`,
         [testRunUuid],
@@ -139,9 +159,10 @@ export class CommentNotificationScheduler {
       count: claimed.length,
       authorName: newest.author_name,
       cardLabel: commentCardLabel(newest.card_key),
-      link:
-        `${this.notifications.getPerfanaUrl().replace(/\/+$/, '')}/test-runs/${encodeURIComponent(testRunUuid)}` +
-        `?card=${encodeURIComponent(newest.card_key)}&comment=${encodeURIComponent(newest.id)}`,
+      link: testRunLink(this.notifications.getPerfanaUrl(), runScope(run), {
+        card: newest.card_key,
+        comment: newest.id,
+      }),
     };
 
     let delivered = 0;
@@ -252,9 +273,10 @@ export class CommentNotificationScheduler {
     if (!story) return false;
 
     // No transaction is open from here on.
-    const [run]: Array<{ test_run_id: string; system_under_test_id: string; system_name: string }> =
+    const [run]: RunScopeRow[] =
       await this.dataSource.query(
-        `SELECT tr.test_run_id, tr.system_under_test_id, s.name AS system_name
+        `SELECT tr.test_run_id, tr.system_under_test_id, s.name AS system_name,
+                tr.test_environment, tr.workload, s.organization_id
            FROM test_runs tr JOIN systems_under_test s ON s.id = tr.system_under_test_id
           WHERE tr.id = $1`,
         [story.test_run_id],
@@ -276,9 +298,7 @@ export class CommentNotificationScheduler {
       publishedByName: story.published_by_name,
       title: story.title,
       stepCount: Number(story.step_count),
-      link:
-        `${this.notifications.getPerfanaUrl().replace(/\/+$/, '')}/test-runs/${encodeURIComponent(story.test_run_id)}` +
-        `?story=${encodeURIComponent(story.id)}`,
+      link: testRunLink(this.notifications.getPerfanaUrl(), runScope(run), { story: story.id }),
     };
 
     let delivered = 0;

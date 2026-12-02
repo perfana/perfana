@@ -119,7 +119,9 @@ describe('CommentNotificationScheduler against a real database', () => {
     const [channel, digest] = send.mock.calls[0];
     expect(channel.id).toBe(optedIn);
     expect(digest).toMatchObject({ count: 2, authorName: 'Author B', testRunId: runHuman, cardLabel: 'Graphs' });
-    expect(digest.link).toBe(`https://perfana.example/test-runs/${runUuid}?card=graphs&comment=${newer}`);
+    expect(digest.link).toBe(
+      `https://perfana.example/test-runs/${runHuman}?system=comment-notify-spec-sut-${suffix}&environment=acc&workload=load&organizationId=${org}&card=graphs&comment=${newer}`,
+    );
 
     const stamps = await notifiedAt();
     expect(stamps[live]).not.toBeNull();

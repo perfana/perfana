@@ -38,6 +38,9 @@ Perfana encrypts the URL with the `ENCRYPTION_KEY` set on the Perfana API, so tw
 - **Saving a channel fails with "ENCRYPTION_KEY is missing or invalid on the API".** The key is not set, or is not a 64-character hex string. Every save needs it, renaming a channel or switching it on or off included. Ask the administrator of your Perfana installation to set it and restart the API.
 - **Sending fails with "Webhook URL could not be decrypted".** The key changed since the URL was saved, or the system was imported from another Perfana installation that uses a different key. Restore the original key, or paste the webhook URL into the channel again and save it.
 
+**Links point to the wrong address**
+The links in a message start with the address set in `PERFANA_URL` on the Perfana API (or `NEXT_PUBLIC_APP_URL` when that is not set). If neither is set, links point to `http://localhost:4001`. Ask the administrator of your Perfana installation to set `PERFANA_URL` to the address you open Perfana at, for example `https://perfana.example.com`, and restart the API.
+
 ## Notify on comments
 
 With **Notify when test run comments are added** on, the channel also gets a message when people [comment on a test run](../test-runs/comments.md) of this system. The setting is off for every channel until you turn it on, and it is set per channel, so you can send comments to one channel and run results to another.
