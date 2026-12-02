@@ -188,6 +188,41 @@ describe('DataRetentionManager', () => {
     expect(String(error.mock.calls[0]![0])).toContain('SAMPLES_RETENTION_DAYS retention run failed: deadlock detected');
   });
 
+  it('pins the worker copy of the views to the 11 migration 1845 hands over', () => {
+    // A missing name grows unbounded with no error, so the list is spelled out here, not looped over.
+    expect([...AGGREGATE_VIEWS].sort()).toEqual([
+      'requests_error_1m', 'requests_error_5m', 'requests_error_5s',
+      'requests_raw_1m', 'requests_raw_5m', 'requests_raw_5s', 'requests_raw_passed_5s',
+      'transactions_1m', 'transactions_5m', 'transactions_5s', 'transactions_passed_5s',
+    ]);
+  });
+
+  it('logs and swallows an aggregate run that throws, so the cron never rejects', async () => {
+    const { ds } = fakeDataSource();
+    ds.query.mockImplementation(async () => { throw new Error('connection reset'); });
+    const manager = new DataRetentionManager(ds);
+    const error = vi.spyOn((manager as any).logger, 'error').mockImplementation(() => undefined);
+
+    await expect(manager.cron()).resolves.toBeUndefined();
+    expect(String(error.mock.calls[0]![0])).toContain('AGGREGATE_RETENTION_DAYS retention run failed: connection reset');
+  });
+
+  it('still runs aggregate retention when a raw family fails first', async () => {
+    process.env.SAMPLES_RETENTION_DAYS = '30';
+    const { ds, calls } = fakeDataSource();
+    const query = ds.query.getMockImplementation();
+    ds.query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (sql.includes('SET samples_purged_at')) throw new Error('deadlock detected');
+      return query(sql, params);
+    });
+    const manager = new DataRetentionManager(ds);
+    vi.spyOn((manager as any).logger, 'error').mockImplementation(() => undefined);
+
+    await manager.cron();
+
+    expect(aggregateDrops(calls)).toEqual(AGGREGATE_VIEWS.map((v) => [`public.${v}`, CUTOFF]));
+  });
+
   it('runs only the family that is switched on', async () => {
     process.env.METRICS_RETENTION_DAYS = '180';
     process.env.AGGREGATE_RETENTION_DAYS = '0';
