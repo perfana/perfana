@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.131] - 2026-12-02
+
+### Added
+- **`AGGREGATE_RETENTION_DAYS` on the worker: the continuous aggregates behind the run graphs now follow a setting instead of a fixed 90 days.** Default 90, which is what they had; `0` keeps them forever, and the value is never below `SAMPLES_RETENTION_DAYS`, so `SAMPLES_RETENTION_DAYS` above 90 no longer empties the 5-second graphs while their samples still exist. Migration 1845 replaces the native retention policies on the 11 aggregates with a `perfana_drop_aggregate_chunks` wrapper the daily 05:00 UTC retention job calls. It leaves the old policies in place on a database without the `perfana_system` role. Deploy the worker at this version together with the migration: an older worker does not drop aggregate chunks, so once the native policies are gone the aggregates grow until it is upgraded. Aggregate buckets the old 90-day policy already dropped do not come back.
+
 ## [0.2.97.130] - 2026-12-02
 
 ### Added

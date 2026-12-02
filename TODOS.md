@@ -27,18 +27,6 @@ with the version it landed in.
 
 ## Data retention
 
-### Aggregate retention: hand the 11 CAGGs to the retention job (P2)
-
-**What:** Remove the native 90-day `add_retention_policy` on the 11 continuous aggregates migration 1843 keeps (`down()` re-adds them), add `AGGREGATE_RETENTION_DAYS` (default 90, raised to `SAMPLES_RETENTION_DAYS` with a warning when lower), extend `perfana_drop_chunks`' allowlist to the CAGG views (without the 14-day floor, which guards the raw tables' refresh window), and have `DataRetentionManager` drop their chunks daily.
-
-**Why:** With `SAMPLES_RETENTION_DAYS` above 90 the aggregates expire before the raw samples, so graphs that read the 5 s CAGGs go empty while the data they summarise still exists. Aggregate retention should be a runtime setting that can stay at or above samples retention.
-
-**Context:** Phase 1 plan item deferred from v0.2.97.129 (decision on the ship, 2026-12-02); the operator note in root CLAUDE.md says to keep samples retention at 90 days or below until this lands. Migration 1843 already compresses those 11 and dropped the other four.
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** None
-
 ### Raw-data retention: smaller gaps from the v0.2.97.129 review (P3)
 
 **What / why**, each found by the ship review and left out on purpose:
