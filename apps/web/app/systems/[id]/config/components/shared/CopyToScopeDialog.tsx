@@ -59,6 +59,11 @@ export interface CopyToScopeDialogProps {
   itemType: string;
   /** Set to false for item types that are environment-scoped (e.g. dashboards). */
   supportsWorkload: boolean;
+  /**
+   * Set to false for item types scoped to the whole system (e.g. notification channels):
+   * only "Another system" is offered, with no environment or workload to pick.
+   */
+  supportsEnvironment?: boolean;
 }
 
 type ScopeLevel = 'workload' | 'environment' | 'system';
@@ -99,9 +104,14 @@ export function CopyToScopeDialog({
   selectedCount,
   itemType,
   supportsWorkload,
+  supportsEnvironment = true,
 }: CopyToScopeDialogProps) {
   // Scope level selection
-  const defaultScopeLevel: ScopeLevel = supportsWorkload ? 'workload' : 'environment';
+  const defaultScopeLevel: ScopeLevel = !supportsEnvironment
+    ? 'system'
+    : supportsWorkload
+      ? 'workload'
+      : 'environment';
   const [scopeLevel, setScopeLevel] = useState<ScopeLevel>(defaultScopeLevel);
 
   // Current system summary (environments + workloads)
@@ -293,6 +303,7 @@ export function CopyToScopeDialog({
     }
     if (scopeLevel === 'system') {
       if (!targetSystem) return false;
+      if (!supportsEnvironment) return true;
       if (!targetEnvironment) return false;
       if (supportsWorkload && !targetWorkload) return false;
       return true;
@@ -322,8 +333,11 @@ export function CopyToScopeDialog({
         scopeLevel === 'system' && targetSystem?.id
           ? (targetSystem.id as string)
           : currentScope.systemId,
-      testEnvironment:
-        scopeLevel === 'workload' ? currentScope.environment : (targetEnvironment as string),
+      testEnvironment: !supportsEnvironment
+        ? ''
+        : scopeLevel === 'workload'
+          ? currentScope.environment
+          : (targetEnvironment as string),
       workload: supportsWorkload ? (targetWorkload ?? undefined) : undefined,
       conflictStrategy: overwrite ? 'overwrite' : 'skip',
     };
@@ -350,6 +364,7 @@ export function CopyToScopeDialog({
     targetWorkload,
     overwrite,
     supportsWorkload,
+    supportsEnvironment,
     currentScope,
     onCopy,
     onClose,
@@ -386,6 +401,7 @@ export function CopyToScopeDialog({
           </Typography>
 
           {/* Scope level selection */}
+          {supportsEnvironment && (
           <FormControl component="fieldset">
             <FormLabel component="legend" sx={{ mb: 1 }}>
               Copy to
@@ -413,6 +429,7 @@ export function CopyToScopeDialog({
               />
             </RadioGroup>
           </FormControl>
+          )}
 
           {/* Conditional selectors */}
           {scopeLevel === 'workload' && supportsWorkload && (
@@ -490,7 +507,7 @@ export function CopyToScopeDialog({
                 />
               )}
 
-              {targetSystem && (
+              {targetSystem && supportsEnvironment && (
                 <>
                   {loadingTargetSummary ? (
                     <CircularProgress size={20} />

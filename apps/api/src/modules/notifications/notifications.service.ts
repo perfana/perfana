@@ -21,7 +21,7 @@ import { parseAllowedHosts, validateWebhookUrl } from '../../common/security';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { withOrgFilter } from '../../common/utils/with-org-filter';
 import { Capability } from '../../constants/capabilities.constants';
-import { CreateNotificationChannelDto, UpdateNotificationChannelDto } from './dto';
+import { CopyNotificationChannelDto, CreateNotificationChannelDto, UpdateNotificationChannelDto } from './dto';
 import { CommentDigest, MattermostMessageBuilder, SlackMessageBuilder, TeamsMessageBuilder } from './message-builders';
 import type { StoryAnnouncement } from './message-builders';
 import { MASKED_WEBHOOK_URL } from './notifications.constants';
@@ -473,6 +473,82 @@ export class NotificationsService implements OnApplicationBootstrap {
       NotificationsService.rethrowHttp(error);
       this.logger.error('Failed to delete notification channel:', error);
       throw new DatabaseException('Failed to delete notification channel', error);
+    }
+  }
+
+  /**
+   * Copy a channel, webhook URL included, to another system. The URL never reaches the
+   * client, so the copy has to happen here. Needs `sut:manage` on both systems: the
+   * source because the copy carries its bearer URL out, the target because it writes there.
+   * Channels are unique per (system, name): a same-named channel on the target is skipped
+   * unless `overwrite` is set, in which case its settings and URL are replaced.
+   */
+  async copy(
+    id: string,
+    dto: CopyNotificationChannelDto,
+    userId: string,
+    roles: string[],
+  ): Promise<{ status: 'created' | 'overwritten' | 'skipped'; channel?: NotificationChannel }> {
+    try {
+      const source = await this.loadAccessible(id, userId, roles);
+      await this.assertCanManage(userId, roles, source.organizationId, source.teamId);
+
+      if (dto.targetSystemUnderTestId === source.systemUnderTestId) {
+        throw new BadRequestException('The channel already belongs to this system');
+      }
+      const orgIds = await this.resolveOrgFilter(userId, roles);
+      const target = await withRequestEm(this.systemUnderTestRepository).findOne({
+        where: { id: dto.targetSystemUnderTestId },
+      });
+      if (!target || !NotificationsService.inOrgs(target.organization_id, orgIds)) {
+        throw new BadRequestException(`System under test not found: ${dto.targetSystemUnderTestId}`);
+      }
+      await this.assertCanManage(userId, roles, target.organization_id, target.team_id);
+
+      // The transformer hands back ciphertext it cannot decrypt; copying it would spread a
+      // channel that can never send.
+      if (isEncrypted(source.webhookUrl)) {
+        throw new BadRequestException(
+          'The webhook URL of this channel could not be decrypted. Re-enter it before copying.',
+        );
+      }
+      await this.assertValidTarget(source.type, source.webhookUrl, source.useProxy);
+      NotificationsService.assertEncryptionConfigured();
+
+      const repo = withRequestEm(this.notificationChannelRepository);
+      const existing = await repo.findOne({
+        where: { systemUnderTestId: target.id, name: source.name },
+      });
+      if (existing && !dto.overwrite) return { status: 'skipped' };
+
+      const fields = {
+        type: source.type,
+        name: source.name,
+        webhookUrl: source.webhookUrl,
+        notifyOnFinished: source.notifyOnFinished,
+        notifyOnFailedOnly: source.notifyOnFailedOnly,
+        notifyOnComment: source.notifyOnComment,
+        enabled: source.enabled,
+        useProxy: source.useProxy,
+        updatedBy: userId,
+      };
+      const saved = await repo.save(
+        existing
+          ? Object.assign(existing, fields)
+          : this.notificationChannelRepository.create({
+              ...fields,
+              systemUnderTestId: target.id,
+              createdBy: userId,
+              organizationId: target.organization_id,
+              teamId: target.team_id,
+            }),
+      );
+      this.logger.log(`Copied notification channel ${id} to system ${target.id} by user ${userId}`);
+      return { status: existing ? 'overwritten' : 'created', channel: this.toResponse(saved) };
+    } catch (error) {
+      NotificationsService.rethrowHttp(error);
+      this.logger.error('Failed to copy notification channel:', error);
+      throw new DatabaseException('Failed to copy notification channel', error);
     }
   }
 
