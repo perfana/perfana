@@ -229,6 +229,19 @@ describe('NotificationsService tenant scoping', () => {
     });
   });
 
+  describe('link host', () => {
+    const withEnv = (env: Record<string, string>) =>
+      new NotificationsService(channelRepo, sutRepo, { get: (k: string) => env[k] } as any, proxyResolver as any, authz as any);
+
+    it('uses FRONTEND_URL when PERFANA_URL and NEXT_PUBLIC_APP_URL are unset', () => {
+      expect(withEnv({ FRONTEND_URL: 'https://perfana.example.com' }).getPerfanaUrl()).toBe('https://perfana.example.com');
+    });
+
+    it('prefers PERFANA_URL over FRONTEND_URL', () => {
+      expect(withEnv({ PERFANA_URL: 'https://a.example', FRONTEND_URL: 'https://b.example' }).getPerfanaUrl()).toBe('https://a.example');
+    });
+  });
+
   describe('delete', () => {
     it('answers 404 for another organization\'s channel', async () => {
       await expect(service.delete(OTHER_CHANNEL, USER, [])).rejects.toBeInstanceOf(ResourceNotFoundException);
