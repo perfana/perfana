@@ -69,13 +69,9 @@ export class NotificationsService implements OnApplicationBootstrap {
     private readonly proxyResolver: ProxyResolverService,
     private readonly authzService: AuthorizationService,
   ) {
-    // Host of every link in a notification: the web app's browser address. FRONTEND_URL
-    // (already the CORS/Socket.IO origin) comes after the two older names so a deploy that
-    // set those keeps its links; env validation defaults it, so it is effectively the floor.
-    this.perfanaUrl = this.configService.get<string>('PERFANA_URL')
-      || this.configService.get<string>('NEXT_PUBLIC_APP_URL')
-      || this.configService.get<string>('FRONTEND_URL')
-      || 'http://localhost:4001';
+    // Host of every link in a notification: the web app's browser address, which the API
+    // already knows as its CORS/Socket.IO origin.
+    this.perfanaUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:4001';
 
     this.slackBuilder = new SlackMessageBuilder(this.perfanaUrl);
     this.teamsBuilder = new TeamsMessageBuilder(this.perfanaUrl);

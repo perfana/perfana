@@ -233,12 +233,9 @@ describe('NotificationsService tenant scoping', () => {
     const withEnv = (env: Record<string, string>) =>
       new NotificationsService(channelRepo, sutRepo, { get: (k: string) => env[k] } as any, proxyResolver as any, authz as any);
 
-    it('uses FRONTEND_URL when PERFANA_URL and NEXT_PUBLIC_APP_URL are unset', () => {
-      expect(withEnv({ FRONTEND_URL: 'https://perfana.example.com' }).getPerfanaUrl()).toBe('https://perfana.example.com');
-    });
-
-    it('prefers PERFANA_URL over FRONTEND_URL', () => {
-      expect(withEnv({ PERFANA_URL: 'https://a.example', FRONTEND_URL: 'https://b.example' }).getPerfanaUrl()).toBe('https://a.example');
+    it('uses FRONTEND_URL, and ignores the retired PERFANA_URL and NEXT_PUBLIC_APP_URL', () => {
+      const env = { FRONTEND_URL: 'https://perfana.example.com', PERFANA_URL: 'https://a.example', NEXT_PUBLIC_APP_URL: 'https://b.example' };
+      expect(withEnv(env).getPerfanaUrl()).toBe('https://perfana.example.com');
     });
   });
 

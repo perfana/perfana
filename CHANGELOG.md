@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **The finished-run notification link now opens the right run when the same test run id exists in another system, environment or workload.** It sent `systemUnderTest` and `testEnvironment`, which the test-run page does not read, so the page looked the id up without a scope. All notification links now carry `system`, `environment`, `workload` and `organizationId`.
 
 ### Changed
-- **Notification links use the API's `FRONTEND_URL` as their host when `PERFANA_URL` and `NEXT_PUBLIC_APP_URL` are not set.** `FRONTEND_URL` is already the web app's address for CORS and Socket.IO, so a deploy that sets it no longer posts `localhost` links.
+- **Notification links take their host from the API's `FRONTEND_URL`, and `PERFANA_URL` and `NEXT_PUBLIC_APP_URL` on the API are no longer read.** `FRONTEND_URL` is already the web app's address for CORS and Socket.IO. A deploy that set `PERFANA_URL` on the API to an address other than `FRONTEND_URL` should move that value to `FRONTEND_URL`.
 
 ## [0.2.97.124] - 2026-11-30
 
