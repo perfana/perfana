@@ -18,10 +18,11 @@ describe('AggregateRetention (1845)', () => {
     );
   });
 
-  it('refuses any other target and a NULL cutoff', async () => {
+  it('refuses any other target, a NULL cutoff and a cutoff within 14 days', async () => {
     const sql = await run('up');
     expect(sql).toContain("IF target IS NULL OR NOT (target::text = ANY (ARRAY['requests_raw_5s'");
     expect(sql).toContain('IF older_than IS NULL THEN');
+    expect(sql).toContain("IF older_than > now() - interval '14 days' THEN");
   });
 
   it('grants EXECUTE to perfana_system only, and removes the native policies only after that grant', async () => {

@@ -8,10 +8,10 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * summarise still existed.
  *
  * `perfana_drop_aggregate_chunks(view regclass, older_than timestamptz)` is a separate wrapper
- * rather than a wider `perfana_drop_chunks` (1844): none of the raw wrapper's guards apply here.
- * The 14-day floor protects the raw tables' refresh window, and dropping aggregate chunks inside
- * that window only costs a re-materialisation. The watermark check covers raw data that no
- * aggregate holds yet. Its allowlist is the 11 views by name. EXECUTE goes to perfana_system only.
+ * rather than a wider `perfana_drop_chunks` (1844): the raw wrapper's watermark check covers raw
+ * data no aggregate holds yet, which does not apply to an aggregate. It keeps the same 14-day
+ * floor, because aggregate chunks past the 7-day refresh window are never re-materialised. Its
+ * allowlist is the 11 views by name. EXECUTE goes to perfana_system only.
  *
  * The native policies are removed only where perfana_system exists, i.e. where the worker can
  * call the wrapper. Removing them anywhere else would let the aggregates grow without bound.
@@ -58,6 +58,11 @@ export class AggregateRetention1845000000000 implements MigrationInterface {
             END IF;
             IF older_than IS NULL THEN
               RAISE EXCEPTION 'perfana_drop_aggregate_chunks: older_than is NULL';
+            END IF;
+            -- Chunks older than the 7-day refresh window are never re-materialised, so the wrapper
+            -- holds the worker's 14-day floor itself rather than trusting the caller.
+            IF older_than > now() - interval '14 days' THEN
+              RAISE EXCEPTION 'perfana_drop_aggregate_chunks: older_than % is within 14 days', older_than;
             END IF;
             SELECT count(*) INTO dropped FROM drop_chunks(target, older_than => older_than);
             RETURN dropped;
