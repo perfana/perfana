@@ -36,6 +36,13 @@ The first option in the run picker, when it is there, is **Control group**. It c
 2. **Choose the metric** you want to follow.
    The trend line plots that metric run over run, so a gradual climb or drop stands out.
 
+## Open the same series in another card
+
+The **Graphs**, **Compare** and **Trends** cards each have an **Open in…** button once they show at least one series. It offers the other two cards; choosing one opens that card and adds every series you had, so you only pick your metrics once.
+
+- The series are added to what the other card already shows. Series it already has are not added twice.
+- On **Compare**, the button appears after you pick the run to compare against.
+
 **Result**
 You can compare two specific runs in detail, and watch a single metric trend across the whole history of comparable runs.
 

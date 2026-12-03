@@ -8,6 +8,7 @@ import { CompareCardProps } from './types';
 
 // Hooks
 import { useCompareData, useCompareHandlers, useComparePresets, useCompareCommentView } from './hooks';
+import { useCardSeriesTransfer } from '../shared/metric-card-links';
 
 // Components
 import { CompareCollapsedView, CompareExpandedContent } from './components';
@@ -48,6 +49,7 @@ export default function CompareCard({
     setGraphData: compareData.setGraphData,
     setGraphLoading: compareData.setGraphLoading,
   });
+  useCardSeriesTransfer('compare', compareHandlers.handleAddSeries);
 
   // Presets hook
   const comparePresets = useComparePresets({
