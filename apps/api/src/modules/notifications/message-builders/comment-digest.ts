@@ -1,8 +1,8 @@
-import { COMMENT_CARD_LABELS } from '@perfana/shared/constants/comment-cards';
+import { COMMENT_CARD_LABELS, COMMENT_TAG_LABELS } from '@perfana/shared/constants/comment-cards';
 /**
- * What one "new comments" post says (test-run comments, PR3). Deliberately carries no comment
- * body: a channel is wider than the run's audience, so the post says that something was said,
- * by whom and where, and the link leads to the card behind the sign-in.
+ * What one "new comments" post says (test-run comments, PR3): who said something where, and a
+ * preview of the newest comment with its context (tag, anchored item, the comment it replies
+ * to). The preview is an excerpt; the link leads to the full thread behind the sign-in.
  */
 export interface CommentDigest {
   systemName: string;
@@ -16,6 +16,38 @@ export interface CommentDigest {
   cardLabel: string;
   /** `testRunLink(...)` with `card=<cardKey>&comment=<id>`. */
   link: string;
+  /** Newest comment's body, tag and anchored item, for the preview. */
+  body?: string;
+  tag?: string | null;
+  itemLabel?: string | null;
+  /** Set when the newest comment is a reply. */
+  parentAuthorName?: string | null;
+  parentBody?: string | null;
+}
+
+/** Max characters of a quoted comment, summary or step in a preview. */
+export const PREVIEW_MAX = 280;
+
+function tagLabel(tag: string | null | undefined): string | null {
+  return tag ? ((COMMENT_TAG_LABELS as Record<string, string>)[tag] ?? tag) : null;
+}
+
+/**
+ * Preview of the newest comment: a context line ("Root cause · on <item> · replying to <author>:
+ * "<parent excerpt>"") when there is context, then the body excerpt. Every value goes through
+ * `plainText`, so a line is safe to quote in any of the three markdowns. Empty = no preview.
+ */
+export function commentPreviewLines(d: CommentDigest): string[] {
+  const body = d.body ? plainText(d.body, PREVIEW_MAX) : '';
+  if (!body) return [];
+  const context = [
+    tagLabel(d.tag),
+    d.itemLabel ? `on ${plainText(d.itemLabel)}` : null,
+    d.parentAuthorName
+      ? `replying to ${plainText(d.parentAuthorName)}${d.parentBody ? `: "${plainText(d.parentBody, 120)}"` : ''}`
+      : null,
+  ].filter(Boolean);
+  return context.length > 0 ? [context.join(' · '), body] : [body];
 }
 
 export function commentCardLabel(cardKey: string): string {
@@ -41,9 +73,8 @@ export function commentDetail(d: CommentDigest): string {
 }
 
 /**
- * What one "analysis story published" post says (analysis stories, PR5). Carries the story's
- * title, which its author wrote to be read as a headline, but never its summary or a step's
- * comment: those stay behind the sign-in, as comment bodies do.
+ * What one "analysis story published" post says (analysis stories, PR5): who, where, the title,
+ * and a preview of the conclusion and the first steps with their context.
  */
 export interface StoryAnnouncement {
   systemName: string;
@@ -59,6 +90,39 @@ export interface StoryAnnouncement {
   stepCount: number;
   /** `testRunLink(...)` with `story=<id>`: the reader's intro screen. */
   link: string;
+  /** The conclusion. */
+  summary?: string | null;
+  /** The first steps, in order (the scheduler sends at most `STORY_PREVIEW_STEPS`). */
+  steps?: StoryStepPreview[];
+}
+
+export interface StoryStepPreview {
+  tag: string | null;
+  cardLabel: string;
+  itemLabel: string | null;
+  /** The author's note on the step, else the comment's body ('' when the comment was deleted). */
+  text: string;
+}
+
+/** How many steps a story preview lists. */
+export const STORY_PREVIEW_STEPS = 3;
+
+/** "Conclusion: <summary>" then "1. Root cause · <card> › <item>: <text>" per step. */
+export function storyPreviewLines(s: StoryAnnouncement): string[] {
+  const lines: string[] = [];
+  const summary = s.summary ? plainText(s.summary, PREVIEW_MAX) : '';
+  if (summary) lines.push(`Conclusion: ${summary}`);
+  (s.steps ?? []).slice(0, STORY_PREVIEW_STEPS).forEach((step, i) => {
+    const where = [tagLabel(step.tag), plainText(step.cardLabel) + (step.itemLabel ? ` › ${plainText(step.itemLabel)}` : '')]
+      .filter(Boolean)
+      .join(' · ');
+    const text = step.text ? plainText(step.text, 160) : 'comment deleted';
+    lines.push(`${i + 1}. ${where}: ${text}`);
+  });
+  if (s.stepCount > STORY_PREVIEW_STEPS && (s.steps?.length ?? 0) > 0) {
+    lines.push(`…and ${s.stepCount - STORY_PREVIEW_STEPS} more`);
+  }
+  return lines;
 }
 
 /**

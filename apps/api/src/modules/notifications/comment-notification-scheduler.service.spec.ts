@@ -23,7 +23,7 @@ describe('CommentNotificationScheduler', () => {
   let send: jest.Mock;
   let scheduler: CommentNotificationScheduler;
   let lockAcquired: boolean;
-  let claimRows: Array<{ id: string; author_name: string; card_key: string; created_at: Date }>;
+  let claimRows: Array<{ id: string; author_name: string; card_key: string; created_at: Date; body?: string; tag?: string; item_label?: string }>;
   let events: string[];
 
   beforeEach(() => {
@@ -32,7 +32,7 @@ describe('CommentNotificationScheduler', () => {
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000);
     claimRows = [
       { id: 'c1', author_name: 'Ann', card_key: 'slo', created_at: fiveMinutesAgo },
-      { id: 'c2', author_name: 'Bob', card_key: 'graphs', created_at: fiveMinutesAgo },
+      { id: 'c2', author_name: 'Bob', card_key: 'graphs', created_at: fiveMinutesAgo, body: 'second', tag: 'evidence', item_label: 'p95' },
     ];
     txQuery = jest.fn(async (sql: string) => {
       if (sql.includes('pg_try_advisory_xact_lock')) return [{ ok: lockAcquired }];
@@ -74,7 +74,7 @@ describe('CommentNotificationScheduler', () => {
     expect(events).toEqual(['claim-update', 'commit', 'send']);
     expect(send).toHaveBeenCalledTimes(1);
     const digest = send.mock.calls[0][1];
-    expect(digest).toMatchObject({ count: 2, authorName: 'Bob', cardLabel: 'Graphs', testRunId: 'run-7', systemName: 'Shop' });
+    expect(digest).toMatchObject({ count: 2, authorName: 'Bob', cardLabel: 'Graphs', testRunId: 'run-7', systemName: 'Shop', body: 'second', tag: 'evidence', itemLabel: 'p95' });
     // The human id plus the scope the test-run page reads, never the row uuid.
     expect(digest.link).toBe('https://perfana.example/test-runs/run-7?system=Shop&environment=acc&workload=load+test&organizationId=org1&card=graphs&comment=c2');
     expect(find.mock.calls[0][0].where).toMatchObject({ systemUnderTestId: 'sut1', enabled: true, notifyOnComment: true });
@@ -234,6 +234,26 @@ describe('comment message builders', () => {
     const m = new TeamsMessageBuilder('https://p.example').buildCommentMessage(digest);
     expect(m.summary).toContain('3 new comments');
     expect(m.potentialAction?.[0]?.targets[0]?.uri).toBe(digest.link);
+  });
+
+  it('previews the newest comment with its tag, anchored item and the comment it replies to', () => {
+    const d = {
+      ...digest, body: 'Latency @channel doubled\nafter *deploy*', tag: 'evidence', itemLabel: 'Checkout p95',
+      parentAuthorName: 'Bob', parentBody: 'Is this the DB?',
+    };
+    const context = 'Evidence · on Checkout p95 · replying to Bob: "Is this the DB?"';
+    const body = 'Latency channel doubled after deploy';
+    const slack = new SlackMessageBuilder('https://p.example').buildCommentMessage(d).blocks.map((bl) => bl.text?.text ?? '').join('\n');
+    const teams = new TeamsMessageBuilder('https://p.example').buildCommentMessage(d).sections[0]?.text ?? '';
+    const mm = new MattermostMessageBuilder('https://p.example').buildCommentMessage(d).attachments?.[0]?.text ?? '';
+    for (const text of [slack, teams, mm]) {
+      expect(text).toContain(context);
+      expect(text).toContain(body);
+      expect(text).not.toContain('@channel');
+    }
+    expect(mm).toContain(`> ${body}`);
+    // No body, no preview block.
+    expect(new SlackMessageBuilder('https://p.example').buildCommentMessage(digest).blocks).toHaveLength(3);
   });
 
   it('Mattermost uses text and attachments, never blocks, and singularises one comment', () => {

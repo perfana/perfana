@@ -2,8 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
 import { NotificationChannel } from '@perfana/shared';
-import { CommentDigest, TestRunLinkScope, commentCardLabel, testRunLink } from './message-builders';
-import type { StoryAnnouncement } from './message-builders';
+import {
+  CommentDigest,
+  STORY_PREVIEW_STEPS,
+  TestRunLinkScope,
+  commentCardLabel,
+  testRunLink,
+} from './message-builders';
+import type { StoryAnnouncement, StoryStepPreview } from './message-builders';
 import { NotificationsService } from './notifications.service';
 
 /** A burst is announced once its oldest unannounced comment is this old. */
@@ -23,6 +29,7 @@ interface ClaimedStory {
   /** The run's uuid. */
   test_run_id: string;
   title: string;
+  summary: string | null;
   author_name: string;
   author_kind: 'user' | 'agent';
   published_by_name: string | null;
@@ -36,6 +43,10 @@ interface ClaimedComment {
   author_name: string;
   card_key: string;
   created_at: Date;
+  body: string;
+  tag: string | null;
+  item_label: string | null;
+  parent_id: string | null;
 }
 
 /**
@@ -153,6 +164,16 @@ export class CommentNotificationScheduler {
     });
     if (channels.length === 0) return claimed.length;
 
+    // The parent of a reply, for the preview's context: same run, never a deleted one (a
+    // soft-deleted parent gives no context at all, not even its author).
+    const [parent]: Array<{ author_name: string; body: string }> = newest.parent_id
+      ? await this.dataSource.query(
+          `SELECT author_name, body FROM test_run_comments
+            WHERE id = $1 AND test_run_id = $2 AND deleted_at IS NULL`,
+          [newest.parent_id, testRunUuid],
+        )
+      : [];
+
     const digest: CommentDigest = {
       systemName: run.system_name,
       testRunId: run.test_run_id,
@@ -163,6 +184,11 @@ export class CommentNotificationScheduler {
         card: newest.card_key,
         comment: newest.id,
       }),
+      body: newest.body,
+      tag: newest.tag,
+      itemLabel: newest.item_label,
+      parentAuthorName: parent?.author_name ?? null,
+      parentBody: parent?.body || null,
     };
 
     let delivered = 0;
@@ -215,7 +241,7 @@ export class CommentNotificationScheduler {
       );
       if (!ok) return null;
       const rows: ClaimedComment[] = await em.query(
-        `SELECT id, author_name, card_key, created_at
+        `SELECT id, author_name, card_key, created_at, body, tag, item_label, parent_id
            FROM test_run_comments
           WHERE test_run_id = $1 AND notified_at IS NULL AND deleted_at IS NULL
             -- Agent comments are stamped notified_at on insert (design: "No per-comment channel
@@ -290,6 +316,17 @@ export class CommentNotificationScheduler {
     });
     if (channels.length === 0) return true;
 
+    const steps: Array<{ tag: string | null; card_key: string; item_label: string | null; text: string }> =
+      await this.dataSource.query(
+        `SELECT c.tag, c.card_key, c.item_label,
+                COALESCE(NULLIF(st.note, ''), CASE WHEN c.deleted_at IS NULL THEN c.body ELSE '' END) AS text
+           FROM test_run_story_steps st JOIN test_run_comments c ON c.id = st.comment_id
+          WHERE st.story_id = $1
+          ORDER BY st.position
+          LIMIT $2`,
+        [story.id, STORY_PREVIEW_STEPS],
+      );
+
     const announcement: StoryAnnouncement = {
       systemName: run.system_name,
       testRunId: run.test_run_id,
@@ -299,6 +336,15 @@ export class CommentNotificationScheduler {
       title: story.title,
       stepCount: Number(story.step_count),
       link: testRunLink(this.notifications.getPerfanaUrl(), runScope(run), { story: story.id }),
+      summary: story.summary,
+      steps: steps.map(
+        (st): StoryStepPreview => ({
+          tag: st.tag,
+          cardLabel: commentCardLabel(st.card_key),
+          itemLabel: st.item_label,
+          text: st.text ?? '',
+        }),
+      ),
     };
 
     let delivered = 0;
@@ -350,7 +396,7 @@ export class CommentNotificationScheduler {
       );
       if (!ok) return null;
       const [row]: ClaimedStory[] = await em.query(
-        `SELECT s.id, s.test_run_id, s.title, s.author_name, s.author_kind, s.published_by_name, s.updated_at,
+        `SELECT s.id, s.test_run_id, s.title, s.summary, s.author_name, s.author_kind, s.published_by_name, s.updated_at,
                 (SELECT count(*) FROM test_run_story_steps st WHERE st.story_id = s.id) AS step_count
            FROM test_run_stories s
           WHERE s.id = $1 AND s.status = 'published' AND s.notified_at IS NULL
