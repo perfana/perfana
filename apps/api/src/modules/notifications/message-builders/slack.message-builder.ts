@@ -1,7 +1,7 @@
 import { TestRun } from '@perfana/shared';
 import { testRunLink } from './test-run-link';
-import { CommentDigest, commentDetail, commentHeadline } from './comment-digest';
-import { StoryAnnouncement, storyDetail, storyHeadline } from './comment-digest';
+import { CommentDigest, commentDetail, commentHeadline, commentPreviewLines } from './comment-digest';
+import { StoryAnnouncement, storyDetail, storyHeadline, storyPreviewLines } from './comment-digest';
 
 /**
  * Slack Block Kit message format
@@ -22,6 +22,12 @@ interface SlackBlock {
 interface SlackMessage {
   text: string;
   blocks: SlackBlock[];
+}
+
+/** Preview lines as one quoted mrkdwn section; none when there is nothing to preview. */
+function quoteBlock(lines: string[]): SlackBlock[] {
+  if (lines.length === 0) return [];
+  return [{ type: 'section', text: { type: 'mrkdwn', text: lines.map((l) => `> ${l}`).join('\n') } }];
 }
 
 /**
@@ -129,7 +135,7 @@ export class SlackMessageBuilder {
   /**
    * Build a test notification message
    */
-  /** One post per comment burst: count, latest author, card and a link; no comment text. */
+  /** One post per comment burst: count, latest author, card, a preview of the newest comment and a link. */
   buildCommentMessage(digest: CommentDigest): SlackMessage {
     const headline = commentHeadline(digest);
     return {
@@ -137,12 +143,13 @@ export class SlackMessageBuilder {
       blocks: [
         { type: 'section', text: { type: 'mrkdwn', text: `:speech_balloon: *${headline}*` } },
         { type: 'context', elements: [{ type: 'mrkdwn', text: commentDetail(digest) }] },
+        ...quoteBlock(commentPreviewLines(digest)),
         { type: 'section', text: { type: 'mrkdwn', text: `<${digest.link}|View comments in Perfana>` } },
       ],
     };
   }
 
-  /** One post per published story: who, where, its title and step count, and a reader link. */
+  /** One post per published story: who, where, title, step count, a preview and a reader link. */
   buildStoryMessage(story: StoryAnnouncement): SlackMessage {
     const headline = storyHeadline(story);
     return {
@@ -150,6 +157,7 @@ export class SlackMessageBuilder {
       blocks: [
         { type: 'section', text: { type: 'mrkdwn', text: `:books: *${headline}*` } },
         { type: 'context', elements: [{ type: 'mrkdwn', text: storyDetail(story) }] },
+        ...quoteBlock(storyPreviewLines(story)),
         { type: 'section', text: { type: 'mrkdwn', text: `<${story.link}|Read the investigation in Perfana>` } },
       ],
     };

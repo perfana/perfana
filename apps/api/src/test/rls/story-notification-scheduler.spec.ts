@@ -130,6 +130,12 @@ describe('CommentNotificationScheduler stories against a real database', () => {
       systemName: `story-notify-spec-sut-${suffix}`, testRunId: runHuman, authorName: 'Daniel', authorKind: 'user', publishedByName: null,
       title: 'Checkout latency after deploy', stepCount: 2,
       link: `https://perfana.example/test-runs/${runHuman}?system=story-notify-spec-sut-${suffix}&environment=acc&workload=load&organizationId=${org}&story=${published}`,
+      summary: null,
+      // Steps in position order, with the comment body when the step has no note.
+      steps: [
+        { tag: null, cardLabel: 'Service level objectives', itemLabel: null, text: 'first' },
+        { tag: null, cardLabel: 'Graphs', itemLabel: null, text: 'second' },
+      ],
     });
     expect((await stamps())[published].notified_at).not.toBeNull();
 

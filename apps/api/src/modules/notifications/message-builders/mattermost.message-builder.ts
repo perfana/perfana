@@ -1,7 +1,12 @@
 import { TestRun } from '@perfana/shared';
 import { testRunLink } from './test-run-link';
-import { CommentDigest, commentDetail, commentHeadline } from './comment-digest';
-import { StoryAnnouncement, storyDetail, storyHeadline } from './comment-digest';
+import { CommentDigest, commentDetail, commentHeadline, commentPreviewLines } from './comment-digest';
+import { StoryAnnouncement, storyDetail, storyHeadline, storyPreviewLines } from './comment-digest';
+
+/** Preview lines as one markdown quote ('' when there is nothing to preview). */
+function quote(lines: string[]): string {
+  return lines.map((l) => `> ${l}`).join('\n');
+}
 
 /**
  * Mattermost incoming-webhook payload.
@@ -97,7 +102,7 @@ export class MattermostMessageBuilder {
         {
           fallback: headline,
           color: COLOR_INFO,
-          text: `${commentDetail(digest)}\n\n[View comments in Perfana](${digest.link})`,
+          text: [commentDetail(digest), quote(commentPreviewLines(digest)), `[View comments in Perfana](${digest.link})`].filter(Boolean).join('\n\n'),
         },
       ],
     };
@@ -113,7 +118,7 @@ export class MattermostMessageBuilder {
         {
           fallback: `${headline}: ${storyDetail(story)}`,
           color: COLOR_INFO,
-          text: `${storyDetail(story)}\n\n[Read the investigation in Perfana](${story.link})`,
+          text: [storyDetail(story), quote(storyPreviewLines(story)), `[Read the investigation in Perfana](${story.link})`].filter(Boolean).join('\n\n'),
         },
       ],
     };

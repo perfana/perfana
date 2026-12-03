@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.132] - 2026-12-03
+
+### Changed
+- **Comment and investigation notifications now quote what was said.** A "new comments" post quotes the latest comment, shortened to about 280 characters, with its context: its tag, the item it is about, and, for a reply, the earlier comment's author and an excerpt. An "investigation published" post quotes the conclusion and the first three steps, each with its tag, card and item, and the step's note (or its comment). Slack, Teams and Mattermost all show it. Until now these posts carried no comment text, because a chat channel is often wider than the people who can see the run; everyone in a channel that has **Notify when test run comments are added** on now reads the quoted text, so turn that setting off for a channel where that is not acceptable. Deleted comments are never quoted, and neither is a deleted comment's author when the new comment replies to it.
+
 ## [0.2.97.131] - 2026-12-02
 
 ### Added

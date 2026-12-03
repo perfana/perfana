@@ -1,7 +1,7 @@
 import { TestRun } from '@perfana/shared';
 import { testRunLink } from './test-run-link';
-import { CommentDigest, commentDetail, commentHeadline } from './comment-digest';
-import { StoryAnnouncement, storyDetail, storyHeadline } from './comment-digest';
+import { CommentDigest, commentDetail, commentHeadline, commentPreviewLines } from './comment-digest';
+import { StoryAnnouncement, storyDetail, storyHeadline, storyPreviewLines } from './comment-digest';
 
 /**
  * Microsoft Teams MessageCard format
@@ -101,7 +101,7 @@ export class TeamsMessageBuilder {
       '@context': 'http://schema.org/extensions',
       themeColor: '0076D7',
       summary: headline,
-      sections: [{ activityTitle: headline, text: commentDetail(digest), markdown: true }],
+      sections: [{ activityTitle: headline, text: [commentDetail(digest), ...commentPreviewLines(digest)].join('\n\n'), markdown: true }],
       potentialAction: [
         {
           '@type': 'OpenUri',
@@ -120,7 +120,7 @@ export class TeamsMessageBuilder {
       '@context': 'http://schema.org/extensions',
       themeColor: '0076D7',
       summary: headline,
-      sections: [{ activityTitle: headline, text: storyDetail(story), markdown: true }],
+      sections: [{ activityTitle: headline, text: [storyDetail(story), ...storyPreviewLines(story)].join('\n\n'), markdown: true }],
       potentialAction: [
         {
           '@type': 'OpenUri',

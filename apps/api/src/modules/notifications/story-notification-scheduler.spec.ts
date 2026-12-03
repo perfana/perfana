@@ -37,7 +37,7 @@ describe('CommentNotificationScheduler stories', () => {
     events = [];
     claimRow = {
       id: STORY, test_run_id: RUN, title: 'Checkout latency after deploy', author_name: 'Daniel',
-      updated_at: new Date(Date.now() - 5 * 60_000), step_count: '6',
+      updated_at: new Date(Date.now() - 5 * 60_000), step_count: '6', summary: 'Pool exhausted',
     };
     txQuery = jest.fn(async (sql: string) => {
       if (sql.includes('pg_try_advisory_xact_lock')) return [{ ok: lockAcquired }];
@@ -48,6 +48,9 @@ describe('CommentNotificationScheduler stories', () => {
     query = jest.fn(async (sql: string) => {
       if (sql.includes('FROM test_runs')) {
         return [{ test_run_id: 'run-7', system_under_test_id: 'sut1', system_name: 'Shop', test_environment: 'acc', workload: 'load test', organization_id: 'org1' }];
+      }
+      if (sql.includes('FROM test_run_story_steps')) {
+        return [{ tag: 'root-cause', card_key: 'slo', item_label: 'Checkout p95', text: 'DB pool at 100%' }];
       }
       if (sql.includes('notified_at = NULL')) events.push('release');
       return [];
@@ -80,6 +83,8 @@ describe('CommentNotificationScheduler stories', () => {
     expect(story).toEqual({
       systemName: 'Shop', testRunId: 'run-7', authorName: 'Daniel', title: 'Checkout latency after deploy',
       stepCount: 6, link: `https://perfana.example/test-runs/run-7?system=Shop&environment=acc&workload=load+test&organizationId=org1&story=${STORY}`,
+      summary: 'Pool exhausted',
+      steps: [{ tag: 'root-cause', cardLabel: expect.any(String), itemLabel: 'Checkout p95', text: 'DB pool at 100%' }],
     });
     expect(find.mock.calls[0][0].where).toMatchObject({ systemUnderTestId: 'sut1', enabled: true, notifyOnComment: true });
   });
@@ -193,6 +198,26 @@ describe('story message builders', () => {
     const msg = new TeamsMessageBuilder().buildStoryMessage({ ...story, stepCount: 6 });
     expect(msg.potentialAction?.[0]).toMatchObject({ targets: [{ uri: story.link }] });
     expect(JSON.stringify(msg)).toContain('(6 steps)');
+  });
+
+  it('previews the conclusion and the first steps with their context, in all three formats', () => {
+    const withPreview: StoryAnnouncement = {
+      ...story, stepCount: 5, summary: 'Pool @here exhausted',
+      steps: [
+        { tag: 'root-cause', cardLabel: 'SLOs', itemLabel: 'Checkout p95', text: 'DB pool at 100%' },
+        { tag: null, cardLabel: 'Graphs', itemLabel: null, text: '' },
+      ],
+    };
+    const expected = ['Conclusion: Pool here exhausted', '1. Root cause · SLOs › Checkout p95: DB pool at 100%', '2. Graphs: comment deleted', '…and 2 more'];
+    const slack = JSON.stringify(new SlackMessageBuilder().buildStoryMessage(withPreview));
+    const teams = JSON.stringify(new TeamsMessageBuilder().buildStoryMessage(withPreview));
+    const mm = new MattermostMessageBuilder().buildStoryMessage(withPreview).attachments?.[0]?.text ?? '';
+    for (const line of expected) {
+      expect(slack).toContain(line);
+      expect(teams).toContain(line);
+      expect(mm).toContain(`> ${line}`);
+    }
+    expect(slack).not.toContain('@here');
   });
 
   it('Mattermost uses text and attachments with a markdown link', () => {

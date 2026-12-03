@@ -140,7 +140,7 @@ Also fixed on the way: `CardComments` remounted its card when the panel opened, 
 Four departures from "Notifications (PR3)" above (`CommentNotificationScheduler`, migration 1828):
 
 - **A released batch backs off, and gives up after an hour.** Releasing sets `notify_after = now() + 5 min` beside clearing `notified_at`, and the sweep skips the comment until then. Without it a released batch keeps its old `created_at`, sits first in the oldest-first queue on every tick, and a few dead webhooks could take every slot. Once the batch's oldest comment is an hour old, a failure is final: the claim stands and an ERROR names the run. Added in review.
-- **The post never contains comment text.** It carries the count, the system and run, the newest comment's author and card, and the deep link only, because a chat channel is often wider than the people who can see the run.
+- **The post quotes the newest comment** (it carried no comment text before this change). It carries the count, the system and run, the newest comment's author and card, the deep link, and a preview of the newest comment: its body shortened to 280 characters, with its tag, anchored item and, for a reply, the parent's author and an excerpt. A chat channel is often wider than the people who can see the run; opting a channel in to comments is now also opting it in to that text. Soft-deleted comments are still never quoted.
 - **A run whose system has no opted-in channel is still claimed**, so it is not rescanned every 30 s; a channel enabled later does not announce older comments.
 - **Comments that existed before migration 1828 are stamped announced** by the migration, so the first sweep after the upgrade posts no backlog.
 
