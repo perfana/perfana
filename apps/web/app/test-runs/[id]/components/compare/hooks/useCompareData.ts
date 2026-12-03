@@ -393,6 +393,17 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
     }
   }, [selectedTestRun, testRun, addedSeries]);
 
+  // A series handed over from Graphs or Trends carries no Dynatrace host labels (those cards
+  // never store them), and it can arrive before these dashboards load: fill them in here.
+  useEffect(() => {
+    if (dynatraceDashboards.length === 0) return;
+    const hosts = new Map(dynatraceDashboards.map((d) => [d.dashboardLabel, d.hostLabels]));
+    setAddedSeries((prev) => {
+      const missing = (s: CompareSeries) => !s.hostLabels?.length && hosts.get(s.dashboardLabel)?.length;
+      return prev.some(missing) ? prev.map((s) => (missing(s) ? { ...s, hostLabels: hosts.get(s.dashboardLabel) } : s)) : prev;
+    });
+  }, [dynatraceDashboards, addedSeries.length]);
+
   // Get all dashboards merged for the grouped dropdown
   const getAllDashboardsMerged = useCallback((): ApplicationDashboard[] => {
     const grafanaOnly = dashboards.filter(d => isGrafana(d));

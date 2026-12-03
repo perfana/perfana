@@ -583,6 +583,18 @@ silently when broken — v0.2.97.0 broke the first and v0.2.97.1 is the repair:
   dashboard list rebuilt per hover. The walk also *fetches* (panels for the linked dashboard,
   then series for each of its panels) with the picker never opened.
 
+**A whole card's series travel through a second context, not the cascade.** The Graphs,
+Compare and Trends "Open in…" button (`OpenSeriesInCardsButton`, v0.2.97.133) hands the card's
+stored series to `page.tsx`, which rebuilds them as picks (`seriesToPicks`) and puts
+`{card, picks, id}` in `CardSeriesTransferContext`, provided outside the memoised `TabBody` for
+the same reason as `CardLinkRequestContext`. The target card's `useCardSeriesTransfer` calls its
+own `handleAddSeries` directly: no cascade walk, no fetch. Two rules: the page-owned `consumed`
+id set, not the effect's deps, is what makes a hand-off add once — a collapsed card remounts and
+re-runs the effect — and `seriesToPicks` builds **minimal** dashboard/panel objects cast through
+`unknown`, holding exactly the fields the three `handleAddSeries` read. A field a handler starts
+reading is not type-checked against them and arrives `undefined`. Graphs and Trends store no
+Dynatrace `hostLabels`, which is why `useCompareData` backfills them from its own Dynatrace list.
+
 **The link adds outright in both modes, and a dashboard-only link is capped.** It used to tick
 checkboxes and wait for "Add N series", which only works while the picker is visible. Three
 details that are load-bearing:

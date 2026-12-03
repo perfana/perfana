@@ -3,6 +3,7 @@
 import type { Config, Data, Layout } from 'plotly.js';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Box, Typography, CircularProgress, Button, useTheme } from '@mui/material';
+import { OpenSeriesInCardsButton } from '../../shared/metric-card-links';
 import Plot from '@/components/ResponsivePlot';
 import { RunMeta, TrendsSeries } from '../types';
 import { AnalystChartCard, ChartActions, SeriesTable, useSeriesFocus, type SeriesRow } from '@/components/charts';
@@ -159,6 +160,7 @@ export function TrendsChart({
       lanesNote={lanesNote}
       actions={
         <>
+          <OpenSeriesInCardsButton from="trends" series={addedSeries} />
           <Button
             size="small"
             onClick={onClearAllSeries}

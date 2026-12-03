@@ -14,6 +14,7 @@ import { GraphsCollapsedView, GraphsExpandedContent } from './components';
 import SaveGraphPresetModal from './SaveGraphPresetModal';
 import ExpandableCardHeader, { kickPlotlyResize } from '../shared/ExpandableCardHeader';
 import type { SeriesPick } from '../shared/metric-options';
+import { useCardSeriesTransfer } from '../shared/metric-card-links';
 import { useComments, useGraphMarkers } from '../comments/CommentsContext';
 import { convertFromAPISeriesConfig, convertToSeriesConfigDto } from './utils/graph-formatters';
 import { viewOf, type MarkerChartContext } from '@/lib/test-run-comments';
@@ -74,6 +75,7 @@ export default function GraphsCard({
   const handleAddSeries = (picks: SeriesPick[]) => {
     graphsData.handleAddSeries(picks, showToast);
   };
+  useCardSeriesTransfer('graphs', handleAddSeries);
 
   // Handle removing series with toast notification
   const handleRemoveSeries = (seriesId: string) => {

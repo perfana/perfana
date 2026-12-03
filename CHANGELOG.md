@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.133] - 2026-12-03
+
+### Added
+- **Open a card's series in another card with one click.** The Graphs, Compare and Trends cards on the Reporting tab have an **Open in…** button that hands every series the card is showing to one of the other two, opens that card and adds them there. Build a set of metrics once in Graphs and see the same set compared against a baseline, or as a trend across runs. The series are added to what the target card already shows; series it already has are not duplicated. On Compare the button appears once a baseline is chosen, because the series list only shows then.
+
+### Fixed
+- **A series handed to Compare from Graphs or Trends keeps its Dynatrace host chips.** Those two cards do not store a host dashboard's host labels, so Compare now fills them in from its own Dynatrace dashboard list, including when the series arrives before that list has loaded.
+
 ## [0.2.97.132] - 2026-12-03
 
 ### Changed

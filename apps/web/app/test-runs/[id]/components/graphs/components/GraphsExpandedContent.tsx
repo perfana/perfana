@@ -12,6 +12,7 @@ import type { SeriesPick } from '../../shared/metric-options';
 import GraphsChart from '../GraphsChart';
 import GraphPresetsTable from '../GraphPresetsTable';
 import PresetsAccordion from '../../shared/PresetsAccordion';
+import { OpenSeriesInCardsButton } from '../../shared/metric-card-links';
 import { SeriesCascadePanel, type AxisDisplayMode } from '@/components/charts';
 import { SANS, SIZE, chartTheme } from '@/lib/charts';
 
@@ -147,6 +148,7 @@ export function GraphsExpandedContent({
         actions={
           addedSeries.length > 0 ? (
             <>
+              <OpenSeriesInCardsButton from="graphs" series={addedSeries} />
               <Button
                 size="small"
                 variant="text"

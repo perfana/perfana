@@ -11,9 +11,9 @@
  * to the card on this page (CardLinkRequestContext), so nothing reloads and every click adds.
  */
 
-import React, { createContext, useContext, useId } from 'react';
+import React, { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
-import { IconButton, ListItemIcon, ListItemText, MenuItem, Tooltip } from '@mui/material';
+import { Button, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip } from '@mui/material';
 import {
   CompareArrows as CompareArrowsIcon,
   OpenInNew as OpenInNewIcon,
@@ -21,7 +21,8 @@ import {
   Speed as SpeedIcon,
   Timeline as TimelineIcon,
 } from '@mui/icons-material';
-import { isAllAggregatedDashboard } from '@/lib/aggregated-perf-series';
+import { ALL_AGGREGATED_OPTION, buildAggregatedMetricName, isAllAggregatedDashboard } from '@/lib/aggregated-perf-series';
+import type { ApplicationDashboard, PanelOption, SeriesPick } from './metric-options';
 import { DrillDownFilters } from '../../types';
 import { isPerformanceTestMetricsDashboard, parseRequestInfoFromMetric } from '../anomaly-detection/components/utils';
 
@@ -233,5 +234,115 @@ export function ViewInPerformanceAnalysisMenuItem({ filters, onClose }: { filter
       <ListItemIcon><SpeedIcon fontSize="small" /></ListItemIcon>
       <ListItemText>View in Performance Analysis</ListItemText>
     </MenuItem>
+  );
+}
+
+/**
+ * The fields every card's added series already carries (Graphs' SeriesConfig, Compare's
+ * CompareSeries, Trends' TrendsSeries): enough to rebuild the pick that added it.
+ */
+export interface TransferableSeries {
+  dashboardId: string;
+  dashboardLabel: string;
+  panelId: number;
+  panelTitle: string;
+  metricName: string;
+  source: PanelOption['source'];
+  metricsSourceId?: string;
+  /** Graphs/Trends: the panel's own unit, so a per-series override is not carried across. */
+  panelYAxisFormat?: string;
+  yAxisFormat?: string;
+  yAxesFormat?: string;
+  hostLabels?: string[];
+}
+
+/**
+ * Turns a card's added series back into the picks its add handler took. The receiving card's
+ * handler composes the stored name again, so the synthetic "All aggregated" series goes back
+ * to its option name.
+ */
+export function seriesToPicks(series: TransferableSeries[]): SeriesPick[] {
+  return series.map((s) => {
+    const aggregated = !isAllAggregatedDashboard(s.dashboardLabel) && s.metricName === buildAggregatedMetricName(s.panelTitle);
+    // ponytail: minimal dashboard/panel objects, holding exactly the fields the three add handlers read.
+    const dashboard = {
+      id: s.dashboardId,
+      dashboard_label: s.dashboardLabel,
+      metrics_source_id: s.metricsSourceId,
+      hostLabels: s.hostLabels,
+    } as unknown as ApplicationDashboard;
+    const panel = {
+      id: s.panelId,
+      title: s.panelTitle,
+      source: s.source,
+      yAxesFormat: s.panelYAxisFormat ?? s.yAxisFormat ?? s.yAxesFormat,
+      applicationDashboardId: s.dashboardId,
+      metricsSourceId: s.metricsSourceId,
+      dashboard,
+      dashboardLabel: s.dashboardLabel,
+    } as unknown as PanelOption;
+    return { dashboard, panel, metricName: aggregated ? ALL_AGGREGATED_OPTION : s.metricName };
+  });
+}
+
+/** One "Open in …" of a whole card's series. `id` makes each click a new hand-off. */
+export interface CardSeriesTransfer {
+  card: LinkableCard;
+  picks: SeriesPick[];
+  id: number;
+}
+
+/**
+ * The page's latest series hand-off between the Graphs, Compare and Trends cards, and the
+ * ids already taken, so a collapse and re-expand does not add them twice. Provided by the
+ * page outside every tab's memoised TabBody, like CardLinkRequestContext.
+ */
+export const CardSeriesTransferContext = createContext<{
+  transfer: CardSeriesTransfer | null;
+  consumed: Set<number>;
+  open: (card: LinkableCard, series: TransferableSeries[]) => void;
+} | undefined>(undefined);
+
+/** Adds the series another card handed this one, once per hand-off. */
+export function useCardSeriesTransfer(card: LinkableCard, onAdd: (picks: SeriesPick[]) => void) {
+  const ctx = useContext(CardSeriesTransferContext);
+  const latest = useRef(onAdd);
+  latest.current = onAdd;
+  useEffect(() => {
+    const transfer = ctx?.transfer;
+    // The consumed set, not the deps, makes this once per hand-off: a remount re-runs it.
+    if (!ctx || !transfer || transfer.card !== card || ctx.consumed.has(transfer.id)) return;
+    ctx.consumed.add(transfer.id);
+    latest.current(transfer.picks);
+  }, [ctx, card]);
+}
+
+/** "Open in …": hands every series on this card to one of the other two, in one click. */
+export function OpenSeriesInCardsButton({ from, series }: { from: LinkableCard; series: TransferableSeries[] }) {
+  const ctx = useContext(CardSeriesTransferContext);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  if (!ctx || series.length === 0) return null;
+  return (
+    <>
+      <Button
+        size="small"
+        variant="text"
+        startIcon={<OpenInNewIcon sx={{ fontSize: 14 }} />}
+        onClick={(e) => setAnchor(e.currentTarget)}
+        aria-haspopup="menu"
+        title="Open these series in another card"
+        sx={{ flexShrink: 0, textTransform: 'none', fontSize: 11 }}
+      >
+        Open in…
+      </Button>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+        {CARD_ITEMS.filter((c) => c.card !== from).map(({ card, label, icon }) => (
+          <MenuItem key={card} onClick={() => { setAnchor(null); ctx.open(card, series); }}>
+            <ListItemIcon>{icon}</ListItemIcon>
+            <ListItemText>{`${label} (${series.length} series)`}</ListItemText>
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
   );
 }

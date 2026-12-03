@@ -16,6 +16,7 @@ import SaveTrendsPresetModal from './SaveTrendsPresetModal';
 import ExpandableCardHeader, { kickPlotlyResize } from '../shared/ExpandableCardHeader';
 import PresetsAccordion from '../shared/PresetsAccordion';
 import type { SeriesPick } from '../shared/metric-options';
+import { useCardSeriesTransfer } from '../shared/metric-card-links';
 import { SeriesCascadePanel } from '@/components/charts';
 
 export default function TrendsCard({
@@ -90,6 +91,7 @@ export default function TrendsCard({
       showToast('Series already added to chart');
     }
   };
+  useCardSeriesTransfer('trends', handleAddSeries);
 
   return (
     <Box sx={{

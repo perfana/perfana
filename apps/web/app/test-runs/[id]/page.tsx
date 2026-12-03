@@ -50,6 +50,10 @@ import { HtmlReportViewerModal } from '@/components/reports/HtmlReportViewerModa
 import {
   CardLinkRequest,
   CardLinkRequestContext,
+  CardSeriesTransfer,
+  CardSeriesTransferContext,
+  seriesToPicks,
+  TransferableSeries,
   LINKABLE_CARDS,
   LinkableCard,
   MetricSeriesRef,
@@ -252,6 +256,17 @@ export default function TestRunDetailsPage() {
     setCardLinkRequest({ card, ref, id: ++lastCardLinkRequestId.current });
     revealCard(card);
   }, [revealCard]);
+  // A card's "Open in …" of all its series: the target card adds them (useCardSeriesTransfer).
+  const [seriesTransfer, setSeriesTransfer] = useState<CardSeriesTransfer | null>(null);
+  const consumedTransfers = useRef(new Set<number>()).current;
+  const openCardWithSeries = useCallback((card: LinkableCard, series: TransferableSeries[]) => {
+    setSeriesTransfer({ card, picks: seriesToPicks(series), id: ++lastCardLinkRequestId.current });
+    revealCard(card);
+  }, [revealCard]);
+  const seriesTransferContext = useMemo(
+    () => ({ transfer: seriesTransfer, consumed: consumedTransfers, open: openCardWithSeries }),
+    [seriesTransfer, consumedTransfers, openCardWithSeries],
+  );
   // ReportCard's refresh effect depends on this callback, so an inline arrow refetched the
   // report summary on every page render once a report had settled.
   const onReportSnackbar = useCallback((message: string) => showToast(message), [showToast]);
@@ -306,6 +321,7 @@ export default function TestRunDetailsPage() {
     <PerformanceAnalysisDrillDownContext.Provider value={onDrillDownToPerformanceAnalysis}>
     <OpenCardLinkContext.Provider value={openCardLink}>
     <CardLinkRequestContext.Provider value={cardLinkContext}>
+    <CardSeriesTransferContext.Provider value={seriesTransferContext}>
     <CommentsProvider runId={testRun.id} runStart={testRun.start_time} reveal={revealForComments}>
     <CommentDeepLink />
     <Box sx={{ backgroundColor: 'background.default', pb: 4 }}>
@@ -556,6 +572,7 @@ export default function TestRunDetailsPage() {
       />
     </Box>
     </CommentsProvider>
+    </CardSeriesTransferContext.Provider>
     </CardLinkRequestContext.Provider>
     </OpenCardLinkContext.Provider>
     </PerformanceAnalysisDrillDownContext.Provider>

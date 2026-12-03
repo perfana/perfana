@@ -18,6 +18,10 @@ jest.mock('@/lib/url-perf-panels', () => ({
   fetchUrlDistinctNames: jest.fn().mockResolvedValue(['/api/user/{id}']),
   fetchUrlMetricStatistics: jest.fn().mockResolvedValue([]),
 }));
+jest.mock('@/lib/dynatrace', () => ({
+  ...jest.requireActual('@/lib/dynatrace'),
+  fetchDynatraceDashboards: jest.fn().mockResolvedValue([]),
+}));
 jest.mock('@/lib/aggregated-perf-series', () => ({
   ...jest.requireActual('@/lib/aggregated-perf-series'),
   fetchAggregatedStatistics: jest.fn(),
@@ -25,6 +29,7 @@ jest.mock('@/lib/aggregated-perf-series', () => ({
 
 import { authenticatedFetch } from '@/lib/api';
 import { fetchAggregatedStatistics } from '@/lib/aggregated-perf-series';
+import { fetchDynatraceDashboards } from '@/lib/dynatrace';
 
 const testRun = {
   test_run_id: 'run-1',
@@ -69,4 +74,15 @@ it('fans an aggregated series out into one cell per stat, keeping panel metadata
   expect(agg.map(c => c.current_value)).toEqual([100, 200, 300, 400]);
   expect(agg.map(c => c.selected_value)).toEqual([80, 160, 240, 320]);
   expect(agg.every(c => c.panelId === 201 && c.dashboardId === 'd1' && c.panel_title === 'Request RT')).toBe(true);
+});
+
+it('fills in Dynatrace host labels on a series handed over without them', async () => {
+  // Graphs and Trends never store host labels, so a series they hand to Compare arrives bare.
+  (fetchDynatraceDashboards as jest.Mock).mockResolvedValue([{ dashboardLabel: 'Host A', hostLabels: ['web-1'] }]);
+  const { result } = renderHook(() => useCompareData({ testRun, testRunId: 'run-1', compareExpanded: true }));
+  await act(async () => {
+    result.current.setAddedSeries([{ id: 's1', dashboardId: 'dynatrace-0', dashboardLabel: 'Host A', panelId: 1, panelTitle: 'CPU', metricName: 'cpu', source: 'dynatrace' } as any]);
+  });
+  await act(async () => { await result.current.fetchDynatraceDashboardsList(); });
+  expect(result.current.addedSeries[0]!.hostLabels).toEqual(['web-1']);
 });

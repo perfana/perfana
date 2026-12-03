@@ -26,6 +26,7 @@ import ComparePresetsTable from '../ComparePresetsTable';
 import { ComparePreset } from '../ComparePresetsTable';
 import { TestRun } from '@/types/test-runs';
 import PresetsAccordion from '../../shared/PresetsAccordion';
+import { OpenSeriesInCardsButton } from '../../shared/metric-card-links';
 import type { ControlGroup } from '@/lib/control-group-baseline';
 
 interface CompareExpandedContentProps {
@@ -169,6 +170,7 @@ export function CompareExpandedContent({
                 {/* The only way to drop series the picker is not currently showing: its
                     series column lists the selected panels' series, so a comparison built
                     across five dashboards cannot be emptied from there. */}
+                <OpenSeriesInCardsButton from="compare" series={addedSeries} />
                 <Button size="small" color="inherit" onClick={onClearAllSeries} sx={{ textTransform: 'none' }}>
                   Clear all
                 </Button>
