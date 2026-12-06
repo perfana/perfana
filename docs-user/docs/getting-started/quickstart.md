@@ -45,7 +45,7 @@ A run reaches Perfana in two parts: **perfana-cli** tells the Perfana API that a
     - **JMeter**: install the [perfana-jmeter-timescaledb](https://github.com/perfana/perfana-jmeter-timescaledb) backend listener and set its connection and test-identification parameters.
     - **k6**: build k6 with the [perfana-k6-timescaledb](https://github.com/perfana/perfana-k6-timescaledb) output extension and run with `--out perfana-timescaledb=...`.
 
-    Set the listener's `systemUnderTest` and `testEnvironment` to the same values as in `perfana.yaml`, and its `runId` to the run's test run id.
+    Point the listener at Perfana's database and leave its schema at the default, `public`. Set its `systemUnderTest` and `testEnvironment` to the same values as in `perfana.yaml`, and its `runId` to the run's test run id.
 
 4. **Start the run** with `perfana-cli run start` (with `PERFANA_API_KEY` set to your token), then start the load test. The run stops when its duration ends, or when you stop perfana-cli.
 

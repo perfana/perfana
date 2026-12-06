@@ -29,8 +29,7 @@ say what to update once they are fixed):
   ids, and a dead per-row actions menu.
 
 Open questions for the team:
-- Schema: the listener READMEs default to `public`; confirm that is what "the perfana schema"
-  means, before the load-tool pages (Phase 5) say which schema to configure.
+- ~~Schema~~ Answered: the listeners write to the `public` schema of Perfana's database (their default).
 - Is `x2i` (Gatling/JMeter/k6 logs to InfluxDB) still supported?
 
 ## 1. Where the guide stands
