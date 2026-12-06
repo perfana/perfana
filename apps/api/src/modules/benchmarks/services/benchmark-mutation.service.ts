@@ -41,8 +41,80 @@ export type {
  */
 const isDuplicateTarget = isDuplicateSloTargetError;
 
+/** The evaluation-option columns, as `resolveEvaluationOptions` reads them; `undefined` = not named. */
+export interface EvaluationOptionColumns {
+  average_all?: boolean;
+  validate_with_default_if_no_data?: boolean;
+  validate_with_default_if_no_data_value?: number | null;
+}
+
 /**
- * The DTO types `requirementValue` as a number but nothing validates it, and the web form used to post
+ * The worker reads **Average All Values** and **Use Default If No Data** from their own columns
+ * (`BenchmarkMatcher`, `DataAggregator`, `RequirementChecker`), never from `configuration`. The web
+ * dialogs used to send them only inside `configuration`, and `create` hard-coded the columns, so on
+ * a system-page SLO both options were shown, saved into the JSON and never applied.
+ *
+ * An explicit DTO field wins; otherwise the same key inside `configuration` is honoured, so a client
+ * or script that still posts the blob gets the behaviour it asked for. A key named in neither place
+ * is `undefined`, which `update` reads as "leave the column alone".
+ */
+export function resolveEvaluationOptions(dto: {
+  averageAll?: unknown;
+  validateWithDefaultIfNoData?: unknown;
+  validateWithDefaultIfNoDataValue?: unknown;
+  configuration?: Record<string, unknown> | null;
+}): EvaluationOptionColumns {
+  const conf = dto.configuration && typeof dto.configuration === 'object' ? dto.configuration : {};
+  const pick = (explicit: unknown, key: string): unknown => (explicit !== undefined ? explicit : conf[key]);
+  const bool = (v: unknown, name: string): boolean | undefined => {
+    if (v === undefined || v === null) return undefined;
+    if (typeof v !== 'boolean') throw new BadRequestException(`${name} must be a boolean`);
+    return v;
+  };
+  const out: EvaluationOptionColumns = {};
+  const averageAll = bool(pick(dto.averageAll, 'averageAll'), 'averageAll');
+  if (averageAll !== undefined) out.average_all = averageAll;
+  const useDefault = bool(
+    pick(dto.validateWithDefaultIfNoData, 'validateWithDefaultIfNoData'),
+    'validateWithDefaultIfNoData',
+  );
+  if (useDefault !== undefined) out.validate_with_default_if_no_data = useDefault;
+
+  const rawValue = pick(dto.validateWithDefaultIfNoDataValue, 'validateWithDefaultIfNoDataValue');
+  if (rawValue === null || (typeof rawValue === 'string' && rawValue.trim() === '')) {
+    out.validate_with_default_if_no_data_value = null;
+  } else if (rawValue !== undefined) {
+    const n = Number(rawValue);
+    if (!Number.isFinite(n)) {
+      throw new BadRequestException('validateWithDefaultIfNoDataValue must be a finite number');
+    }
+    out.validate_with_default_if_no_data_value = n;
+  }
+  return out;
+}
+
+/** "Use Default If No Data" with no value would back-fill 0 silently (`DataAggregator`); refuse it. */
+function assertDefaultValuePresent(useDefault: boolean | undefined, value: number | null | undefined): void {
+  if (useDefault && (value === null || value === undefined)) {
+    throw new BadRequestException('validateWithDefaultIfNoDataValue is required when validateWithDefaultIfNoData is true');
+  }
+}
+
+/**
+ * The same options written back into `configuration`, so the JSON never contradicts the columns
+ * the worker reads (an old client reading the blob then sees what is applied).
+ */
+function configurationMirror(o: EvaluationOptionColumns): Record<string, unknown> {
+  const m: Record<string, unknown> = {};
+  if (o.average_all !== undefined) m.averageAll = o.average_all;
+  if (o.validate_with_default_if_no_data !== undefined) m.validateWithDefaultIfNoData = o.validate_with_default_if_no_data;
+  if (o.validate_with_default_if_no_data_value !== undefined) {
+    m.validateWithDefaultIfNoDataValue = o.validate_with_default_if_no_data_value;
+  }
+  return m;
+}
+
+/** The DTO types `requirementValue` as a number but nothing validates it, and the web form used to post
  * the threshold with its unit suffix ("500ms"). `Number()` turned that into NaN, Postgres `numeric`
  * stored it, and the SLO could never be evaluated (#717). Refuse anything that is not a finite number.
  */
@@ -204,6 +276,11 @@ export class BenchmarkMutationService {
    */
   async create(userId: string, roles: string[], dto: CreateBenchmarkDto): Promise<Benchmark> {
     assertFiniteRequirementValue(dto.requirementValue);
+    const evaluationOptions = resolveEvaluationOptions(dto);
+    assertDefaultValuePresent(
+      evaluationOptions.validate_with_default_if_no_data,
+      evaluationOptions.validate_with_default_if_no_data_value,
+    );
     try {
       // Validate user has access to the system and capture it to inherit org/team
       const system = await this.validateSystemAccess(dto.systemUnderTestId, userId, roles);
@@ -253,10 +330,14 @@ export class BenchmarkMutationService {
           evaluateType: dto.evaluateType,
           requirement: { operator: dto.requirementOperator, value: dto.requirementValue },
           ...(dto.configuration || {}),
+          ...configurationMirror(evaluationOptions),
         },
+        // Not offered for a metric SLO: its statistics always cover the analysis window
+        // (`ds_metric_statistics` holds `ramp_up = false` only), whatever this column says.
         exclude_ramp_up_time: true,
-        average_all: false,
-        validate_with_default_if_no_data: false,
+        average_all: evaluationOptions.average_all ?? false,
+        validate_with_default_if_no_data: evaluationOptions.validate_with_default_if_no_data ?? false,
+        validate_with_default_if_no_data_value: evaluationOptions.validate_with_default_if_no_data_value ?? undefined,
         metadata: {},
         // Inherit ownership from the parent system_under_test. organizationId is
         // NOT NULL on Benchmark (Phase 4); TypeORM maps the camelCase property
@@ -900,6 +981,22 @@ export class BenchmarkMutationService {
     tags: string[],
   ): Partial<BenchmarkEntity> {
     const data: Partial<BenchmarkEntity> = { tags };
+    const evaluationOptions = resolveEvaluationOptions(dto);
+    if (evaluationOptions.average_all !== undefined) data.average_all = evaluationOptions.average_all;
+    if (evaluationOptions.validate_with_default_if_no_data !== undefined) {
+      data.validate_with_default_if_no_data = evaluationOptions.validate_with_default_if_no_data;
+    }
+    if (evaluationOptions.validate_with_default_if_no_data_value !== undefined) {
+      // null, not undefined, clears it: TypeORM's update() skips undefined keys.
+      data.validate_with_default_if_no_data_value =
+        evaluationOptions.validate_with_default_if_no_data_value as number | undefined;
+    }
+    assertDefaultValuePresent(
+      evaluationOptions.validate_with_default_if_no_data ?? existing.validate_with_default_if_no_data,
+      evaluationOptions.validate_with_default_if_no_data_value !== undefined
+        ? evaluationOptions.validate_with_default_if_no_data_value
+        : existing.validate_with_default_if_no_data_value,
+    );
 
     // Simple field mappings
     if (dto.systemUnderTestId !== undefined) data.system_under_test_id = dto.systemUnderTestId;
@@ -935,8 +1032,11 @@ export class BenchmarkMutationService {
 
       if (dto.evaluateType !== undefined) config.evaluateType = dto.evaluateType;
       if (config.yAxesFormat) data.metric_unit = config.yAxesFormat as string;
+      Object.assign(config, configurationMirror(evaluationOptions));
 
       data.configuration = config;
+    } else if (Object.keys(configurationMirror(evaluationOptions)).length > 0) {
+      data.configuration = { ...existing.configuration, ...configurationMirror(evaluationOptions) };
     }
     const evaluateType = dto.evaluateType ?? existing.evaluate_type;
     if (evaluateType === 'trend') data.metric_unit = TREND_UNIT;

@@ -76,6 +76,7 @@ export default function AggregatedSloDialog({
   const [operator, setOperator] = useState('<=');
   const [threshold, setThreshold] = useState<string>('2000');
   const [excludeRampUp, setExcludeRampUp] = useState(true);
+  const [enabled, setEnabled] = useState(true);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,12 +93,14 @@ export default function AggregatedSloDialog({
       setOperator(existingBenchmark.requirement_operator);
       setThreshold(String(existingBenchmark.requirement_value));
       setExcludeRampUp(existingBenchmark.exclude_ramp_up_time);
+      setEnabled(existingBenchmark.enabled !== false);
     } else {
       setMetric('transaction_response_time');
       setStat('p95');
       setOperator('<=');
       setThreshold('2000');
       setExcludeRampUp(true);
+      setEnabled(true);
     }
 
     if (propSystemId && propEnv && propWorkload) {
@@ -159,6 +162,8 @@ export default function AggregatedSloDialog({
             requirementOperator: operator,
             requirementValue: parseFloat(threshold),
             excludeRampUpTime: excludeRampUp,
+            // Without it a disabled SLO could never be switched back on from here.
+            enabled,
           }),
         });
       } else {
@@ -192,7 +197,8 @@ export default function AggregatedSloDialog({
     }
   };
 
-  const handleDisable = async () => {
+  // One-click switch for the stored state; the Enabled toggle below does the same on Update.
+  const handleSetEnabled = async (next: boolean) => {
     if (!existingBenchmark) return;
     try {
       setLoading(true);
@@ -200,13 +206,13 @@ export default function AggregatedSloDialog({
       const res = await authenticatedFetch(`/benchmarks/aggregated/${existingBenchmark.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: false }),
+        body: JSON.stringify({ enabled: next }),
       });
-      if (!res.ok) throw new Error('Failed to disable SLO');
+      if (!res.ok) throw new Error(next ? 'Failed to enable SLO' : 'Failed to disable SLO');
       setSuccess(true);
       setTimeout(() => { onSuccess(); onClose(); }, 1000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to disable SLO');
+      setError(err instanceof Error ? err.message : 'Failed to update SLO');
     } finally {
       setLoading(false);
     }
@@ -296,6 +302,29 @@ export default function AggregatedSloDialog({
             />
           </Box>
 
+          {isEditMode && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 1 }}>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={enabled}
+                    onChange={(e) => setEnabled(e.target.checked)}
+                    disabled={loading}
+                    size="small"
+                  />
+                }
+                label={
+                  <Box>
+                    <Typography variant="body2" fontWeight={500}>Enabled</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      A disabled SLO is kept but never evaluated, and produces no result on a test run
+                    </Typography>
+                  </Box>
+                }
+              />
+            </Box>
+          )}
+
           {ctx && (
             <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1.5, fontSize: 12, color: 'text.secondary' }}>
               Applies to all future test runs matching:<br />
@@ -309,9 +338,15 @@ export default function AggregatedSloDialog({
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2, justifyContent: isEditMode ? 'space-between' : 'flex-end' }}>
         {isEditMode && (
-          <Button onClick={handleDisable} color="error" disabled={loading}>
-            Disable SLO
-          </Button>
+          existingBenchmark?.enabled === false ? (
+            <Button onClick={() => handleSetEnabled(true)} color="success" disabled={loading}>
+              Enable SLO
+            </Button>
+          ) : (
+            <Button onClick={() => handleSetEnabled(false)} color="error" disabled={loading}>
+              Disable SLO
+            </Button>
+          )
         )}
         <Box sx={{ display: 'flex', gap: 1 }}>
           <Button onClick={onClose} disabled={loading}>Cancel</Button>

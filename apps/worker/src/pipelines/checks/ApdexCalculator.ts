@@ -66,6 +66,8 @@ interface TransactionApdexResult {
   tolerating_count: number;
   frustrated_count: number;
   total_count: number;
+  /** Every execution, failed included: what the `apdex_min_samples` floor is measured against. */
+  observed_count: number;
   avg_response_time_ms: number | null;
 }
 
@@ -716,6 +718,7 @@ export class ApdexCalculator extends BaseCheckService {
         tolerating_count: apdexResult.tolerating_count,
         frustrated_count: apdexResult.frustrated_count,
         total_count: apdexResult.total_count,
+        observed_count: apdexResult.observed_count,
         avg_response_time_ms: apdexResult.avg_response_time_ms,
       });
     };
@@ -773,6 +776,7 @@ export class ApdexCalculator extends BaseCheckService {
           tolerating_count: 0,
           frustrated_count: 0,
           total_count: 0,
+          observed_count: 0,
           avg_response_time_ms: null,
         });
       }

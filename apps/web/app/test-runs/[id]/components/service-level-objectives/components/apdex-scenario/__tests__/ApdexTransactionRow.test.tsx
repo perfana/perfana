@@ -50,6 +50,17 @@ describe('ApdexTransactionRow — result chip', () => {
     ).toBeInTheDocument();
   });
 
+  // The floor counts every execution (failed ones too); total_count is only the scored ones.
+  it('reports the counted executions, not the scored total, when the result carries them', async () => {
+    renderRow({ meets_requirement: null, below_min_samples: true, total_count: 3, observed_count: 12 }, 50);
+
+    const user = userEvent.setup();
+    await user.hover(screen.getByText('Too few'));
+    expect(
+      await screen.findByText('Only 12 samples — below the SLO minimum of 50, so not evaluated'),
+    ).toBeInTheDocument();
+  });
+
   it('prefers the too-few-samples chip even if a stale meets_requirement is set', () => {
     // Defensive: a target that is below the floor is never a Pass or a Fail
     renderRow({ meets_requirement: false, below_min_samples: true, total_count: 5 });

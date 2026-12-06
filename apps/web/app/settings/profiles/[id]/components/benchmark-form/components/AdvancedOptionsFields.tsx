@@ -79,7 +79,8 @@ export function AdvancedOptionsFields({
           label="Average All Values"
         />
         <FormHelperText sx={{ ml: 0, mt: 0.5 }}>
-          Average all metric values instead of using evaluation type
+          Also fail the SLO when the average across all matching series misses the threshold. Each series is
+          still judged on its own, and any failing series fails the SLO
         </FormHelperText>
       </Grid>
 

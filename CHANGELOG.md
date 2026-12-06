@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.134] - 2026-12-06
+
+### Fixed
+- **Average All Values and Use Default If No Data now take effect on SLOs added or edited on the system page.** The Add and Edit SLO dialogs saved both options, but the API stored them where the evaluation never read them, so every such SLO was judged as if both were off. Only SLOs inherited from a profile honoured them. The API now writes them to the columns the checks read (`POST`/`PUT /benchmarks` take `averageAll`, `validateWithDefaultIfNoData` and `validateWithDefaultIfNoDataValue`, and still accept the same keys inside `configuration`), and the Edit dialog shows what is actually applied. Migration 1846 copies the options already saved on existing SLOs into those columns. It skips SLOs that came from a profile, and any SLO where the copy would make it identical to another enabled SLO on the same panel (logged as a NOTICE). **Results already stored for past runs do not change**: re-evaluate a run to apply the options to it. "Use Default If No Data" now needs a value, and the API answers 400 without one.
+- **An aggregated SLO can be switched back on.** Its dialog had **Disable SLO** and nothing to undo it. It now shows **Enable SLO** for a disabled one, plus an **Enabled** switch that **Update SLO** saves.
+- **The Apdex "Too few" tooltip prints the number the minimum is checked against.** It showed the scored executions, while the minimum counts every execution, failed ones included. Results stored before this version still show the old number until the run is re-evaluated.
+
+### Removed
+- **The "Apply to analysis timerange only" checkbox in the system page's metric SLO dialogs.** A metric SLO is always evaluated over the analysis time range, so the box never did anything. Aggregated and Apdex SLOs keep their switch.
+- **The View Details button in the SLO table.** It only opened a "not yet implemented" alert; Edit shows the same SLO.
+
+### Changed
+- **The "Average All Values" help text says what the option does**: it adds a check on the average, and any single series that misses the threshold still fails the SLO.
+
 ## [0.2.97.133] - 2026-12-03
 
 ### Added
