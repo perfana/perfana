@@ -1,0 +1,190 @@
+# User documentation gap analysis and plan
+
+Scope: `docs-user/` (published to docs.perfana.io). Audit date: 2026-12-06.
+This file sits outside `docs/`, so MkDocs does not publish it.
+
+## 1. Where the guide stands
+
+- **37 pages, about 24,500 words, 27 screenshots**, in six sections: Getting started,
+  Test runs, Configuration, Integrations, Administration, plus API and Concepts.
+- **The writing follows a task template** (Before you start → Steps → Result → Related),
+  and the pages that exist read well. Concepts and the home page give a good way in.
+- **The guide grew where features shipped recently, not where users spend their time.**
+  Six pages hold 46% of all the words:
+
+  | Page | Words | | Page | Words |
+  |---|---|---|---|---|
+  | Comment on a test run | 3,541 | | Getting started (index) | 60 |
+  | Connect Loki | 1,864 | | Define SLOs | 285 |
+  | Send notifications | 1,399 | | Configure ADAPT | 344 |
+  | Connect Splunk | 1,333 | | Create a system under test | 436 |
+  | Create a profile | 1,329 | | Read a test run | 601 |
+
+  The everyday loop is: send a run, read it, judge it against SLOs and ADAPT, then tune.
+  Its pages are the thinnest in the guide. Comments get 12× the words that defining an SLO gets.
+- **Operators get no section.** Self-hosting, environment variables, Keycloak, upgrades
+  and Postgres sizing are written up only in `CLAUDE.md` and `docs/reference/Operations/`,
+  which hold about 35,000 words of developer-facing text. Data retention is the only
+  operator topic that made it into the user guide.
+
+## 2. Gaps
+
+### A. Features with no user page (the UI has them, the guide does not explain them)
+
+| Feature | Where it lives in the app | Coverage today |
+|---|---|---|
+| **Analysis window**: ramp-up/ramp-down offsets, *Analysis time range* dialog | Run details card, workload settings | Almost none. Yet it decides every statistic, SLO and ADAPT result |
+| **Performance Analysis card**: P95/P99 tiles, Apdex, scenarios, Top 10, error drill-down | Results tab | One bullet, plus a section on live controls |
+| **Graphs / Trends / Compare cards and their presets** (graph, trends, compare presets; split by unit; links between cards) | Reporting tab | Partly covered in *Compare test runs*; presets are not documented |
+| **Dashboards, Configuration comparison, Events, Deep Links cards** | Results tab | One line each |
+| **Root-cause cards**: Dynatrace (hosts and services), Pyroscope, tracing, **AWR upload** | Root Cause Analysis tab | Named only; no how-to for AWR at all |
+| **Series grouping rules** (SUT and profile) | SUT config, profiles | Mentioned in passing on 4 pages. The rule editor is not documented |
+| **Per-metric ADAPT tuning**: anomaly card config, *Promote to template*, ADAPT templates (`/settings/profiles/adapt-templates`) | Anomaly card, Settings | None |
+| **Deep links setup**, **Dynatrace host/query mapping** | SUT config tabs | Steps not described |
+| **Environments and workloads**: managing them, deleting a SUT (queued, with a status badge) | Systems | None |
+| **Run validity**: data-collection coverage threshold, why a run is marked invalid | Run header | None |
+| **Re-evaluate vs Re-fetch vs force re-fetch**: which one repairs which problem | Run actions menu | Named in a list; the guide never says when to use which |
+| **Proxy settings** (`/settings/proxy`) | Settings | Mentioned only inside other integration pages |
+| **Admin tools**: log viewer, SUT export/import | `/admin/*` | None |
+| **MCP server for AI agents**: setup and tool list | `apps/mcp` | One section in *API keys* |
+| **CI/CD recipes**: GitHub Actions, GitLab, Jenkins; build gate; reports in CI; `additionalSutMonitoring` | — | The API page has the endpoints but no pipeline examples |
+| **Load-tool guides**: JMeter, Gatling, k6 | — | Named once on *Send your first test run* |
+
+### B. Pages that exist but are stubs
+
+- **Getting started** (60 words) links to one page. There is no quickstart from sign-in to a first verdict.
+- **Define SLOs** never lists the SLO types: percentile, average, error rate, Apdex, trend.
+  It also skips the options and outcomes users see on screen: per-target vs averaged
+  evaluation, match pattern, the Apdex sample floor (**Too few**), **No clear trend**,
+  the Enabled flag, and duplicates (Duplicate now creates a disabled copy).
+- **Create a system under test** lists the config tabs but leaves out **Series Grouping**,
+  and the page never says how to add environments or workloads.
+- **Configure ADAPT** (344 words) does not explain baselines, control groups, changepoints
+  or baseline mode beyond naming them.
+- **Section index pages** (130–160 words each) and **Teams/Organizations** pages are thin.
+
+### C. Accuracy and drift
+
+- The SUT tab list is already out of date (Series Grouping is missing).
+- The 27 screenshots predate many cards, such as Graphs presets, the Analyst layout and
+  the purged-run banner. Nothing refreshes them.
+- **Nothing ties features to docs.** The repo `CLAUDE.md` says operator-visible changes
+  belong in `docs-user/`, but nothing checks that they get there. `CLAUDE.md`'s
+  *Common Issues* lists 85 symptoms, and about 30 of them are user-visible: empty charts
+  that need a force re-fetch, 409s on purged runs, Zabbix *All*, "Too few" Apdex, 0% coverage.
+  None of those has a user-facing troubleshooting entry.
+- There is no **What's new** page. Behaviour changes ship weekly with no notice to users;
+  for example, reports became private by default in v0.2.97.50.
+
+### D. Structure
+
+- The guide has only **task pages**. It needs two more layers:
+  - **Explanations**: how a run gets analysed end to end (collection → statistics →
+    SLO checks → ADAPT → verdict), the analysis window, and re-evaluation.
+  - **Reference**: one page per card, an SLO type reference, an environment-variable reference.
+- **The guide is not organised by audience.** There are four distinct readers: the
+  *test engineer* reading runs, the *SUT owner* configuring them, the *CI engineer*
+  automating, and the *operator* hosting Perfana. Only the first two are served.
+- **`comments.md` is too big.** It covers comments, investigations (stories), chart
+  markers and agent comments, and should be split into 3–4 pages.
+
+## 3. Plan
+
+Phases are in priority order. Effort figures are rough writer-days, assuming the
+`docs/reference/` material is adapted rather than written from scratch.
+
+### Phase 0: Quick wins and guardrails (1–2 days)
+
+1. Fix known drift: add Series Grouping to the SUT tab list, and check every
+   screen/tab list against the components in `apps/web/app/systems/[id]/config/components`
+   and `apps/web/app/test-runs/[id]/components`.
+2. Add **Troubleshooting** (`troubleshooting.md`). Seed it with the user-visible
+   *Common Issues* entries, each rewritten as symptom → cause → what to do, with no internals.
+3. Add **What's new** (`whats-new.md`) and backfill the last 3 months of user-visible changes.
+4. Add a "Docs impact" checkbox to the PR template, pointing at `docs-user/`.
+
+### Phase 1: The core loop (5–7 days, highest user value)
+
+1. **Quickstart**: replace the Getting started stub with sign in → create API key →
+   send a run → read its verdict → add a first SLO.
+2. **How a run is analysed** (explanation): the pipeline, the analysis window, when
+   results change, and **re-evaluate vs re-fetch vs force re-fetch**, with a decision table.
+3. **Set the analysis window** (task): ramp-up/ramp-down offsets, the time-range dialog,
+   applying it to many runs at once, and the "past data retention" exclusion.
+4. **Rewrite Define SLOs**, plus a new **SLO types reference** covering every type,
+   operator, per-target vs averaged evaluation, match patterns, sample floors and outcomes.
+5. **Performance Analysis card** reference page.
+6. **Why a run is invalid**: coverage, sanity checks, and how to fix them.
+
+### Phase 2: Operators, a new *Operate* section (5–6 days)
+
+1. Install with Docker Compose. Source: `docs/reference/Operations/Docker.md`, `Getting Started.md`.
+2. **Configuration reference**: the user-facing environment variables from `CLAUDE.md`,
+   grouped by service, with defaults. Exclude developer-only internals.
+3. Authentication: Keycloak realm, users and roles, admin role.
+4. Upgrading: run migrations before services, and the "column does not exist" symptom.
+5. Database sizing: TimescaleDB worker budget, `max_locks_per_transaction`, compression windows.
+6. OpenShift and CSP/reverse-proxy notes.
+7. Move *Data retention* here. Add **Proxy settings**, **Log viewer**, **SUT export/import**.
+
+### Phase 3: Configure and tune (4–5 days)
+
+1. Manage environments and workloads; delete a system.
+2. **Group series** (series grouping rules on a SUT and on a profile).
+3. **Tune ADAPT per metric**: anomaly-card settings, promote to template, ADAPT templates,
+   and how profile templates follow until someone edits them.
+4. Configure deep links. Map Dynatrace hosts and queries; this extends *Connect Dynatrace*.
+5. Expand *Configure ADAPT*: baselines, control groups, changepoints, baseline mode.
+
+### Phase 4: Analysis tools (4–5 days)
+
+1. **Graphs, Trends and Compare**: one page each, covering presets, split by unit,
+   export/copy, and cross-card links.
+2. Results-card reference: Dashboards, Configuration comparison, Events, Deep Links.
+3. Root cause: one page each for the Dynatrace card, Pyroscope card, tracing card and
+   **AWR report upload**.
+4. Split `comments.md` into *Comment on a run*, *Write an investigation*,
+   *Mark a chart*, and *Comments from AI agents*.
+
+### Phase 5: Automation (3–4 days)
+
+1. CI recipes for GitHub Actions, GitLab CI and Jenkins: send a run, wait, build gate on
+   the verdict, and generate/publish a report. Source: `docs/reference/Operations/CI-CD.md`,
+   `Features/Reports in CI-CD.md`.
+2. Load-tool pages for JMeter, Gatling and k6, covering whatever clients and plugins exist.
+   **Check what ships before writing.**
+3. **Use Perfana from an AI agent**: MCP server setup, its tools, and API key scoping.
+4. Extend the API page with `additionalSutMonitoring` and the report endpoints, or link
+   to Swagger for the full list.
+
+### Phase 6: Keep it current (ongoing)
+
+- A scripted screenshot refresh (Playwright/Vibium) against the demo stack, re-run each release.
+- A link check in `.github/workflows/docs.yml`. Strict mode does not catch mis-indented
+  steps, so also check the built HTML for stray `<pre>` blocks inside lists.
+- A release checklist item: update *What's new*, and update the Troubleshooting entry
+  for every Common Issue added to `CLAUDE.md` that a user can see.
+- A quarterly coverage audit: rerun the table in §2A against the app's routes and card folders.
+
+## 4. Proposed navigation after the work
+
+```
+Home
+Getting started   Quickstart · Navigate Perfana · Concepts
+Test runs         Send · Upload JTL · Find · Read a run · Analysis window · Performance Analysis ·
+                  SLO results · ADAPT verdicts · Re-evaluate & re-fetch · Why a run is invalid ·
+                  Graphs · Trends · Compare · Root cause (Dynatrace, Pyroscope, Tracing, AWR) ·
+                  Comments · Investigations · Reports
+Configuration     SUTs, environments & workloads · SLOs (+ SLO types reference) · Profiles ·
+                  ADAPT (+ per-metric tuning, templates) · Series grouping · Deep links ·
+                  Alert filters · Reporting templates · Notifications
+Integrations      (unchanged, + Proxy settings)
+Automation        CI recipes · Load tools · AI agents (MCP) · API reference
+Administration    API keys · Organizations · Teams · Audit logs
+Operate           Install · Configuration reference · Authentication · Upgrade · Database sizing ·
+                  Data retention · Log viewer · SUT export/import
+Troubleshooting · What's new
+```
+
+Total: about 25–30 writer-days for Phases 0–5. Phases 0 and 1 alone close the gaps
+users hit most, in about a week and a half.
