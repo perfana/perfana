@@ -1,0 +1,129 @@
+# What's new
+
+The changes in each Perfana release that you will notice or need to act on, newest first.
+
+## December 2026
+
+### New
+
+- **Open a card's series in another card.** The Graphs, Compare and Trends cards on the Reporting tab have an **Open in…** button that hands every series on the chart to one of the other two cards and opens it there. Build a set of metrics once in Graphs, then see it against a baseline or as a trend across runs (v0.2.97.133).
+- **Raw-data retention.** Set `SAMPLES_RETENTION_DAYS` (load-test samples) and `METRICS_RETENTION_DAYS` (dashboard metrics) on the worker to delete raw data older than that many days, every day at 05:00 UTC. Retention is off unless you set a value of at least 14. Statistics, SLO results, ADAPT results and generated reports are kept. See [Set up data retention](administration/data-retention.md) (v0.2.97.129).
+- **A run past retention says so.** The test-run page shows a banner naming what was removed and when. **Re-fetch** and **Generate report** are disabled, the analysis-window and start/end-time edits are hidden, and the API refuses those actions with a 409. Re-evaluate still works from the stored statistics (v0.2.97.130).
+- **`AGGREGATE_RETENTION_DAYS` on the worker.** The pre-aggregated data behind the run graphs now follows this setting instead of a fixed 90 days. The default stays 90, `0` keeps the data forever, and the value is never lower than `SAMPLES_RETENTION_DAYS` (v0.2.97.131).
+- **Copy a notification channel to another system under test.** A channel's row on the Notifications tab has a **Copy to another system** button. The copy keeps the webhook URL and settings. See [Notifications](configuration/notifications.md) (v0.2.97.125).
+
+### Changed
+
+- **Comment and investigation notifications quote what was said.** A "new comments" post quotes the latest comment with its tag and context. An "investigation published" post quotes the conclusion and the first three steps (v0.2.97.132).
+- **Notification links use the API's `FRONTEND_URL`.** The API no longer reads `PERFANA_URL` or `NEXT_PUBLIC_APP_URL` for links in Slack, Teams and Mattermost messages. If your links pointed at the wrong host, set `FRONTEND_URL` on the API to the web app's address (v0.2.97.126).
+- **Upgrading: run the database migrations before starting the services.** This month's releases add test-run columns that every test-run read uses. An API, worker or grafana-sync started before the migrations fails every test-run read until they have run (v0.2.97.129, v0.2.97.131).
+
+### Fixed
+
+- **Notification links open the right run.** Links in finished-run, comment and investigation messages now name the run by its test run id together with its system, environment and workload, so they open the right run when the same id exists in another workload (v0.2.97.126).
+
+## November 2026
+
+### New
+
+- **Comment on a test run.** Every card on the test-run page has a comment panel with threaded replies. Badges show unread comments, and you can comment on single rows such as SLO results, anomaly rows, transactions, hosts, Top 10 entries and error groups. A link to a comment opens the run with that comment highlighted. See [Comments](test-runs/comments.md) (v0.2.97.87, v0.2.97.113).
+- **Tag comments and build investigations.** Tag a thread as Symptom, Hypothesis, Evidence, Ruled out, Root cause or Action. **Add to investigation** collects comments into an ordered walk-through with a title, a note per step and a conclusion. A run's comments now open from an icon in the page header that shows the unread count (v0.2.97.92).
+- **Comment notifications and a Comments report section.** A Slack, Teams or Mattermost channel can be set to **Notify when test run comments are added**. A new **Comments** report section lists a run's threads by card. Exported systems include their comments (v0.2.97.89).
+- **AI agents can leave their analysis on a run.** An API key created with **Allow writing comments (for an AI agent)** lets an agent post and edit its own comments through the Perfana MCP server. The MCP server also publishes an "analyse a test run" skill, and a hung API call times out after 30 seconds (`PERFANA_TIMEOUT_MS`). See [API keys](administration/api-keys.md) (v0.2.97.92, v0.2.97.93, v0.2.97.101).
+- **Publish reports to Confluence.** Connect Confluence Cloud or Data Center on the Integrations page, then use **Publish to Confluence** in a report's share menu. Publishing again updates the same page. A system's **Confluence** configuration tab sets the page path its reports go under. See [Connect Confluence](integrations/connect-confluence.md) (v0.2.97.95, v0.2.97.97).
+- **Loki log metrics.** Loki logs become per-run metrics through the Loki datasource on a Grafana instance you already have, with no extra credentials. The **Loki Logs** card in Root Cause Analysis shows the error rate against a baseline, top log patterns with new ones marked **NEW**, the latest error lines, and a tab per application. See [Connect Loki](integrations/connect-loki.md) (v0.2.97.108, v0.2.97.109, v0.2.97.110, v0.2.97.111).
+- **Splunk log metrics.** Splunk searches become per-run metrics that ADAPT, SLOs, Graphs, Trends, Compare and reports use like any other source. Add a connection on Integrations. Splunk panels have **Open in Graphs / Compare / Trends**, and profiles offer a **Splunk — all panels** SLO. See [Connect Splunk](integrations/connect-splunk.md) (v0.2.97.72, v0.2.97.83, v0.2.97.86).
+- **Monitor extra systems in one test run.** List extra system-under-test and environment pairs under `test.additionalSutMonitoring` in `perfana.yaml`, for example a shared database. Each entry picks its profiles by `tags`. The older `profile` key is accepted but skipped with a warning (v0.2.97.102, v0.2.97.103).
+- **Change a test run's start and end time.** **Change start / end time** under Timing Information corrects a completed run's window and re-collects and re-analyses it. CI can use `PUT /api/test-runs/:id/time-range`. Metric samples outside a run's start and end no longer count in its statistics (v0.2.97.96).
+- **Compare two time ranges within one run.** The tracing card's **Traces Diff** tab and the Pyroscope **Diff View** have a **Two time ranges in this run** option. See [Connect tracing](integrations/connect-tracing.md) and [Connect Pyroscope](integrations/connect-pyroscope.md) (v0.2.97.100).
+- **Series grouping for Kubernetes pods.** Pod names change on every deployment, so ADAPT could not compare them across runs. A grouping rule combines pods into group series (average, sum, maximum, pod count). Create one from the anomaly card's **Group series…** banner or a dashboard's settings. Profiles can carry grouping rules too. See [ADAPT settings](configuration/adapt-settings.md) (v0.2.97.43, v0.2.97.44, v0.2.97.77).
+- **ADAPT templates in the UI.** Settings → Profiles has **All runs in &lt;organization&gt;** and **All runs on this install** pages to manage ADAPT templates, and a profile has an **ADAPT templates** tab for runs that match its tags. Global admins can **Export YAML**. **Save as template** in an anomaly row's settings turns tuned values into a template (v0.2.97.55, v0.2.97.57, v0.2.97.67).
+- **Compare a series that has no baseline with a value you set.** Set **When the baseline has no data → Compare against** in ADAPT settings, for example 0 for an error count that should stay at zero. Until now such a series was always incomparable (v0.2.97.66).
+- **Compare against the control group.** The Compare card's baseline picker and the report Comparisons section offer **Control group** next to single runs. See [Compare runs](test-runs/compare-runs.md) (v0.2.97.51).
+- **Connect to Grafana with a username and password.** The Username and Password fields in the Grafana integration dialog are now used when no API key is set. See [Connect Grafana](integrations/connect-grafana.md) (v0.2.97.68).
+- **Report builder improvements.** Drag a section from Available Sections to the place you want it. When a report started from a template has changed sections, **Generate Report** offers to save the changes back to the template. See [Reporting templates](configuration/reporting-templates.md) (v0.2.97.46, v0.2.97.56).
+- **Choose how often Performance Analysis refreshes during a test.** A **Refresh** dropdown offers Off, 10s, 30s, 1m and 5m, and an "Updated hh:mm:ss" caption shows when figures were fetched (v0.2.97.42).
+- **Test-run page tabs keep their state.** Added series, filters and selections survive switching tabs. Clicking the tab you are on collapses its cards, and **Open in …** stays on the page instead of opening a browser tab (v0.2.97.41).
+
+### Changed
+
+- **Reports are private until shared.** A new report no longer gets a public link automatically. Use **Create share link** in the report's share menu. Reports generated earlier keep sharing on. See [Generate a report](test-runs/generate-report.md) (v0.2.97.50).
+- **The Grafana service account no longer needs the Admin role.** Viewer is enough to collect metrics and pick up dashboards. Editor is needed for dashboard push, folder creation and annotations. See [Connect Grafana](integrations/connect-grafana.md) (v0.2.97.47).
+- **Profile SLOs follow the profile.** Editing a profile SLO updates the SLOs it created, and deleting it switches them off. An SLO someone edited by hand on the system keeps its values (v0.2.97.65).
+- **ADAPT template changes reach panels already configured.** Editing a template in `template_ds_compare_configs.yaml` now updates the panels it set up, unless someone saved them by hand. Templates removed from the file are removed, and unknown or out-of-range keys are reported (v0.2.97.54).
+- **"All" uses the variable's custom All value.** When a dashboard variable set to All has a custom *All value*, Perfana sends it to every datasource instead of `.*`. New runs may send different queries than before (v0.2.97.81).
+- **Upgrading: run the database migrations before starting the new API.** Several releases this month (comments, Confluence, Loki, series grouping, extra monitored systems) add tables or columns that the API reads. An API started first fails those reads until the migrations have run (v0.2.97.77, v0.2.97.92, v0.2.97.95, v0.2.97.102, v0.2.97.108).
+
+### Fixed
+
+- **Performance Analysis P95 and P99 are real percentiles.** They showed an average of transaction percentiles, which read far too low. The overall Apdex now also counts transactions that ran fewer than 50 times. The report's Apdex section had the same percentile problem (v0.2.97.50).
+- **SLOs on a series-grouped panel are judged per pod again.** Re-evaluate a run to replace its stored verdicts. An SLO match pattern written for group names must be updated to match pod names (v0.2.97.78).
+- **Live collection no longer stops on panels without a legend format.** Long series names are shortened and the worker log names the panel to fix. Give such panels a `legendFormat` in Grafana. See [Connect Grafana](integrations/connect-grafana.md) (v0.2.97.70).
+- **Zabbix panels collect data when a variable is set to All.** To fill in a finished run, re-evaluate it with force re-fetch (v0.2.97.81).
+- **Top 10 throughput matches the throughput graph** when the analysis time range is on (v0.2.97.91).
+- **A completion call without `tags` no longer clears the run's tags** (v0.2.97.63).
+- **SLO units are kept and converted correctly.** SLOs on performance-test panels show their unit, and editing an SLO saves the threshold in the unit shown. Open and save older SLOs to give them their unit (v0.2.97.58, v0.2.97.60).
+- **Chart hover and presets.** On busy charts the line under the pointer stays highlighted, report charts show every series on hover, and graph presets keep their title and accept long descriptions (v0.2.97.48, v0.2.97.117, v0.2.97.118).
+- **Saving a notification channel without a usable `ENCRYPTION_KEY` says so** instead of failing with a generic error (v0.2.97.84).
+- **A fresh install no longer stops partway through its first migration batch** (v0.2.97.44).
+- **Statistics are written again on databases with a series grouping rule.** Releases v0.2.97.43 and v0.2.97.44 silently kept every run's previous statistics once a rule was enabled (v0.2.97.45).
+
+## October 2026
+
+### New
+
+- **Errors over time.** Three panels: **Transaction Errors/sec**, **Request Errors/sec** and **Errors/sec by Response Code** (one line per code). Older runs need a force re-fetch re-evaluate to get them (v0.2.97.19).
+- **Graphs: analysis time range only, and sharper zoom.** A toggle limits the chart to the analysis window so a ramp-up spike no longer sets the scale. Zooming in re-fetches the window at a finer resolution (v0.2.97.18, v0.2.97.21).
+- **Interactive report charts.** Report charts match the app's style, show a crosshair with every series' value on hover, and carry a series table with min, mean and max as their legend. Comparisons groups collapse and can be filtered. Regenerate older reports to get the new layout (v0.2.97.2, v0.2.97.3, v0.2.97.40).
+- **Three-column metric picker in report sections**, matching the Graphs and Compare cards. In Compare, checking a series adds it immediately, and saved presets are named after their contents (v0.2.97.0).
+
+### Changed
+
+- **The Graphs, Compare and Trends charts look the same,** with one palette and a series table under each chart. The Trends chart is labelled with dates instead of run ids (v0.2.97.0).
+- **Perfana runs on Node 24.** The newer OpenSSL is stricter about outdated TLS, so check Grafana or Dynatrace connections that use an old TLS configuration after upgrading. Building Perfana yourself now needs Node 24 (v0.2.96.28).
+- **Images run under OpenShift's default security policy** as a random user id, with no exception needed (v0.2.97.31).
+- **Load-test sample data is compressed after 2 days instead of 7.** Set `RAW_COMPRESS_AFTER` above your longest test, and `RAW_COMPRESS_INITIAL_START` to schedule the first compression in a quiet window (v0.2.97.25).
+- **Deleting a system under test runs in the background** with a status badge. It used to fail after five minutes with nothing deleted (v0.2.97.34).
+- **Graph presets belong to their system.** The Graphs card no longer lists presets from other systems, and a **Test Run Specific** preset appears on that run only (v0.2.96.27).
+
+### Fixed
+
+- **Copy chart to clipboard works again** on every chart (v0.2.96.27).
+- **"Open in Graphs" and "Open in Trends" work again**, and add their series straight away (v0.2.97.1, v0.2.97.4).
+- **Dashboards with a datasource dropdown import and collect.** Re-evaluate finished runs with force re-fetch to fill them in (v0.2.97.8, v0.2.97.9).
+- **Error Count, Avg Active Threads and Max Active Threads are measured again** on workloads with a ramp-down offset, and a one-point series is now visible on the Graphs card. Re-evaluate affected runs with force re-fetch (v0.2.97.17).
+- **Y-axes scale to the data** on trend graphs, zoomed graphs and report charts with negative values (v0.2.97.22, v0.2.97.23).
+- **A report's SLO table no longer shows a value that contradicts its verdict.** Regenerate older reports to update them (v0.2.97.24).
+- **Organization isolation.** Live test-run and job-progress updates and report comparison sections no longer reach users of other organizations (v0.2.97.37, v0.2.97.38, v0.2.97.39).
+
+## September 2026
+
+### New
+
+- **Trend SLO.** A new **Trend** evaluation type judges how much a series drifts within the run, in %/h. A series with no clear trend passes. See [Define SLOs](configuration/define-slos.md) (v0.2.96.4, v0.2.96.7, v0.2.96.8).
+- **More SLO controls.** **Exclude matching series** inverts the Match Pattern. Every SLO has an **Enabled** switch, and **Duplicate** creates a disabled copy to edit. An Apdex SLO has a minimum sample count (default 50), so a transaction that barely ran is reported as **Too few** instead of failing (v0.2.95.34, v0.2.95.36, v0.2.96.2, v0.2.96.15).
+- **Profile SLOs on performance-test scenarios.** The profile SLO dialog lists **Performance test metrics — every scenario** (v0.2.96.6).
+- **Open a series from row menus.** Row menus in Performance Analysis, Top 10 lists, SLO and anomaly rows, and the Dynatrace Hosts tab open the series in the Graphs, Compare or Trends card (v0.2.96.5, v0.2.96.20).
+- **Dynatrace host improvements.** Label hosts by role. Copy entities and queries to another workload, environment or system with **Copy to...**. A **Dynatrace Hosts** report section shows host averages. See [Connect Dynatrace](integrations/connect-dynatrace.md) (v0.2.95.7, v0.2.96.0, v0.2.96.22).
+- **A "Performance test metrics all aggregated" dashboard** rolls up every scenario, and is available in the Trends, Compare and Graphs cards and in reports (v0.2.95.4).
+- **Report improvements.** Custom Graphs sections can show the analysis time range only and mark it like the Graphs card, and can draw Trends presets. The test-run page shows which section a report is rendering (v0.2.95.6, v0.2.95.9, v0.2.95.31).
+- **A Queued status.** A job waiting for another analysis or a worker slot shows a **Queued** chip with the reason (v0.2.95.17).
+- **One ADAPT template can match many dashboards.** In `template_ds_compare_configs.yaml`, `dashboardUid` can be a pattern and a panel can be picked by `panelTitle` (v0.2.95.35, v0.2.95.37).
+
+### Changed
+
+- **Dynatrace hosts collect disk latency, IOPS and queue length** instead of disk utilization, with one series per disk. Hosts mapped earlier keep the old queries until you add or copy them again (v0.2.96.22).
+- **ADAPT needs at least two data points per metric.** Below `ADAPT_MIN_SAMPLE_COUNT` (default 2) a metric is reported as incomparable instead of getting a verdict from a single sample (v0.2.95.28).
+- **Dashboard metrics are compressed after 2 days instead of 7.** `DS_METRICS_COMPRESS_INITIAL_START` sets when the first compression runs (v0.2.95.18).
+- **New settings for slow requests and live statistics.** `SLOW_REQUEST_MS` and `SLOW_QUERY_MS` set when the API logs a slow request or query. `PERF_TEST_STATS_MIN_GROWTH` limits how often live runs recompute their statistics, which made pages slow during long tests (v0.2.95.33, v0.2.96.10).
+
+### Fixed
+
+- **Error Rate SLOs judge the run's real error rate** instead of an average of per-minute rates (v0.2.96.1).
+- **A transaction that failed every execution is no longer rated "Excellent"** in Performance Analysis (v0.2.96.7).
+- **Switching a metric source off no longer fails the run with "Data collection coverage is 0%"** (v0.2.95.12).
+- **The same SLO no longer appears twice on a run**, and the SLO dialogs say why a save was refused (v0.2.96.15).
+- **Performance Analysis no longer scrolls sideways**, and SLO and anomaly tables are readable in both themes (v0.2.96.14, v0.2.96.15).
+- **Dynatrace fixes.** The Hosts tab no longer comes up blank, copying entities to a second workload works, hosts that report late keep their data, and the collapsed card no longer calls Dynatrace (v0.2.95.1, v0.2.95.27, v0.2.96.23, v0.2.96.24).
+- **SLOs and pickers no longer read another Grafana's panel list** when a dashboard exists on several Grafana instances (v0.2.96.25).
+
