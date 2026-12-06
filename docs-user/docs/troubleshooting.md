@@ -13,6 +13,8 @@ Many fixes below ask you to analyse a run again. The run's actions menu has two 
 
 A run whose collection was recorded as complete has no gaps to fill, so a plain **Re-fetch** does nothing for it. When an entry says *force re-fetch*, turn the switch on. A force re-fetch can only collect what the source (Grafana, Dynatrace, Zabbix, Loki) still holds for the run's time window.
 
+A run that has only performance-test metrics (no Grafana, Dynatrace, Splunk or Loki source) does not get the dialog, so it has no force switch in the web app; force it through the API instead. See [Re-evaluate or re-fetch a test run](test-runs/reevaluate-and-refetch.md#runs-with-only-performance-test-metrics).
+
 ## Sending test runs
 
 ### My test tool gets 401 Unauthorized, or a second system appeared
@@ -45,7 +47,13 @@ A run whose collection was recorded as complete has no gaps to fill, so a plain 
 2. Leave the values as they are and click **Save & Re-analyse**. This rebuilds the run's analysis-window figures.
 3. If ADAPT still reports insufficient data, **Re-evaluate** the run.
 
-To stop it happening on later runs, shorten the analysis offsets for that workload.
+To stop it happening on later runs, send shorter offsets when you start the tests. See [Set the analysis window](test-runs/analysis-window.md).
+
+### The run shows Data Issues, for example "Data collection coverage is 0% (threshold: 80%)"
+
+**Cause:** The data sanity check found the run's data incomplete: a source collected nothing, collection ranges failed, or every point fell inside the ramp-up. Low coverage is often one source that can never return data, such as a dashboard pointing at a datasource that no longer exists.
+
+**What to do:** See [Why a run shows Data Issues](test-runs/data-issues.md) for each reason and its fix.
 
 ### I changed the analysis window for several runs, but some did not change
 
@@ -57,7 +65,7 @@ To stop it happening on later runs, shorten the analysis offsets for that worklo
 
 **Cause:** Older versions either wrote these panels' points outside the analysis window, or did not have the panels at all (Transaction Errors/sec, Request Errors/sec and Errors/sec by Response Code arrived in version 0.2.97.19). A run that was already complete is not collected again by a plain re-analysis.
 
-**What to do:** Use **Re-fetch** with **Force re-fetch all data** on the run.
+**What to do:** Use **Re-fetch** with **Force re-fetch all data** on the run. For a run with only performance-test metrics, force the re-fetch [through the API](test-runs/reevaluate-and-refetch.md#runs-with-only-performance-test-metrics).
 
 Two things are expected and are not a fault:
 

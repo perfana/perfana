@@ -3,6 +3,36 @@
 Scope: `docs-user/` (published to docs.perfana.io). Audit date: 2026-12-06.
 This file sits outside `docs/`, so MkDocs does not publish it.
 
+## 0. Status (2026-12-06)
+
+**Phases 0 and 1 are done.** New pages: Quickstart, Troubleshooting, What's new, How a test run
+is analysed, The Performance Analysis card, Set the analysis window, Re-evaluate or re-fetch a
+run, Why a run shows Data Issues, SLO types reference. Rewritten: Define SLOs. Corrected:
+Send your first test run (two-part flow: perfana-cli plus a listener; the INITIALIZING
+status does not exist), the API reference (analysis offsets, build-gate polling), Find and
+filter test runs (batch toolbar), Read a test run, Check SLO results. The PR template has a
+user-guide checkbox.
+
+Corrections to this analysis found while writing:
+- Series grouping rules live in the **Edit dashboard** dialog, not in a configuration tab.
+- The analysis offsets are set **per run** (perfana-cli, `POST /api/test`, the JTL upload),
+  not per workload. The UI can then apply one run's offsets to the whole workload.
+- A run with incomplete data is labelled **Data Issues**; **Invalid** means a pipeline error.
+
+Product defects found and queued as separate tasks (the docs describe today's behaviour and
+say what to update once they are fixed):
+- The system SLO dialog's **Average All Values**, **Use Default If No Data** and **Apply to
+  analysis timerange only** are never saved. Also: a stub **View Details** button, aggregated
+  SLOs that cannot be re-enabled, a misleading helper text, and the Apdex "Too few" tooltip count.
+- A run with only performance-test metrics cannot be force re-fetched from the UI (the docs
+  give the API call). Also: Re-fetch dialog text, a stale sanity-check warning, untitled stage
+  ids, and a dead per-row actions menu.
+
+Open questions for the team:
+- Schema: the listener READMEs default to `public`; confirm that is what "the perfana schema"
+  means, before the load-tool pages (Phase 5) say which schema to configure.
+- Is `x2i` (Gatling/JMeter/k6 logs to InfluxDB) still supported?
+
 ## 1. Where the guide stands
 
 - **37 pages, about 24,500 words, 27 screenshots**, in six sections: Getting started,

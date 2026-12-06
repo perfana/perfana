@@ -21,11 +21,15 @@ Browse all your test runs, narrow the list to the ones you care about, share tha
 
 **Batch actions**
 
-- **Re-evaluate** — re-runs the SLO checks and analysis against the existing collected data.
-- **Re-fetch** — pulls the metrics again from the data sources, then re-evaluates.
-- **Mark as Changepoint** — marks the runs as a permanent performance shift that resets the baseline.
-- **Remove Changepoint** — removes that change point mark.
+The toolbar shows how many runs are selected, and its actions are icons; hover one for its name.
+
+- **Re-evaluate** — checks the SLOs and ADAPT again against the data already stored. It does not collect data or recalculate statistics.
+- **Fetch missing data and re-evaluate** — fills gaps in the collected metrics, then re-evaluates. It cannot force a full re-collection; do that from a single run. See [Re-evaluate or re-fetch a test run](reevaluate-and-refetch.md).
+- **Mark as changepoint** / **Remove changepoint** — only when exactly one run is selected. Marks the run as a permanent performance shift that resets the ADAPT baseline, or removes that mark. The affected runs are re-evaluated.
 - **Delete** — permanently removes the selected runs. You're asked to confirm first.
+- **Clear selection**.
+
+At most 100 runs are processed per action.
 
 **Result**
 You've found the runs you need, optionally shared the view, and run any batch action across your selection.

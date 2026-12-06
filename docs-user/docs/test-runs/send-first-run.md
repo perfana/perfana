@@ -25,19 +25,20 @@ A test run reaches Perfana in two parts. The **run itself** (system, environment
        "systemUnderTest": "checkout-service",
        "testEnvironment": "acceptance",
        "workload": "checkout-load",
-       "testRunId": "checkout-load-2026-06-30-001"
+       "testRunId": "checkout-load-2026-06-30-001",
+       "completed": false
      }'
    ```
 
-   Perfana creates the run with status **INITIALIZING** — along with the system under test, if this is a new name — and starts collecting metrics for the test window.
+   Perfana creates the run, shown as **Running**, along with the system under test if this is a new name, and starts collecting metrics for the test window.
 
 3. **Watch the run appear** on the Test Runs list at `/test-runs`.
    A new row shows up for your run, with its system, environment, and workload.
    ![The Test Runs list showing runs with System, Environment, and Workload columns](../assets/test-runs-list.png)
    *Figure: your run appears in the Test Runs list.*
 
-4. **Let the test finish.** When your tool signals completion (or the test window ends), Perfana runs analysis automatically, including ADAPT regression detection.
-   The run moves out of INITIALIZING and its checks and analysis become available on the run detail page.
+4. **Let the test finish.** When your tool signals completion (call `POST /api/test` again with the same fields and `"completed": true`), Perfana runs analysis automatically, including ADAPT regression detection.
+   The run reads **Completed**, Perfana analyses it, and its checks and ADAPT verdicts appear on the run detail page. See [How a test run is analysed](how-a-run-is-analysed.md).
 
 **Result**
 Your load-test tool now creates a Perfana run on every execution, with metrics collected and analysis run on completion. The first run also creates the system under test, which you can then configure — see [Create a system under test](../configuration/create-system-under-test.md). This call is the building block for a CI performance gate: your pipeline can fail the build when Perfana reports a regression.
@@ -48,7 +49,7 @@ If you want to explore a fully populated run before writing any integration code
 **Troubleshooting**
 - *401 Unauthorized* — the API key is missing, mistyped, or expired. Check the `Authorization: Bearer <key>` header and create a fresh key if needed.
 - *A duplicate system appeared* — `systemUnderTest` is matched by exact name, so a typo creates a second, separate system. Send the same spelling on every run.
-- *The run never leaves INITIALIZING* — your tool never signalled completion and the window has not closed. Confirm your pipeline calls the completion step for the run.
+- *The run stays Running, or turns Stale* — your tool never signalled completion. Call `POST /api/test` again with `"completed": true` (perfana-cli does this when the test ends). A run that Perfana stops hearing from for a few minutes reads **Stale**, and Perfana then closes and analyses it on its own.
 
 **Related**
 - [Create a system under test](../configuration/create-system-under-test.md)

@@ -20,6 +20,14 @@
 
     [:octicons-arrow-right-24: Define SLOs](define-slos.md)
 
+-   :material-table-search:{ .lg .middle } **SLO types reference**
+
+    ---
+
+    Every SLO option, and every result an SLO can show.
+
+    [:octicons-arrow-right-24: SLO types](slo-types.md)
+
 -   :material-view-grid-plus:{ .lg .middle } **Create a profile**
 
     ---

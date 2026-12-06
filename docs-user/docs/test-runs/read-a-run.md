@@ -10,14 +10,14 @@ Open a single test run and find your way around its tabs to understand how the t
    You see the test run detail page with a details card and three tabs.
    ![The test run detail page header with the Results, Root Cause Analysis, and Reporting tabs](../assets/run-detail-top.png)
    *Figure: the test run detail page and its three tabs.*
-2. Read the **details card** for the run's metadata (system, environment, workload, timing). Use it to edit the run's **tags** and **annotations**.
+2. Read the **Test Run Info** card for the run's metadata (system, environment, workload, timing) and its evaluation results. Use it to edit the run's **tags** and **annotations**. A **Data Issues** badge means the run's data was incomplete; see [Why a run shows Data Issues](data-issues.md).
    Your tags and notes are saved to the run for later reference.
-   If a completed run's recorded window is wrong, use **Change start / end time** under Timing Information to correct it. Perfana then re-collects the run's metrics for the new window and analyses it again. See [`PUT /api/test-runs/{id}/time-range`](../api.md) for the rules.
+   Under **Timing Information**, **Change analysis time range** sets the ramp-up and ramp-down to leave out (see [Set the analysis window](analysis-window.md)). If a completed run's recorded window is wrong, use **Change start / end time** to correct it. Perfana then re-collects the run's metrics for the new window and analyses it again. See [`PUT /api/test-runs/{id}/time-range`](../api.md) for the rules.
 3. Open the **Results** tab to review what happened. It groups several sections:
    - **Configuration comparison** — what changed versus a previous run.
    - **Dashboards** — the Grafana dashboards captured for the run.
    - **Anomaly Detection** — the ADAPT regression verdicts.
-   - **Performance Analysis** — per-transaction statistics, including Apdex; drill into tracing or Dynatrace from here.
+   - **Performance Analysis** — per-transaction statistics, including Apdex; drill into tracing or Dynatrace from here. See [The Performance Analysis card](performance-analysis.md).
    - **Service Level Objectives** — the pass/fail checks and metric series.
    - **Deep Links** — shortcuts out to related external tools.
    - **Events** — notable events during the run.
@@ -27,7 +27,7 @@ Open a single test run and find your way around its tabs to understand how the t
    You can investigate the underlying system behaviour for the run.
 5. Open the **Reporting** tab to produce and compare outputs. It offers **Generate Report**, Trends, Compare, and Graphs.
    You can create a shareable report or compare this run against others.
-6. To act on the whole run, open the per-run actions menu. It offers **Re-evaluate**, **Re-fetch**, **Mark as / Remove Changepoint**, **Disable Baseline Mode**, and **Delete**.
+6. To act on the whole run, open the **Actions** menu in the header. It offers **Re-evaluate**, **Re-fetch**, **Mark as Changepoint** (or **Remove Changepoint**), **Disable Baseline Mode** (only for a run in baseline mode), and **Delete**. See [Re-evaluate or re-fetch a test run](reevaluate-and-refetch.md).
    ![The run actions menu showing Re-evaluate, Re-fetch, Mark as Changepoint, and Delete](../assets/run-actions-menu.png)
    *Figure: the run actions menu.*
 
@@ -48,4 +48,5 @@ When the test finishes, the card fetches its final figures once and the live con
 - [Comment on a test run](comments.md)
 - [Check SLO results](slo-check-results.md)
 - [Understand ADAPT verdicts](understand-adapt.md)
+- [How a test run is analysed](how-a-run-is-analysed.md)
 - [Concepts](../concepts.md)

@@ -36,6 +36,46 @@
 
     [:octicons-arrow-right-24: Read a run](read-a-run.md)
 
+-   :material-cog-sync-outline:{ .lg .middle } **How a test run is analysed**
+
+    ---
+
+    From the first request to the verdict, and what to redo after a change.
+
+    [:octicons-arrow-right-24: How it works](how-a-run-is-analysed.md)
+
+-   :material-speedometer:{ .lg .middle } **The Performance Analysis card**
+
+    ---
+
+    Throughput, response times, errors, Apdex and the Top 10 lists.
+
+    [:octicons-arrow-right-24: Read the card](performance-analysis.md)
+
+-   :material-arrow-expand-horizontal:{ .lg .middle } **Set the analysis window**
+
+    ---
+
+    Leave ramp-up and ramp-down out of the results.
+
+    [:octicons-arrow-right-24: Set offsets](analysis-window.md)
+
+-   :material-refresh:{ .lg .middle } **Re-evaluate or re-fetch a run**
+
+    ---
+
+    Analyse a run again after a change or a data gap.
+
+    [:octicons-arrow-right-24: Re-analyse](reevaluate-and-refetch.md)
+
+-   :material-alert-outline:{ .lg .middle } **Why a run shows Data Issues**
+
+    ---
+
+    What each data-quality reason means and how to fix it.
+
+    [:octicons-arrow-right-24: Fix data issues](data-issues.md)
+
 -   :material-comment-text-multiple-outline:{ .lg .middle } **Comment on a test run**
 
     ---

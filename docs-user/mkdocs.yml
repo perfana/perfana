@@ -59,6 +59,11 @@ nav:
       - Upload a JMeter result file: test-runs/upload-jtl.md
       - Find and filter test runs: test-runs/find-and-filter-runs.md
       - Read a test run: test-runs/read-a-run.md
+      - How a test run is analysed: test-runs/how-a-run-is-analysed.md
+      - The Performance Analysis card: test-runs/performance-analysis.md
+      - Set the analysis window: test-runs/analysis-window.md
+      - Re-evaluate or re-fetch a run: test-runs/reevaluate-and-refetch.md
+      - Why a run shows Data Issues: test-runs/data-issues.md
       - Comment on a test run: test-runs/comments.md
       - Check SLO results: test-runs/slo-check-results.md
       - Understand ADAPT verdicts: test-runs/understand-adapt.md
@@ -69,6 +74,7 @@ nav:
       - configuration/index.md
       - Create a system under test: configuration/create-system-under-test.md
       - Define SLOs: configuration/define-slos.md
+      - SLO types reference: configuration/slo-types.md
       - Create a profile: configuration/create-profile.md
       - Configure ADAPT: configuration/adapt-settings.md
       - Set up alert filters: configuration/alert-filters.md
