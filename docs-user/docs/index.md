@@ -73,6 +73,7 @@ verdicts and setting up your whole team.
 
 ## Popular articles
 
+- [Quickstart](getting-started/quickstart.md) — from sign-in to your first judged test run.
 - [Read a test run](test-runs/read-a-run.md) — the core thing you'll do every day.
 - [Understand ADAPT verdicts](test-runs/understand-adapt.md) — why a run got flagged.
 - [Send your first test run](test-runs/send-first-run.md) — get results in from CI.

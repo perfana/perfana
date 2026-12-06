@@ -16,14 +16,14 @@ Open a single test run and find your way around its tabs to understand how the t
 3. Open the **Results** tab to review what happened. It groups several sections:
    - **Configuration comparison** — what changed versus a previous run.
    - **Dashboards** — the Grafana dashboards captured for the run.
-   - **Deep Links** — shortcuts out to related external tools.
+   - **Anomaly Detection** — the ADAPT regression verdicts.
    - **Performance Analysis** — per-transaction statistics, including Apdex; drill into tracing or Dynatrace from here.
    - **Service Level Objectives** — the pass/fail checks and metric series.
-   - **Anomaly Detection** — the ADAPT regression verdicts.
+   - **Deep Links** — shortcuts out to related external tools.
    - **Events** — notable events during the run.
    ![The Results tab cards, including Performance Analysis and Service Level Objectives](../assets/run-performance.png)
    *Figure: the Results tab - overview cards for the run.*
-4. Open the **Root Cause Analysis** tab when you need to dig into why something happened. It has Dynatrace, Distributed Tracing, Pyroscope, and AWR Report cards.
+4. Open the **Root Cause Analysis** tab when you need to dig into why something happened. It has Dynatrace, Distributed Tracing, Pyroscope, Splunk Logs, Loki Logs and AWR Report cards. The AWR Report card is always there, so you can upload an Oracle AWR report; the others appear only when their integration is set up for the system.
    You can investigate the underlying system behaviour for the run.
 5. Open the **Reporting** tab to produce and compare outputs. It offers **Generate Report**, Trends, Compare, and Graphs.
    You can create a shareable report or compare this run against others.

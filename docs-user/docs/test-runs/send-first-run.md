@@ -1,6 +1,9 @@
 # Send your first test run
 
-This lets your load-test tool (Gatling, JMeter, k6, NeoLoad) push results into Perfana automatically, so every run is collected, analysed, and ready to inspect. Do this once to wire up your pipeline; afterwards every test run shows up on its own.
+A test run reaches Perfana in two parts. The **run itself** (system, environment, workload, start and end) is announced to the Perfana API, either by [perfana-cli](https://github.com/perfana/perfana-cli) or by calling `POST /api/test` yourself. The **load-test results** (requests, transactions, errors, virtual users) are written straight into Perfana's database by a listener in your load-test tool: the [JMeter backend listener](https://github.com/perfana/perfana-jmeter-timescaledb) or the [k6 output extension](https://github.com/perfana/perfana-k6-timescaledb). This page shows the API part with a plain `curl` call, so you can see what happens; in a pipeline, perfana-cli makes these calls for you. Do this once to wire up your pipeline; afterwards every test run shows up on its own.
+
+!!! note "Use the same identifiers on both sides"
+    The listener and the API call must name the run the same way: the same test run id, system under test and test environment. Otherwise Perfana cannot match the results to the run.
 
 **Before you start**
 - An **API key** to authenticate the call. See [Create an API key](../administration/api-keys.md).

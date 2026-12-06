@@ -4,6 +4,14 @@
 
 <div class="grid cards" markdown>
 
+-   :material-rocket-launch:{ .lg .middle } **Quickstart**
+
+    ---
+
+    Sign in, send a run from JMeter or k6, read its verdict and add your first SLO.
+
+    [:octicons-arrow-right-24: Start here](quickstart.md)
+
 -   :material-compass:{ .lg .middle } **Navigate Perfana**
 
     ---

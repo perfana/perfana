@@ -48,7 +48,7 @@ This file sits outside `docs/`, so MkDocs does not publish it.
 | **Admin tools**: log viewer, SUT export/import | `/admin/*` | None |
 | **MCP server for AI agents**: setup and tool list | `apps/mcp` | One section in *API keys* |
 | **CI/CD recipes**: GitHub Actions, GitLab, Jenkins; build gate; reports in CI; `additionalSutMonitoring` | — | The API page has the endpoints but no pipeline examples |
-| **Load-tool guides**: JMeter, Gatling, k6 | — | Named once on *Send your first test run* |
+| **Load-tool guides**: JMeter listener, k6 extension, perfana-cli | GitHub: `perfana-jmeter-timescaledb`, `perfana-k6-timescaledb`, `perfana-cli` | Not documented; *Send your first test run* names Gatling and NeoLoad, which have no such integration |
 
 ### B. Pages that exist but are stubs
 
@@ -57,15 +57,16 @@ This file sits outside `docs/`, so MkDocs does not publish it.
   It also skips the options and outcomes users see on screen: per-target vs averaged
   evaluation, match pattern, the Apdex sample floor (**Too few**), **No clear trend**,
   the Enabled flag, and duplicates (Duplicate now creates a disabled copy).
-- **Create a system under test** lists the config tabs but leaves out **Series Grouping**,
-  and the page never says how to add environments or workloads.
+- **Create a system under test** never says how to add environments or workloads, and
+  does not mention that series grouping rules live in the **Edit dashboard** dialog.
 - **Configure ADAPT** (344 words) does not explain baselines, control groups, changepoints
   or baseline mode beyond naming them.
 - **Section index pages** (130–160 words each) and **Teams/Organizations** pages are thin.
 
 ### C. Accuracy and drift
 
-- The SUT tab list is already out of date (Series Grouping is missing).
+- *Read a test run* listed the Root Cause Analysis cards without Splunk Logs and Loki Logs,
+  and its Results-card order did not match the page (fixed in Phase 0).
 - The 27 screenshots predate many cards, such as Graphs presets, the Analyst layout and
   the purged-run banner. Nothing refreshes them.
 - **Nothing ties features to docs.** The repo `CLAUDE.md` says operator-visible changes
@@ -95,7 +96,7 @@ Phases are in priority order. Effort figures are rough writer-days, assuming the
 
 ### Phase 0: Quick wins and guardrails (1–2 days)
 
-1. Fix known drift: add Series Grouping to the SUT tab list, and check every
+1. Fix known drift (the Root Cause Analysis card list on *Read a test run*), and check every
    screen/tab list against the components in `apps/web/app/systems/[id]/config/components`
    and `apps/web/app/test-runs/[id]/components`.
 2. Add **Troubleshooting** (`troubleshooting.md`). Seed it with the user-visible
@@ -116,7 +117,7 @@ Phases are in priority order. Effort figures are rough writer-days, assuming the
 5. **Performance Analysis card** reference page.
 6. **Why a run is invalid**: coverage, sanity checks, and how to fix them.
 
-### Phase 2: Operators, a new *Operate* section (5–6 days)
+### Phase 2: Operators, a new *Operate* section (5–6 days; confirmed in scope: customers self-host)
 
 1. Install with Docker Compose. Source: `docs/reference/Operations/Docker.md`, `Getting Started.md`.
 2. **Configuration reference**: the user-facing environment variables from `CLAUDE.md`,
@@ -151,8 +152,13 @@ Phases are in priority order. Effort figures are rough writer-days, assuming the
 1. CI recipes for GitHub Actions, GitLab CI and Jenkins: send a run, wait, build gate on
    the verdict, and generate/publish a report. Source: `docs/reference/Operations/CI-CD.md`,
    `Features/Reports in CI-CD.md`.
-2. Load-tool pages for JMeter, Gatling and k6, covering whatever clients and plugins exist.
-   **Check what ships before writing.**
+2. Load-tool pages for what ships (confirmed with the team): the **JMeter listener** and the
+   **k6 extension**, which write load-test metrics straight to the `perfana` schema in
+   TimescaleDB, and **perfana-cli**, which orchestrates runs with the Perfana API. All three
+   live in the perfana GitHub organization. Ask the team whether `x2i` (Gatling/JMeter/k6
+   logs to InfluxDB) is still supported before mentioning Gatling; NeoLoad has no integration.
+   Note that both READMEs default `schema` to `public`, while the team says the metrics go to
+   the `perfana` schema: confirm which one Perfana reads, and say so explicitly.
 3. **Use Perfana from an AI agent**: MCP server setup, its tools, and API key scoping.
 4. Extend the API page with `additionalSutMonitoring` and the report endpoints, or link
    to Swagger for the full list.
