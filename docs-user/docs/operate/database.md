@@ -5,7 +5,20 @@ Perfana keeps everything in one PostgreSQL database with the TimescaleDB extensi
 ## Requirements
 
 - **PostgreSQL with TimescaleDB and the TimescaleDB Toolkit.** The `timescale/timescaledb-ha` images have both. The demo stack runs PostgreSQL 18 (`timescale/timescaledb-ha:pg18.6-ts2.30.2`); PostgreSQL 15 is also in use. A data directory does not move between major versions on its own: upgrade it with `pg_upgrade`. Perfana needs these extensions in its database: `timescaledb`, `timescaledb_toolkit` and `uuid-ossp`.
-- **A database and a login role** for Perfana that owns its tables. The migration runner creates the tables, so the role needs to be allowed to create them.
+- **A database and a login role** for Perfana, named `perfana`, that owns the database. Create the three extensions in it as a superuser before the first migration. The role needs:
+    - `CREATEROLE`: the first migration creates two internal roles, `perfana_app` and `perfana_system`, and grants them to `perfana`. The worker, grafana-sync and report service switch to `perfana_system`.
+    - `BYPASSRLS`: the API refuses to start under a role that has neither `BYPASSRLS` nor superuser, because API keys are resolved outside row-level security.
+
+    ```sql
+    CREATE ROLE perfana LOGIN PASSWORD '<password>' CREATEROLE BYPASSRLS;
+    CREATE DATABASE perfana OWNER perfana;
+    \c perfana
+    CREATE EXTENSION IF NOT EXISTS timescaledb;
+    CREATE EXTENSION IF NOT EXISTS timescaledb_toolkit;
+    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+    ```
+
+    If your login role has another name, grant the internal roles to it yourself after the first migration: `GRANT perfana_app, perfana_system TO <role>;`. Otherwise the worker cannot switch roles and fails.
 - **Keycloak can share the server**, in a database of its own (`keycloak`).
 
 ## Settings Perfana needs

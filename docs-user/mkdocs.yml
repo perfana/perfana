@@ -95,7 +95,18 @@ nav:
       - Manage organizations: administration/organizations.md
       - Manage teams: administration/teams.md
       - Review audit logs: administration/audit-logs.md
-      - Set up data retention: administration/data-retention.md
+  - Operate:
+      - operate/index.md
+      - Install Perfana: operate/install.md
+      - Configuration reference: operate/configuration.md
+      - Authentication and users: operate/authentication.md
+      - Database: operate/database.md
+      - Reverse proxy, TLS and OpenShift: operate/network.md
+      - Upgrade Perfana: operate/upgrade.md
+      - Data retention: administration/data-retention.md
+      - Proxy settings: operate/proxy-settings.md
+      - Log viewer: operate/log-viewer.md
+      - System export and import: operate/sut-transfer.md
   - API: api.md
   - Concepts: concepts.md
   - Troubleshooting: troubleshooting.md

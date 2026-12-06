@@ -53,6 +53,14 @@ verdicts and setting up your whole team.
 
     [:octicons-arrow-right-24: Administer Perfana](administration/index.md)
 
+-   :material-server:{ .lg .middle } **Operate**
+
+    ---
+
+    Install, configure, secure and upgrade your own Perfana.
+
+    [:octicons-arrow-right-24: Run Perfana](operate/index.md)
+
 -   :material-api:{ .lg .middle } **API reference**
 
     ---

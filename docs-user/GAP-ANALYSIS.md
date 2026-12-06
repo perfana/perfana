@@ -13,6 +13,19 @@ status does not exist), the API reference (analysis offsets, build-gate polling)
 filter test runs (batch toolbar), Read a test run, Check SLO results. The PR template has a
 user-guide checkbox.
 
+**Phase 2 is done.** New *Operate* section: Install, Configuration reference, Authentication
+and users, Database, Reverse proxy/TLS/OpenShift, Upgrade, Proxy settings, Log viewer, System
+export and import; Data retention moved into it (file path unchanged). Each page was written
+from the code, not from `docs/reference/`, which has drifted: `Environment Variables.md` lists
+names no service reads (`DATABASE_*`, `CORS_ORIGINS`, `HYPERTABLE_SPACE_PARTITIONS`), and
+`CLAUDE.md` has wrong defaults for `API_BODY_LIMIT` (10mb, not 2mb) and
+`NEXT_PUBLIC_USE_KEYCLOAK_AUTH` (false, not true). The configuration page lists the stale names
+under "Settings that do nothing".
+
+Not documented in detail on purpose: the Helm chart at `perfana/helm-charts` (its image tags,
+missing migration job, missing `ENCRYPTION_KEY` and Keycloak defaults do not match the current
+app); the install page only points at it with a checklist.
+
 Corrections to this analysis found while writing:
 - Series grouping rules live in the **Edit dashboard** dialog, not in a configuration tab.
 - The analysis offsets are set **per run** (perfana-cli, `POST /api/test`, the JTL upload),
@@ -27,6 +40,13 @@ say what to update once they are fixed):
 - A run with only performance-test metrics cannot be force re-fetched from the UI (the docs
   give the API call). Also: Re-fetch dialog text, a stale sanity-check warning, untitled stage
   ids, and a dead per-row actions menu.
+
+- Several services ignore or misread deployment settings: `DB_SSL` in grafana-sync, the report
+  service and the migration runner (`require`); `REDIS_PASSWORD` in the report service;
+  `LOG_LEVEL=verbose` crashes the worker; `KEYCLOAK_CLIENT_ID` is required but unused; dead
+  config in all services. The configuration page carries "Known limitations" boxes for them.
+- The Proxy settings page edits the user's first organization's proxy, not the selected one.
+- The `/signup` page posts to an API route that does not exist (not linked when Keycloak is on).
 
 Open questions for the team:
 - ~~Schema~~ Answered: the listeners write to the `public` schema of Perfana's database (their default).
@@ -146,7 +166,7 @@ Phases are in priority order. Effort figures are rough writer-days, assuming the
 5. **Performance Analysis card** reference page.
 6. **Why a run is invalid**: coverage, sanity checks, and how to fix them.
 
-### Phase 2: Operators, a new *Operate* section (5–6 days; confirmed in scope: customers self-host)
+### Phase 2: Operators, a new *Operate* section (done 2026-12-06)
 
 1. Install with Docker Compose. Source: `docs/reference/Operations/Docker.md`, `Getting Started.md`.
 2. **Configuration reference**: the user-facing environment variables from `CLAUDE.md`,

@@ -6,19 +6,21 @@ Most deployments put Perfana behind a reverse proxy or ingress that terminates T
 
 | Who | Setting | Value |
 |---|---|---|
-| API | `FRONTEND_URL` | The address users open in their browser, for example `https://perfana.example.com`. It is the allowed origin for browser requests and live updates, and the host of every link in a Slack, Teams or Mattermost message. |
+| API | `CORS_ALLOWED_ORIGINS` | The address users open in their browser, for example `https://perfana.example.com`. Browser requests and live updates from any other origin are refused. Separate several addresses with commas. |
+| API | `FRONTEND_URL` | The same browser address. It is the host of every link in a Slack, Teams or Mattermost message. |
+| API | `APP_URL` | The same browser address again. It is the host of report share links and of links in reports published to Confluence. |
 | Web | `NEXT_PUBLIC_API_URL` | The API address *as the browser reaches it*, ending in `/api`, for example `https://perfana.example.com/api`. |
 | Web | `NEXT_PUBLIC_KEYCLOAK_URL` | Keycloak's address as the browser reaches it. |
-| API | `KEYCLOAK_URL` | Keycloak's address as the API reaches it. It can be an internal address. |
+| API | `KEYCLOAK_URL` | Keycloak's address as the API reaches it. It can be an internal address. If it differs from the browser address, also set `KEYCLOAK_ACCEPTED_ISSUERS` (see [Authentication and users](authentication.md)). |
 
-The web image reads its `NEXT_PUBLIC_*` settings when the container starts, so one image serves every environment. See the [configuration reference](configuration.md).
+All three API settings default to a `localhost` address, so set them in every deployment. The web image reads its `NEXT_PUBLIC_*` settings when the container starts, so one image serves every environment. See the [configuration reference](configuration.md).
 
 ## What the proxy must let through
 
 - **WebSockets.** Live test-run updates and job progress use Socket.IO on the API, under `/socket.io/`. Forward the `Upgrade` and `Connection` headers, or the pages fall back to slower polling.
 - **Uploads.** JMeter result files can be up to 100 MB and AWR reports up to 50 MB. Raise the proxy's request size limit accordingly (in nginx: `client_max_body_size`).
 - **Long downloads.** The admin log download and the system export stream their file as it is built, with no known size in advance. Turn off response buffering for the API (Perfana sends `X-Accel-Buffering: no`, which nginx honours) and allow a generous read timeout. Only Chrome and Edge save such a stream straight to disk; other browsers hold the whole file in memory first.
-- **Large requests.** The API accepts JSON bodies up to 2 MB (`API_BODY_LIMIT`), which a report preview can need. Do not set the proxy's limit lower.
+- **Large requests.** The API accepts JSON bodies up to 10 MB (`API_BODY_LIMIT`), which a report preview can need. Do not set the proxy's limit lower.
 
 ## Content Security Policy
 
