@@ -51,6 +51,7 @@ nav:
   - Home: index.md
   - Getting started:
       - getting-started/index.md
+      - Quickstart: getting-started/quickstart.md
       - Navigate Perfana: getting-started/navigating.md
   - Test runs:
       - test-runs/index.md
@@ -91,3 +92,5 @@ nav:
       - Set up data retention: administration/data-retention.md
   - API: api.md
   - Concepts: concepts.md
+  - Troubleshooting: troubleshooting.md
+  - What's new: whats-new.md
