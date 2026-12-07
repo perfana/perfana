@@ -156,10 +156,10 @@ describe('ProfileSeriesGroupingSection', () => {
     renderSection();
     const row = await screen.findByTestId('profile-series-grouping-rule-row');
 
-    await user.click(within(row).getByRole('switch'));
+    await user.click(within(row).getByRole('switch', { name: /^Enabled: / }));
 
     expect(mockUpdate).toHaveBeenCalledWith('p-1', 'pd-1', 'pr-1', { enabled: false });
-    await waitFor(() => expect(within(row).getByRole('switch')).not.toBeChecked());
+    await waitFor(() => expect(within(row).getByRole('switch', { name: /^Enabled: / })).not.toBeChecked());
     expect(mockList).toHaveBeenCalledTimes(1);
   });
 

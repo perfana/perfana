@@ -189,7 +189,7 @@ export default function SeriesGroupingRulesSection({
                           title={
                             rule.updatedBy
                               ? 'Created by a profile and edited here since, so profile changes no longer reach it.'
-                              : 'Created by a profile and kept in step with it. Editing it here detaches it from the profile. Deleting it brings it back on the next run; disable it instead.'
+                              : 'Created by a profile and kept in step with it. Any change here, switching it off included, detaches it from the profile for good. Deleting it brings it back on the next run, so switch it off to keep it off on this system.'
                           }
                         >
                           <Typography
@@ -225,7 +225,7 @@ export default function SeriesGroupingRulesSection({
                         checked={rule.enabled}
                         disabled={togglingId === rule.id}
                         onChange={() => void toggleEnabled(rule)}
-                        inputProps={{ 'aria-label': `Enabled: ${presetLabel(rule.preset)}` }}
+                        slotProps={{ input: { 'aria-label': `Enabled: ${presetLabel(rule.preset)}` } }}
                       />
                     </TableCell>
                     <TableCell align="right">

@@ -234,7 +234,7 @@ export default function ProfileSeriesGroupingSection({
                     checked={rule.enabled}
                     disabled={busy}
                     onChange={() => void toggleEnabled(rule)}
-                    inputProps={{ 'aria-label': `Enabled: ${presetLabel(rule.preset)}` }}
+                    slotProps={{ input: { 'aria-label': `Enabled: ${presetLabel(rule.preset)}` } }}
                   />
                 </TableCell>
                 <TableCell align="right">
