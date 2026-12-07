@@ -123,7 +123,14 @@ nav:
       - Proxy settings: operate/proxy-settings.md
       - Log viewer: operate/log-viewer.md
       - System export and import: operate/sut-transfer.md
-  - API: api.md
+  - Automation:
+      - automation/index.md
+      - Run Perfana from a CI pipeline: automation/ci-recipes.md
+      - Orchestrate runs with perfana-cli: automation/perfana-cli.md
+      - Send JMeter results: automation/jmeter-listener.md
+      - Send k6 results: automation/k6-extension.md
+      - Use Perfana from an AI agent: automation/ai-agents.md
+      - API reference: api.md
   - Concepts: concepts.md
   - Troubleshooting: troubleshooting.md
   - What's new: whats-new.md

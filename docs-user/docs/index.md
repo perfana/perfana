@@ -61,13 +61,13 @@ verdicts and setting up your whole team.
 
     [:octicons-arrow-right-24: Run Perfana](operate/index.md)
 
--   :material-api:{ .lg .middle } **API reference**
+-   :material-api:{ .lg .middle } **Automation**
 
     ---
 
-    Endpoints for your load-test tool and CI pipeline.
+    CI gates, perfana-cli, the JMeter and k6 listeners, AI agents and the API.
 
-    [:octicons-arrow-right-24: Use the API](api.md)
+    [:octicons-arrow-right-24: Automate Perfana](automation/index.md)
 
 -   :material-book-open-variant:{ .lg .middle } **Concepts**
 
@@ -85,5 +85,6 @@ verdicts and setting up your whole team.
 - [Read a test run](test-runs/read-a-run.md) — the core thing you'll do every day.
 - [Understand ADAPT verdicts](test-runs/understand-adapt.md) — why a run got flagged.
 - [Send your first test run](test-runs/send-first-run.md) — get results in from CI.
+- [Run Perfana from a CI pipeline](automation/ci-recipes.md) — fail the build on a regression.
 - [Create an API key](administration/api-keys.md) — give a pipeline programmatic access.
 - [Compare test runs](test-runs/compare-runs.md) — see what changed between runs.

@@ -3,7 +3,7 @@
 Scope: `docs-user/` (published to docs.perfana.io). Audit date: 2026-12-06.
 This file sits outside `docs/`, so MkDocs does not publish it.
 
-## 0. Status (2026-12-06)
+## 0. Status (2026-12-07)
 
 **Phases 0 and 1 are done.** New pages: Quickstart, Troubleshooting, What's new, How a test run
 is analysed, The Performance Analysis card, Set the analysis window, Re-evaluate or re-fetch a
@@ -46,6 +46,33 @@ whole history; the Dashboards card links to live dashboards, it captures nothing
 filters match text, not regular expressions. Defects were queued as tasks, among them several
 root-cause endpoints that skip the organization check.
 
+**Phase 5 is done.** New *Automation* section: Run Perfana from a CI pipeline (GitHub Actions,
+GitLab CI, Jenkins with perfana-cli, plus a stand-alone API gate script and report
+generate/download/share/Confluence), Orchestrate runs with perfana-cli (v0.11.0), Send JMeter
+results (listener v1.8.2), Send k6 results (extension v0.1.0) and Use Perfana from an AI agent (MCP
+server). The API reference moved under it and was corrected against the code: `POST /api/test`
+answers 201, `duration` is the planned length, `start`/`end` refuse UTC offsets, the completion
+call clears `annotations`, `CIBuildResultsUrl` and `variables` when left out, a run goes Stale
+after 2 minutes without a call, the build-gate fields are snake_case, and a gate must accept
+`NOT_CONFIGURED` / `ERROR` for the SLO checks or it hangs on a run without SLOs. Added
+`additionalSutMonitoring`, events and the report endpoints.
+
+Defects found in Phase 5 (described as today's behaviour in the docs):
+- `GET /api/test-runs/{id}/check-results` has no organization check (cross-tenant read);
+  `GET /api/data/jobs/:jobId/status` and `POST /api/events`' `organizationId` are unchecked too.
+- `POST /api/test` stores neither `deepLinks` nor `abortMessage`; the completion call wipes
+  `annotations`, `CIBuildResultsUrl` and `variables`; test run ids containing words like
+  `update` or `exec` are refused, which `/api/init` can generate.
+- A checks-only re-evaluate drops ADAPT's verdict from `consolidated_result`; worker status
+  updates are keyed on the human test run id alone.
+- A failed PDF makes the report's HTML undownloadable.
+- perfana-cli: `init` writes a file `run start` cannot read; an unjudged SLO (NULL) fails the
+  build; a missing verdict passes it; mTLS takes PEM text, not paths; `run stop` and `--deeplink`
+  do nothing; the config file lookup differs between `run start` and `validate`.
+- k6 extension: `batchSize` is ignored; the `--out` argument is split on commas.
+- JMeter listener: numeric parameters are not trimmed.
+- `@perfana/mcp` on npm is 0.1.1, without the comment and investigation tools.
+
 Not documented in detail on purpose: the Helm chart at `perfana/helm-charts` (its image tags,
 missing migration job, missing `ENCRYPTION_KEY` and Keycloak defaults do not match the current
 app); the install page only points at it with a checklist.
@@ -74,7 +101,11 @@ say what to update once they are fixed):
 
 Open questions for the team:
 - ~~Schema~~ Answered: the listeners write to the `public` schema of Perfana's database (their default).
-- Is `x2i` (Gatling/JMeter/k6 logs to InfluxDB) still supported?
+- Is `x2i` (Gatling/JMeter/k6 logs to InfluxDB) still supported? No code for it exists in the
+  repos checked; Gatling appears only as a demo container and as Grafana/InfluxDB dashboards.
+  The Automation pages do not mention Gatling until this is answered.
+- Should there be a dedicated least-privilege database role for listeners? The JMeter page
+  proposes `INSERT` grants on the five tables, derived from the SQL, not tested.
 
 ## 1. Where the guide stands
 
@@ -220,7 +251,7 @@ Phases are in priority order. Effort figures are rough writer-days, assuming the
 4. Split `comments.md` into *Comment on a run*, *Write an investigation*,
    *Mark a chart*, and *Comments from AI agents*.
 
-### Phase 5: Automation (3–4 days)
+### Phase 5: Automation (done 2026-12-07)
 
 1. CI recipes for GitHub Actions, GitLab CI and Jenkins: send a run, wait, build gate on
    the verdict, and generate/publish a report. Source: `docs/reference/Operations/CI-CD.md`,

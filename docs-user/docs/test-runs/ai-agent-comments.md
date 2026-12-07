@@ -17,12 +17,12 @@ The Perfana MCP server gives an agent these tools:
 | `get_test_run_comments` | Read a run's comments |
 | `add_test_run_comment` | Start a thread (needs **Allow writing comments**) |
 | `reply_to_test_run_comment` | Reply to a thread (needs **Allow writing comments**) |
-| `update_test_run_comment` | Edit one of its own comments |
+| `update_test_run_comment` | Edit one of its own comments (needs **Allow writing comments**) |
 | `get_analysis_stories`, `get_analysis_story` | Read investigations |
-| `create_analysis_story` | Create an investigation draft and return a link to it |
-| `update_analysis_story` | Change its own draft's title, conclusion and steps |
+| `create_analysis_story` | Create an investigation draft and return a link to it (needs **Allow writing comments**) |
+| `update_analysis_story` | Change its own draft's title, conclusion and steps (needs **Allow writing comments**) |
 
-There is no tool to delete or to publish.
+There is no tool to delete or to publish. The npm release 0.1.1 of the MCP server does not have these tools yet; see [Use Perfana from an AI agent](../automation/ai-agents.md) for setup.
 
 ## Review an agent's investigation
 
