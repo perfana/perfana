@@ -60,8 +60,10 @@ At each release:
 `scripts/screenshots.mjs` signs in to a running stack and retakes every image in `docs/assets`. Start the **perfana-demo** stack and seed it (`npm run seed`), then from the repository root:
 
 ```bash
-PERFANA_WEB=http://localhost:4000 PERFANA_USER=<demo user> PERFANA_PASSWORD=<demo password> PERFANA_RUN=<a completed run id> PERFANA_SYSTEM=<its system uuid> node docs-user/scripts/screenshots.mjs
+PERFANA_WEB=http://localhost:4000 PERFANA_USER=<demo user> PERFANA_PASSWORD=<demo password> PERFANA_RUN=<a completed run id> PERFANA_SYSTEM=<its system uuid> PERFANA_ORG=<its organization uuid> node docs-user/scripts/screenshots.mjs
 ```
+
+`PERFANA_ORG` matters for an admin, who starts with no organization selected and would photograph "Select an organization" on every list page. The script launches Playwright's own Chromium; to use a Chrome you already have instead, such as Vibium's, set `PERFANA_CHROME` to its binary (`vibium paths` prints it).
 
 Pass image names (`node docs-user/scripts/screenshots.mjs teams settings`) to retake only those. A shot that fails is reported and the others still run. The script proves the page rendered, not that the picture matches its caption: look at every changed image before you commit it. A new image needs an entry in the script's `SHOTS` list; the unused-image check fails on an image no page uses.
 

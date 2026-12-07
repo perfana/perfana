@@ -2,7 +2,7 @@
 // Retakes the user guide's screenshots against a running Perfana stack.
 //
 //   PERFANA_WEB=http://localhost:4000 PERFANA_USER=... PERFANA_PASSWORD=... \
-//   PERFANA_RUN=<test run id> PERFANA_SYSTEM=<system uuid> \
+//   PERFANA_RUN=<test run id> PERFANA_SYSTEM=<system uuid> PERFANA_ORG=<its org uuid> \
 //   node docs-user/scripts/screenshots.mjs [name ...]
 //
 // Run from the repository root, against the perfana-demo stack (seeded with
@@ -22,6 +22,7 @@ const USER = process.env.PERFANA_USER;
 const PASSWORD = process.env.PERFANA_PASSWORD;
 const RUN = process.env.PERFANA_RUN;        // a completed run with SLOs and ADAPT results
 const SYSTEM = process.env.PERFANA_SYSTEM;  // the system that run belongs to (uuid)
+const ORG = process.env.PERFANA_ORG;        // that system's organization (uuid); an admin has none selected otherwise
 const ASSETS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'assets');
 
 if (!USER || !PASSWORD) {
@@ -31,6 +32,8 @@ if (!USER || !PASSWORD) {
 
 const button = (name) => async (page) => page.getByRole('button', { name }).first().click();
 const tab = (name) => async (page) => page.getByRole('tab', { name }).first().click();
+// A Results card opens below the grid when its title is clicked. Its title text also sits in a hidden caption, so match the heading.
+const card = (name) => async (page) => page.getByRole('heading', { name }).first().click();
 
 // One entry per image in docs/assets. `path` is opened, `wait` is text that
 // proves the page rendered, `act` runs before the picture is taken, and
@@ -39,11 +42,11 @@ const SHOTS = [
   { name: 'home', path: '/', wait: 'Test Runs' },
   { name: 'test-runs-list', path: '/test-runs', wait: 'Workload' },
   { name: 'upload-jtl-dialog', path: '/test-runs', wait: 'Workload', act: button(/upload jtl/i), dialog: true },
-  { name: 'run-detail-top', path: `/test-runs/${RUN}`, wait: 'Root Cause Analysis', needs: RUN, clip: 'header' },
+  { name: 'run-detail-top', path: `/test-runs/${RUN}`, wait: 'Root Cause Analysis', needs: RUN, clip: { x: 280, y: 0, width: 1160, height: 200 } },
   { name: 'run-performance', path: `/test-runs/${RUN}`, wait: 'Performance Analysis', needs: RUN },
-  { name: 'run-slo', path: `/test-runs/${RUN}`, wait: 'Service Level Objectives', needs: RUN, scrollTo: 'Service Level Objectives' },
+  { name: 'run-slo', path: `/test-runs/${RUN}`, wait: 'Root Cause Analysis', needs: RUN, act: card(/service level objectives/i), settle: 'Requirement', scrollEnd: true },
   { name: 'run-actions-menu', path: `/test-runs/${RUN}`, wait: 'Root Cause Analysis', needs: RUN, act: button(/^actions$/i), menu: true },
-  { name: 'run-adapt', path: `/test-runs/${RUN}`, wait: 'Anomaly Detection', needs: RUN, scrollTo: 'Anomaly Detection' },
+  { name: 'run-adapt', path: `/test-runs/${RUN}`, wait: 'Root Cause Analysis', needs: RUN, act: card(/anomaly detection/i), settle: 'Click to collapse', scrollTo: 'Click to collapse' },
   { name: 'run-rca', path: `/test-runs/${RUN}`, wait: 'Root Cause Analysis', needs: RUN, act: tab(/root cause analysis/i) },
   { name: 'run-reporting', path: `/test-runs/${RUN}`, wait: 'Reporting', needs: RUN, act: tab(/^reporting$/i), settle: 'Reports' },
   { name: 'systems', path: '/systems', wait: 'Edit Config' },
@@ -60,9 +63,9 @@ const SHOTS = [
   { name: 'organizations', path: '/settings/organizations', wait: 'Organizations' },
   { name: 'teams', path: '/settings/teams', wait: 'Teams' },
   { name: 'audit-logs', path: '/audit-logs', wait: 'Audit' },
-  // Open the first row of a list for the detail pages.
-  { name: 'profile-detail', path: '/settings/profiles', wait: 'Profiles', act: async (p) => p.locator('table tbody tr').first().click(), settle: 'Dashboards' },
-  { name: 'org-detail', path: '/settings/organizations', wait: 'Organizations', act: async (p) => p.locator('table tbody tr').first().click(), settle: 'Members' },
+  // The "All runs in …" rows lead to ADAPT templates, not to a profile.
+  { name: 'profile-detail', path: '/settings/profiles', wait: 'Profiles', act: async (p) => p.locator('table tbody tr').filter({ hasNotText: /^All runs/ }).first().click(), settle: 'Deep Links' },
+  { name: 'org-detail', path: `/settings/organizations/${ORG}`, wait: 'Members', needs: ORG },
 ];
 
 async function signIn(page) {
@@ -74,6 +77,8 @@ async function signIn(page) {
   await page.click('input[name="login"]');
   await page.waitForURL((url) => url.href.startsWith(WEB), { timeout: 30000 });
   await page.getByText('Test Runs').first().waitFor({ timeout: 30000 });
+  // Without a selected organization the list pages show "Select an organization".
+  if (ORG) await page.evaluate((id) => localStorage.setItem('perfana_selected_organization_id', id), ORG);
 }
 
 async function take(page, shot) {
@@ -85,10 +90,14 @@ async function take(page, shot) {
   if (shot.scrollTo) await page.getByText(shot.scrollTo).first().scrollIntoViewIfNeeded();
   await page.waitForLoadState('networkidle').catch(() => {});
   await page.waitForTimeout(800); // let charts and transitions finish
+  if (shot.scrollEnd) { // the page grows as the card loads, so scroll only once it has settled
+    await page.locator('main').first().evaluate((m) => m.scrollTo(0, m.scrollHeight));
+    await page.waitForTimeout(500);
+  }
   const file = path.join(ASSETS, `${shot.name}.png`);
   if (shot.dialog) return page.getByRole('dialog').first().screenshot({ path: file });
   if (shot.menu) return page.getByRole('menu').first().screenshot({ path: file });
-  if (shot.clip) return page.locator(shot.clip).first().screenshot({ path: file });
+  if (shot.clip) return page.screenshot({ path: file, clip: shot.clip }); // breadcrumb and tabs, right of the sidebar
   return page.screenshot({ path: file });
 }
 
@@ -99,7 +108,8 @@ if (unknown.length) {
   process.exit(2);
 }
 
-const browser = await chromium.launch();
+// PERFANA_CHROME: any Chrome binary, e.g. Vibium's (`vibium paths`), instead of Playwright's own download.
+const browser = await chromium.launch({ executablePath: process.env.PERFANA_CHROME || undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 const page = await context.newPage();
 let failed = 0;
@@ -114,7 +124,7 @@ try {
   for (const shot of SHOTS) {
     if (only.size && !only.has(shot.name)) continue;
     if ('needs' in shot && !shot.needs) {
-      console.log(`skip  ${shot.name} (set PERFANA_RUN / PERFANA_SYSTEM)`);
+      console.log(`skip  ${shot.name} (set PERFANA_RUN / PERFANA_SYSTEM / PERFANA_ORG)`);
       continue;
     }
     try {
