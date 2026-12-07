@@ -52,7 +52,8 @@ export interface AnomalyDetectionTableProps {
   showConfigForm?: Record<string, boolean>;
   configFormData?: Record<string, unknown>;
   onConfigFormToggle?: (rowKey: string) => void;
-  onConfigSave?: (rowKey: string, data: unknown, scope: ConfigScope) => Promise<void>;
+  onConfigSave?: (rowKey: string, data: unknown, scope: ConfigScope) => Promise<string | void>;
+  onConfigRevert?: (rowKey: string, scope: 'metric' | 'panel') => Promise<void>;
 
   // Re-analysis functionality
   onRefreshAnomalyData?: () => void;

@@ -58,6 +58,7 @@ export function AnomalyTabContent({
   configFormData,
   onConfigFormToggle,
   onConfigSave,
+  onConfigRevert,
   onRefreshAnomalyData,
   onDeleteAnomaly,
   hasDistributedTracing,
@@ -153,6 +154,7 @@ export function AnomalyTabContent({
         configFormData={configFormData}
         onConfigFormToggle={onConfigFormToggle}
         onConfigSave={onConfigSave}
+        onConfigRevert={onConfigRevert}
         onRefreshAnomalyData={onRefreshAnomalyData}
         onDeleteAnomaly={onDeleteAnomaly}
         hasDistributedTracing={hasDistributedTracing}

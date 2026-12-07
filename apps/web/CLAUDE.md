@@ -981,8 +981,8 @@ collection, `toDto` strips the profile on the way out, and a copy POSTs the same
 A template's meaning is which fields it names: a named field is forced onto every panel the template
 reaches, an absent one keeps each panel's own value. Three rules:
 
-- **Do not swap in `MetricConfigForm`.** It writes every field on every save and has no "no direction",
-  so every template saved through it would force every field. Only the option lists are shared, from
+- **Do not swap in `MetricConfigForm`.** It writes every field on every save, so every template saved
+  through it would force every field. Only the option lists are shared, from
   `@/lib/compare-config-options`, which both import; add a classification or aggregation there.
 - **`null` is a value only for `higherIsBetter` and `absThreshold`.** Every other field is omitted, never
   sent as `null`: the API holds a definition to the YAML file's rules, and `dashboardUid: null` is an
@@ -990,6 +990,32 @@ reaches, an absent one keeps each panel's own value. Three rules:
 - **An untouched number is sent back as stored.** The percentage is shown as a percent and stored as a
   fraction; re-deriving the stored value from the displayed text would rewrite a provisioned
   `0.1234567890123456` on a copy. `toDefinition` keeps the original while the text is unchanged.
+
+### The row settings form opens on what ADAPT used, and its percentage is required
+
+`MetricConfigForm` on an anomaly row (v0.2.97.138) is prefilled by `buildFormConfig`
+(`anomaly-detection/components/utils/metric-config-prefill.ts`) from the drawer's `compare_config`, which
+is the config the result was computed with, the worker default included. Five rules, each failing silently:
+
+- **The fallback is `ADAPT_DEFAULT_CONFIG`** (`lib/compare-config-options.ts`), the worker's
+  `DEFAULT_COMPARE_CONFIG` with the percentage as a percent. `__tests__/lib/compare-config-options.test.ts`
+  reads the worker file and fails when the two drift. Mean in the fallback made a first save switch a
+  metric's aggregation the user never touched.
+- **The percentage is required, not nullable.** A stored `null` does not mean "default": it turns the
+  percentage check off, and a full label (regression) needs that check, so the series can never fail a run.
+  `0` is allowed and means the verdict rests on IQR and absolute. The hook refuses a non-finite value too.
+- **Direction is three-valued.** `directionOf` / `higherIsBetterOf` map `null` to *No direction*;
+  reading `null` as false gave every saved metric "lower is better".
+- **The nested `thresholds.percentageThreshold` is always a fraction.** Only legacy flat keys keep the
+  `< 1` heuristic, which read a stored `1` (100%) as 1%.
+- **`minSampleCount` must round-trip.** The form had no field for it, so a save dropped the `1` the
+  perf-test scenario panels need and they went back to incomparable.
+
+`handleConfigSave` returns a summary and throws on failure; `handleConfigSaveDialogChoice` shows the one
+toast and does not start a re-analysis after a failed save. **Revert to template / defaults** calls
+`handleConfigRevert`, which GETs the row and checks its `metricName` matches the scope before the DELETE,
+because the GET answers a series lookup with the panel's row. The delete marks results stale in the API
+(`deleteDsCompareConfig`); an INSERT does it through `trigger_mark_stale_on_config_update` since migration 1848.
 
 ### "Save as template" on the anomaly card builds a definition, it does not save the row
 

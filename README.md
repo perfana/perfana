@@ -11,7 +11,7 @@ Open-source performance analysis platform. Ingest load test results, collect met
 - **SLO compliance** — Define and track service level objectives with configurable thresholds
 - **Run comparison** — Time series comparison between test runs
 - **Multi-source metrics** — Grafana, Dynatrace, InfluxDB, Prometheus, and more
-- **Load test support** — Gatling, JMeter, k6, Neoload
+- **Load test support** — JMeter and k6, through listeners that write to Perfana's database
 - **Distributed tracing** — Tempo and Jaeger integration
 - **Profiling** — Pyroscope integration for continuous profiling
 - **Automated report generation** — Generate performance reports automatically

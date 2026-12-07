@@ -1,0 +1,4 @@
+# Build dependencies for the user guide. Pinned so a local build and the
+# Pages build in .github/workflows/docs.yml produce the same site.
+mkdocs==1.6.1
+mkdocs-material==9.8.2

@@ -45,9 +45,9 @@ A run reaches Perfana in two parts: **perfana-cli** tells the Perfana API that a
     - **JMeter**: install the [perfana-jmeter-timescaledb](https://github.com/perfana/perfana-jmeter-timescaledb) backend listener and set its connection and test-identification parameters.
     - **k6**: build k6 with the [perfana-k6-timescaledb](https://github.com/perfana/perfana-k6-timescaledb) output extension and run with `--out perfana-timescaledb=...`.
 
-    Point the listener at Perfana's database and leave its schema at the default, `public`. Set its `systemUnderTest` and `testEnvironment` to the same values as in `perfana.yaml`, and its `runId` to the run's test run id.
+    Point the listener at Perfana's database and leave its schema at the default, `public`. Set its `systemUnderTest` and `testEnvironment` to the same values as in `perfana.yaml`, and its `runId` to the run's test run id. perfana-cli generates that id when the run starts, so let perfana-cli start the load test and pass the id along; see [How the load test learns the run id](../automation/perfana-cli.md#how-the-load-test-learns-the-run-id).
 
-4. **Start the run** with `perfana-cli run start` (with `PERFANA_API_KEY` set to your token), then start the load test. The run stops when its duration ends, or when you stop perfana-cli.
+4. **Start the run** with `perfana-cli run start --config perfana.yaml` (with `PERFANA_API_KEY` set to your token). perfana-cli starts the load test through a `command` event in `perfana.yaml` ([Events](../automation/perfana-cli.md#events)). The run ends when the load test ends or its duration elapses, or when you stop perfana-cli.
 
 !!! tip "Just exploring?"
     You can announce a run with a single `curl` call instead of perfana-cli. See [Send your first test run](../test-runs/send-first-run.md).

@@ -1,0 +1,90 @@
+# Where each part of the web app is documented.
+#
+# scripts/coverage_audit.py discovers the app's pages, test-run cards, system
+# configuration sections and integrations from apps/web, and fails when one is
+# missing here, when a page or anchor named here does not exist, or when an
+# entry here no longer matches anything in the app.
+#
+# Each value is a page under docs/ (optionally with #anchor), or
+# "skip: <reason>" for something users never see on its own, or
+# "gap: <what is missing>" for a known hole in the guide: reported on every
+# run, but does not fail it.
+# When you add a page, card or section to the app, add it here with the page
+# that documents it. Adding it with a skip because no page exists yet hides the
+# gap: write the page, or leave the entry out and let the audit fail.
+
+routes:
+  /: getting-started/navigating.md
+  /admin/logs: operate/log-viewer.md
+  /admin/sut-import: operate/sut-transfer.md
+  /audit-logs: administration/audit-logs.md
+  /integrations: integrations/index.md
+  /reports/share/[shareId]: test-runs/generate-report.md
+  /settings: administration/api-keys.md
+  /settings/alert-filters: configuration/alert-filters.md
+  /settings/organizations: administration/organizations.md
+  /settings/organizations/[id]: administration/organizations.md
+  /settings/profiles: configuration/create-profile.md
+  /settings/profiles/[id]: configuration/create-profile.md
+  /settings/profiles/adapt-templates: configuration/tune-adapt.md#adapt-templates
+  /settings/proxy: operate/proxy-settings.md
+  /settings/teams: administration/teams.md
+  /settings/teams/[id]: administration/teams.md
+  /signin: operate/authentication.md
+  /signup: "skip: not linked when Keycloak sign-in is on, which is every supported deployment"
+  /systems: configuration/create-system-under-test.md
+  /systems/[id]/config: configuration/create-system-under-test.md#find-a-system-and-open-its-configuration
+  /test-runs: test-runs/find-and-filter-runs.md
+  /test-runs/[id]: test-runs/read-a-run.md
+
+# Folders under apps/web/app/test-runs/[id]/components
+cards:
+  anomaly-detection: test-runs/understand-adapt.md
+  awr: test-runs/awr-reports.md
+  comments: test-runs/comments.md
+  compare: test-runs/compare-runs.md
+  configuration-comparison: test-runs/results-cards.md
+  dashboards: test-runs/results-cards.md
+  deep-links: test-runs/results-cards.md
+  distributed-tracing: test-runs/tracing-card.md
+  dynatrace: test-runs/dynatrace-card.md
+  events: test-runs/results-cards.md#events
+  graphs: test-runs/graphs.md
+  header: test-runs/read-a-run.md
+  loki: integrations/connect-loki.md#result
+  performance-analysis: test-runs/performance-analysis.md
+  pyroscope: test-runs/pyroscope-card.md
+  reporting: test-runs/generate-report.md
+  service-level-objectives: test-runs/slo-check-results.md
+  shared: "skip: building blocks shared by the cards, not a card"
+  splunk: integrations/connect-splunk.md#result
+  stories: test-runs/investigations.md
+  test-run-details: test-runs/read-a-run.md
+  trends: test-runs/trends.md
+
+# *Section.tsx under apps/web/app/systems/[id]/config/components
+config_sections:
+  AdaptSettingsSection: configuration/adapt-settings.md
+  ConfluenceSection: integrations/connect-confluence.md#publish-a-systems-reports-under-its-own-page
+  DashboardSection: configuration/grafana-dashboards.md
+  DeepLinksSection: configuration/deep-links.md
+  DistributedTracingSection: integrations/connect-tracing.md
+  DynatraceDeeplinkSection: configuration/dynatrace-mapping.md
+  DynatraceSection: configuration/dynatrace-mapping.md
+  LokiSection: integrations/connect-loki.md#choose-log-streams-and-panels-for-a-system
+  NotificationsSection: configuration/notifications.md
+  PyroscopeSection: integrations/connect-pyroscope.md
+  ReportingTemplatesSection: configuration/reporting-templates.md
+  SeriesGroupingRulesSection: configuration/series-grouping.md
+  SLOSection: configuration/define-slos.md
+  SplunkSection: integrations/connect-splunk.md#choose-log-sources-and-panels-for-a-system
+
+# *Integration.tsx and *Dialogs.tsx under apps/web/app/integrations/components
+integrations:
+  Confluence: integrations/connect-confluence.md
+  Dynatrace: integrations/connect-dynatrace.md
+  Grafana: integrations/connect-grafana.md
+  Loki: integrations/connect-loki.md
+  Pyroscope: integrations/connect-pyroscope.md
+  Splunk: integrations/connect-splunk.md
+  Tracing: integrations/connect-tracing.md

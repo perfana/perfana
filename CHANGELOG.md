@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.138] - 2026-12-07
+
+### Added
+- **A metric's ADAPT settings can be reverted.** The settings form on an Anomaly Detection row has **Revert to template / defaults**, which removes the settings saved for that series or panel. The metric goes back to the panel's settings or the defaults, its results are marked outdated, and a matching ADAPT template applies again on the next completed run.
+- **Minimum samples on the settings form.** It sets the fewest data points a series needs before ADAPT compares it; empty keeps the deployment default.
+- **No direction on the settings form.** **Direction** offers Lower is better, Higher is better and No direction (informational, never fails a run), where the old switch could only save one of the first two.
+
+### Fixed
+- **An empty percentage threshold is no longer saved as 0%.** The field is required (0 or more). Settings saved empty before this version show 0%.
+- **The settings form opens on what ADAPT used.** A metric with no settings of its own opens on ADAPT's defaults (median, 15%, IQR 2, no direction) instead of Mean, and a stored 100% no longer reads as 1%.
+- **Saving the settings form no longer drops a stored minimum sample count**, which put the performance-test Error Count and Active Threads panels back to incomparable.
+- **The first save of a metric's settings marks its results outdated**, and so does a later edit of settings saved by hand, which the stale check missed because it compared against a hash nothing wrote (migration 1848). Settings stored for every environment now mark results in every environment.
+- **One message per save.** It says what was re-analysed; a failed save no longer starts a re-analysis.
+- **"Update analysis for all test runs" describes what it does:** it re-analyses every finished run of the workload since the latest changepoint, or every finished run if there is none.
 ## [0.2.97.137] - 2026-12-07
 
 ### Security

@@ -98,7 +98,8 @@ export default function ConfigSaveDialog({
                   Update analysis for all test runs
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Re-analyze all test runs up to the latest identified change point with the new configuration.
+                  Re-analyze every finished test run of this workload since the latest identified change point
+                  with the new configuration. Without a change point, every finished test run of this workload.
                 </Typography>
               </Box>
             }

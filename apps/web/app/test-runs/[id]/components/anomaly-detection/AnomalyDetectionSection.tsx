@@ -105,6 +105,7 @@ export default function AnomalyDetectionSection({
     handleDrawerToggle,
     handleConfigFormToggle,
     handleConfigSave,
+    handleConfigRevert,
     handleDeleteAnomaly,
     handleAcceptResults,
     handleDenyResults,
@@ -187,6 +188,7 @@ export default function AnomalyDetectionSection({
       onConfigSave={(rowKey, data, scope) =>
         handleConfigSave(rowKey, data as ConfigFormData, scope)
       }
+      onConfigRevert={handleConfigRevert}
       onAcceptResults={handleAcceptResults}
       onDenyResults={handleDenyResults}
       updateAdaptConfig={updateAdaptConfig}

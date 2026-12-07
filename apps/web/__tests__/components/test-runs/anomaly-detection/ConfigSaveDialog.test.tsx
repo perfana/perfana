@@ -172,7 +172,7 @@ describe('ConfigSaveDialog', () => {
         />
       );
 
-      expect(screen.getByText(/Re-analyze all test runs up to the latest identified change point/)).toBeInTheDocument();
+      expect(screen.getByText(/since the latest identified change point/)).toBeInTheDocument();
     });
 
     it('should display all three option titles', () => {

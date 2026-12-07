@@ -14,7 +14,7 @@ Without offsets, the minutes in which users log in and load builds up drag the a
 The offsets travel with each test run, so set them where you start your tests:
 
 - **perfana-cli**: `analysisStartOffset` under `test` in `perfana.yaml`, or the `--analysisStartOffset` and `--analysisEndOffset` flags of `perfana-cli run start`. Values are ISO-8601 durations such as `PT5M`. perfana-cli uses `PT5M` as the start offset unless you set one.
-- **The API**: `analysisStartOffset` and `analysisEndOffset` on `POST /api/test`, in whole seconds, at most 86400 (one day). See the [API reference](../api.md#post-apitest-create-update-complete-or-abort-a-run).
+- **The API**: `analysisStartOffset` and `analysisEndOffset` on `POST /api/test`, in whole seconds, at most 86400 (one day). See the [API reference](../api.md#post-apitest-create-keep-alive-complete-or-abort-a-run).
 - **JMeter upload**: the upload dialog's **Analysis start offset (seconds)** field. An upload has no end offset.
 
 Use the same offsets for every run of a workload. ADAPT compares a run with earlier runs of the same workload, and that comparison is only fair when they cover the same part of the test.

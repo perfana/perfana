@@ -34,7 +34,7 @@ A key with **Allow writing comments** can post comments on the test runs of its 
 - Its comments show an **AI** chip next to that name and are never posted to Slack, Teams or Mattermost channels.
 - It can write at most 100 comments and 200 replies on one test run.
 
-Any user who may create a key can tick the option; it does not need a role you hold yourself. To configure the agent, set the token as `PERFANA_API_KEY` for the Perfana MCP server; see the server's README for the comment tools and an example.
+Any user who may create a key can tick the option; it does not need a role you hold yourself. To configure the agent, set the token as `PERFANA_API_KEY` for the Perfana MCP server; see [Use Perfana from an AI agent](../automation/ai-agents.md).
 
 **Troubleshooting**
 - *You lost the token* — Tokens are shown only once and cannot be recovered. Delete the old key and create a new one.

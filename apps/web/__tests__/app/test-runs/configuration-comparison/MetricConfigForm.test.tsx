@@ -300,33 +300,153 @@ describe('MetricConfigForm', () => {
     });
   });
 
-  describe('Higher is Better Toggle', () => {
-    it('should show higher is better switch', () => {
+  describe('Direction', () => {
+    const directionInput = (container: HTMLElement) =>
+      screen.getByLabelText('Direction').closest('.MuiFormControl-root')?.querySelector('input') as HTMLInputElement;
+
+    const saved = () => mockOnSave.mock.calls[0][1];
+
+    it('initializes an explicit false as "lower is better"', () => {
+      const { container } = render(<MetricConfigForm {...defaultProps} />);
+      expect(directionInput(container).value).toBe('lower');
+    });
+
+    it('initializes a stored null as "no direction", and saves it back as null', async () => {
+      const { container } = render(
+        <MetricConfigForm
+          {...defaultProps}
+          configData={{
+            ...mockConfigData,
+            currentConfig: {
+              ...mockConfigData.currentConfig!,
+              metricClassification: { classification: 'unclassified', higherIsBetter: null },
+            },
+          }}
+        />,
+      );
+      expect(directionInput(container).value).toBe('none');
+
+      fireEvent.click(screen.getByRole('button', { name: /Save Configuration/ }));
+      await waitFor(() => expect(mockOnSave).toHaveBeenCalled());
+      expect(saved().metricClassification.higherIsBetter).toBeNull();
+    });
+
+    it('offers all three directions and saves the one picked', async () => {
       render(<MetricConfigForm {...defaultProps} />);
 
-      expect(screen.getByText('Higher is Better')).toBeInTheDocument();
+      fireEvent.mouseDown(screen.getByLabelText('Direction'));
+      const listbox = await screen.findByRole('listbox');
+      const labels = Array.from(listbox.querySelectorAll('[role="option"]')).map((o) => o.textContent);
+      expect(labels).toEqual(['Lower is better', 'Higher is better', 'No direction (informational, never fails a run)']);
+
+      fireEvent.click(screen.getByRole('option', { name: /No direction/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Save Configuration/ }));
+      await waitFor(() => expect(mockOnSave).toHaveBeenCalled());
+      expect(saved().metricClassification.higherIsBetter).toBeNull();
+    });
+  });
+
+  describe('A metric with no config opens on the worker defaults', () => {
+    const noConfig: MetricConfigData = { ...mockConfigData, currentConfig: undefined };
+
+    it('saves median, 15%, IQR 2 and no direction when left untouched', async () => {
+      render(<MetricConfigForm {...defaultProps} configData={noConfig} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /Save Configuration/ }));
+      await waitFor(() => expect(mockOnSave).toHaveBeenCalled());
+      const config = mockOnSave.mock.calls[0][1];
+      expect(config.thresholds).toEqual({
+        aggregation: 'median',
+        percentageThreshold: 15,
+        iqrThreshold: 2,
+        absoluteThreshold: null,
+        minSampleCount: null,
+      });
+      expect(config.metricClassification).toEqual({ classification: 'unclassified', higherIsBetter: null });
+    });
+  });
+
+  describe('Percentage threshold is required', () => {
+    it('refuses to save an empty percentage threshold and says why', async () => {
+      render(<MetricConfigForm {...defaultProps} />);
+
+      fireEvent.change(screen.getByLabelText(/Percentage Threshold/), { target: { value: '' } });
+      fireEvent.click(screen.getByRole('button', { name: /Save Configuration/ }));
+
+      expect(await screen.findByText(/Enter a percentage threshold of 0 or more/)).toBeInTheDocument();
+      expect(mockOnSave).not.toHaveBeenCalled();
     });
 
-    it('should initialize higher is better from config', () => {
-      const { container } = render(<MetricConfigForm {...defaultProps} />);
+    it('refuses a negative percentage threshold', async () => {
+      render(<MetricConfigForm {...defaultProps} />);
 
-      // Find the switch input by navigating from the label
-      const label = screen.getByText('Higher is Better');
-      const switchInput = label.closest('.MuiFormControlLabel-root')?.querySelector('input[type="checkbox"]') as HTMLInputElement;
-      expect(switchInput).toBeInTheDocument();
-      expect(switchInput.checked).toBe(false);
+      fireEvent.change(screen.getByLabelText(/Percentage Threshold/), { target: { value: '-5' } });
+      fireEvent.click(screen.getByRole('button', { name: /Save Configuration/ }));
+
+      expect(await screen.findByText(/Enter a percentage threshold of 0 or more/)).toBeInTheDocument();
+      expect(mockOnSave).not.toHaveBeenCalled();
     });
 
-    it('should toggle higher is better when switch is clicked', () => {
-      const { container } = render(<MetricConfigForm {...defaultProps} />);
+    it('accepts a deliberately typed 0', async () => {
+      render(<MetricConfigForm {...defaultProps} />);
 
-      // Find the switch input
-      const label = screen.getByText('Higher is Better');
-      const switchInput = label.closest('.MuiFormControlLabel-root')?.querySelector('input[type="checkbox"]') as HTMLInputElement;
+      fireEvent.change(screen.getByLabelText(/Percentage Threshold/), { target: { value: '0' } });
+      fireEvent.click(screen.getByRole('button', { name: /Save Configuration/ }));
 
-      fireEvent.click(switchInput);
+      await waitFor(() => expect(mockOnSave).toHaveBeenCalled());
+      expect(mockOnSave.mock.calls[0][1].thresholds.percentageThreshold).toBe(0);
+    });
+  });
 
-      expect(switchInput.checked).toBe(true);
+  describe('Minimum samples', () => {
+    it('keeps a stored value on save', async () => {
+      render(
+        <MetricConfigForm
+          {...defaultProps}
+          configData={{
+            ...mockConfigData,
+            currentConfig: {
+              ...mockConfigData.currentConfig!,
+              thresholds: { ...mockConfigData.currentConfig!.thresholds!, minSampleCount: 1 },
+            },
+          }}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Save Configuration/ }));
+      await waitFor(() => expect(mockOnSave).toHaveBeenCalled());
+      expect(mockOnSave.mock.calls[0][1].thresholds.minSampleCount).toBe(1);
+    });
+
+    it('refuses a value that is not a whole number of at least 1', async () => {
+      render(<MetricConfigForm {...defaultProps} />);
+      fireEvent.change(screen.getByLabelText(/Minimum samples/), { target: { value: '0.5' } });
+      fireEvent.click(screen.getByRole('button', { name: /Save Configuration/ }));
+      expect(await screen.findByText(/Minimum samples must be a whole number/)).toBeInTheDocument();
+      expect(mockOnSave).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Revert to template / defaults', () => {
+    it('is not shown without onRevert', () => {
+      render(<MetricConfigForm {...defaultProps} />);
+      expect(screen.queryByRole('button', { name: /Revert to template/ })).not.toBeInTheDocument();
+    });
+
+    it('asks first, then reverts at the chosen scope', async () => {
+      const onRevert = jest.fn().mockResolvedValue(undefined);
+      render(<MetricConfigForm {...defaultProps} onRevert={onRevert} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /Revert to template/ }));
+      expect(onRevert).not.toHaveBeenCalled();
+      fireEvent.click(await screen.findByRole('button', { name: /^Revert$/ }));
+
+      await waitFor(() => expect(onRevert).toHaveBeenCalledWith('metric-123', 'metric'));
+    });
+
+    it('is disabled for the all-dashboards scope', () => {
+      render(<MetricConfigForm {...defaultProps} onRevert={jest.fn()} />);
+      fireEvent.click(screen.getByRole('radio', { name: /This Panel On All Dashboards/ }));
+      expect(screen.getByRole('button', { name: /Revert to template/ })).toBeDisabled();
     });
   });
 
@@ -420,7 +540,7 @@ describe('MetricConfigForm', () => {
     it('should show percentage threshold input', () => {
       render(<MetricConfigForm {...defaultProps} />);
 
-      expect(screen.getByLabelText('Percentage Threshold (%)')).toBeInTheDocument();
+      expect(screen.getByLabelText(/Percentage Threshold \(%\)/)).toBeInTheDocument();
     });
 
     it('should show IQR threshold input', () => {
@@ -438,7 +558,7 @@ describe('MetricConfigForm', () => {
     it('should initialize percentage threshold from config', () => {
       render(<MetricConfigForm {...defaultProps} />);
 
-      const percentageInput = screen.getByLabelText('Percentage Threshold (%)') as HTMLInputElement;
+      const percentageInput = screen.getByLabelText(/Percentage Threshold \(%\)/) as HTMLInputElement;
       expect(percentageInput.value).toBe('15');
     });
 
@@ -459,7 +579,7 @@ describe('MetricConfigForm', () => {
     it('should update percentage threshold when value is changed', () => {
       render(<MetricConfigForm {...defaultProps} />);
 
-      const percentageInput = screen.getByLabelText('Percentage Threshold (%)');
+      const percentageInput = screen.getByLabelText(/Percentage Threshold \(%\)/);
       fireEvent.change(percentageInput, { target: { value: '20' } });
 
       expect((percentageInput as HTMLInputElement).value).toBe('20');
@@ -486,7 +606,7 @@ describe('MetricConfigForm', () => {
     it('should show helper text for each threshold input', () => {
       render(<MetricConfigForm {...defaultProps} />);
 
-      expect(screen.getByText('Percentage change threshold')).toBeInTheDocument();
+      expect(screen.getByText('Required. Change needed to count, default 15')).toBeInTheDocument();
       expect(screen.getByText('Interquartile range multiplier')).toBeInTheDocument();
       expect(screen.getByText('Absolute value threshold')).toBeInTheDocument();
     });
@@ -549,6 +669,7 @@ describe('MetricConfigForm', () => {
               percentageThreshold: 15,
               iqrThreshold: 2,
               absoluteThreshold: null,
+              minSampleCount: null,
             },
             defaultValueIfControlGroupMissing: null,
           },
@@ -578,7 +699,7 @@ describe('MetricConfigForm', () => {
 
       render(<MetricConfigForm {...defaultProps} />);
 
-      const percentageInput = screen.getByLabelText('Percentage Threshold (%)');
+      const percentageInput = screen.getByLabelText(/Percentage Threshold \(%\)/);
       fireEvent.change(percentageInput, { target: { value: '25.5' } });
 
       const saveButton = screen.getByText('Save Configuration');
@@ -597,24 +718,21 @@ describe('MetricConfigForm', () => {
       });
     });
 
-    it('should handle null threshold values when empty', async () => {
+    it('saves empty IQR and absolute thresholds as null', async () => {
       mockOnSave.mockResolvedValue(undefined);
 
       render(<MetricConfigForm {...defaultProps} />);
 
-      const percentageInput = screen.getByLabelText('Percentage Threshold (%)');
-      fireEvent.change(percentageInput, { target: { value: '' } });
+      fireEvent.change(screen.getByLabelText('IQR Threshold'), { target: { value: '' } });
+      fireEvent.change(screen.getByLabelText('Absolute Threshold'), { target: { value: '' } });
 
-      const saveButton = screen.getByText('Save Configuration');
-      fireEvent.click(saveButton);
+      fireEvent.click(screen.getByText('Save Configuration'));
 
       await waitFor(() => {
         expect(mockOnSave).toHaveBeenCalledWith(
           expect.any(String),
           expect.objectContaining({
-            thresholds: expect.objectContaining({
-              percentageThreshold: null,
-            }),
+            thresholds: expect.objectContaining({ iqrThreshold: null, absoluteThreshold: null }),
           }),
           expect.any(String)
         );
@@ -740,7 +858,7 @@ describe('MetricConfigForm', () => {
       const aggregationLabels = screen.getAllByText('Aggregation Method');
       const aggregationFormControl = aggregationLabels[0].closest('.MuiFormControl-root');
       const aggregationInput = aggregationFormControl?.querySelector('input[value]') as HTMLInputElement;
-      expect(aggregationInput?.value).toBe('mean');
+      expect(aggregationInput?.value).toBe('median');
     });
 
     it('should initialize ignore to false by default', () => {
@@ -757,7 +875,7 @@ describe('MetricConfigForm', () => {
       expect(ignoreSwitch?.checked).toBe(false);
     });
 
-    it('should initialize higherIsBetter to false by default', () => {
+    it('should initialize direction to no direction by default', () => {
       const configWithoutCurrentConfig: MetricConfigData = {
         ...mockConfigData,
         currentConfig: undefined,
@@ -765,10 +883,11 @@ describe('MetricConfigForm', () => {
 
       render(<MetricConfigForm {...defaultProps} configData={configWithoutCurrentConfig} />);
 
-      // Find the Higher is Better switch by navigating from label
-      const higherIsBetterLabel = screen.getByText('Higher is Better');
-      const higherIsBetterSwitch = higherIsBetterLabel.closest('.MuiFormControlLabel-root')?.querySelector('input[type="checkbox"]') as HTMLInputElement;
-      expect(higherIsBetterSwitch?.checked).toBe(false);
+      const directionInput = screen
+        .getByLabelText('Direction')
+        .closest('.MuiFormControl-root')
+        ?.querySelector('input') as HTMLInputElement;
+      expect(directionInput?.value).toBe('none');
     });
   });
 
@@ -817,36 +936,19 @@ describe('MetricConfigForm', () => {
   });
 
   describe('Form Validation', () => {
-    it('should allow saving with all threshold fields empty', async () => {
+    it('refuses to save with every threshold field empty, because the percentage is required', async () => {
       mockOnSave.mockResolvedValue(undefined);
 
       render(<MetricConfigForm {...defaultProps} />);
 
-      const percentageInput = screen.getByLabelText('Percentage Threshold (%)');
-      const iqrInput = screen.getByLabelText('IQR Threshold');
-      const absoluteInput = screen.getByLabelText('Absolute Threshold');
+      fireEvent.change(screen.getByLabelText(/Percentage Threshold \(%\)/), { target: { value: '' } });
+      fireEvent.change(screen.getByLabelText('IQR Threshold'), { target: { value: '' } });
+      fireEvent.change(screen.getByLabelText('Absolute Threshold'), { target: { value: '' } });
 
-      fireEvent.change(percentageInput, { target: { value: '' } });
-      fireEvent.change(iqrInput, { target: { value: '' } });
-      fireEvent.change(absoluteInput, { target: { value: '' } });
+      fireEvent.click(screen.getByText('Save Configuration'));
 
-      const saveButton = screen.getByText('Save Configuration');
-      fireEvent.click(saveButton);
-
-      await waitFor(() => {
-        expect(mockOnSave).toHaveBeenCalledWith(
-          expect.any(String),
-          expect.objectContaining({
-            thresholds: {
-              aggregation: 'mean',
-              percentageThreshold: null,
-              iqrThreshold: null,
-              absoluteThreshold: null,
-            },
-          }),
-          expect.any(String)
-        );
-      });
+      expect(await screen.findByText(/Enter a percentage threshold of 0 or more/)).toBeInTheDocument();
+      expect(mockOnSave).not.toHaveBeenCalled();
     });
   });
 
@@ -878,7 +980,7 @@ describe('MetricConfigForm', () => {
       fireEvent.click(ignoreSwitch);
 
       // Change percentage threshold
-      const percentageInput = screen.getByLabelText('Percentage Threshold (%)');
+      const percentageInput = screen.getByLabelText(/Percentage Threshold \(%\)/);
       fireEvent.change(percentageInput, { target: { value: '30' } });
 
       // Switch to panel scope
@@ -916,10 +1018,9 @@ describe('MetricConfigForm', () => {
       });
       fireEvent.click(screen.getByText('Business Metric'));
 
-      // Find and modify Higher is Better switch
-      const higherIsBetterLabel = screen.getByText('Higher is Better');
-      const higherIsBetterSwitch = higherIsBetterLabel.closest('.MuiFormControlLabel-root')?.querySelector('input[type="checkbox"]') as HTMLInputElement;
-      fireEvent.click(higherIsBetterSwitch);
+      // Set the direction to higher is better
+      fireEvent.mouseDown(screen.getByLabelText('Direction'));
+      fireEvent.click(await screen.findByRole('option', { name: 'Higher is better' }));
 
       // Modify aggregation - find the combobox and open it
       const aggregationLabels = screen.getAllByText('Aggregation Method');
@@ -934,7 +1035,7 @@ describe('MetricConfigForm', () => {
       fireEvent.click(screen.getByText('Median'));
 
       // Modify threshold inputs
-      const percentageInput = screen.getByLabelText('Percentage Threshold (%)');
+      const percentageInput = screen.getByLabelText(/Percentage Threshold \(%\)/);
       fireEvent.change(percentageInput, { target: { value: '25' } });
 
       const iqrInput = screen.getByLabelText('IQR Threshold');
@@ -960,6 +1061,7 @@ describe('MetricConfigForm', () => {
               percentageThreshold: 25,
               iqrThreshold: 2.5,
               absoluteThreshold: 100,
+              minSampleCount: null,
             },
             defaultValueIfControlGroupMissing: null,
           },

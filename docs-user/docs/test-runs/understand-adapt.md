@@ -9,6 +9,9 @@ ADAPT, Perfana's automated regression detection, compares each metric of a test 
 
 On the test run, open the **Results** tab. The **Anomaly Detection** card shows:
 
+![The Anomaly Detection card with the feedback buttons and a table of dashboards, panels, metrics, classifications and conclusions](../assets/run-adapt.png)
+*Figure: the Anomaly Detection card, expanded.*
+
 - the number of **Regressions Detected**;
 - a badge per conclusion, with a count. Click one to filter on it.
 

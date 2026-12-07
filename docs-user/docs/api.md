@@ -1,7 +1,8 @@
 # API reference
 
-These are the Perfana endpoints your **load-test tool or CI pipeline** uses — to send
-test runs, provision systems, upload results, and read outcomes for a build gate. For a
+These are the Perfana endpoints your **load-test tool or CI pipeline** uses: to send
+test runs, provision systems, upload results, read outcomes for a build gate, and generate
+reports. For a
 step-by-step walkthrough, start with [Send your first test run](test-runs/send-first-run.md);
 this page is the reference for the individual calls.
 
@@ -24,33 +25,40 @@ Authorization: Bearer <your-api-key>
 
 ## Send a test run
 
-### `POST /api/test` — create, update, complete, or abort a run
+### `POST /api/test`: create, keep alive, complete or abort a run
 
-The main integration endpoint. Call it at the start of a test to create the run, again
-with `completed: true` when the test finishes. `systemUnderTest` is a **name** — if no
-system with that name exists yet, Perfana creates it.
+The main integration endpoint, called with an API key. Call it with `completed: false` when the test starts. Call it again with `completed: false` at least once a minute while the test runs. Call it with `completed: true` when the test ends. [perfana-cli](automation/perfana-cli.md) makes these calls for you.
+
+A run is identified by `testRunId` together with `systemUnderTest`, `testEnvironment` and `workload`; the same id under another workload is a different run. The system, environment and workload are created if they don't exist yet. The run belongs to the API key's organization.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `systemUnderTest` | string | yes | System name (alphanumeric + `._-`). Created if new. |
-| `testEnvironment` | string | yes | e.g. `acceptance` |
-| `workload` | string | yes | e.g. `checkout-load` |
-| `testRunId` | string | yes | Your unique id for this run |
-| `completed` | boolean | yes | `false` to start, `true` to finish |
-| `version` | string | no | Version under test |
-| `start` / `end` | string (ISO 8601) | no | Test window |
-| `duration` | number (sec) | no | Alternative to `end` |
-| `analysisStartOffset` / `analysisEndOffset` | integer (sec) | no | Ramp-up and ramp-down left out of the analysis, 0–86400. See [Set the analysis window](test-runs/analysis-window.md) |
-| `CIBuildResultsUrl` | string (URL) | no | Link back to your pipeline build |
-| `annotations` | string | no | Free-text note (≤5000 chars) |
-| `tags` | string[] | no | Labels for the run |
-| `abort` / `abortMessage` | boolean / string | no | Abort the run with a reason |
-| `adaptMode` | `DEFAULT` \| `BASELINE` | no | Per-run ADAPT mode |
+| `systemUnderTest` | string | yes | Name of the system, 1–255 characters of `a-z A-Z 0-9 . _ -`. Created if new. |
+| `testEnvironment` | string | yes | Same rule, for example `acceptance` |
+| `workload` | string | yes | Same rule, for example `checkout-load` |
+| `testRunId` | string | yes | Same characters, at most 255. Must not contain `--` or the words `select`, `insert`, `update`, `delete`, `drop`, `union` or `exec`, in any case and even inside a longer word. |
+| `completed` | boolean | yes | `false` while running, `true` to finish |
+| `version` | string | no | Version under test, at most 100 characters |
+| `start` / `end` | string | no | UTC time as `YYYY-MM-DDTHH:mm:ssZ`, optionally with 3-digit milliseconds. Offsets like `+02:00` are refused. `start` is used on the first call only (default: now); each later call sets the end to `end`, or to now. |
+| `duration` | integer (seconds) | no | The **planned** length of the test, 0–604800, used for the progress shown while it runs. The actual length comes from `start` and `end`. |
+| `analysisStartOffset` / `analysisEndOffset` | integer (seconds) | no | Ramp-up and ramp-down left out of the analysis, 0–86400. See [Set the analysis window](test-runs/analysis-window.md) |
+| `CIBuildResultsUrl` | string (URL) | no | Link back to your pipeline build; `buildResultsUrl` is accepted too |
+| `annotations` | string | no | Free-text note, at most 5000 characters |
+| `tags` | string[] | no | Labels for the run, at most 50; a comma-separated string works too. Tags select the [profiles](configuration/create-profile.md) applied to the run. |
+| `variables` | array | no | Up to 50 `{placeholder, value}` pairs |
+| `additionalSutMonitoring` | array | no | Other systems to monitor during this run. See [below](#monitor-other-systems-during-a-run). |
+| `abort` | boolean | no | `true` aborts the run. It is then closed and analysed. |
+| `adaptMode` | `DEFAULT` \| `BASELINE` | no | ADAPT mode for this run, on the first call only. The first run of a workload is always Baseline. |
+
+!!! warning "Send every field on every call"
+    When a later call leaves out `annotations`, `CIBuildResultsUrl` or `variables`, the stored value is cleared. Tags, offsets, version and `additionalSutMonitoring` keep their stored value when left out. The simplest rule is to send the same body each time, changing only `completed`.
+
+`abortMessage` and `deepLinks` are accepted but not stored. Other fields are ignored without an error. Configure links on the system instead: see [Configure deep links](configuration/deep-links.md).
 
 Start a run:
 
 ```bash
-curl -X POST http://localhost:3001/api/test \
+curl -X POST https://perfana.example.com/api/test \
   -H "Authorization: Bearer <your-api-key>" \
   -H "Content-Type: application/json" \
   -d '{
@@ -59,41 +67,47 @@ curl -X POST http://localhost:3001/api/test \
     "workload": "checkout-load",
     "testRunId": "checkout-load-2026-06-30-001",
     "completed": false,
-    "start": "2026-06-30T09:00:00Z"
+    "duration": 1800,
+    "analysisStartOffset": 300
   }'
 ```
 
-Complete it when the test ends:
+Repeat the same call during the test, then send it once more with `"completed": true` when the test ends.
 
-```bash
-curl -X POST http://localhost:3001/api/test \
-  -H "Authorization: Bearer <your-api-key>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "systemUnderTest": "checkout-service",
-    "testEnvironment": "acceptance",
-    "workload": "checkout-load",
-    "testRunId": "checkout-load-2026-06-30-001",
-    "completed": true,
-    "end": "2026-06-30T09:30:00Z"
-  }'
+**Responses:**
+
+- `201`: the run, in snake_case, including its UUID in `id`. Keep the `id` for the report and abort endpoints.
+- `400`: a validation error, or a key without an organization. Signing in as a user is not enough here; use an API key.
+- `409`: the run is already completed. This happens on a repeated completion call, or after the run was aborted or closed as Stale.
+
+**Stale runs.** When Perfana hears nothing about a running run for 2 minutes (`STALE_TIMEOUT_MINUTES`), it marks the run **Stale**, closes it at the time of the last call and analyses it. A completion call after that gets 409.
+
+### `POST /api/init`: get a generated run id
+
+Send `systemUnderTest`, `testEnvironment` and `workload`. Perfana creates the system if needed and returns `{ "testRunId": "<system>-<environment>-<workload>-00042" }`, a counter per workload. Pass that id to `POST /api/test` and to your listener. perfana-cli uses this call. Because the id contains the workload name, a workload named for example `update-profile` produces an id that `POST /api/test` refuses.
+
+### `PATCH /api/test-runs/{id}/abort`: abort a running run
+
+Aborts the run identified by its **UUID**, not the `testRunId` string. No body. Answers 400 if the run is already completed. This is an alternative to sending `abort: true` on `POST /api/test`.
+
+### Monitor other systems during a run
+
+`additionalSutMonitoring` asks Perfana to collect another system's dashboards and SLOs during this run as well. For example, a shared database or message broker that the system under test depends on:
+
+```json
+"additionalSutMonitoring": [
+  { "systemUnderTest": "payment-db", "testEnvironment": "acceptance", "tags": ["postgres"] }
+]
 ```
 
-Responses: `200` on success; `409` if the run already exists in a conflicting state;
-`400` on a validation error.
+- **Limits:** at most 20 entries. `systemUnderTest` and `testEnvironment` are 1–100 characters of `a-z A-Z 0-9 . _ -`.
+- **`tags`:** optional. If present, 1–50 tags that choose the [profiles](configuration/create-profile.md) to apply. An empty list is refused; leave the key out instead.
 
-### `POST /api/init` — get a generated run id
+For each entry, Perfana finds the profiles that match its tags, or the run's own tags when the entry has none. It adds those profiles' dashboards, SLOs and series grouping rules to **this run's** system and environment, set up for the other system and environment. The added dashboards are labelled `<dashboard> - <system> <environment>`. No system is created for the entry. The dashboards stay on the system, and are collected on later runs too, until someone removes them.
 
-If you'd rather Perfana generate the `testRunId` for you, call `POST /api/init` with
-`systemUnderTest`, `testEnvironment`, and `workload`. It returns `{ "testRunId": "..." }`,
-which you then pass to `POST /api/test`.
+This happens while the run is going and up to about five minutes after it ends. Only runs that have tags, or entries with their own tags, are processed. An entry whose tags match no profile is skipped.
 
-### `PATCH /api/test-runs/{id}/abort` — abort a running run
-
-Aborts the run identified by its **UUID** (not the `testRunId` string). No body. This is
-an alternative to sending `abort: true` on `POST /api/test`.
-
-### `PUT /api/test-runs/{id}/time-range` — correct a completed run's start or end time
+### `PUT /api/test-runs/{id}/time-range`: correct a completed run's start or end time
 
 For a run whose recorded window is wrong, for example because the load generator's clock was
 off or the completion call came late. Takes the run's **UUID** and a body with `startTime`,
@@ -109,15 +123,20 @@ end time** in the expanded test run details, under Timing Information.
 ## Attach configuration (optional)
 
 Record the configuration a run used, so Perfana can diff it against previous runs. All
-take the run's identity fields (`systemUnderTest`, `testEnvironment`, `workload`,
-`testRunId`).
+take the run's identity fields (`systemUnderTest`, `testEnvironment`, `testRunId`, and
+`workload`, which is required for `/config/json`) and a **required** `tags` array, which may be
+empty. Configuration sent before the run exists is attached when the run is created.
 
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/config/key` | Add one `key` / `value` pair |
 | `POST /api/config/keys` | Add many pairs (`configItems: [{key, value}]`) |
-| `POST /api/config/json` | Add config from a JSON blob, filtered by `includes` / `excludes` (keys containing the given text) |
+| `POST /api/config/json` | Add config from a JSON blob, filtered by `includes` / `excludes` (both required; keys containing the given text, not regular expressions; an empty `includes` stores nothing) |
 | `GET /api/config/systems` | List systems with their environments and workloads |
+
+## Mark an event
+
+`POST /api/events` records an event, such as a deployment, a failover or a scaling step. It appears on the Events card of every run of that system and environment that covers its time ([Events](test-runs/results-cards.md#events)). Required: `title`, `systemUnderTest` (name or id) and `testEnvironment`. Optional: `description`, `workload`, `timestamp` (default now) and `tags`. perfana-cli's `scheduleScript` posts these during a run.
 
 ## Provision a system under test
 
@@ -138,7 +157,11 @@ when you want to pre-create a system, optionally seeding its environments and wo
 **Idempotent:** if a system with that name already exists in the organization, the call
 returns **HTTP 409** with body `{ "message": "System under test already exists", "sut": {…} }`.
 A pipeline can treat `409` as "already provisioned" and read the existing system from the
-response, so it's safe to call on every build.
+response, so it's safe to call on every build. On a 409 the `environments` in the request are
+**not** added to the existing system.
+
+Use only `a-z A-Z 0-9 . _ -` in the name. This endpoint accepts other characters, but
+`POST /api/test` does not, so a system named with a space can never receive a run.
 
 Reads: `GET /api/systems-under-test` (list) and `GET /api/systems-under-test/{id}` (one).
 
@@ -167,48 +190,58 @@ a 400 here is never worth retrying unchanged.
 
 ## Read results for a build gate
 
-The run record carries a **consolidated verdict**, so your pipeline can gate on a single
-field. `{testRunId}` is your run's id string.
-
 | Endpoint | Returns |
 |---|---|
-| `GET /api/test-runs/{testRunId}` | The full run record, including `consolidatedResult`, `valid`, and status |
-| `GET /api/test-runs/{testRunId}/check-results` | Per-SLO (check) results — the detail behind the verdict |
-| `GET /api/test-runs/{testRunId}/anomaly-detection` | ADAPT anomaly results — the detail behind the verdict |
+| `GET /api/test-runs/{testRunId}?system=…&environment=…&workload=…` | The run, including `status`, `consolidated_result`, `valid` and `reasons_not_valid` |
+| `GET /api/test-runs/{testRunId}/check-results` | The SLO results behind the verdict |
+| `GET /api/test-runs/{testRunId}/anomaly-detection` | The ADAPT results behind the verdict; `/anomaly-detection/summary` counts them by conclusion |
 
-The `consolidatedResult` object on the run is the pass/fail verdict:
+Always pass `system`, `environment` and `workload` when reading a run by its test run id: the id is unique only within a workload. Responses use snake_case field names.
 
 | Field | Meaning |
 |---|---|
-| `overall` | **The gate** — `true` when both the SLOs and ADAPT pass |
-| `meetsRequirement` | All SLO requirements met |
-| `adaptTestRunOK` | ADAPT analysis passed (no unaccepted regressions); set once ADAPT has run |
-| `error` | Present only if some checks failed to process (with `overall: false`) |
+| `status.evaluatingChecks` | `IN_PROGRESS`, then `COMPLETED`, `NOT_CONFIGURED` (no SLOs apply) or `ERROR` |
+| `status.evaluatingAdapt` | `IN_PROGRESS`, then `COMPLETED`, `NO_BASELINES_FOUND` (nothing to compare with yet) or `FAILED` |
+| `consolidated_result.overall` | **The gate:** `false` when an SLO failed or ADAPT found a regression in Regression mode. Missing when the run has no SLOs and no baseline. |
+| `consolidated_result.meetsRequirement` | All SLOs met. An SLO that could not be judged, such as **Too few** samples, counts as met. |
+| `consolidated_result.adaptTestRunOK` | ADAPT found no regression, or the workload is in Baseline mode; set once ADAPT has run |
+| `consolidated_result.error` | Present when some SLOs could not be processed; `overall` is then `false` |
+| `valid` / `reasons_not_valid` | Whether the run had enough data to be judged. Set last, just after ADAPT. |
 
-The run also exposes `valid` (boolean) with `reasonsNotValid` (string[]) — whether the run
-had enough data to be judged at all.
+A gate waits until both statuses have left `IN_PROGRESS`, then decides on `valid` and `overall`. [Run Perfana from a CI pipeline](automation/ci-recipes.md#gate-on-the-verdict-without-perfana-cli) has a complete script.
 
-!!! tip "Gating pattern"
-    Poll `GET /api/test-runs/{testRunId}` until the run has finished analysis: `completed`
-    is `true`, `status.evaluatingChecks` is `COMPLETED` and `status.evaluatingAdapt` is
-    `COMPLETED` or `NO_BASELINES_FOUND` (the first run of a workload). `FAILED` in either
-    means the analysis step itself failed. Then fail the build when
-    `valid` is `true` **and** `consolidatedResult.overall` is `false`. Use `check-results`
-    or `anomaly-detection` if you want to report *why* it failed.
+## Generate reports
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/reports/generate` | Start a report: `test_run_id` (use the run's UUID), optional `template_id`, `template_name` and `name`. Without a template, the workload's default template is used. Returns `report_id`. |
+| `GET /api/reports/{id}` | The report's `status`: `pending`, `processing`, `html_complete`, `pdf_processing`, `pdf_complete` or `failed` |
+| `GET /api/reports/{id}/html/download` | The HTML: `200` when ready, `202` while generating, `400` when it failed |
+| `GET /api/reports/{id}/pdf/download` | The PDF: starts the PDF job if needed and answers `202` until it is ready |
+| `PUT /api/reports/{id}/share` | Turn the public link on or off: `{ "share_enabled": true, "expires_at": "2027-01-31" }`. Returns `share_url`. New reports are private. |
+| `POST /api/confluence/reports/{id}/publish` | Publish to Confluence: `{ "configId": "<connection id>", "title": "…" }`. Returns the page `url`. |
+
+These answer `409` for a run whose raw data was removed by [data retention](administration/data-retention.md). See [Generate and publish a report](automation/ci-recipes.md#generate-and-publish-a-report) for a worked example.
 
 ## Manage API keys
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/api-keys` | Create a key — `description` (required), `ttl` like `30d`/`6M`/`1y` (required), `roles`, `organizationId`. Returns the `token` **once**. |
+| `POST /api/api-keys` | Create a key: `description` (required, unique in the organization), `ttl` such as `30d`, `2w`, `6M` or `1y` (required), `roles`, `organizationId`. Returns `201` with the `token`, shown **once**. |
 | `GET /api/api-keys` | List keys (no secrets) |
 | `DELETE /api/api-keys/{id}` | Delete a key |
-| `POST /api/api-keys/validate` | Check a token: body `{ token }` → `{ valid }` |
+| `POST /api/api-keys/validate` | Check a token: body `{ token }` → `{ valid }`. The call itself needs authentication. |
 
 Creating and deleting keys requires an organization admin. See
 [Create an API key](administration/api-keys.md) for the in-app flow.
 
+**A CI key needs no roles.** A key's access is its organization: it can send runs, abort them,
+generate and share reports and publish them to Confluence. Never give a key the `perfana-admin`
+or `admin` role: such a key is an administrator across every organization.
+
 ## Related
+- [Run Perfana from a CI pipeline](automation/ci-recipes.md)
+- [Orchestrate runs with perfana-cli](automation/perfana-cli.md)
 - [Send your first test run](test-runs/send-first-run.md)
 - [Create a system under test](configuration/create-system-under-test.md)
 - [Create an API key](administration/api-keys.md)

@@ -8,6 +8,11 @@ import {
   MenuItem,
   TextField,
   Switch,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
   FormControlLabel,
   RadioGroup,
   Radio,
@@ -17,8 +22,15 @@ import {
   Paper,
   Grid
 } from '@mui/material';
-import {} from '@/lib/api';
-import { AGGREGATION_OPTIONS, CLASSIFICATION_OPTIONS } from '@/lib/compare-config-options';
+import {
+  ADAPT_DEFAULT_CONFIG,
+  AGGREGATION_OPTIONS,
+  CLASSIFICATION_OPTIONS,
+  DIRECTION_OPTIONS,
+  directionOf,
+  higherIsBetterOf,
+  type Direction,
+} from '@/lib/compare-config-options';
 import type { ConfigScope } from '../anomaly-detection/types';
 import { PromoteTemplateDialog } from './PromoteTemplateDialog';
 import type { PromotedConfig } from './promote-template';
@@ -42,13 +54,16 @@ export interface MetricConfigData {
     ignore?: boolean;
     metricClassification?: {
       classification: string;
-      higherIsBetter: boolean;
+      /** null: no direction, the series can only read increase/decrease. */
+      higherIsBetter: boolean | null;
     };
     thresholds?: {
       aggregation: string;
       percentageThreshold: number | null;
       iqrThreshold: number | null;
       absoluteThreshold: number | null;
+      /** Absent or null: the deployment's ADAPT_MIN_SAMPLE_COUNT. */
+      minSampleCount?: number | null;
     };
     /** Absent or null: off, the series reads incomparable when the baseline has no row for it. */
     defaultValueIfControlGroupMissing?: number | null;
@@ -61,20 +76,28 @@ interface MetricConfigFormProps {
   onSave: (
     rowKey: string,
     config: {
-      metricClassification?: {
+      ignore: boolean;
+      metricClassification: {
         classification: string;
-        higherIsBetter: boolean;
+        higherIsBetter: boolean | null;
       };
-      thresholds?: {
+      thresholds: {
         aggregation: string;
-        percentageThreshold: number | null;
+        /** Required: a stored null switches the percentage check off, and ADAPT needs it to fail a series. */
+        percentageThreshold: number;
         iqrThreshold: number | null;
         absoluteThreshold: number | null;
+        minSampleCount: number | null;
       };
       defaultValueIfControlGroupMissing: number | null;
     },
     scope: ConfigScope
-  ) => Promise<void>;
+  ) => Promise<unknown>;
+  /**
+   * Shows "Revert to template / defaults" when given: deletes the stored row at the chosen scope
+   * ('metric' or 'panel'), which hands the series back to a template or to ADAPT's defaults.
+   */
+  onRevert?: (rowKey: string, scope: 'metric' | 'panel') => Promise<void>;
   onCancel: () => void;
   /** Shows "Save as template" when given; called with a confirmation once one is created. */
   onTemplateSaved?: (message: string) => void;
@@ -90,6 +113,7 @@ export default function MetricConfigForm({
   onSave,
   onCancel,
   onTemplateSaved,
+  onRevert,
 }: MetricConfigFormProps) {
   // Form state - determine scope based on existing config source or metricName availability
   const [scope, setScope] = useState<ConfigScope>(() => {
@@ -108,35 +132,42 @@ export default function MetricConfigForm({
   const [error, setError] = useState<string | null>(null);
   // The form values "Save as template" was opened with; null while its dialog is closed.
   const [promoting, setPromoting] = useState<PromotedConfig | null>(null);
+  const [confirmRevert, setConfirmRevert] = useState(false);
+  const [reverting, setReverting] = useState(false);
 
   // Ignore toggle state
   const [ignore, setIgnore] = useState<boolean>(false);
 
   // Metric Classification state
   const [classification, setClassification] = useState<string>('unclassified');
-  const [higherIsBetter, setHigherIsBetter] = useState<boolean>(false);
+  const [direction, setDirection] = useState<Direction>('none');
 
   // Thresholds state
-  const [aggregation, setAggregation] = useState<string>('mean');
+  const [aggregation, setAggregation] = useState<string>(ADAPT_DEFAULT_CONFIG.aggregation);
   const [percentageThreshold, setPercentageThreshold] = useState<string>('');
   const [iqrThreshold, setIqrThreshold] = useState<string>('');
   const [absoluteThreshold, setAbsoluteThreshold] = useState<string>('');
+  // Empty: the deployment's ADAPT_MIN_SAMPLE_COUNT.
+  const [minSampleCount, setMinSampleCount] = useState<string>('');
   // Text, so an empty field means "off" and a typed 0 means "compare against 0".
   const [defaultValue, setDefaultValue] = useState<string>('');
 
   // Initialize form state from current config
   useEffect(() => {
     if (configData) {
+      // No config at all: what ADAPT applies to a series without a row, so an untouched save
+      // stores the statistic and thresholds the worker already used.
       const config = configData.currentConfig || {
         metricClassification: {
-          classification: 'unclassified',
-          higherIsBetter: false
+          classification: ADAPT_DEFAULT_CONFIG.classification,
+          higherIsBetter: ADAPT_DEFAULT_CONFIG.higherIsBetter
         },
         thresholds: {
-          aggregation: 'mean',
-          percentageThreshold: 15,
-          iqrThreshold: 2,
-          absoluteThreshold: null
+          aggregation: ADAPT_DEFAULT_CONFIG.aggregation,
+          percentageThreshold: ADAPT_DEFAULT_CONFIG.percentageThreshold,
+          iqrThreshold: ADAPT_DEFAULT_CONFIG.iqrThreshold,
+          absoluteThreshold: ADAPT_DEFAULT_CONFIG.absoluteThreshold,
+          minSampleCount: null
         },
         ignore: false
       };
@@ -146,13 +177,16 @@ export default function MetricConfigForm({
 
       // Reset and initialize metric classification
       setClassification(config.metricClassification?.classification || 'unclassified');
-      setHigherIsBetter(config.metricClassification?.higherIsBetter || false);
+      // null and absent are both "no direction", which is ADAPT's default.
+      setDirection(directionOf(config.metricClassification?.higherIsBetter));
 
       // Reset and initialize thresholds
-      setAggregation(config.thresholds?.aggregation || 'mean');
+      setAggregation(config.thresholds?.aggregation || ADAPT_DEFAULT_CONFIG.aggregation);
       setPercentageThreshold(config.thresholds?.percentageThreshold?.toString() || '');
       setIqrThreshold(config.thresholds?.iqrThreshold?.toString() || '');
       setAbsoluteThreshold(config.thresholds?.absoluteThreshold?.toString() || '');
+      const storedMin = config.thresholds?.minSampleCount;
+      setMinSampleCount(typeof storedMin === 'number' ? String(storedMin) : '');
       const storedDefault = configData.currentConfig?.defaultValueIfControlGroupMissing;
       setDefaultValue(typeof storedDefault === 'number' ? String(storedDefault) : '');
 
@@ -171,8 +205,21 @@ export default function MetricConfigForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [configData?.rowKey]);
 
-  /** The form's values, or null (with the error shown) when the no-baseline value is not a number. */
-  const readValues = (): PromotedConfig | null => {
+  /** The form's values, or null (with the error shown) when a field does not hold a valid value. */
+  const readValues = (): (PromotedConfig & { percentageThreshold: number }) | null => {
+    // Required: a stored null switches the percentage check off, and ADAPT needs that check to
+    // call any series a regression, so an empty field would silently make the metric unable to fail.
+    const parsedPct = percentageThreshold.trim() === '' ? NaN : Number(percentageThreshold);
+    if (!Number.isFinite(parsedPct) || parsedPct < 0) {
+      setError('Enter a percentage threshold of 0 or more. ADAPT needs it to report a regression; the default is 15.');
+      return null;
+    }
+    const trimmedMin = minSampleCount.trim();
+    const parsedMin = trimmedMin === '' ? null : Number(trimmedMin);
+    if (parsedMin !== null && (!Number.isInteger(parsedMin) || parsedMin < 1)) {
+      setError('Minimum samples must be a whole number of at least 1, or empty for the deployment default.');
+      return null;
+    }
     const trimmedDefault = defaultValue.trim();
     const parsedDefault = trimmedDefault === '' ? null : Number(trimmedDefault);
     if (parsedDefault !== null && !Number.isFinite(parsedDefault)) {
@@ -182,11 +229,12 @@ export default function MetricConfigForm({
     return {
       ignore,
       classification,
-      higherIsBetter,
+      higherIsBetter: higherIsBetterOf(direction),
       aggregation,
-      percentageThreshold: percentageThreshold ? parseFloat(percentageThreshold) : null,
+      percentageThreshold: parsedPct,
       iqrThreshold: iqrThreshold ? parseFloat(iqrThreshold) : null,
       absoluteThreshold: absoluteThreshold ? parseFloat(absoluteThreshold) : null,
+      minSampleCount: parsedMin,
       defaultValueIfControlGroupMissing: parsedDefault,
     };
   };
@@ -217,6 +265,7 @@ export default function MetricConfigForm({
           percentageThreshold: values.percentageThreshold,
           iqrThreshold: values.iqrThreshold,
           absoluteThreshold: values.absoluteThreshold,
+          minSampleCount: values.minSampleCount ?? null,
         },
         defaultValueIfControlGroupMissing: values.defaultValueIfControlGroupMissing,
       };
@@ -229,24 +278,27 @@ export default function MetricConfigForm({
     }
   };
 
+  const revertScope: 'metric' | 'panel' | null = scope === 'all-dashboards' ? null : scope;
+
+  const handleRevert = async () => {
+    if (!onRevert || !revertScope) return;
+    setReverting(true);
+    setError(null);
+    try {
+      await onRevert(configData?.rowKey || '', revertScope);
+      setConfirmRevert(false);
+    } catch (err) {
+      setConfirmRevert(false);
+      setError(err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'Failed to revert the configuration');
+    } finally {
+      setReverting(false);
+    }
+  };
+
   // If no configData, return early
   if (!configData) {
     return <Typography>No data available</Typography>;
   }
-
-  // Use defaults for currentConfig if not available
-  const _effectiveConfig = configData.currentConfig || {
-    metricClassification: {
-      classification: 'unclassified',
-      higherIsBetter: false
-    },
-    thresholds: {
-      aggregation: 'mean',
-      percentageThreshold: 15,
-      iqrThreshold: 2,
-      absoluteThreshold: null
-    }
-  };
 
 
   return (
@@ -365,16 +417,22 @@ export default function MetricConfigForm({
             </FormControl>
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={higherIsBetter}
-                  onChange={(e) => setHigherIsBetter(e.target.checked)}
-                />
-              }
-              label="Higher is Better"
-              sx={{ mt: 0.5 }}
-            />
+            <FormControl fullWidth>
+              <InputLabel id="adapt-direction-label">Direction</InputLabel>
+              <Select
+                labelId="adapt-direction-label"
+                value={direction}
+                onChange={(e) => setDirection(e.target.value as Direction)}
+                label="Direction"
+                size="small"
+              >
+                {DIRECTION_OPTIONS.map((option) => (
+                  <MenuItem key={option.value} value={option.value}>
+                    {option.label}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
           </Grid>
         </Grid>
       </Paper>
@@ -410,10 +468,11 @@ export default function MetricConfigForm({
               label="Percentage Threshold (%)"
               type="number"
               size="small"
+              required
               value={percentageThreshold}
               onChange={(e) => setPercentageThreshold(e.target.value)}
-              placeholder="e.g., 10"
-              helperText="Percentage change threshold"
+              placeholder="e.g., 15"
+              helperText="Required. Change needed to count, default 15"
             />
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
@@ -438,6 +497,19 @@ export default function MetricConfigForm({
               onChange={(e) => setAbsoluteThreshold(e.target.value)}
               placeholder="e.g., 100"
               helperText="Absolute value threshold"
+            />
+          </Grid>
+          <Grid size={{ xs: 12, md: 4 }}>
+            <TextField
+              fullWidth
+              label="Minimum samples"
+              type="number"
+              size="small"
+              value={minSampleCount}
+              onChange={(e) => setMinSampleCount(e.target.value)}
+              placeholder="Default"
+              slotProps={{ htmlInput: { min: 1, step: 1 } }}
+              helperText="Fewer read as incomparable; empty for the default"
             />
           </Grid>
         </Grid>
@@ -467,7 +539,21 @@ export default function MetricConfigForm({
       </Paper>
 
       {/* Action Buttons */}
-      <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', pt: 1 }}>
+      <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', pt: 1, flexWrap: 'wrap' }}>
+        {onRevert && (
+          <Button
+            variant="text"
+            color="warning"
+            onClick={() => setConfirmRevert(true)}
+            disabled={saving || reverting || !revertScope}
+            sx={onTemplateSaved ? undefined : { mr: 'auto' }}
+            title={revertScope
+              ? 'Delete the setting saved at this scope, so a template or the ADAPT defaults apply again'
+              : 'Pick Single Metric or Entire Panel to revert'}
+          >
+            Revert to template / defaults
+          </Button>
+        )}
         {onTemplateSaved && (
           <Button
             variant="text"
@@ -495,6 +581,27 @@ export default function MetricConfigForm({
           {saving ? 'Saving...' : 'Save Configuration'}
         </Button>
       </Box>
+
+      {onRevert && (
+        <Dialog open={confirmRevert} onClose={() => !reverting && setConfirmRevert(false)} maxWidth="xs">
+          <DialogTitle>Revert to template / defaults?</DialogTitle>
+          <DialogContent>
+            <DialogContentText>
+              {revertScope === 'panel'
+                ? `This deletes the setting saved for the whole panel "${configData.panelTitle}". Every series on it without a setting of its own goes back to a panel template, if one matches, or to the ADAPT defaults.`
+                : `This deletes the setting saved for ${configData.metricName ?? 'this series'}. It goes back to the panel's setting, a template, or the ADAPT defaults.`}
+              {' '}A template is applied again when the next test run of this workload completes. Results already
+              computed with the deleted setting are marked outdated until you re-evaluate.
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setConfirmRevert(false)} disabled={reverting} color="inherit">Cancel</Button>
+            <Button onClick={handleRevert} disabled={reverting} color="warning" variant="contained">
+              {reverting ? 'Reverting...' : 'Revert'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      )}
 
       {onTemplateSaved && promoting && (
         <PromoteTemplateDialog
