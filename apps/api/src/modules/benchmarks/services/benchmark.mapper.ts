@@ -43,6 +43,13 @@ export class BenchmarkMapper {
       min_apdex_score: entity.min_apdex_score ? parseFloat(String(entity.min_apdex_score)) : undefined,
       include_failed_requests: entity.include_failed_requests ?? false,
       exclude_ramp_up_time: entity.exclude_ramp_up_time ?? true,
+      average_all: entity.average_all ?? false,
+      validate_with_default_if_no_data: entity.validate_with_default_if_no_data ?? false,
+      // numeric: the pg driver returns a string.
+      validate_with_default_if_no_data_value:
+        entity.validate_with_default_if_no_data_value != null
+          ? Number(entity.validate_with_default_if_no_data_value)
+          : null,
       apdex_min_samples: entity.apdex_min_samples ?? 50,
       aggregate_metric: entity.aggregate_metric,
       aggregate_stat: entity.aggregate_stat,

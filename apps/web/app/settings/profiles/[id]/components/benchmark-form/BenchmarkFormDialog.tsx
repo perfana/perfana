@@ -137,14 +137,12 @@ export default function BenchmarkFormDialog({
 
                 {/* Section 4: Advanced Options */}
                 <AdvancedOptionsFields
-                  excludeRampUpTime={formData.excludeRampUpTime}
                   averageAll={formData.averageAll}
                   matchPattern={formData.matchPattern}
                   validateWithDefaultIfNoData={formData.validateWithDefaultIfNoData}
                   validateWithDefaultIfNoDataValue={formData.validateWithDefaultIfNoDataValue}
                   selectedPanel={formData.selectedPanel}
                   validationErrors={validationErrors}
-                  onExcludeRampUpTimeChange={(value) => updateFormField('excludeRampUpTime', value)}
                   onAverageAllChange={(value) => updateFormField('averageAll', value)}
                   onMatchPatternChange={(value) => updateFormField('matchPattern', value)}
                   onValidateWithDefaultChange={(value) => updateFormField('validateWithDefaultIfNoData', value)}
