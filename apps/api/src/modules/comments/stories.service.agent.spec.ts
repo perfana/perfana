@@ -11,11 +11,15 @@
  */
 import { ForbiddenException, HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
 import { TestRunComment, TestRunStory, TestRunStoryStep } from '@perfana/shared/entities';
-import { editDenial, StoriesService } from './stories.service';
+import { ConflictException } from '@nestjs/common';
+import { assertUnchangedSince, editDenial, StoriesService } from './stories.service';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const RUN = '22222222-2222-4222-8222-222222222222';
 const STORY = '33333333-3333-4333-8333-333333333333';
+const CA = '44444444-4444-4444-8444-444444444444';
+const CB = '55555555-5555-4555-8555-555555555555';
+const CC = '66666666-6666-4666-8666-666666666666';
 const agent = { userId: 'api-key:k1', displayName: 'Claude analysis agent', orgIds: [ORG], authorKind: 'agent' as const };
 const otherAgent = { ...agent, userId: 'api-key:k2' };
 const ada = { userId: 'sub-1', displayName: 'Ada', orgIds: [ORG] };
@@ -42,7 +46,7 @@ const storyRow = (over: Row = {}): Row => ({
   ...over,
 });
 
-function setup(opts: { story?: Row | null; count?: number; stepCount?: number; admin?: boolean } = {}) {
+function setup(opts: { story?: Row | null; count?: number; stepCount?: number; admin?: boolean; steps?: Row[]; comments?: Row[] } = {}) {
   const saved: Row[] = [];
   const stories = {
     create: (v: Row) => v,
@@ -56,7 +60,7 @@ function setup(opts: { story?: Row | null; count?: number; stepCount?: number; a
     createQueryBuilder: jest.fn(),
   };
   const steps = {
-    find: jest.fn(async () => []),
+    find: jest.fn(async () => opts.steps ?? []),
     count: jest.fn(async () => opts.stepCount ?? 1),
     delete: jest.fn(async () => undefined),
     insert: jest.fn(async () => undefined),
@@ -66,6 +70,7 @@ function setup(opts: { story?: Row | null; count?: number; stepCount?: number; a
   const em = {
     query: jest.fn(async (sql: string) => {
       if (sql.includes('count(*)::int AS n FROM test_run_stories')) return [{ n: opts.count ?? 0 }];
+      if (sql.includes('FROM test_run_comments WHERE id = ANY')) return opts.comments ?? [];
       return [];
     }),
     getRepository: (e: unknown) => (e === TestRunStory ? stories : e === TestRunStoryStep ? steps : e === TestRunComment ? comments : null),
@@ -76,7 +81,7 @@ function setup(opts: { story?: Row | null; count?: number; stepCount?: number; a
   const gateway = { emitStoryChanged: jest.fn() };
   const audit = { logDelete: jest.fn() };
   const service = new StoriesService(dataSource as never, commentsService as never, authz as never, gateway as never, audit as never);
-  return { service, stories, em, saved };
+  return { service, stories, steps, em, saved, gateway };
 }
 
 describe('StoriesService agent stories', () => {
@@ -198,5 +203,75 @@ describe('StoriesService agent stories', () => {
     expect(editDenial(published, agent)).toMatch(/only investigations it created/);
     expect(editDenial(published, ada)).toBeNull();
     expect(editDenial(published, bo)).toMatch(/Only the author/);
+  });
+
+  /*
+   * Value: protects=a story a person published stays closed to the agent after an unpublish, so the
+   * agent cannot rewrite reviewed content before a republish; fails_when=editDenial's key branch
+   * goes back to checking status alone; seam=none; no_claim=the MCP tool's error text.
+   */
+  it('keeps an unpublished story closed to the agent once a person had published it, but open to people', async () => {
+    const reopened = storyRow({ status: 'draft', publishedAt: new Date(), publishedById: 'sub-1', publishedByName: 'Ada' });
+    expect(editDenial(reopened as unknown as TestRunStory, agent)).toMatch(/can no longer change it/);
+    await expect(setup({ story: reopened }).service.update(STORY, { title: 'x' }, agent)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(setup({ story: reopened }).service.replaceSteps(STORY, [], agent)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(setup({ story: reopened }).service.appendStep(STORY, { commentId: CA }, agent)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(editDenial(reopened as unknown as TestRunStory, bo)).toBeNull();
+    await expect(setup({ story: reopened }).service.get(STORY, agent)).resolves.toMatchObject({ canEdit: false });
+  });
+
+  /*
+   * Value: protects=optimistic concurrency on the editor's whole-story writes (a stale copy never
+   * overwrites another person's change); fails_when=assertUnchangedSince is dropped from update or
+   * replaceSteps, or runs after the write; seam=mocked repositories; no_claim=the round trip of
+   * updated_at through Postgres (it is read back through a JS Date on both sides).
+   */
+  it('refuses a stale expectedUpdatedAt with 409 before writing, and accepts the current one', async () => {
+    const stale = '2026-11-20T09:59:59.000Z';
+    const current = '2026-11-20T10:00:00.000Z';
+    const a = setup();
+    await expect(a.service.update(STORY, { title: 'x', expectedUpdatedAt: stale }, bo)).rejects.toBeInstanceOf(ConflictException);
+    await expect(a.service.replaceSteps(STORY, [], bo, stale)).rejects.toBeInstanceOf(ConflictException);
+    expect(a.stories.save).not.toHaveBeenCalled();
+    expect(a.steps.delete).not.toHaveBeenCalled();
+    await expect(setup().service.update(STORY, { title: 'x', expectedUpdatedAt: current }, bo)).resolves.toMatchObject({ title: 'x' });
+    await expect(setup().service.replaceSteps(STORY, [], bo, current)).resolves.toBeDefined();
+    // Absent: no check, as for an agent's own writes and older clients.
+    await expect(setup().service.update(STORY, { title: 'x' }, bo)).resolves.toBeDefined();
+    expect(() => assertUnchangedSince({ updatedAt: new Date(current) }, current)).not.toThrow();
+  });
+
+  /*
+   * Value: protects=the server-side append (concurrent "Add to investigation" clicks both land, and
+   * a repeat is a no-op); fails_when=appendStep stops locking, re-inserts an existing comment, or
+   * numbers the step from the list length rather than after the last position; seam=mocked
+   * repositories; no_claim=the row lock serialising two real transactions (Postgres).
+   */
+  it('appends after the last step under the row lock, and is a no-op for a comment already in it', async () => {
+    const existing = [
+      { storyId: STORY, commentId: CB, position: 1 },
+      { storyId: STORY, commentId: CC, position: 3 },
+    ];
+    const comment = { id: CA, test_run_id: RUN, parent_id: null, deleted_at: null };
+    const a = setup({ steps: existing, comments: [comment] });
+    const res = await a.service.appendStep(STORY, { commentId: CA, note: 'then' }, bo);
+    expect(res.added).toBe(true);
+    expect(a.stories.findOne).toHaveBeenCalledWith(expect.objectContaining({ lock: { mode: 'pessimistic_write' } }));
+    expect(a.steps.insert).toHaveBeenCalledWith(expect.objectContaining({ commentId: CA, position: 4, note: 'then', organizationId: ORG }));
+    expect(a.steps.delete).not.toHaveBeenCalled();
+    expect(a.gateway.emitStoryChanged).toHaveBeenCalled();
+
+    const b = setup({ steps: existing, comments: [comment] });
+    const again = await b.service.appendStep(STORY, { commentId: CB }, bo);
+    expect(again.added).toBe(false);
+    expect(b.steps.insert).not.toHaveBeenCalled();
+    expect(b.gateway.emitStoryChanged).not.toHaveBeenCalled();
+  });
+
+  it('refuses an append past the step limit or of a comment on another run', async () => {
+    const full = Array.from({ length: 50 }, (_, i) => ({ storyId: STORY, commentId: `c${i}`, position: i + 1 }));
+    await expect(setup({ steps: full }).service.appendStep(STORY, { commentId: CA }, bo)).rejects.toThrow(/at most 50 steps/);
+    const elsewhere = { id: CA, test_run_id: 'other', parent_id: null, deleted_at: null };
+    await expect(setup({ comments: [elsewhere] }).service.appendStep(STORY, { commentId: CA }, bo)).rejects.toThrow(/not a comment on this run/);
   });
 });

@@ -1012,6 +1012,10 @@ export class TestRunsCrudQueryService {
         return {
           id: system.id,
           name: system.name,
+          // Projected explicitly, like deletion_status below: this response is a hand-built
+          // shape, not the entity, and the systems list showed "No description provided" on
+          // every row while description was missing from it.
+          description: system.description || null,
           environments,
           created_at: system.created_at.toISOString(),
           // Projected explicitly: this response is a hand-built shape, not the entity, so a

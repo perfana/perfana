@@ -98,6 +98,7 @@ export class ComparisonDataFetcherService {
    */
   async getAvailableBaselines(
     reportId: string,
+    accessibleOrgIds: string[] | null,
     limit: number = 20,
   ): Promise<AvailableBaselinesResponseDto> {
     this.logger.debug(`[getAvailableBaselines] Called with reportId: ${reportId}`);
@@ -117,7 +118,7 @@ export class ComparisonDataFetcherService {
       `[getAvailableBaselines] Found current report. testRunId: ${currentReport.testRunId}, dbName: ${currentReport.dbName}`,
     );
 
-    return this.findBaselineReports(currentReport.testRunId, currentReport.dbName, limit);
+    return this.findBaselineReports(currentReport.testRunId, accessibleOrgIds, currentReport.dbName, limit);
   }
 
   /**
@@ -131,6 +132,7 @@ export class ComparisonDataFetcherService {
    */
   async getAvailableBaselinesForTestRun(
     testRunId: string,
+    accessibleOrgIds: string[] | null,
     limit: number = 20,
   ): Promise<AvailableBaselinesResponseDto> {
     // Get dbName from any report in this test run
@@ -139,22 +141,36 @@ export class ComparisonDataFetcherService {
       select: ['dbName'],
     });
 
-    return this.findBaselineReports(testRunId, currentReport?.dbName, limit);
+    return this.findBaselineReports(testRunId, accessibleOrgIds, currentReport?.dbName, limit);
   }
 
   /**
-   * Find baseline reports from other test runs
+   * Find baseline reports from other test runs of the SAME system under test.
    *
-   * @param excludeTestRunId - Test run ID to exclude
+   * Until this was scoped it listed the 20 most recent completed reports from any run
+   * in the database, with their test-run ids and database names — every tenant's. It
+   * is now restricted twice, both in the query: to runs of the same system as
+   * `excludeTestRunId` (a baseline from another system is not a meaningful
+   * comparison, and a system belongs to one organization), and to the caller's
+   * organizations as defence in depth. There is no RLS backstop on a default deploy.
+   *
+   * @param excludeTestRunId - Test run ID to exclude; its system scopes the result
+   * @param accessibleOrgIds - Required: the caller's organizations, `null` for a global
+   *   admin. An empty array returns nothing.
    * @param dbName - Optional database name for filtering
    * @param limit - Maximum results to return
    * @returns Available baselines
    */
   async findBaselineReports(
     excludeTestRunId: string,
+    accessibleOrgIds: string[] | null,
     dbName?: string,
     limit: number = 20,
   ): Promise<AvailableBaselinesResponseDto> {
+    // `IN (:...orgIds)` on an empty array renders `IN ()`, a syntax error.
+    if (accessibleOrgIds !== null && accessibleOrgIds.length === 0) {
+      return { baselines: [], total: 0 };
+    }
     try {
       this.logger.debug(
         `[findBaselineReports] Searching for baselines. excludeTestRunId: ${excludeTestRunId}, dbName: ${dbName}, limit: ${limit}`,
@@ -162,7 +178,7 @@ export class ComparisonDataFetcherService {
 
       const queryBuilder = this.awrReportRepo
         .createQueryBuilder('awr')
-        .leftJoin('awr.testRun', 'testRun')
+        .innerJoin('awr.testRun', 'testRun')
         .select([
           'awr.id',
           'awr.testRunId',
@@ -173,7 +189,14 @@ export class ComparisonDataFetcherService {
           'testRun.testRunId',
         ])
         .where('awr.testRunId != :excludeId', { excludeId: excludeTestRunId })
-        .andWhere('awr.parseStatus = :status', { status: 'completed' });
+        .andWhere('awr.parseStatus = :status', { status: 'completed' })
+        .andWhere(
+          'testRun.systemUnderTestId = (SELECT cur.system_under_test_id FROM test_runs cur WHERE cur.id = :excludeId)',
+        );
+
+      if (accessibleOrgIds !== null) {
+        queryBuilder.andWhere('testRun.organizationId IN (:...accessibleOrgIds)', { accessibleOrgIds });
+      }
 
       // Prefer same database if known
       if (dbName) {

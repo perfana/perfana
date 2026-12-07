@@ -283,7 +283,9 @@ describe('TrendsPresetsTable', () => {
       expect(deleteButtons.length).toBeGreaterThanOrEqual(1);
     });
 
-    it('should show delete button for global presets', () => {
+    // The API refuses a non-owner with 403 whether or not the preset is shared, so a shared
+    // preset of someone else's offers no delete (it only ended in "Failed to delete preset").
+    it('should not show delete button for another user\'s global preset', () => {
       const globalPresets = [
         {
           ...samplePresets[0],
@@ -300,8 +302,7 @@ describe('TrendsPresetsTable', () => {
         />
       );
 
-      const deleteButtons = screen.getAllByLabelText('Delete preset');
-      expect(deleteButtons.length).toBeGreaterThanOrEqual(1);
+      expect(screen.queryByLabelText('Delete preset')).not.toBeInTheDocument();
     });
 
     it('should not show delete button for other users non-global presets', () => {

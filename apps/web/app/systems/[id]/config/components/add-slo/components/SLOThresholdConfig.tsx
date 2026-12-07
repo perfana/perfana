@@ -196,23 +196,6 @@ export function SLOThresholdConfig({
       </Grid>
 
       {/* Advanced Options */}
-      {/* Apply to analysis timerange only */}
-      <Grid size={{ xs: 12, md: 6 }}>
-        <FormControlLabel
-          control={
-            <Checkbox
-              checked={sloFormData.excludeRampUpTime}
-              onChange={(e) => setSloFormData((prev) => ({ ...prev, excludeRampUpTime: e.target.checked }))}
-              color="primary"
-            />
-          }
-          label="Apply to analysis timerange only"
-        />
-        <FormHelperText sx={{ ml: 0, mt: 0.5 }}>
-          Only data within the configured analysis timerange is used for SLO evaluation
-        </FormHelperText>
-      </Grid>
-
       {/* Average All Values */}
       <Grid size={{ xs: 12, md: 6 }}>
         <FormControlLabel
@@ -226,7 +209,8 @@ export function SLOThresholdConfig({
           label="Average All Values"
         />
         <FormHelperText sx={{ ml: 0, mt: 0.5 }}>
-          Average all metric values instead of using evaluation type
+          Also fail the SLO when the average across all matching series misses the threshold. Each series is
+          still judged on its own, and any failing series fails the SLO
         </FormHelperText>
       </Grid>
 

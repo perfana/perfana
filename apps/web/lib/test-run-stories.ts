@@ -91,13 +91,30 @@ export const createStory = async (runId: string, title: string, steps: StoryStep
     'Creating the investigation',
   );
 
-/** Title, summary (null clears it) and status; an absent key is left alone. */
-export const updateStory = async (id: string, patch: { title?: string; summary?: string | null; status?: StoryStatus }) =>
-  json<RunStory>(await authenticatedFetch(storyUrl(id), send('PATCH', patch)), 'Saving the investigation');
+/**
+ * Title, summary (null clears it) and status; an absent key is left alone. `expectedUpdatedAt` is the
+ * `updatedAt` the caller last read: the API answers 409 when the story changed since.
+ */
+export const updateStory = async (
+  id: string,
+  patch: { title?: string; summary?: string | null; status?: StoryStatus },
+  expectedUpdatedAt?: string,
+) =>
+  json<RunStory>(
+    await authenticatedFetch(storyUrl(id), send('PATCH', expectedUpdatedAt ? { ...patch, expectedUpdatedAt } : patch)),
+    'Saving the investigation',
+  );
 
-/** The full ordered list; replaces every step. */
-export const replaceStorySteps = async (id: string, steps: StoryStepInput[]) =>
-  json<RunStory>(await authenticatedFetch(`${storyUrl(id)}/steps`, send('PUT', { steps })), 'Saving steps');
+/** The full ordered list; replaces every step. 409 when `expectedUpdatedAt` is stale, as for `updateStory`. */
+export const replaceStorySteps = async (id: string, steps: StoryStepInput[], expectedUpdatedAt?: string) =>
+  json<RunStory>(
+    await authenticatedFetch(`${storyUrl(id)}/steps`, send('PUT', expectedUpdatedAt ? { steps, expectedUpdatedAt } : { steps })),
+    'Saving steps',
+  );
+
+/** The API refused a write made from a stale copy (`expectedUpdatedAt`). */
+export const isStoryConflict = (e: unknown): boolean =>
+  !!e && typeof e === 'object' && 'status' in e && (e as { status?: unknown }).status === 409;
 
 /** Mark an investigation read by the caller; the reader calls it when it opens one. */
 export const markStorySeen = async (id: string) =>
@@ -106,12 +123,17 @@ export const markStorySeen = async (id: string) =>
 export const deleteStory = async (id: string) =>
   json<void>(await authenticatedFetch(storyUrl(id), { method: 'DELETE' }), 'Deleting the investigation');
 
-/** Append a comment to a story the caller edits, unless it is already a step. */
+/**
+ * Append a comment to a story the caller edits, unless it is already a step. The API appends under
+ * the story's row lock, so two people adding at once both land; a read-then-PUT here used to drop
+ * whichever step was written first.
+ */
 export async function addCommentToStory(storyId: string, commentId: string): Promise<{ story: RunStory; added: boolean }> {
-  const story = await fetchStory(storyId);
-  if (story.steps.some((s) => s.comment.id === commentId)) return { story, added: false };
-  const steps = [...story.steps.map((s) => ({ commentId: s.comment.id, note: s.note })), { commentId }];
-  return { story: await replaceStorySteps(storyId, steps), added: true };
+  const { added, ...story } = await json<RunStory & { added: boolean }>(
+    await authenticatedFetch(`${storyUrl(storyId)}/steps`, send('POST', { commentId })),
+    'Adding to the investigation',
+  );
+  return { story, added };
 }
 
 /** The reader's URL for a story: no step is the intro screen, past the last step the conclusion. */

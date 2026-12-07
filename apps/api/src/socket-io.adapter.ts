@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { ConfigService } from '@nestjs/config';
 import { Server, ServerOptions } from 'socket.io';
+import { resolveCorsOrigins } from './config/cors.config';
 
 /**
  * Custom Socket.IO adapter with CORS configuration.
@@ -20,12 +21,8 @@ export class SocketIOAdapter extends IoAdapter {
   }
 
   createIOServer(port: number, options?: ServerOptions): Server {
-    const corsAllowedOrigins = this.configService.get('CORS_ALLOWED_ORIGINS');
-    const frontendUrl = this.configService.get('FRONTEND_URL') || 'http://localhost:4001';
-
-    const allowedOrigins = corsAllowedOrigins
-      ? corsAllowedOrigins.split(',').map((o: string) => o.trim())
-      : [frontendUrl, 'http://localhost:4002'];
+    // CORS_ALLOWED_ORIGINS, else FRONTEND_URL — the same rule as HTTP CORS in main.ts.
+    const allowedOrigins = resolveCorsOrigins((key) => this.configService.get<string>(key));
 
     const serverOptions: Partial<ServerOptions> = {
       ...options,

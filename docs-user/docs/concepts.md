@@ -32,8 +32,8 @@ just what each word means.
 **ADAPT**
 : Perfana's automated regression detection. Instead of you setting every threshold by
   hand, ADAPT statistically compares a run's metrics against a baseline of similar past
-  runs and labels each metric **No change**, **Improvement**, **Regression**, or
-  **Inconclusive**, then gives the run an overall verdict. See
+  runs and labels each metric, for example **regression**, **improvement**,
+  **no difference** or **incomparable**, then gives the run an overall verdict. See
   [Understand ADAPT verdicts](test-runs/understand-adapt.md).
 
 **Baseline / control group**

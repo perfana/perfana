@@ -120,6 +120,7 @@ export default function AwrParsingStatus({
   progress,
   error,
   onRetry,
+  retrying = false,
   compact = false,
 }: AwrParsingStatusProps): JSX.Element {
   const config = getStatusConfig(status, error);
@@ -164,6 +165,7 @@ export default function AwrParsingStatus({
             size="small"
             variant="text"
             onClick={onRetry}
+            disabled={retrying}
             sx={{
               minWidth: 'auto',
               p: 0.5,
@@ -172,7 +174,7 @@ export default function AwrParsingStatus({
             }}
             aria-label="Retry parsing"
           >
-            Retry
+            {retrying ? 'Retrying...' : 'Retry'}
           </Button>
         )}
       </Box>
@@ -296,8 +298,9 @@ export default function AwrParsingStatus({
             <Button
               size="small"
               variant="outlined"
-              startIcon={<RetryIcon />}
+              startIcon={retrying ? <CircularProgress size={14} color="inherit" /> : <RetryIcon />}
               onClick={onRetry}
+              disabled={retrying}
               sx={{
                 mt: 1.5,
                 textTransform: 'none',
@@ -310,7 +313,7 @@ export default function AwrParsingStatus({
               }}
               aria-label="Retry parsing the AWR report"
             >
-              Retry Parsing
+              {retrying ? 'Re-parsing...' : 'Retry Parsing'}
             </Button>
           )}
         </Box>

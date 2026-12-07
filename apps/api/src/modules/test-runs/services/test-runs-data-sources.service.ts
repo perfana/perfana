@@ -6,6 +6,7 @@ import axios from 'axios';
 import { TempoService } from '../../tempo/tempo.service';
 import { ProxyResolverService } from '../../proxy/proxy-resolver.service';
 import { validateExternalUrl } from '../../../common/security/url-validator';
+import { pyroscopeAuthHeaders, pyroscopeServerUrl } from '../../pyroscope/pyroscope-auth';
 
 const DOWNSTREAM_TIMEOUT_MS = 10_000;
 import {
@@ -205,6 +206,7 @@ export class TestRunsDataSourcesService {
     profilerLabel: string,
     fromMs: number,
     untilMs: number,
+    authHeaders: Record<string, string> = {},
   ): Promise<PyroscopeProfile> {
     const profileTypeMap: Record<string, string> = {
       'process_cpu/cpu': 'process_cpu:cpu:nanoseconds:cpu:nanoseconds',
@@ -242,7 +244,7 @@ export class TestRunsDataSourcesService {
 
     let response = await fetch(url, {
       method: 'GET',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       signal: AbortSignal.timeout(DOWNSTREAM_TIMEOUT_MS),
     });
 
@@ -261,7 +263,7 @@ export class TestRunsDataSourcesService {
 
       response = await fetch(url, {
         method: 'GET',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         signal: AbortSignal.timeout(DOWNSTREAM_TIMEOUT_MS),
       });
 
@@ -731,8 +733,8 @@ export class TestRunsDataSourcesService {
       where: { id: sut.pyroscope_instance_id },
     });
 
-    if (!pyroInstance?.backendUrl) {
-      throw new NotFoundException(`Pyroscope instance has no backend URL configured`);
+    if (!pyroInstance) {
+      throw new NotFoundException(`Pyroscope instance ${sut.pyroscope_instance_id} not found`);
     }
 
     // Find the profiler label for this service from SUT configurations
@@ -751,11 +753,12 @@ export class TestRunsDataSourcesService {
     const untilMs = testRun.endTime ? new Date(testRun.endTime).getTime() : Date.now();
 
     const profile = await this.fetchPyroscopeFlamegraph(
-      pyroInstance.backendUrl,
+      pyroscopeServerUrl(pyroInstance),
       matchingConfig.application,
       matchingConfig.profiler,
       fromMs,
       untilMs,
+      pyroscopeAuthHeaders(pyroInstance),
     );
 
     const maxStacks = detailLevel === 'summary' ? 50 : 200;
@@ -785,8 +788,8 @@ export class TestRunsDataSourcesService {
       where: { id: sut.pyroscope_instance_id },
     });
 
-    if (!pyroInstance?.backendUrl) {
-      throw new NotFoundException(`Pyroscope instance has no backend URL configured`);
+    if (!pyroInstance) {
+      throw new NotFoundException(`Pyroscope instance ${sut.pyroscope_instance_id} not found`);
     }
 
     const configs = sut.pyroscope_configurations ?? [];
@@ -800,11 +803,12 @@ export class TestRunsDataSourcesService {
     const untilMs = testRun.endTime ? new Date(testRun.endTime).getTime() : Date.now();
 
     const profile = await this.fetchPyroscopeFlamegraph(
-      pyroInstance.backendUrl,
+      pyroscopeServerUrl(pyroInstance),
       matchingConfig.application,
       matchingConfig.profiler,
       fromMs,
       untilMs,
+      pyroscopeAuthHeaders(pyroInstance),
     );
 
     const samples = this.parseFlamebearerToSamples(profile);

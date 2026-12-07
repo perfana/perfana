@@ -1,46 +1,77 @@
-# Create a system under test
+# Manage a system under test
 
-A system under test (SUT) is the application you are load-testing. It's where Perfana collects metrics, stores test runs, and holds the dashboards, SLOs, and ADAPT settings for that application.
+A system under test (SUT) is the application you load-test. It holds the test runs, dashboards, SLOs and ADAPT settings for that application. Inside a system, test runs are grouped by **environment** (where the test ran, for example `acceptance`) and **workload** (which test ran, for example `load-test`). Most configuration applies to one environment and workload.
 
-You **don't** create a SUT in the web app. Perfana creates one automatically the first time you send a test run with a new system name. This article shows how a SUT comes into being and where you configure it afterwards.
+## How systems, environments and workloads are created
 
-**Before you start**
-- An **API key** to send a test run. See [Create an API key](../administration/api-keys.md).
-- A **name** for the system — for example `checkout-service`.
+You don't create them in the web app. Perfana creates them from the test runs you send:
 
-**Steps**
-1. **Send a test run with a new system name.** Point your load-test tool at `POST /api/test` and set `systemUnderTest` to the name of your application. If no system with that name exists yet, Perfana creates it.
-   The system now exists in Perfana. See [Send your first test run](../test-runs/send-first-run.md) for the full call.
+- The first test run with a new `systemUnderTest` name creates the system, with its name as description.
+- A test run with a new `testEnvironment` or `workload` adds that environment or workload.
 
-2. Go to **Systems Under Test** (`/systems`).
-   Your new system appears in the table, with columns for name, description, number of environments, and number of workloads.
-   ![The Systems Under Test list](../assets/systems.png)
-   *Figure: the Systems Under Test list.*
+See [Send your first test run](../test-runs/send-first-run.md).
 
-3. On the system's row, click **Edit Config** to open its configuration.
-   You land on the system's config page (`/systems/[id]/config`), titled with the system name.
-   ![A system's configuration page with tabs for dashboards, SLOs, integrations, and ADAPT settings](../assets/sut-config.png)
-   *Figure: a system's configuration tabs.*
+!!! note "An environment or workload appears once it has a test run"
+    The web app lists environments and workloads from the test runs that exist. Until a run has been sent for a combination, you cannot select it, and so cannot configure SLOs, deep links or ADAPT for it. Delete every test run of a workload and it disappears from the lists; its configuration is kept and returns with the next run.
 
-4. Work through the configuration tabs to set up the system. Some tabs appear only once the matching integration is connected:
-   - **Grafana dashboards**
-   - **Service Level Objectives** — see [Define SLOs](define-slos.md)
-   - **Deep Links**
-   - **Dynatrace**, **Distributed Tracing**, **Pyroscope**, **Splunk**, **Loki** — see [Connect Loki](../integrations/connect-loki.md#choose-log-streams-and-panels-for-a-system)
-   - **Confluence** — the page this system's reports are published under; see [Connect Confluence](../integrations/connect-confluence.md#publish-a-systems-reports-under-its-own-page)
-   - **Notifications**
-   - **Reporting Templates** — see [Manage reporting templates](reporting-templates.md)
-   - **ADAPT Settings** — see [Configure ADAPT](adapt-settings.md)
+### Create a system from a pipeline
 
-**Result**
-The system appears in the **Systems Under Test** table and its configuration is reachable through **Edit Config**. Further test runs sent under the same system name collect metrics and produce results against it.
+To create a system before its first run, for example to set its owning organization and team, call `POST /api/systems-under-test` with an [API key](../administration/api-keys.md):
 
-**CI alternative — provision explicitly**
-If you'd rather create the system up front (for example, to define its environments and workloads before the first run), call the idempotent provisioning API `POST /api/systems-under-test` from your pipeline. It creates the system — optionally with its environments and workloads in one call — or returns the existing one with HTTP 409, so the script is safe to run on every build. See [Create an API key](../administration/api-keys.md) to authenticate the call.
+```bash
+curl -X POST "$PERFANA_URL/api/systems-under-test" \
+  -H "Authorization: Bearer $PERFANA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+        "name": "checkout-service",
+        "description": "Checkout API",
+        "organizationId": "<organization id>"
+      }'
+```
+
+`organizationId` is required. The call answers `201` with the new system, or `409` with the existing one, so a pipeline can run it on every build. It can also list `environments` with their `workloads`, but those stay hidden in the web app until a test run uses them.
+
+### Rename a system
+
+The web app cannot rename a system or change its description. `PATCH /api/systems-under-test/<id>` with `name` or `description` does. After a rename, a test run that still sends the **old** name creates a new system, so change the name in your test configuration at the same moment.
+
+## Find a system and open its configuration
+
+1. Go to **Systems Under Test** in the sidebar.
+   The table lists each system with its **Description**, its number of **Environments** and **Total Workloads**, sorted by name. A system with no description reads *No description provided*.
+2. On the system's row, select **Edit Config**.
+3. At the top of the configuration page, under **Configuration Scope**, choose the **Environment** and **Workload** to configure.
+   Each tab then shows the settings for that combination. When you open the page from a test run, it is preset to that run's environment and workload.
+
+The tabs, in order:
+
+| Tab | What you configure | Shown |
+|---|---|---|
+| **Grafana dashboards** | The dashboards Perfana collects metrics from, and [series grouping](series-grouping.md) | Always |
+| **Service Level Objectives** | See [Define SLOs](define-slos.md) | Always |
+| **Deep Links** | See [Configure deep links](deep-links.md) | Always |
+| **Dynatrace** | See [Map Dynatrace hosts and queries](dynatrace-mapping.md) | Once a Dynatrace connection exists |
+| **Distributed Tracing**, **Pyroscope**, **Splunk**, **Loki**, **Confluence** | The matching integration for this system | Once a connection of that kind exists |
+| **Notifications** | See [Send notifications](notifications.md) | Always |
+| **Reporting Templates** | See [Manage reporting templates](reporting-templates.md) | Always |
+| **ADAPT Settings** | See [Configure ADAPT](adapt-settings.md) | Always |
+
+## Delete a system
+
+Deleting a system removes it with **all** its test runs, results, collected metrics, SLOs, deep links, notification channels and other configuration. It cannot be undone. Dashboards in Grafana are not touched.
+
+1. Open the system's configuration and select **Delete System** at the top.
+2. **Delete System Under Test** lists how many of each kind of data will be deleted.
+3. Type the system's name to confirm, then select **Delete System**.
+
+Deletion runs in the background. Until it finishes, the system stays in the list marked **Queued for deletion** or **Deleting…**. If it shows **Deletion failed**, open its configuration and delete it again; the API log has the reason.
+
+Only an **organization admin** of the system's organization, or a global admin, can delete a system, because it takes every test run with it. For anyone else **Delete System** is greyed out, with *Only an organization admin can delete a system* on hover, and the API answers `403`. Organization members can still delete single test runs. An API key can delete a system. To keep a copy first, an administrator can [export it](../operate/sut-transfer.md).
+
+To delete single test runs instead, use **Delete** in the run's menu or select runs in the test runs list. See [Find and filter test runs](../test-runs/find-and-filter-runs.md).
 
 **Related**
 - [Send your first test run](../test-runs/send-first-run.md)
 - [Define SLOs](define-slos.md)
 - [Configure ADAPT](adapt-settings.md)
-- [Manage reporting templates](reporting-templates.md)
 - [Concepts](../concepts.md)

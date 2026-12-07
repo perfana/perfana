@@ -36,54 +36,82 @@ interface HostDetailPanelProps {
   config: DynatraceConfig;
 }
 
+function errorMessage(err: unknown, fallback: string): string {
+  return err && typeof err === 'object' && 'message' in err
+    ? (err as Error).message
+    : fallback;
+}
+
+/**
+ * Properties, metrics and problems are three independent Dynatrace calls. They
+ * used to share one Promise.all, so a single failing call (a problems API the
+ * token cannot read, a metrics timeout) blanked the whole panel. Each section now
+ * settles on its own and shows its own error; the others still render.
+ */
 export default function HostDetailPanel({
   host,
   testRun,
   config
 }: HostDetailPanelProps) {
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const [properties, setProperties] = useState<HostPropertiesResponse | null>(null);
   const [metrics, setMetrics] = useState<HostMetricsResponse | null>(null);
   const [problems, setProblems] = useState<HostProblemResponse[]>([]);
 
+  const [propertiesError, setPropertiesError] = useState<string | null>(null);
+  const [metricsError, setMetricsError] = useState<string | null>(null);
+  const [problemsError, setProblemsError] = useState<string | null>(null);
+
   useEffect(() => {
-    fetchHostData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [host.entityId, testRun.id]);
+    let cancelled = false;
 
-  const fetchHostData = async () => {
-    try {
+    const fetchHostData = async () => {
       setLoading(true);
-      setError(null);
+      setPropertiesError(null);
+      setMetricsError(null);
+      setProblemsError(null);
 
-      // Parallel fetch of properties, metrics, and problems
-      const [propertiesData, metricsData, problemsData] = await Promise.all([
+      const { start_time: start, end_time: end } = testRun;
+      const [propertiesResult, metricsResult, problemsResult] = await Promise.allSettled([
         fetchHostProperties(host.entityId, config.id),
-        testRun.start_time && testRun.end_time
-          ? fetchHostMetrics(
-              host.entityId,
-              testRun.start_time,
-              testRun.end_time,
-              config.id
-            )
+        start && end
+          ? fetchHostMetrics(host.entityId, start, end, config.id)
           : Promise.resolve(null),
-        testRun.start_time && testRun.end_time
-          ? fetchHostProblems(
-              host.entityId,
-              testRun.start_time,
-              testRun.end_time,
-              config.id
-            )
-          : Promise.resolve([])
+        start && end
+          ? fetchHostProblems(host.entityId, start, end, config.id)
+          : Promise.resolve([] as HostProblemResponse[]),
       ]);
+      if (cancelled) return;
 
-      setProperties(propertiesData);
-      setMetrics(metricsData);
-      setProblems(problemsData);
+      if (propertiesResult.status === 'fulfilled') {
+        setProperties(propertiesResult.value);
+      } else {
+        console.error('Error fetching host properties:', propertiesResult.reason);
+        setProperties(null);
+        setPropertiesError(errorMessage(propertiesResult.reason, 'Failed to fetch host properties'));
+      }
+
+      if (metricsResult.status === 'fulfilled') {
+        setMetrics(metricsResult.value);
+      } else {
+        console.error('Error fetching host metrics:', metricsResult.reason);
+        setMetrics(null);
+        setMetricsError(errorMessage(metricsResult.reason, 'Failed to fetch host metrics'));
+      }
+
+      if (problemsResult.status === 'fulfilled') {
+        setProblems(problemsResult.value ?? []);
+      } else {
+        console.error('Error fetching host problems:', problemsResult.reason);
+        setProblems([]);
+        setProblemsError(errorMessage(problemsResult.reason, 'Failed to fetch host problems'));
+      }
+
+      setLoading(false);
 
       // Auto-store properties to test_run_configs
+      const propertiesData = propertiesResult.status === 'fulfilled' ? propertiesResult.value : null;
       if (propertiesData && testRun.id) {
         try {
           await storeHostProperties(
@@ -97,17 +125,12 @@ export default function HostDetailPanel({
           // Don't fail the whole component if storage fails
         }
       }
-    } catch (err) {
-      console.error('Error fetching host data:', err);
-      setError(
-        err && typeof err === 'object' && 'message' in err
-          ? (err as Error).message
-          : 'Failed to fetch host data'
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+    };
+
+    fetchHostData();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [host.entityId, testRun.id]);
 
   if (loading) {
     return (
@@ -117,18 +140,14 @@ export default function HostDetailPanel({
     );
   }
 
-  if (error) {
-    return (
-      <Alert severity="error" sx={{ mb: 2 }}>
-        {error}
-      </Alert>
-    );
-  }
-
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       {/* Host Properties Section */}
-      {properties && (
+      {propertiesError ? (
+        <Alert severity="error" data-testid="host-properties-error">
+          Host properties could not be loaded: {propertiesError}
+        </Alert>
+      ) : properties && (
         <HostPropertiesSection
           properties={properties}
           hostId={host.entityId}
@@ -139,7 +158,11 @@ export default function HostDetailPanel({
       )}
 
       {/* Performance Graphs Section */}
-      {metrics && testRun.start_time && testRun.end_time && (
+      {metricsError ? (
+        <Alert severity="error" data-testid="host-metrics-error">
+          Host performance metrics could not be loaded: {metricsError}
+        </Alert>
+      ) : metrics && testRun.start_time && testRun.end_time && (
         <HostPerformanceGraphs
           metrics={metrics}
           startTime={testRun.start_time}
@@ -149,7 +172,13 @@ export default function HostDetailPanel({
       )}
 
       {/* Problems Section */}
-      <HostProblemsSection problems={problems} />
+      {problemsError ? (
+        <Alert severity="error" data-testid="host-problems-error">
+          Host problems could not be loaded: {problemsError}
+        </Alert>
+      ) : (
+        <HostProblemsSection problems={problems} />
+      )}
     </Box>
   );
 }

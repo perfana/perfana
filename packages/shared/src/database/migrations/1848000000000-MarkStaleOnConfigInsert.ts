@@ -29,8 +29,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * No SAVEPOINT and no reliance on the batch transaction: this runs above 1791 (apps/api/CLAUDE.md).
  * Both statements are idempotent, so a re-run after a partial batch is safe.
  */
-export class MarkStaleOnConfigInsert1846000000000 implements MigrationInterface {
-  name = 'MarkStaleOnConfigInsert1846000000000';
+export class MarkStaleOnConfigInsert1848000000000 implements MigrationInterface {
+  name = 'MarkStaleOnConfigInsert1848000000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`

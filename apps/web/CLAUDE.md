@@ -993,7 +993,7 @@ reaches, an absent one keeps each panel's own value. Three rules:
 
 ### The row settings form opens on what ADAPT used, and its percentage is required
 
-`MetricConfigForm` on an anomaly row (v0.2.97.134) is prefilled by `buildFormConfig`
+`MetricConfigForm` on an anomaly row (v0.2.97.138) is prefilled by `buildFormConfig`
 (`anomaly-detection/components/utils/metric-config-prefill.ts`) from the drawer's `compare_config`, which
 is the config the result was computed with, the worker default included. Five rules, each failing silently:
 
@@ -1015,7 +1015,7 @@ is the config the result was computed with, the worker default included. Five ru
 toast and does not start a re-analysis after a failed save. **Revert to template / defaults** calls
 `handleConfigRevert`, which GETs the row and checks its `metricName` matches the scope before the DELETE,
 because the GET answers a series lookup with the panel's row. The delete marks results stale in the API
-(`deleteDsCompareConfig`); an INSERT does it through `trigger_mark_stale_on_config_update` since migration 1846.
+(`deleteDsCompareConfig`); an INSERT does it through `trigger_mark_stale_on_config_update` since migration 1848.
 
 ### "Save as template" on the anomaly card builds a definition, it does not save the row
 

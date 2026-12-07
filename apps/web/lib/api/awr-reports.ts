@@ -166,6 +166,8 @@ export interface AwrReportListItem {
   beginTime?: string;
   endTime?: string;
   parseStatus: ParseStatus;
+  /** Why parsing failed; present only when parseStatus is 'failed' */
+  parseError?: string;
   uploadedAt: string;
   severitySummary?: SeveritySummary;
 }
@@ -566,10 +568,36 @@ export async function deleteAwrReport(reportId: string): Promise<{ message: stri
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to delete AWR report: ${response.statusText}`);
+    throw new Error(await errorMessageFrom(response, 'Failed to delete AWR report'));
   }
 
   return response.json();
+}
+
+/**
+ * Parse an AWR report again from its stored content (the Retry after a failed parse).
+ * Answers with the report back at 'pending'; poll the list for the outcome.
+ */
+export async function reparseAwrReport(reportId: string): Promise<UploadAwrReportResponse> {
+  const response = await authenticatedFetch(`awr-reports/${reportId}/reparse`, {
+    method: 'POST',
+  });
+
+  if (!response.ok) {
+    throw new Error(await errorMessageFrom(response, 'Failed to re-parse AWR report'));
+  }
+
+  return response.json();
+}
+
+/** The API's own message for a refused request, or `fallback: statusText`. */
+async function errorMessageFrom(response: Response, fallback: string): Promise<string> {
+  const body: unknown = await response.json().catch(() => null);
+  if (body && typeof body === 'object' && 'message' in body) {
+    const message = (body as { message: unknown }).message;
+    if (typeof message === 'string' && message) return message;
+  }
+  return `${fallback}: ${response.statusText}`;
 }
 
 /**

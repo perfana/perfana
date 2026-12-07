@@ -25,6 +25,7 @@ import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialE
 import { validateExternalUrl } from '../../../common/security/url-validator';
 import { AwrReport, ParseStatus } from '../entities/awr-report.entity';
 import { HtmlAwrParser, type HtmlAwrParserOptions } from '../parsers';
+import { AWR_TEXT_REPORT_MESSAGE, looksLikeHtml } from '../utils/report-format';
 import type {
   ParsedAwrData,
   AwrParseResult,
@@ -156,6 +157,13 @@ export class AwrParserService {
 
       // Validate content before parsing
       this.validateContentSize(htmlContent);
+
+      // Only HTML reports can be parsed. The upload refuses a text report, but a
+      // report fetched from a URL is only seen here, as is a text report stored
+      // before uploads were checked; say why instead of failing every section.
+      if (!looksLikeHtml(htmlContent)) {
+        throw new Error(AWR_TEXT_REPORT_MESSAGE);
+      }
 
       // Parse the content
       const parseResult = await this.parseHtmlContent(htmlContent, options);
@@ -444,9 +452,11 @@ export class AwrParserService {
         parseStatus: parseResult.success ? 'completed' : 'failed' as ParseStatus,
       };
 
-      // Add error message if parsing failed
+      // Add error message if parsing failed; clear one left by an earlier attempt otherwise
       if (!parseResult.success && parseResult.errors?.length) {
         updateData.parseError = parseResult.errors.map(e => e.message).join('; ');
+      } else if (parseResult.success) {
+        (updateData as Record<string, unknown>).parseError = null;
       }
 
       // Add extracted metadata

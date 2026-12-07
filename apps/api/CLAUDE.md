@@ -1824,8 +1824,20 @@ Three things that matter:
   does not reach the systems list on its own — which is how the badge would quietly stop
   rendering.
 
+**Who may delete is `sut:delete`, org-admins only** (v0.2.97.137). Before that the route ran only
+`findOne`'s visibility check, so every org-member and org-viewer who could see a system could wipe
+its whole test-run history. `SystemsUnderTestService.findOneForDelete` gates both `DELETE :id` and
+`GET :id/delete-preview`: visibility first (404, so a 403 never confirms an id), then the
+capability in the system's organization (403), before anything is queued. API keys are exempt, as
+in `TestRunsMutationService`. Note this is stricter than a single test-run delete, which is gated
+on `test-run:update` and so open to org-members — `test-run:delete` exists but is not enforced.
+
 `remove` is idempotent: a system already `queued` or `deleting` returns 202 without enqueuing
-again, and a `failed` one is deliberately re-queueable. `systems-under-test.controller.spec.ts`
+again, and a `failed` one is deliberately re-queueable. `DELETE /test-runs/:id` and
+`/test-runs/bulk-delete` follow the same rule since v0.2.97.137 (`isDeletionInFlight`); before it
+they treated `failed` as in flight and a failed run could never be retried. Both queues use
+`removeOnFail: true` for that reason, and `TestRunDeletionProcessor.addJob` also removes a stale
+failed job left by a deploy that still retained them. `systems-under-test.controller.spec.ts`
 pins all three arms (mutation-verified: narrowing the in-flight guard to `'queued'` alone fails
 the `deleting` case).
 
@@ -2195,3 +2207,23 @@ every scope value before the query, because TypeORM drops an undefined key and t
 widens to every system; and an update that may move the parent (`systemUnderTestId` on
 `PUT /benchmarks/:id`) has to authorize the new parent first, or the scope is the caller's choice.
 `benchmark-dashboard-scope.spec.ts` covers both and fails if either guard is removed.
+
+**An integration id in the body or query is the same class again** (Root Cause Analysis tab,
+2026-12-07). Four routes resolved a caller-supplied id and then acted on it with no tenant check:
+`POST /dynatrace/hosts/:hostId/store-properties` wrote `host.*` configs into any run by UUID
+(now `TestRunsConfigService.addTestRunConfigsByUuidForCaller`: 404 outside the caller's orgs or
+restricted team, 403 without `test-run:update`; the bare `addTestRunConfigsByUuid` stays for the
+already-authorized JTL import); the Dynatrace host metrics/problems/properties reads loaded a
+config by id (`findConfigForCaller`) and the entity-mapping list read every org's
+(`getEntityMappings` now takes a **required** `accessibleOrgIds`); `POST /trace-analysis/compare`
+and the `/tempo` routes queried any org's Tempo (`TempoService.assertTracingInstanceAccess`,
+org predicate in the query); and AWR checked the current report but not `baselineReportId` on
+`comparison-summary`, nor an explicit report id on `compare-test-runs`, and listed baseline
+reports from every run. The AWR baseline list is now limited to the **same system** and the
+caller's orgs, and every AWR denial is a 404 — they were 401s, which mean "not authenticated".
+The remaining Dynatrace config reads followed the same day: `fetchEntities` and
+`getRequestAttributesForConfig` use `findConfigForCaller`, and anything keyed on a config's **host**
+goes through `findConfigByHostForCaller` — `dynatrace_configs.host` has **no unique constraint**
+(two organizations can configure one tenant), so it scopes the query and refuses on ambiguity
+(409) instead of taking the first row. The host overview and report refuse a config whose
+organization differs from its mapping's (`findConfigForMappings`).

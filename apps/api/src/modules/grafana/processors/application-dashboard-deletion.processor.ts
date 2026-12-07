@@ -4,6 +4,7 @@ import { Queue, Worker, Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { DataSource } from 'typeorm';
 import { ApplicationDashboardsService } from '../application-dashboards.service';
+import { redisConnectionFromConfig } from '../../../config/redis.config';
 
 export interface ApplicationDashboardDeletionJobData {
   id: string;
@@ -39,7 +40,7 @@ export class ApplicationDashboardDeletionProcessor implements OnModuleInit, OnMo
   ) {}
 
   async onModuleInit(): Promise<void> {
-    const redisUrl = this.configService.get('REDIS_URL', 'redis://localhost:6379');
+    const redisUrl = redisConnectionFromConfig(this.configService).url;
     const isDevelopment = this.configService.get('NODE_ENV') === 'development';
 
     const options = {

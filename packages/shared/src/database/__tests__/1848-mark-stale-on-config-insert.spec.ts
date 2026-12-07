@@ -1,10 +1,10 @@
 // Lives OUTSIDE src/database/migrations: that directory is globbed as migrations.
-// Value: protects=1846 makes a first compare-config save mark results outdated and compares against the
+// Value: protects=1848 makes a first compare-config save mark results outdated and compares against the
 // hash that is actually stored; fails_when=the trigger loses INSERT, the hash is read from the unwritten
 // column only, the '' environment stops matching every environment, down() forgets to restore UPDATE-only,
 // or a SAVEPOINT appears; seam=none; no_claim=execution against Postgres (run by hand on PG16, see the PR)
 import { QueryRunner } from 'typeorm';
-import { MarkStaleOnConfigInsert1846000000000 as M } from '../migrations/1846000000000-MarkStaleOnConfigInsert';
+import { MarkStaleOnConfigInsert1848000000000 as M } from '../migrations/1848000000000-MarkStaleOnConfigInsert';
 
 const run = async (dir: 'up' | 'down'): Promise<string> => {
   const out: string[] = [];
@@ -13,7 +13,7 @@ const run = async (dir: 'up' | 'down'): Promise<string> => {
   return out.join('\n');
 };
 
-describe('MarkStaleOnConfigInsert (1846)', () => {
+describe('MarkStaleOnConfigInsert (1848)', () => {
   it('fires on INSERT as well as UPDATE', async () => {
     expect(await run('up')).toMatch(/AFTER INSERT OR UPDATE ON public\.ds_compare_config/);
   });

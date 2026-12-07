@@ -255,10 +255,11 @@ describe('ConfigurationComparisonSection', () => {
       render(<ConfigurationComparisonSection {...defaultProps} configExpanded={false} />);
 
       await waitFor(() => {
-        // Verify query parameters are included in API calls
+        // The scope comes from the test run itself (the system's NAME, which the API looks it
+        // up by), not from the URL's `system` param.
         const calls = (authenticatedFetch as jest.Mock).mock.calls;
         const callWithQueryParams = calls.find((call: unknown[]) =>
-          typeof call[0] === 'string' && call[0].includes('system=sys-123&environment=production&workload=load-test')
+          typeof call[0] === 'string' && call[0].includes('system=Test+System&environment=production&workload=load-test')
         );
         expect(callWithQueryParams).toBeDefined();
       });
@@ -428,7 +429,7 @@ describe('ConfigurationComparisonSection', () => {
       });
     });
 
-    it('should not load expected changes without query parameters', async () => {
+    it('loads expected changes under the test run scope when the URL carries no query parameters', async () => {
       const emptySearchParams = { get: jest.fn(() => null) };
       (useSearchParams as jest.Mock).mockReturnValue(emptySearchParams);
 
@@ -449,7 +450,8 @@ describe('ConfigurationComparisonSection', () => {
         const expectedChangeCalls = (authenticatedFetch as jest.Mock).mock.calls.filter((call) =>
           call[0].includes('expected-config-changes')
         );
-        expect(expectedChangeCalls.length).toBe(0);
+        expect(expectedChangeCalls.length).toBeGreaterThan(0);
+        expect(expectedChangeCalls[0][0]).toContain('system=Test+System&environment=production&workload=load-test');
       });
     });
 

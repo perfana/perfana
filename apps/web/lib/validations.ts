@@ -97,6 +97,8 @@ export const createPyroscopeInstanceSchema = z.object({
   backendUrl: z.string().url('Invalid URL format').optional().or(z.literal('')),
   pyroscopeStandAlone: z.boolean().optional(),
   useProxy: z.boolean().optional(),
+  username: z.string().max(255, 'Username must be less than 255 characters').optional(),
+  password: z.string().max(1024, 'Password is too long').optional(),
 })
 
 // Tracing Instance schemas

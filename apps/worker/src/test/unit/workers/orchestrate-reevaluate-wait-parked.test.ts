@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('ioredis');
 vi.mock('bullmq');
-vi.mock('../../../config/environment.js', () => ({ getConfig: vi.fn(() => ({})) }));
+vi.mock('../../../config/environment.js', () => ({ getConfig: vi.fn(() => ({})), redisTarget: vi.fn(() => ({})) }));
 vi.mock('../../../lib/utils/logger.js', () => ({
   getLogger: vi.fn(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), trace: vi.fn() })),
 }));

@@ -1,3 +1,4 @@
+import { In } from 'typeorm';
 import { DynatraceRepository } from './dynatrace.repository';
 
 /**
@@ -482,5 +483,105 @@ describe('DynatraceRepository — SLOs follow their query', () => {
 
     expect(queryRepo.delete).toHaveBeenCalledWith('q1');
     expect(manager.query.mock.calls[0][1]).toEqual(['ad-1', '111', 'autoDisabled', 'dynatrace-query-deleted']);
+  });
+});
+
+/**
+ * Host mappings name the Dynatrace config the Hosts tab then queries. With no RLS
+ * backstop on a default deploy, the organization predicate in this query is the only
+ * thing keeping another tenant's mappings out — assert on the emitted predicate, not
+ * just the returned rows.
+ */
+describe('DynatraceRepository — getEntityMappings is organization-scoped', () => {
+  const stubRepo = () => ({}) as never;
+  const build = () => {
+    const qb = {
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getMany: jest.fn().mockResolvedValue([]),
+    };
+    const mappingRepo = { createQueryBuilder: jest.fn().mockReturnValue(qb) };
+    const repository = new DynatraceRepository(
+      stubRepo(),
+      stubRepo(),
+      mappingRepo as never,
+      stubRepo(),
+      stubRepo(),
+      stubRepo(),
+      { transaction: jest.fn() } as never,
+    );
+    return { repository, qb, mappingRepo };
+  };
+
+  it('filters on the caller organizations, with and without a system', async () => {
+    for (const systemId of [undefined, 'sut-1']) {
+      const { repository, qb } = build();
+      await repository.getEntityMappings(['org-a'], systemId, 'acc', 'load');
+      expect(qb.andWhere).toHaveBeenCalledWith('mapping.organizationId IN (:...accessibleOrgIds)', {
+        accessibleOrgIds: ['org-a'],
+      });
+    }
+  });
+
+  it('reads nothing for an empty organization list (IN () is a syntax error)', async () => {
+    const { repository, mappingRepo } = build();
+    await expect(repository.getEntityMappings([], 'sut-1')).resolves.toEqual([]);
+    expect(mappingRepo.createQueryBuilder).not.toHaveBeenCalled();
+  });
+
+  it('applies no organization filter for null (global admin / authorized system path)', async () => {
+    const { repository, qb } = build();
+    await repository.getEntityMappings(null, 'sut-1');
+    expect(qb.andWhere).not.toHaveBeenCalledWith(
+      expect.stringContaining('organizationId'),
+      expect.anything(),
+    );
+  });
+});
+
+/**
+ * `dynatrace_configs.host` has no unique constraint, so a by-host lookup must carry
+ * the caller's organizations in the query and ask for two rows (to refuse on
+ * ambiguity) — not take whichever row Postgres reads first.
+ */
+describe('DynatraceRepository — scoped config lookups', () => {
+  const stubRepo = () => ({}) as never;
+  const build = () => {
+    const configRepo = { find: jest.fn().mockResolvedValue([]) };
+    const repository = new DynatraceRepository(
+      configRepo as never,
+      stubRepo(),
+      stubRepo(),
+      stubRepo(),
+      stubRepo(),
+      stubRepo(),
+      { transaction: jest.fn() } as never,
+    );
+    return { repository, configRepo };
+  };
+
+  it('findByHostInOrgs puts the organizations in the query and takes two', async () => {
+    const { repository, configRepo } = build();
+    await repository.findByHostInOrgs('https://t.live.dynatrace.com', ['org-a']);
+    expect(configRepo.find).toHaveBeenCalledWith({
+      where: { host: 'https://t.live.dynatrace.com', organizationId: In(['org-a']) },
+      order: { id: 'ASC' },
+      take: 2,
+    });
+  });
+
+  it('findByHostInOrgs and findAllInOrgs read nothing for an empty organization list', async () => {
+    const { repository, configRepo } = build();
+    await expect(repository.findByHostInOrgs('h', [])).resolves.toEqual([]);
+    await expect(repository.findAllInOrgs([])).resolves.toEqual([]);
+    expect(configRepo.find).not.toHaveBeenCalled();
+  });
+
+  it('findAllInOrgs filters on the organizations', async () => {
+    const { repository, configRepo } = build();
+    await repository.findAllInOrgs(['org-a']);
+    expect(configRepo.find).toHaveBeenCalledWith({ where: { organizationId: In(['org-a']) }, order: { host: 'ASC' } });
   });
 });

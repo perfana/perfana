@@ -64,7 +64,7 @@ import type {
 import { useAwrReports} from './hooks/useAwrReports';
 import { TabActiveContext } from '../../context/TabActiveContext';
 import { useAwrAnalysis } from './hooks/useAwrAnalysis';
-import { deleteAwrReport } from '@/lib/api/awr-reports';
+import { deleteAwrReport, reparseAwrReport } from '@/lib/api/awr-reports';
 import {
   TopSqlTab,
   WaitEventsTab,
@@ -100,6 +100,7 @@ export function AwrReportCard({
   onReportSelect,
   initialTab = 'insights',
   className,
+  showToast,
 }: AwrReportCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const tabActive = useContext(TabActiveContext);
@@ -112,6 +113,7 @@ export function AwrReportCard({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [reportToDelete, setReportToDelete] = useState<{ id: string; name: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [retryingReportId, setRetryingReportId] = useState<string | null>(null);
 
   // Determine if we're controlled or uncontrolled for report selection
   const isControlled = controlledReportId !== undefined;
@@ -216,16 +218,38 @@ export function AwrReportCard({
     await invalidateReportsCache();
   }, [invalidateReportsCache]);
 
-  // Snackbar callback (to be connected to parent component)
+  // Report through the test run page's toast. Errors are also logged, so a card rendered
+  // without a page (a test, another host) still leaves a trace.
   const handleSnackbar = useCallback(
     (message: string, severity?: SnackbarSeverity) => {
-      // This would typically be connected to a parent snackbar context
-      // For now, we'll just log it
       if (severity === 'error') {
         console.error('[AWR]', message);
       }
+      showToast?.(message);
     },
-    []
+    [showToast]
+  );
+
+  // Parse the selected report again from its stored content. The list poll picks up
+  // the new status; refetch at once so the card leaves "Parsing failed" immediately.
+  const handleRetryParse = useCallback(
+    async (reportId: string) => {
+      setRetryingReportId(reportId);
+      try {
+        await reparseAwrReport(reportId);
+        handleSnackbar('Parsing the AWR report again', 'info');
+        await invalidateReportsCache();
+      } catch (error) {
+        const errorMessage =
+          error && typeof error === 'object' && 'message' in error
+            ? (error as Error).message
+            : 'Failed to re-parse AWR report';
+        handleSnackbar(errorMessage, 'error');
+      } finally {
+        setRetryingReportId(null);
+      }
+    },
+    [handleSnackbar, invalidateReportsCache]
   );
 
   // Handle delete button click
@@ -477,8 +501,13 @@ export function AwrReportCard({
             <Box sx={{ mb: 2 }}>
               <AwrParsingStatus
                 status={selectedReport.parseStatus}
-                error={selectedReport.parseStatus === 'failed' ? 'Parsing failed' : undefined}
-                onRetry={() => refetchReports()}
+                error={
+                  selectedReport.parseStatus === 'failed'
+                    ? selectedReport.parseError || 'Parsing failed'
+                    : undefined
+                }
+                onRetry={() => handleRetryParse(selectedReport.id)}
+                retrying={retryingReportId === selectedReport.id}
               />
             </Box>
           )}

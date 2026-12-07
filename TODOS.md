@@ -11,6 +11,32 @@ with the version it landed in.
 
 ---
 
+## Reporting tab cards
+
+### The report's Comparisons bands still treat every decrease as good (P2)
+
+The Compare card's `bandOf` (`apps/web/app/test-runs/[id]/components/compare/utils/compare-bands.ts`)
+reads each panel's `metricClassification.higherIsBetter` from its panel-level `ds_compare_config`
+row and bands by magnitude alone when there is none. The report renderer it was ported from,
+`bandColor` in `apps/api/src/modules/reports/renderers/comparison-bands.ts`, still colours any
+diff <= 0 green, so a throughput collapse is green in a generated report and red on the card.
+Give the renderer the same direction (the data fetcher can join the panel row), and keep
+`gatedDiffPercent` mirrored as before.
+
+### Compare reads the panel's direction only, never a metric-level override (P3)
+
+`fetchPanelDirections` (`compare/utils/compare-direction.ts`) asks once per panel, without
+`metricName`, so a per-series override of `higherIsBetter` is not reflected in the card's colours.
+One request per series is too many on a select-all; a batch endpoint that resolves the hierarchy
+the way ADAPT does would cover it. The API also does not fall back to the golden-path template for
+a panel with no stored row, so such a panel reads as "no direction".
+
+### Trends preset delete is offered to the owner only, while the API also lets admins delete (P4)
+
+`canDeleteTrendsPreset` matches the Graphs and Compare tables (owner only). A global admin can
+delete any preset through the API but gets no button. Thread an admin flag through all three
+tables if that matters.
+
 ## Test suite
 
 ### The API unit suite is red on main: 77 suites fail on stale spec signatures (P0)
@@ -5547,6 +5573,18 @@ an import into an environment without that profile. Raised by the /ship data-mig
 **Effort:** XS **Priority:** P3 **Depends on:** a new migration.
 
 ## Completed
+
+- **More Dynatrace reads load a config by id with no organization check (P1)** — **Completed:** 2026-12-07 (unreleased).
+  `fetchEntities` (by id, and its no-id fallback, which was the oldest-host config of the whole
+  table) and `getRequestAttributesForConfig` go through `findConfigForCaller` (404 outside the
+  caller's orgs). `fetchRequestAttributes` and `findByHost` resolve the host with the caller's orgs
+  in the query (`findByHostInOrgs`, `take: 2`) — `dynatrace_configs.host` is not unique — answering
+  404 for none and 409 rather than picking for several; `getRequestAttributesForConfig` now queries
+  with its own config instead of re-resolving by host. `fetchHostsOverview` / `fetchHostsReport`
+  refuse a config whose organization differs from its host mappings' (`findConfigForMappings`), and
+  `copyEntityMappings` reads its source within the caller's orgs. Still unscoped, same shape:
+  `copyQueries`' source read (`findQueryBySystemAndEnvironment`), and `create`'s duplicate-host
+  check, which is global — one org configuring a tenant blocks another org from configuring it.
 
 - **`test-run-stories.spec.ts` races the local worker and fails its cleanup (P0)** — **Completed:** v0.2.97.100 (2026-11-25).
   `deleteSystemFixtures` (`apps/api/src/test/rls/delete-system-fixtures.ts`) locks the spec's systems,

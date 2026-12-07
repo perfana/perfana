@@ -138,6 +138,8 @@ export interface AwrReportCardProps {
   onReportSelect?: (reportId: string | null) => void;
   /** Initial tab to show */
   initialTab?: AwrTabId;
+  /** The test run page's toast; delete, re-parse and upload results are reported through it */
+  showToast?: (message: string) => void;
   /** Custom class name */
   className?: string;
 }
@@ -174,6 +176,8 @@ export interface AwrParsingStatusProps {
   error?: string;
   /** Callback to retry parsing */
   onRetry?: () => void;
+  /** A retry is in flight: the button is disabled and says so */
+  retrying?: boolean;
   /** Compact display mode */
   compact?: boolean;
 }

@@ -582,6 +582,11 @@ npm start          # Run built output
 Uses the same database env vars as the API service:
 - `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`
 
+Redis follows the same rule as the API (`packages/shared/src/config/redis.ts`): `REDIS_URL` when
+set, otherwise `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_DB`. `loadConfig()` folds the
+result into the parts and logs the masked URL and its source at boot; every client spreads
+`redisTarget()` so a `rediss://` URL's TLS and ACL user reach all of them.
+
 Grafana URLs and API tokens are fetched from the `grafana_instances` table.
 
 Worker-specific tuning (full schema and defaults in `src/config/environment.ts`):

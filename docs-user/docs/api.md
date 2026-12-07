@@ -40,6 +40,7 @@ system with that name exists yet, Perfana creates it.
 | `version` | string | no | Version under test |
 | `start` / `end` | string (ISO 8601) | no | Test window |
 | `duration` | number (sec) | no | Alternative to `end` |
+| `analysisStartOffset` / `analysisEndOffset` | integer (sec) | no | Ramp-up and ramp-down left out of the analysis, 0–86400. See [Set the analysis window](test-runs/analysis-window.md) |
 | `CIBuildResultsUrl` | string (URL) | no | Link back to your pipeline build |
 | `annotations` | string | no | Free-text note (≤5000 chars) |
 | `tags` | string[] | no | Labels for the run |
@@ -115,7 +116,7 @@ take the run's identity fields (`systemUnderTest`, `testEnvironment`, `workload`
 |---|---|
 | `POST /api/config/key` | Add one `key` / `value` pair |
 | `POST /api/config/keys` | Add many pairs (`configItems: [{key, value}]`) |
-| `POST /api/config/json` | Add config from a JSON blob, filtered by `includes` / `excludes` regex |
+| `POST /api/config/json` | Add config from a JSON blob, filtered by `includes` / `excludes` (keys containing the given text) |
 | `GET /api/config/systems` | List systems with their environments and workloads |
 
 ## Provision a system under test
@@ -188,8 +189,10 @@ The run also exposes `valid` (boolean) with `reasonsNotValid` (string[]) — whe
 had enough data to be judged at all.
 
 !!! tip "Gating pattern"
-    Poll `GET /api/test-runs/{testRunId}` until the run has finished analysis (it leaves
-    `INITIALIZING` and `consolidatedResult` is populated), then fail the build when
+    Poll `GET /api/test-runs/{testRunId}` until the run has finished analysis: `completed`
+    is `true`, `status.evaluatingChecks` is `COMPLETED` and `status.evaluatingAdapt` is
+    `COMPLETED` or `NO_BASELINES_FOUND` (the first run of a workload). `FAILED` in either
+    means the analysis step itself failed. Then fail the build when
     `valid` is `true` **and** `consolidatedResult.overall` is `false`. Use `check-results`
     or `anomaly-detection` if you want to report *why* it failed.
 

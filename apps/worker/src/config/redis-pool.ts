@@ -6,6 +6,7 @@
 import Redis from 'ioredis';
 import { createRedisConfig, type RedisConfiguration } from './redis.js';
 import { getLogger } from '../lib/utils/logger.js';
+import { redisTarget } from './environment.js';
 
 const logger = getLogger('redis-pool');
 
@@ -119,10 +120,7 @@ export class RedisConnectionPool {
       // load-balancer idle timeouts silently drop the socket during long INSERTs and
       // the next Redis command fails with `Connection is closed.` (see issue #294).
       const connection = new Redis({
-        host: this.config.host,
-        port: this.config.port,
-        password: this.config.password || undefined,
-        db: this.config.db,
+        ...redisTarget(),
         maxRetriesPerRequest: null,   // Required for BullMQ
         enableReadyCheck: false,      // Recommended for BullMQ
         lazyConnect: false,           // Connect immediately for pool
