@@ -20,6 +20,7 @@ import { AuthenticatedSocket } from '../../test-runs/guards/websocket-auth.guard
 import { ApiKeysService } from '../../api-keys/api-keys.service';
 import { JobProgressService } from '../services/job-progress.service';
 import { AuthorizationService } from '../../../common/services/authorization.service';
+import { redisConnectionFromConfig, redactRedisUrl } from '../../../config/redis.config';
 
 /**
  * WebSocket Gateway for Job Progress real-time updates
@@ -132,15 +133,11 @@ export class JobProgressGateway
         return;
       }
 
-      const redisHost = this.configService.get('REDIS_HOST') || 'localhost';
-      const redisPort = this.configService.get('REDIS_PORT') || 6379;
-      const redisPassword = this.configService.get('REDIS_PASSWORD');
+      // Same Redis as BullMQ and the rest of the API (REDIS_URL, else the REDIS_HOST parts).
+      const redisUrl = redisConnectionFromConfig(this.configService).url;
 
       // Create Redis clients for pub/sub using ioredis
-      const pubClient = new Redis({
-        host: redisHost,
-        port: redisPort,
-        password: redisPassword,
+      const pubClient = new Redis(redisUrl, {
         retryStrategy: (times) => {
           const delay = Math.min(times * 50, 2000);
           return delay;
@@ -156,7 +153,7 @@ export class JobProgressGateway
       this.server.adapter(redisAdapter);
 
       this.redisInitialized = true;
-      this.logger.log(`Redis adapter connected to ${redisHost}:${redisPort} (using ioredis)`);
+      this.logger.log(`Redis adapter connected to ${redactRedisUrl(redisUrl)} (using ioredis)`);
     } catch (error) {
       this.logger.error(
         `Failed to initialize Redis adapter: ${error && typeof error === 'object' && 'message' in error ? (error as Error).message : 'Unknown error'}`,

@@ -63,7 +63,7 @@ describe('SocketIOAdapter', () => {
           mockHttpServer,
           expect.objectContaining({
             cors: expect.objectContaining({
-              origin: ['http://localhost:4001', 'http://localhost:4002'],
+              origin: ['http://localhost:4001'],
               credentials: true,
               methods: ['GET', 'POST'],
             }),
@@ -102,7 +102,7 @@ describe('SocketIOAdapter', () => {
           mockHttpServer,
           expect.objectContaining({
             cors: expect.objectContaining({
-              origin: ['https://my-app.example.com', 'http://localhost:4002'],
+              origin: ['https://my-app.example.com'],
             }),
           }),
         );

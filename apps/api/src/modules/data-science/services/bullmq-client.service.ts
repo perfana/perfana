@@ -4,6 +4,7 @@ import { Queue, FlowProducer, Job, ConnectionOptions } from 'bullmq';
 import IORedis from 'ioredis';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { redisConnectionFromConfig, redactRedisUrl } from '../../../config/redis.config';
 
 export interface JobInitiationResult {
   success: boolean;
@@ -117,10 +118,10 @@ export class BullMQClientService implements OnModuleDestroy {
 
   private async initializeConnections() {
     try {
-      const redisUrl = this.configService.get('REDIS_URL', 'redis://localhost:6379');
+      const redisUrl = redisConnectionFromConfig(this.configService).url;
       const isDevelopment = this.configService.get('NODE_ENV') === 'development';
 
-      this.logger.log(`Connecting to Redis at: ${redisUrl}`);
+      this.logger.log(`Connecting to Redis at: ${redactRedisUrl(redisUrl)}`);
 
       this.redis = new IORedis(redisUrl, {
         maxRetriesPerRequest: null,   // Critical for BullMQ

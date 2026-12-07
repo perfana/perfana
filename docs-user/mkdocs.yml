@@ -91,5 +91,7 @@ nav:
       - Manage teams: administration/teams.md
       - Review audit logs: administration/audit-logs.md
       - Set up data retention: administration/data-retention.md
+  - Operate:
+      - Configure a deployment: operate/configuration.md
   - API: api.md
   - Concepts: concepts.md

@@ -197,4 +197,15 @@ describe('JobProgressService — active-job reconciliation', () => {
     expect(result).toBeNull();
     expect(activeJobsMap().has(JOB_ID)).toBe(false);
   });
+  it('applies JOB_PROGRESS_STALE_THRESHOLD_MS when the config hands it over as a string', () => {
+    const configService = { get: jest.fn((key: string) => (key === 'JOB_PROGRESS_STALE_THRESHOLD_MS' ? '120000' : undefined)) } as unknown as ConfigService;
+    const svc = new JobProgressService(configService);
+    expect((svc as unknown as { staleThresholdMs: number }).staleThresholdMs).toBe(120000);
+  });
+
+  it('keeps the default stale threshold for a non-numeric value', () => {
+    const configService = { get: jest.fn((key: string) => (key === 'JOB_PROGRESS_STALE_THRESHOLD_MS' ? 'abc' : undefined)) } as unknown as ConfigService;
+    const svc = new JobProgressService(configService);
+    expect((svc as unknown as { staleThresholdMs: number }).staleThresholdMs).toBe(300_000); // JOB_DEFAULTS.LOCK_TTL_SECONDS * 1000
+  });
 });
