@@ -43,6 +43,14 @@ describe('env schema and shared settings', () => {
     expect(validate({}).error).toBeUndefined();
   });
 
+  // Value: protects=a wrong-scheme REDIS_URL is refused at boot without its password in the error; fails_when=the REDIS_URL rule loses its .messages() override (Joi's default echoes the value); why_new=no case covered the REDIS_URL pattern message; seam=none; no_claim=other loggers of the raw env
+  it('refuses a wrong-scheme REDIS_URL without echoing its password', () => {
+    const wrongScheme = ['valkey://user', 'leaked-pw@cache:6379'].join(':');
+    const message = validate({ REDIS_URL: wrongScheme }).error?.message ?? '';
+    expect(message).toMatch(/REDIS_URL must start with redis:\/\/ or rediss:\/\//);
+    expect(message).not.toContain('leaked-pw');
+  });
+
   it('refuses a malformed ENCRYPTION_KEY but accepts a valid or empty one', () => {
     expect(validate({ ENCRYPTION_KEY: 'not-hex' }).error?.message).toMatch(/ENCRYPTION_KEY must be a 64-character hex/);
     expect(validate({ ENCRYPTION_KEY: 'a'.repeat(64) }).error).toBeUndefined();

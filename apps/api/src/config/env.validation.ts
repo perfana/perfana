@@ -67,6 +67,9 @@ const envValidationSchema = Joi.object({
   REDIS_URL: Joi.string()
     .pattern(/^rediss?:\/\//)
     .allow('')
+    // Joi's default pattern message repeats the value, password included, and @nestjs/config
+    // throws it at boot. Never echo the URL.
+    .messages({ 'string.pattern.base': 'REDIS_URL must start with redis:// or rediss://' })
     .description('Redis URL, redis://host:port[/db] with any user and password before the host; overrides REDIS_HOST/REDIS_PORT when set'),
   REDIS_DB: Joi.number()
     .integer()
