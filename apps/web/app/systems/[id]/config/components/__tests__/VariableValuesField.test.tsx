@@ -39,3 +39,17 @@ describe('VariableValuesField', () => {
     expect(screen.getByText(/Grafana returned no values for this variable/)).toBeInTheDocument();
   });
 });
+
+describe('VariableValuesField — several values', () => {
+  it('says only the first value is used when more than one is chosen', () => {
+    render(<VariableValuesField name="service" value={['api', 'web', 'db']} onChange={jest.fn()} options={[]} />);
+    expect(
+      screen.getByText(/Only the first value \(api\) is used when collecting metrics; the other 2 are ignored/),
+    ).toBeInTheDocument();
+  });
+
+  it('says nothing about it for a single value', () => {
+    render(<VariableValuesField name="service" value={['api']} onChange={jest.fn()} options={[]} />);
+    expect(screen.queryByText(/Only the first value/)).not.toBeInTheDocument();
+  });
+});

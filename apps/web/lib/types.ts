@@ -52,6 +52,15 @@ export interface ApplicationDashboard {
   deletion_status?: 'queued' | 'deleting' | 'failed' | null;
   created_at: string;
   updated_at: string;
+  /** The joined Grafana instance; absent on artificial rows and when the instance is gone. */
+  grafana_instance?: {
+    id: string;
+    label: string;
+    /** Browser-facing base URL; what a "View in Grafana" link is built from. */
+    client_url: string;
+    server_url?: string;
+    org_id?: string;
+  };
 }
 
 /**

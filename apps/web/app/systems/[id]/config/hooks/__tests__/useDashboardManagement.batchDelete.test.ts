@@ -102,7 +102,7 @@ describe('useDashboardManagement — handleBatchDeleteDashboards', () => {
     expect(mockAuthFetch).toHaveBeenCalledTimes(1); // the POST only — no refetch
   });
 
-  it('throws and keeps the list intact when the queue request fails', async () => {
+  it('throws with the API reason and keeps the list intact when the queue request fails', async () => {
     const result = await renderWithDashboards();
     mockAuthFetch.mockResolvedValue(makeResponse({ message: 'nope' }, false));
 
@@ -110,7 +110,7 @@ describe('useDashboardManagement — handleBatchDeleteDashboards', () => {
       act(async () => {
         await result.current.handleBatchDeleteDashboards(['d1'], false, 'sut1', 'acc');
       }),
-    ).rejects.toThrow('Failed to queue dashboards for deletion');
+    ).rejects.toThrow('nope') // the API's own reason, not a generic one;
 
     expect(result.current.dashboards.map(d => d.id)).toEqual(['d1', 'd2', 'd3']);
   });

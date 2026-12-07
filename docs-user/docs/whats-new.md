@@ -21,6 +21,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### Fixed
 
+- **The Grafana dashboards tab of a system's configuration.** An environment's first dashboard can be added from the empty tab. A save that fails shows its reason in the dialog, which now stays open. A duplicate label is the common case. An empty dashboard picker says why it is empty. **View in Grafana** opens the dashboard. **Also delete from Grafana** is offered only when no other system or environment uses the dashboard. A variable with several values now says that only the first is used. Select all and **Copy all** no longer count rows the tab hides. See [Configure Grafana dashboards](configuration/grafana-dashboards.md).
 - **The systems list shows each system's description** instead of "No description provided" on every row (v0.2.97.137).
 - **A failed test-run deletion can be retried.** The run shows **Deletion failed** in the test runs list; select it and delete it again. The run page's delete message now says the run is queued for deletion (v0.2.97.137).
 - **Notification links open the right run.** Links in finished-run, comment and investigation messages now name the run by its test run id together with its system, environment and workload, so they open the right run when the same id exists in another workload (v0.2.97.126).

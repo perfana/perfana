@@ -692,7 +692,12 @@ export class ApplicationDashboardsService {
    * Note: ApplicationDashboard entity does not have organization_id yet, so access checks are not applied.
    * Full access permission checks will be enabled when Phase 4 adds organization_id column.
    */
-  async getDeleteInfo(id: string, userId: string, _roles: string[]): Promise<DeleteInfo> {
+  async getDeleteInfo(
+    id: string,
+    userId: string,
+    roles: string[],
+    excludeIds: string[] = [],
+  ): Promise<DeleteInfo> {
     this.logger.debug(`getDeleteInfo: id=${id}, userId=${userId}`);
 
     // NOTE: Access permission check will be added here when ApplicationDashboard entity has organization_id
@@ -719,15 +724,22 @@ export class ApplicationDashboardsService {
         };
       }
 
-      // Get current SUT name
-      const currentSutName = appDashboard.systemUnderTest?.name || '';
+      const others = await this.findOtherReferences(appDashboard, [id, ...excludeIds]);
 
-      // Get other SUTs that use this dashboard (excluding current)
-      const usedBySut = grafanaDashboard.usedBySut || [];
-      const otherSuts = usedBySut.filter(sut => sut !== currentSutName);
+      // Name only the references the caller may see; the rest are counted, so the
+      // answer never discloses another organization's system names.
+      const orgIds = others.length > 0 ? await withOrgFilter(userId, roles, this.authzService) : null;
+      const visible = others.filter(r => orgIds === null || orgIds.includes(r.organization_id));
+      const otherSuts = Array.from(
+        new Set(visible.map(r => `${r.system_name ?? 'Unknown system'} (${r.test_environment})`)),
+      );
+      const hidden = others.length - visible.length;
+      if (hidden > 0) {
+        otherSuts.push(`${hidden} configuration${hidden === 1 ? '' : 's'} in another organization`);
+      }
 
       return {
-        canDeleteFromGrafana: otherSuts.length === 0,
+        canDeleteFromGrafana: others.length === 0,
         grafanaDashboardName: grafanaDashboard.name,
         grafanaDashboardUid: grafanaDashboard.uid,
         otherSuts,
@@ -739,6 +751,45 @@ export class ApplicationDashboardsService {
       this.logger.error(`Error getting delete info for application dashboard ${id}:`, error);
       throw error;
     }
+  }
+
+  /**
+   * Every OTHER application_dashboards row that points at the same Grafana dashboard: by
+   * `grafana_dashboard_id`, or by `dashboard_uid` within the same Grafana instance (a uid is
+   * unique only per instance, and rows can reference by uid with a NULL foreign key).
+   *
+   * This is what decides whether "also delete from Grafana" is safe. It used to compare
+   * `grafana_dashboards.used_by_sut` system NAMES with the current system's, so a second
+   * environment of the same system still using the dashboard read as "not used elsewhere".
+   *
+   * Read through the pooled DataSource, not the request's RLS transaction, on purpose: a
+   * reference the caller cannot see still makes the Grafana dashboard shared, and deleting it
+   * from Grafana would break that other configuration. Callers must not leak the names of rows
+   * outside the caller's organizations (getDeleteInfo counts them instead).
+   */
+  private async findOtherReferences(
+    appDashboard: ApplicationDashboardEntity,
+    excludeIds: string[],
+  ): Promise<Array<{ system_name: string | null; test_environment: string; organization_id: string }>> {
+    const gd = appDashboard.grafanaDashboard;
+    const grafanaDashboardId = gd?.id ?? appDashboard.grafanaDashboardId ?? null;
+    const uid = gd?.uid ?? appDashboard.dashboardUid ?? null;
+    const instanceId = gd?.grafanaInstanceId ?? appDashboard.grafanaInstanceId ?? null;
+
+    const rows: Array<{ system_name: string | null; test_environment: string; organization_id: string }> =
+      await this.dataSource.query(
+        `SELECT sut.name AS system_name, ad.test_environment, ad.organization_id
+           FROM application_dashboards ad
+           LEFT JOIN systems_under_test sut ON sut.id = ad.system_under_test_id
+          WHERE ad.id <> ALL($1::uuid[])
+            AND (
+                  ($2::uuid IS NOT NULL AND ad.grafana_dashboard_id = $2::uuid)
+               OR ($3::text IS NOT NULL AND $4::uuid IS NOT NULL
+                   AND ad.dashboard_uid = $3::text AND ad.grafana_instance_id = $4::uuid)
+                )`,
+        [excludeIds, grafanaDashboardId, uid, instanceId],
+      );
+    return rows ?? [];
   }
 
   /**
@@ -762,9 +813,15 @@ export class ApplicationDashboardsService {
       const orphanedDashboards: BatchDeleteInfo['orphanedDashboards'] = [];
       let nonOrphanedCount = 0;
 
+      const seenUids = new Set<string>();
       for (const id of ids) {
-        const info = await this.getDeleteInfo(id, userId, roles);
+        // The rest of the batch is going too, so it does not keep the Grafana dashboard alive:
+        // two environments of one system deleted together leave it orphaned.
+        const info = await this.getDeleteInfo(id, userId, roles, ids);
         if (info.canDeleteFromGrafana && info.grafanaDashboardUid) {
+          // One Grafana dashboard behind several selected rows is listed once.
+          if (seenUids.has(info.grafanaDashboardUid)) continue;
+          seenUids.add(info.grafanaDashboardUid);
           orphanedDashboards.push({
             applicationDashboardId: id,
             grafanaDashboardName: info.grafanaDashboardName,
@@ -840,12 +897,13 @@ export class ApplicationDashboardsService {
       const grafanaInstance = existing.grafanaInstance;
       const currentSutName = existing.systemUnderTest?.name || '';
 
-      // Check if we should delete from Grafana
+      // Check if we should delete from Grafana: only when no other application dashboard,
+      // in any system or environment, still references it. A batch deletes rows one at a
+      // time, so the last row of a batch sharing one Grafana dashboard is the one that removes it.
       let shouldDeleteFromGrafana = false;
       if (deleteFromGrafana && grafanaDashboard && grafanaInstance) {
-        const usedBySut = grafanaDashboard.usedBySut || [];
-        const otherSuts = usedBySut.filter(sut => sut !== currentSutName);
-        shouldDeleteFromGrafana = otherSuts.length === 0;
+        const others = await this.findOtherReferences(existing, [id]);
+        shouldDeleteFromGrafana = others.length === 0;
       }
 
       // Phase 5a: log DELETE rows before the cascade transaction so the

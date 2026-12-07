@@ -25,9 +25,11 @@ import {
   Delete as DeleteIcon,
   Close as CloseIcon,
   ContentCopy as CopyIcon,
+  Add as AddIcon,
 } from '@mui/icons-material';
 import { ApplicationDashboard } from './types';
 import { filterSystemTags } from '@perfana/shared/utils';
+import { filterDashboards, visibleDashboards } from './dashboard-list';
 import { authenticatedFetch } from '@/lib/api';
 import FilterBar from './FilterBar';
 import DashboardTable from './DashboardTable';
@@ -91,14 +93,20 @@ export default function DashboardSection({
   const [batchDeleteDialogOpen, setBatchDeleteDialogOpen] = useState(false);
   const [batchDeleteInfo, setBatchDeleteInfo] = useState<BatchDeleteInfo | null>(null);
   const [batchDeleteFromGrafana, setBatchDeleteFromGrafana] = useState(false);
-  const [_batchDeleteLoading, setBatchDeleteLoading] = useState(false);
+  const [batchDeleteLoading, setBatchDeleteLoading] = useState(false);
+  const [batchDeleteError, setBatchDeleteError] = useState<string | null>(null);
   const [copyDialogOpen, setCopyDialogOpen] = useState(false);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
-  // Get all unique tags from dashboards (excluding system tags)
+  // The rows this tab shows: artificial placeholders are not Grafana dashboards and are
+  // configured in their own tabs. Every count and selection below goes through this list,
+  // the same one DashboardTable renders.
+  const shownDashboards = visibleDashboards(dashboards);
+
+  // Get all unique tags from the shown dashboards (excluding system tags)
   const getAllDashboardTags = () => {
     const allTags = new Set<string>();
-    dashboards.forEach(dashboard => {
+    shownDashboards.forEach(dashboard => {
       if (dashboard.tags) {
         const filteredTags = filterSystemTags(dashboard.tags);
         filteredTags.forEach(tag => allTags.add(tag));
@@ -107,36 +115,13 @@ export default function DashboardSection({
     return Array.from(allTags).sort();
   };
 
-  // Get filtered dashboards (for checkbox logic)
-  const getFilteredDashboards = () => {
-    let filtered = dashboards;
-
-    // Apply search filter
-    if (searchText) {
-      const searchLower = searchText.toLowerCase();
-      filtered = filtered.filter(d =>
-        d.dashboard_name.toLowerCase().includes(searchLower) ||
-        d.dashboard_label?.toLowerCase().includes(searchLower) ||
-        d.tags?.some(t => t.toLowerCase().includes(searchLower))
-      );
-    }
-
-    // Apply tag filter (OR logic)
-    if (selectedTags.length > 0) {
-      filtered = filtered.filter(d => {
-        const dashboardTags = filterSystemTags(d.tags || []);
-        return selectedTags.some(tag => dashboardTags.includes(tag));
-      });
-    }
-
-    return filtered;
-  };
-
-  const filteredDashboards = getFilteredDashboards();
+  const filteredDashboards = filterDashboards(dashboards, searchText, selectedTags);
 
   // Multi-select handlers
   const handleSelectAll = () => {
-    if (selectedDashboardIds.size === filteredDashboards.length) {
+    const allSelected =
+      filteredDashboards.length > 0 && filteredDashboards.every(d => selectedDashboardIds.has(d.id));
+    if (allSelected) {
       setSelectedDashboardIds(new Set());
     } else {
       setSelectedDashboardIds(new Set(filteredDashboards.map(d => d.id)));
@@ -186,12 +171,27 @@ export default function DashboardSection({
     }
 
     setBatchDeleteFromGrafana(false);
+    setBatchDeleteError(null);
     setBatchDeleteDialogOpen(true);
   };
 
   const handleBatchDeleteConfirm = async () => {
     const idsToDelete = Array.from(selectedDashboardIds);
-    await onBatchDelete(idsToDelete, batchDeleteFromGrafana);
+    setBatchDeleteError(null);
+    setBatchDeleteLoading(true);
+    try {
+      await onBatchDelete(idsToDelete, batchDeleteFromGrafana);
+    } catch (err) {
+      // Keep the dialog open with the selection, and say why: the queue refused the batch.
+      setBatchDeleteError(
+        err && typeof err === 'object' && 'message' in err
+          ? (err as Error).message
+          : 'Failed to queue dashboards for deletion',
+      );
+      return;
+    } finally {
+      setBatchDeleteLoading(false);
+    }
     setActionSuccess(
       `${idsToDelete.length} dashboard${idsToDelete.length !== 1 ? 's' : ''} queued for deletion — this runs in the background.`
     );
@@ -205,6 +205,7 @@ export default function DashboardSection({
     setBatchDeleteDialogOpen(false);
     setBatchDeleteInfo(null);
     setBatchDeleteFromGrafana(false);
+    setBatchDeleteError(null);
   };
 
   const handleCopy = async (target: CopyTarget) => {
@@ -214,7 +215,11 @@ export default function DashboardSection({
       targetSystemUnderTestId: target.systemUnderTestId,
       targetTestEnvironment: target.testEnvironment,
       conflictStrategy: target.conflictStrategy,
-      ids: selectedDashboardIds.size > 0 ? Array.from(selectedDashboardIds) : undefined,
+      // "Copy all" sends the shown rows explicitly: omitting `ids` copies every row of the
+      // environment, artificial placeholders included.
+      ids: selectedDashboardIds.size > 0
+        ? Array.from(selectedDashboardIds)
+        : shownDashboards.map(d => d.id),
     });
     setActionSuccess(`Copied ${result.copied} dashboard${result.copied !== 1 ? 's' : ''}${result.skipped > 0 ? `, skipped ${result.skipped} duplicate${result.skipped !== 1 ? 's' : ''}` : ''}`);
   };
@@ -266,11 +271,20 @@ export default function DashboardSection({
     );
   }
 
-  if (dashboards.length === 0) {
+  if (shownDashboards.length === 0) {
+    // The add button lives in the FilterBar, which this branch does not render, so the
+    // empty state carries its own: an environment's first dashboard is added from here.
     return (
       <Paper sx={{ p: 3, mb: 3, mx: 3 }}>
-        <Alert severity="info">
-          No application dashboards found for {systemName} in {selectedEnvironment} environment
+        <Alert
+          severity="info"
+          action={
+            <Button color="inherit" size="small" startIcon={<AddIcon />} onClick={onAddDashboard}>
+              Add Dashboard
+            </Button>
+          }
+        >
+          No Grafana dashboards configured for {systemName} in {selectedEnvironment} environment
           {selectedWorkload && ` with ${selectedWorkload} workload`}.
         </Alert>
       </Paper>
@@ -337,7 +351,7 @@ export default function DashboardSection({
           </Paper>
         )}
         {/* Copy to button (when nothing selected, copies all) */}
-        {selectedDashboardIds.size === 0 && dashboards.length > 0 && (
+        {selectedDashboardIds.size === 0 && (
           <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
             <Button
               variant="outlined"
@@ -355,6 +369,7 @@ export default function DashboardSection({
           searchText={searchText}
           selectedTags={selectedTags}
           selectedDashboardIds={selectedDashboardIds}
+          systemName={systemName}
           onEdit={onEditDashboard}
           onDelete={onDeleteDashboard}
           onClearSearch={() => onSearchChange('')}
@@ -374,7 +389,7 @@ export default function DashboardSection({
           systemName: systemName || '',
           environment: selectedEnvironment,
         }}
-        itemCount={dashboards.length}
+        itemCount={shownDashboards.length}
         selectedCount={selectedDashboardIds.size > 0 ? selectedDashboardIds.size : undefined}
         itemType="dashboards"
         supportsWorkload={false}
@@ -391,7 +406,7 @@ export default function DashboardSection({
           {batchDeleteInfo && batchDeleteInfo.orphanedDashboards.length > 0 && (
             <Box sx={{ mt: 2 }}>
               <Alert severity="warning" sx={{ mb: 2 }}>
-                The following {batchDeleteInfo.orphanedDashboards.length} dashboard{batchDeleteInfo.orphanedDashboards.length > 1 ? 's are' : ' is'} not used by any other system. You can optionally delete {batchDeleteInfo.orphanedDashboards.length > 1 ? 'them' : 'it'} from Grafana as well.
+                The following {batchDeleteInfo.orphanedDashboards.length} dashboard{batchDeleteInfo.orphanedDashboards.length > 1 ? 's are' : ' is'} not used by any other system or environment. You can optionally delete {batchDeleteInfo.orphanedDashboards.length > 1 ? 'them' : 'it'} from Grafana as well.
               </Alert>
               <List dense sx={{ bgcolor: 'action.hover', borderRadius: 1, mb: 2 }}>
                 {batchDeleteInfo.orphanedDashboards.map((orphan) => (
@@ -415,10 +430,15 @@ export default function DashboardSection({
               />
             </Box>
           )}
+          {batchDeleteError && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {batchDeleteError}
+            </Alert>
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={handleBatchDeleteCancel}>Cancel</Button>
-          <Button onClick={handleBatchDeleteConfirm} color="error" variant="contained">
+          <Button onClick={handleBatchDeleteConfirm} color="error" variant="contained" disabled={batchDeleteLoading}>
             Delete {selectedDashboardIds.size} Dashboard{selectedDashboardIds.size > 1 ? 's' : ''}
           </Button>
         </DialogActions>

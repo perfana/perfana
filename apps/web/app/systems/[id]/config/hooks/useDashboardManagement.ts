@@ -5,6 +5,7 @@ import { ApplicationDashboard } from '@/lib/types';
 import { authenticatedFetch } from '@/lib/api';
 import { GrafanaDashboard, VariableValue } from '../components/types';
 import { isArtificialDashboard } from '@/lib/metrics-source-utils';
+import { apiErrorMessage } from '../components/dashboard-list';
 
 interface DeleteInfo {
   canDeleteFromGrafana: boolean;
@@ -18,6 +19,14 @@ interface UseDashboardManagementReturn {
   dashboards: ApplicationDashboard[];
   dashboardsLoading: boolean;
   availableGrafanaDashboards: GrafanaDashboard[];
+  /**
+   * Why the add-dashboard picker is empty, or null when it is not (or has dashboards):
+   * no Grafana instance in the organization, the instance list or every dashboard list
+   * failed, or the instances simply hold no dashboards yet. Shown in the dialog instead
+   * of an unexplained empty dropdown.
+   */
+  availableDashboardsNotice: string | null;
+  availableDashboardsLoading: boolean;
 
   // Filter state
   dashboardSearchText: string;
@@ -89,6 +98,8 @@ export function useDashboardManagement(): UseDashboardManagementReturn {
   const [dashboards, setDashboards] = useState<ApplicationDashboard[]>([]);
   const [dashboardsLoading, setDashboardsLoading] = useState(false);
   const [availableGrafanaDashboards, setAvailableGrafanaDashboards] = useState<GrafanaDashboard[]>([]);
+  const [availableDashboardsNotice, setAvailableDashboardsNotice] = useState<string | null>(null);
+  const [availableDashboardsLoading, setAvailableDashboardsLoading] = useState(false);
 
   // Filter state
   const [dashboardSearchText, setDashboardSearchText] = useState('');
@@ -148,6 +159,8 @@ export function useDashboardManagement(): UseDashboardManagementReturn {
 
   // Fetch available Grafana dashboards, scoped to the system's organization
   const fetchAvailableGrafanaDashboards = useCallback(async (organizationId?: string | null) => {
+    setAvailableDashboardsLoading(true);
+    setAvailableDashboardsNotice(null);
     try {
       // First fetch grafana instances for this organization
       const instancesUrl = organizationId
@@ -159,30 +172,41 @@ export function useDashboardManagement(): UseDashboardManagementReturn {
       });
 
       if (!instancesResponse.ok) {
-        throw new Error('Failed to fetch grafana instances');
+        throw new Error(await apiErrorMessage(instancesResponse, 'Could not load the Grafana instances'));
       }
 
       const instances = await instancesResponse.json();
 
       if (!instances || instances.length === 0) {
         setAvailableGrafanaDashboards([]);
+        setAvailableDashboardsNotice(
+          'No Grafana instance is configured for this organization. Add one under Integrations, then come back to add its dashboards.',
+        );
         return;
       }
 
-      // Fetch dashboards for each instance and combine
+      // Fetch dashboards for each instance and combine. A failing instance does not hide the
+      // others, but it is named, so a partial list does not read as "that dashboard is gone".
       const allDashboards: GrafanaDashboard[] = [];
+      const failed: string[] = [];
       for (const instance of instances) {
-        const response = await authenticatedFetch(
-          `/grafana/dashboards?grafanaInstanceId=${encodeURIComponent(instance.id)}`,
-          {
-            method: 'GET',
-            headers: { 'Content-Type': 'application/json' },
-          }
-        );
+        try {
+          const response = await authenticatedFetch(
+            `/grafana/dashboards?grafanaInstanceId=${encodeURIComponent(instance.id)}`,
+            {
+              method: 'GET',
+              headers: { 'Content-Type': 'application/json' },
+            }
+          );
 
-        if (response.ok) {
-          const data = await response.json();
-          if (data) allDashboards.push(...data);
+          if (response.ok) {
+            const data = await response.json();
+            if (data) allDashboards.push(...data);
+          } else {
+            failed.push(`${instance.label ?? instance.id} (HTTP ${response.status})`);
+          }
+        } catch {
+          failed.push(String(instance.label ?? instance.id));
         }
       }
 
@@ -202,24 +226,41 @@ export function useDashboardManagement(): UseDashboardManagementReturn {
       // `dashboard_uid` because getSourceType reads that name; this endpoint returns `uid`.
       // The helper prefers a linked MetricsSource's source_type and only falls back to the
       // uid prefix for legacy rows that have no MetricsSource.
-      setAvailableGrafanaDashboards(
-        allDashboards.filter((d) => !isArtificialDashboard({ dashboard_uid: d.uid })),
-      );
+      const real = allDashboards.filter((d) => !isArtificialDashboard({ dashboard_uid: d.uid }));
+      setAvailableGrafanaDashboards(real);
+
+      if (failed.length > 0) {
+        setAvailableDashboardsNotice(
+          failed.length === instances.length
+            ? `Could not load the dashboards of any Grafana instance: ${failed.join(', ')}.`
+            : `Some Grafana instances did not answer, so their dashboards are missing from this list: ${failed.join(', ')}.`,
+        );
+      } else if (real.length === 0) {
+        setAvailableDashboardsNotice(
+          'The Grafana instances of this organization hold no dashboards Perfana has synchronised yet. Check the instance under Integrations.',
+        );
+      }
     } catch (err) {
-      // Same failure class, quieter blast radius: this one feeds the "add dashboard" picker,
-      // so it surfaces as an empty dropdown rather than a missing list. Still not silent —
-      // an operator with the console open should be able to see why the picker is empty.
       setAvailableGrafanaDashboards([]);
       console.error('Failed to fetch available Grafana dashboards:', err);
+      setAvailableDashboardsNotice(
+        err && typeof err === 'object' && 'message' in err
+          ? (err as Error).message
+          : 'Could not load the Grafana dashboards.',
+      );
+    } finally {
+      setAvailableDashboardsLoading(false);
     }
   }, []);
 
   // Handle add dashboard
   const handleAddDashboard = useCallback(async (organizationId?: string | null) => {
+    // Open first, so the dialog shows the picker loading (and then why it is empty)
+    // instead of the click doing nothing visible until the fetch returns.
+    setAddDashboardOpen(true);
     if (availableGrafanaDashboards.length === 0) {
       await fetchAvailableGrafanaDashboards(organizationId);
     }
-    setAddDashboardOpen(true);
   }, [availableGrafanaDashboards.length, fetchAvailableGrafanaDashboards]);
 
   // Submit new dashboard
@@ -259,7 +300,8 @@ export function useDashboardManagement(): UseDashboardManagementReturn {
       });
 
       if (!response.ok) {
-        throw new Error('Failed to add dashboard configuration');
+        // The API's own reason: a duplicate label is the common one (409).
+        throw new Error(await apiErrorMessage(response, 'Failed to add dashboard configuration'));
       }
 
       await fetchApplicationDashboards(systemId, environment);
@@ -302,7 +344,7 @@ export function useDashboardManagement(): UseDashboardManagementReturn {
       );
 
       if (!response.ok) {
-        throw new Error('Failed to update dashboard configuration');
+        throw new Error(await apiErrorMessage(response, 'Failed to update dashboard configuration'));
       }
 
       await fetchApplicationDashboards(systemId, environment);
@@ -396,7 +438,7 @@ export function useDashboardManagement(): UseDashboardManagementReturn {
     });
 
     if (!response.ok) {
-      throw new Error('Failed to queue dashboards for deletion');
+      throw new Error(await apiErrorMessage(response, 'Failed to queue dashboards for deletion'));
     }
 
     // The rows stay, marked. Dropping them locally told the user "queued for
@@ -440,6 +482,8 @@ export function useDashboardManagement(): UseDashboardManagementReturn {
     dashboards,
     dashboardsLoading,
     availableGrafanaDashboards,
+    availableDashboardsNotice,
+    availableDashboardsLoading,
 
     // Filter state
     dashboardSearchText,
