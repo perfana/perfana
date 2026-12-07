@@ -121,7 +121,7 @@ When a test run tagged for the profile is processed, each rule is created on tha
 
 - While nobody edits it on the system, it follows the profile: editing, disabling or deleting the profile rule changes it too.
 - Any change on the system page, **including switching it off**, detaches it. It is then labelled **From profile (edited)** and profile changes no longer reach it.
-- Deleting it on the system brings it back with the next tagged run.
+- Deleting it on the system brings it back with the next tagged run. To keep a profile rule off on one system, switch it off there instead: it stays off, but it is detached, so later edits to the profile rule no longer reach it, and deleting the profile rule leaves it behind. Delete it yourself once the profile no longer provisions it.
 
 Pointing a profile dashboard at a different Grafana dashboard removes the rules it created on systems and switches off its single-panel rules, because their panels belonged to the old dashboard. Check and re-enable them afterwards.
 
