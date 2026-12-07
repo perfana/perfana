@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.139] - 2026-12-07
+
+Fixes from the review of 0.2.97.138, which was merged before they were pushed.
+
+### Fixed
+- **A result analysed under the defaults after a revert reads as outdated once the same settings are saved again.** An analysis now records which settings it used, or that it used none, instead of keeping the hash from the settings before the revert (migration 1849).
+- **Revert refuses a mapped Dynatrace host's own CPU or memory settings.** Only remapping the host would recreate them, so the form says to edit and save them instead.
+- **The shared test suite is green again.** The auditable-fields snapshot now lists `PyroscopeInstance.username`, which 0.2.97.137 made auditable.
+
 ## [0.2.97.138] - 2026-12-07
 
 ### Added
@@ -18,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **The first save of a metric's settings marks its results outdated**, and so does a later edit of settings saved by hand, which the stale check missed because it compared against a hash nothing wrote (migration 1848). Settings stored for every environment now mark results in every environment.
 - **One message per save.** It says what was re-analysed; a failed save no longer starts a re-analysis.
 - **"Update analysis for all test runs" describes what it does:** it re-analyses every finished run of the workload since the latest changepoint, or every finished run if there is none.
+
 ## [0.2.97.137] - 2026-12-07
 
 ### Security

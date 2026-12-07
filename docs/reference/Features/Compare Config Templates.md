@@ -15,7 +15,8 @@ Templates live in `provisioned_template_ds_compare_configs` and are applied to e
 
 Since v0.2.97.54 a template keeps the rows it seeded in step with it: edit a template in git, restart
 the API, and the next completed run of every workload it reaches picks the change up. Rows someone
-saved by hand in the anomaly card are never touched. Design:
+saved by hand in the anomaly card are never touched; since v0.2.97.138 **Revert to template / defaults**
+in that form deletes such a row, so the template applies again on the next completed run. Design:
 `docs/design/2026-11-08-compare-config-templates-design.md`.
 
 Since v0.2.97.55 templates can also be created, edited and deleted in the UI, and exported back to
@@ -259,8 +260,9 @@ The dialog asks three things:
 - **Series** (only on a row with a series name): every series on the panel, or only this one. The form's
   **Single Metric** scope makes "only this one" the default.
 
-The template forces the classification, direction, aggregation, the percentage and IQR thresholds when
-set, and the absolute threshold (`null` when empty). It forces **Ignore** only when on, and the
+The template forces the classification, direction (**No direction** is `higherIsBetter: null`),
+aggregation, the percentage and IQR thresholds when set, and the absolute threshold (`null` when empty).
+It forces **Minimum samples** only when filled in (since v0.2.97.138), **Ignore** only when on, and the
 no-baseline value only when set, because the form cannot tell "off" from "not chosen" for those. A
 template that already has the same dashboard, panel and series in that scope is refused with the
 server's 409, shown in the dialog; edit that template in the table instead.
@@ -418,8 +420,9 @@ It is logged at warn when the applier takes over 5000 ms.
   a hand edit under the template's name. On the first completed run after the upgrade, a row whose
   template would not change it takes its current configuration as its base and follows the template
   from there. A row the template would change is left alone, as before, and counted in the summary
-  line (`pre-v0.2.97.54 row(s) left alone`). To hand such a row to its template, delete it; the next
-  completed run inserts a fresh one. Because an adopted row's base already holds the old template's
+  line (`pre-v0.2.97.54 row(s) left alone`). To hand such a row to its template, delete it (**Revert to
+  template / defaults** in the anomaly card's settings form, or
+  `DELETE /api/test-runs/ds-compare-config/:id`); the next completed run inserts a fresh one. Because an adopted row's base already holds the old template's
   values, removing the template later does not strip them from it.
 - **Adding `organizationId` to a file changes every key.** The next boot creates organization-scoped
   templates and prunes the install-wide ones; on an install with more than one organization, rows in

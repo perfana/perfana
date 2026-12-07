@@ -37,6 +37,56 @@ a panel with no stored row, so such a panel reads as "no direction".
 delete any preset through the API but gets no button. Thread an admin flag through all three
 tables if that matters.
 
+## ADAPT outdated badge
+
+Six follow-ups from the /ship review of PR #815 (v0.2.97.138, migrations 1848 and 1849). Each one affects
+only the "N outdated results" badge on the anomaly card or its Revert button. No verdict reads `is_stale`.
+
+### A panel-level save marks series that have their own metric-level row (P3)
+
+`mark_results_stale_on_config_change` (migration 1848) matches on dashboard and panel when the
+saved row has `metric_name` NULL. A series governed by its own metric-level row did not change, yet
+it is flagged outdated, and the flag never clears: re-analysing writes the same `compare_config` and
+statistics (the worker's `COALESCE(cfg_metric, cfg_panel, ...)` still picks the metric row), so
+`mark_results_fresh_on_analysis` sees no change. The same holds for an environment-specific row
+shadowed by a `''` save, and for save B then save A back. Exclude metrics that have a more specific
+row in the same scope, or let the fresh trigger clear `is_stale` whenever an analysis rewrites the
+row under the hash it already records.
+
+### The golden-path removal arm ignores rows stored under the '' environment (P3)
+
+`applyGoldenPathClassifications` (`test-runs-metrics.service.ts`, the `Configuration removed`
+UPDATE) matches `tr.test_environment = $2`. The trigger and `deleteDsCompareConfig` both treat `''`
+as "every environment". A template row the applier removes under `''` marks nothing. Copy the
+delete path's `($2 = '' OR tr.test_environment = $2)`.
+
+### The 1848 trigger's cost on worker inserts into `ds_compare_config` is unmeasured (P4)
+
+1848 made the stale trigger `AFTER INSERT OR UPDATE`. `StatisticsPipeline` inserts one derived row
+per grouped series on every grouped analysis, and each insert now runs the `ds_adapt_results`
+UPDATE. Measure a grouped analysis with many derived rows before and after. If it shows, skip
+inserts whose `config_data.source` is `series-grouping-derived`.
+
+### The Dynatrace host revert guard is browser-only (P3)
+
+`handleConfigRevert` refuses a row with `config_data.source = 'dynatrace-host'`, but
+`DELETE /test-runs/ds-compare-config/:id` deletes it for any API key or MCP caller, and only
+remapping the host recreates it. Refuse it in `deleteDsCompareConfig` too (409, with the same reason).
+
+### Results analysed before 1849 keep a reverted config's hash (P4)
+
+1849 changed what an analysis records but backfilled nothing. A result that already carried a reverted
+config's hash keeps it until its next real analysis, so re-saving those settings leaves that one result
+reading as current. Self-healing on the next analysis; backfill only if it is reported.
+
+### `deleteDsCompareConfig` marks results stale outside the delete's transaction (P4)
+
+The stale UPDATE runs on the plain repository after the delete has committed. A failure there is
+only logged, so the row is gone and its results still read as current. Run both statements in one
+transaction if the badge ever has to be exact.
+
+---
+
 ## Test suite
 
 ### The API unit suite is red on main: 77 suites fail on stale spec signatures (P0)
@@ -5430,7 +5480,7 @@ re-inserted, or stop marking metric-level-governed series stale when a panel-lev
 
 **Why:** Removing a panel-level row marks every metric of that panel stale in every historical run of the
 workload (the trigger's own predicate), and re-inserting it on the next tagged run marks nothing and
-un-stales nothing (`trigger_mark_stale_on_config_update` is AFTER UPDATE only). A workload whose runs
+un-stales nothing (`trigger_mark_stale_on_config_update` was AFTER UPDATE only; since migration 1848 it also fires on INSERT, but it only ever sets the flag). A workload whose runs
 alternate tags accumulates stale flags on runs nobody re-analyses; `auto_mark_fresh_on_analysis` clears a
 run's flags when it is re-analysed and its results change. No verdict reads the flag, but users see it:
 `test-runs-anomaly.service.ts` counts it into the anomaly card's "N outdated results" badge and returns
