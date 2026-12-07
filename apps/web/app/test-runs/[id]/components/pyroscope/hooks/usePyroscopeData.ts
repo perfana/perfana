@@ -333,9 +333,12 @@ export function usePyroscopeData({ testRun, expanded }: UsePyroscopeDataProps) {
       // Extract profiler label
       const profilerLabel = extractProfilerLabel(selectedProfiler);
 
-      // Build request body with backend URL for API access
+      // The API looks the instance up by id: a URL is not unique (two instances can share one
+      // within an organization), so matching on it can pick the wrong instance's settings.
+      // backendUrl is still sent for an API older than the id lookup, which ignores the id.
       const backendUrl = pyroscopeInstance.backend_url || pyroscopeInstance.pyroscope_url || pyroscopeInstance.pyroscopeUrl;
       const requestBody = {
+        pyroscopeInstanceId: pyroscopeInstance.id,
         backendUrl: backendUrl?.trim() || pyroscopeInstance.pyroscopeUrl,
         application: selectedApplication,
         profilerLabel,
