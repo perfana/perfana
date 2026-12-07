@@ -109,7 +109,15 @@ export function esQuote(value: string): string {
 
 /** A Lucene regex literal (`/.../`, anchored by Elasticsearch): forward slashes escaped. */
 function esRegex(value: string): string {
-  return `/${value.replace(/\//g, '\\/')}/`;
+  // Keep `\x` escape pairs as written, escape a bare `/`, and escape a trailing lone `\`:
+  // either would otherwise close the literal early and spill the rest into raw Lucene.
+  let out = '';
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (c === '\\') out += i + 1 < value.length ? c + value[++i] : '\\\\';
+    else out += c === '/' ? '\\/' : c;
+  }
+  return `/${out}/`;
 }
 
 /** True when the pattern matches the empty string. JS regex is close enough to decide that. */
