@@ -1,17 +1,33 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, IsNumber, Min, IsOptional } from 'class-validator';
+import { IsNotEmpty, IsString, IsNumber, Min, IsOptional, IsUUID, ValidateIf } from 'class-validator';
 
 /**
  * Request DTO for analyzing Pyroscope flamegraphs between two test runs
  */
 export class AnalyzeFlamegraphDto {
   @ApiProperty({
-    description: 'Pyroscope backend API URL for programmatic access',
-    example: 'http://localhost:4040'
+    description:
+      'Id of the Pyroscope instance to query (the system under test\'s pyroscope_instance_id). ' +
+      'When given, the instance is looked up by id within the caller\'s organizations (404 outside ' +
+      'them) and its own backend URL (else Pyroscope URL) and proxy settings are used; backendUrl is ignored.',
+    example: '3f1c2a9e-7b4d-4e2a-9c1f-0a1b2c3d4e5f',
+    required: false,
   })
+  @IsOptional()
+  @IsUUID()
+  pyroscopeInstanceId?: string;
+
+  @ApiProperty({
+    description:
+      'Pyroscope backend API URL. Required only when pyroscopeInstanceId is absent (older clients): ' +
+      'the instance is then matched by URL, which is ambiguous when two instances share one.',
+    example: 'http://localhost:4040',
+    required: false,
+  })
+  @ValidateIf((o: AnalyzeFlamegraphDto) => !o.pyroscopeInstanceId)
   @IsString()
   @IsNotEmpty()
-  backendUrl: string;
+  backendUrl?: string;
 
   @ApiProperty({
     description: 'Application name in Pyroscope',

@@ -852,6 +852,11 @@ describe('usePyroscopeData', () => {
       const body = JSON.stringify(JSON.parse((call[1] as RequestInit).body as string));
       expect(body).toContain(String((s + 1800) * 1000));
       expect(body).toContain(String((s + 60) * 1000));
+      // Value: protects=the API picks the configured instance, not the first one sharing its URL
+      // (two instances can share a URL in one org); fails_when=the id is dropped from the body;
+      // why_new=the analysis used to be keyed on the URL alone; seam=none; no_claim=API lookup (spec'd in apps/api)
+      const parsed = JSON.parse((call[1] as RequestInit).body as string);
+      expect(parsed.pyroscopeInstanceId).toBe(mockStandalonePyroscopeInstance.id);
     });
 
     // Value: protects=only the analysis of the ranges now selected is shown; fails_when=the analysis

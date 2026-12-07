@@ -1,6 +1,6 @@
-import { Injectable, Logger, HttpException, HttpStatus } from '@nestjs/common';
+import { Injectable, Logger, HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import {
   AnalyzeFlamegraphDto,
   FlamegraphAnalysisResponseDto,
@@ -50,7 +50,7 @@ export class PyroscopeAnalysisService {
    */
   async analyzeFlamegraphs(params: AnalyzeFlamegraphDto, userId: string, roles: string[]): Promise<FlamegraphAnalysisResponseDto> {
     const {
-      backendUrl,
+      pyroscopeInstanceId,
       application,
       profilerLabel,
       baselineStartTime,
@@ -61,26 +61,6 @@ export class PyroscopeAnalysisService {
     } = params;
 
     try {
-      // Check if backend URL is provided
-      if (!backendUrl) {
-        this.logger.warn('Backend URL is required for flamegraph analysis');
-        return {
-          summary: {
-            baselineTotal: 0,
-            currentTotal: 0,
-            totalDelta: 0,
-            totalDeltaPercent: 0,
-          },
-          topFunctionChanges: [],
-          regressions: [],
-          improvements: [],
-          newHotspots: [],
-          improvedFunctions: [],
-          tableReport: '',
-          error: 'Backend URL is required for flamegraph analysis. Please configure the backend API URL for this Pyroscope instance.',
-        };
-      }
-
       // Validate time ranges
       if (baselineStartTime >= baselineEndTime) {
         throw new HttpException(
@@ -95,23 +75,39 @@ export class PyroscopeAnalysisService {
         );
       }
 
-      // Resolve the org proxy and the basic-auth credentials server-side from the Pyroscope
-      // instance whose server URL is the target, scoped to organizations the CALLER can access
-      // (closes cross-tenant SSRF pivot / IDOR). The web card sends the backend URL, or the
-      // Pyroscope URL when the instance has none, so both shapes are matched. Credentials only
-      // ever go to the URL of the instance they belong to.
+      // Scope every instance lookup to the organizations the CALLER can access
+      // (closes the cross-tenant SSRF pivot / IDOR). null = global admin.
+      const orgIds = await withOrgFilter(userId, roles, this.authzService);
+
+      let instance: PyroscopeInstance | null;
+      let backendUrl: string | undefined;
+      if (pyroscopeInstanceId) {
+        // By id: the only lookup that cannot pick the wrong row. A URL is not unique —
+        // two instances (two logins to one hosted Pyroscope) can share it within one org.
+        instance = await this.findInstanceById(pyroscopeInstanceId, orgIds);
+        if (!instance) {
+          // 404, never 403: a 403 would confirm the id exists in another organization.
+          throw new NotFoundException('Pyroscope instance not found');
+        }
+        backendUrl = instance.backendUrl?.trim() || instance.pyroscopeUrl;
+      } else {
+        // Older clients send only a URL. Kept as a fallback; ambiguity is logged.
+        backendUrl = params.backendUrl?.trim();
+        instance = backendUrl ? await this.findInstanceByUrl(backendUrl, orgIds) : null;
+      }
+
+      if (!backendUrl) {
+        this.logger.warn('Backend URL is required for flamegraph analysis');
+        return {
+          ...this.emptyAnalysis(),
+          error: 'Backend URL is required for flamegraph analysis. Please configure the backend API URL for this Pyroscope instance.',
+        };
+      }
+
+      // Resolve the org proxy and the basic-auth credentials server-side from the matched
+      // instance. Credentials only ever go to the URL of the instance they belong to.
       let dispatcher: unknown;
       let authHeaders: Record<string, string> = {};
-      const orgIds = await withOrgFilter(userId, roles, this.authzService);
-      const orgScope = orgIds === null
-        ? {}
-        : { organizationId: In(orgIds.length > 0 ? orgIds : ['00000000-0000-0000-0000-000000000000']) };
-      const instanceWhere = [
-        { backendUrl, ...orgScope },
-        { backendUrl: IsNull(), pyroscopeUrl: backendUrl, ...orgScope },
-        { backendUrl: '', pyroscopeUrl: backendUrl, ...orgScope },
-      ];
-      const instance = await withRequestEm(this.pyroscopeInstanceRepo).findOne({ where: instanceWhere });
       if (instance) {
         const agents = await this.proxyResolver.resolve(instance.organizationId, instance.useProxy);
         dispatcher = agents?.dispatcher;
@@ -175,22 +171,66 @@ export class PyroscopeAnalysisService {
       this.logger.error('Failed to analyze flamegraphs:', errorMessage);
 
       // Return error in response instead of throwing
-      return {
-        summary: {
-          baselineTotal: 0,
-          currentTotal: 0,
-          totalDelta: 0,
-          totalDeltaPercent: 0,
-        },
-        topFunctionChanges: [],
-        regressions: [],
-        improvements: [],
-        newHotspots: [],
-        improvedFunctions: [],
-        tableReport: '',
-        error: errorMessage,
-      };
+      return { ...this.emptyAnalysis(), error: errorMessage };
     }
+  }
+
+  private emptyAnalysis(): FlamegraphAnalysisResponseDto {
+    return {
+      summary: {
+        baselineTotal: 0,
+        currentTotal: 0,
+        totalDelta: 0,
+        totalDeltaPercent: 0,
+      },
+      topFunctionChanges: [],
+      regressions: [],
+      improvements: [],
+      newHotspots: [],
+      improvedFunctions: [],
+      tableReport: '',
+    };
+  }
+
+  /**
+   * Look an instance up by id within the caller's organizations.
+   * `orgIds === null` is a global admin; an empty list matches nothing.
+   */
+  private async findInstanceById(id: string, orgIds: string[] | null): Promise<PyroscopeInstance | null> {
+    if (orgIds !== null && orgIds.length === 0) return null;
+    const where = orgIds === null ? { id } : { id, organizationId: In(orgIds) };
+    return withRequestEm(this.pyroscopeInstanceRepo).findOne({ where });
+  }
+
+  /**
+   * Legacy lookup for clients that send only a URL: match the backend URL first, else the
+   * Pyroscope URL (the web client sends `backend_url || pyroscope_url`), within the caller's
+   * organizations. A URL is not unique, so more than one candidate is ambiguous: the first
+   * (oldest) is used, as before, and the ambiguity is logged so it can be traced.
+   */
+  private async findInstanceByUrl(url: string, orgIds: string[] | null): Promise<PyroscopeInstance | null> {
+    if (orgIds !== null && orgIds.length === 0) return null;
+    const normalized = url.replace(/\/+$/, '');
+    const scope = orgIds === null ? {} : { organizationId: In(orgIds) };
+    const repo = withRequestEm(this.pyroscopeInstanceRepo);
+    const order = { createdAt: 'ASC' as const, id: 'ASC' as const };
+
+    let candidates = await repo.find({ where: { ...scope, backendUrl: normalized }, order, take: 2 });
+    let matchedOn = 'backend URL';
+    if (candidates.length === 0) {
+      candidates = await repo.find({ where: { ...scope, pyroscopeUrl: normalized }, order, take: 2 });
+      matchedOn = 'Pyroscope URL';
+    }
+    const chosen = candidates[0] ?? null;
+    if (chosen && candidates.length > 1) {
+      this.logger.warn(
+        `Flamegraph analysis without pyroscopeInstanceId: more than one Pyroscope instance matches ` +
+        `${matchedOn} ${JSON.stringify(normalized)} in the caller's organizations ` +
+        `(${candidates.map(c => c.id).join(', ')}, ...); using ${chosen.id}. ` +
+        `Update the web client so it sends the instance id.`,
+      );
+    }
+    return chosen;
   }
 
   /**
