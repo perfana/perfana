@@ -35,7 +35,7 @@ One rule in every service that uses Redis (API, worker, perfana-report; grafana-
 
 | Variable | Default | Description |
 |---|---|---|
-| `REDIS_URL` | — | `redis://[user:password@]host:port[/db]` or `rediss://` for TLS. The worker connects from host/port/password/db and warns at boot that it ignores TLS and a username. |
+| `REDIS_URL` | — | `redis://host:port[/db]`, with any user and password before the host, or `rediss://` for TLS. Every service honours TLS and the URL's user (Redis ACL), the worker's queues included (`redisTarget()` in `apps/worker/src/config/environment.ts`). |
 | `REDIS_HOST` | `127.0.0.1` | Redis host |
 | `REDIS_PORT` | `6379` | Redis port |
 | `REDIS_PASSWORD` | — | Redis password (optional) |

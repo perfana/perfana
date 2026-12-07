@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DEFAULT_ADAPT_MIN_SAMPLE_COUNT } from '../constants/adapt.js';
 import dotenv from 'dotenv';
-import { resolveRedisConnection } from '@perfana/shared/config/redis';
+import { redactRedisUrl, resolveRedisConnection } from '@perfana/shared/config/redis';
 
 // Load .env file if it exists
 dotenv.config();
@@ -118,7 +118,9 @@ const envSchema = z.object({
   DYNATRACE_PLATFORM_TOKEN: z.string().optional(),
 });
 
-export type Config = z.infer<typeof envSchema>;
+// REDIS_USERNAME / REDIS_TLS are not read from the environment: loadConfig() fills them from
+// the resolved Redis connection (a REDIS_URL's user and rediss:// scheme).
+export type Config = z.infer<typeof envSchema> & { REDIS_USERNAME?: string; REDIS_TLS: boolean };
 
 let config: Config;
 
@@ -128,20 +130,14 @@ export function loadConfig(): Config {
   }
 
   try {
-    config = envSchema.parse(process.env);
-    // One Redis rule across services. Every worker Redis client reads the four parts, so fold
-    // REDIS_URL into them here rather than at each of the call sites. Read the RAW env: the
+    const parsed = envSchema.parse(process.env);
+    // One Redis rule across services. Fold REDIS_URL into the parts here rather than at each
+    // call site; every worker client reads them through redisTarget(). Read the RAW env: the
     // parsed config carries the schema's defaults for the parts.
-    const redis = resolveRedisConnection(process.env);
-    config.REDIS_HOST = redis.host;
-    config.REDIS_PORT = redis.port;
-    config.REDIS_PASSWORD = redis.password;
-    config.REDIS_DB = redis.db;
-    config.REDIS_URL = redis.url;
-    if (redis.tls || redis.username) {
-      // Every worker client is built from host/port/password/db, which cannot carry these.
-      console.warn('⚠️ REDIS_URL uses rediss:// or a username; the worker connects without TLS and without a username.');
-    }
+    const { host, port, username, password, db, url, tls, source } = resolveRedisConnection(process.env);
+    config = { ...parsed, REDIS_HOST: host, REDIS_PORT: port, REDIS_USERNAME: username, REDIS_PASSWORD: password, REDIS_DB: db, REDIS_URL: url, REDIS_TLS: tls };
+    // REDIS_URL now wins over REDIS_HOST for the queues too, so say which Redis this is.
+    console.log(`Redis: ${redactRedisUrl(url)} (from ${source})`);
     return config;
   } catch (error) {
     // Use console here since logger depends on config
@@ -155,6 +151,17 @@ export function loadConfig(): Config {
     }
     process.exit(1);
   }
+}
+
+/**
+ * Where every worker Redis client connects. A rediss:// REDIS_URL turns on TLS and its user
+ * becomes the ACL username; spreading this into each `new IORedis({...})` keeps all five
+ * clients on the same Redis as the API, and never sends the password over a plain socket
+ * to a TLS port.
+ */
+export function redisTarget() {
+  const { REDIS_HOST: host, REDIS_PORT: port, REDIS_USERNAME: username, REDIS_PASSWORD: password, REDIS_DB: db, REDIS_TLS: tls } = getConfig();
+  return { host, port, username, password: password || undefined, db, ...(tls ? { tls: { servername: host } } : {}) };
 }
 
 export function getConfig(): Config {

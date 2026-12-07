@@ -7,7 +7,7 @@ import { WorkerDatabaseService } from '../common/database.service.js';
 import { getIncrementalCollectionConfig } from '../config/incremental-collection.config.js';
 import { createSimpleQueue } from '../workers/simple-worker-factory.js';
 import { SIMPLE_QUEUES } from '../config/simple-queues.js';
-import { getConfig } from '../config/environment.js';
+import { redisTarget } from '../config/environment.js';
 import { JOB_NAMES } from '../types/jobs.js';
 import { TestRun, ApplicationDashboard } from '@perfana/shared/entities';
 import { LessThan as _LessThan, MoreThan } from 'typeorm';
@@ -235,12 +235,8 @@ export class IncrementalCollectionScheduler {
     }
 
     if (!this.queueEvents) {
-      const config = getConfig();
       const connection = new IORedis({
-        host: config.REDIS_HOST,
-        port: config.REDIS_PORT,
-        password: config.REDIS_PASSWORD || undefined,
-        db: config.REDIS_DB,
+        ...redisTarget(),
         maxRetriesPerRequest: null,
         enableReadyCheck: false,
       });

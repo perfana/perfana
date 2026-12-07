@@ -44,6 +44,9 @@ describe('resolveRedisConnection', () => {
     expect(() => resolveRedisConnection({ REDIS_URL: 'not a url :secret' })).toThrow(/not a valid URL/);
     expect(() => resolveRedisConnection({ REDIS_URL: 'not a url :secret' })).not.toThrow(/secret/);
     expect(() => resolveRedisConnection({ REDIS_URL: 'http://cache:6379' })).toThrow(/redis:\/\/ or rediss:\/\//);
+    // A raw '%' in the password passes new URL() but not decodeURIComponent.
+    expect(() => resolveRedisConnection({ REDIS_URL: 'redis://:p%ss@cache:6379' })).toThrow(/REDIS_URL is not a valid URL/);
+    expect(() => resolveRedisConnection({ REDIS_URL: 'redis://:p%ss@cache:6379' })).not.toThrow(/p%ss/);
   });
 });
 

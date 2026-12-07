@@ -26,11 +26,11 @@ The API, the worker and perfana-report use Redis; grafana-sync does not. All thr
 1. When `REDIS_URL` is set, it wins. The host, port, user and database come from it. When the URL holds no password, `REDIS_PASSWORD` is used, and when it names no database, `REDIS_DB` is used.
 2. Otherwise `REDIS_HOST` (default `127.0.0.1`), `REDIS_PORT` (default `6379`), `REDIS_PASSWORD` and `REDIS_DB` (default `0`).
 
-Set one form for every service. The API logs which Redis it connected to with the password masked.
+Set one form for every service. The API and the worker log which Redis they use at start-up, with the password masked; the worker's line also says whether it came from `REDIS_URL` or `REDIS_HOST`.
 
 !!! warning "Known limitations"
-    - The worker builds its connections from host, port, password and database. A `rediss://` URL or a URL with a user name still works for the API and perfana-report. The worker connects without TLS and without the user name, and logs a warning at start-up. Use a plain `redis://` URL with a password if the worker has to reach the same Redis.
-    - Before this version the API's live updates used `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD` while its job queues used `REDIS_URL`, and perfana-report dropped `REDIS_PASSWORD`. If your deploy set only one form, check that jobs and live updates still reach the Redis you expect after upgrading.
+    - A `rediss://` URL turns on TLS and a user name in the URL is sent as the Redis ACL user, in every service, the worker's queues included. TLS uses the system's trusted certificates; there is no setting for a private CA yet.
+    - Before this version the API's live updates used `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD` while its job queues used `REDIS_URL`, the worker's queues used `REDIS_HOST`/`REDIS_PORT` only, and perfana-report dropped `REDIS_PASSWORD`. If your deploy set only one form, check that jobs and live updates still reach the Redis you expect after upgrading. If an env file sets both forms, `REDIS_URL` now wins in every service, including the worker's queues: remove a stale `REDIS_URL` (older example files shipped `redis://localhost:6379`) or make it match `REDIS_HOST`.
 
 ## Keycloak
 

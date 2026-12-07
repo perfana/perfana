@@ -64,11 +64,17 @@ export function resolveRedisConnection(env: Env = process.env): RedisConnectionS
 
   if (rawUrl) {
     let parsed: URL;
+    let urlUsername: string | undefined;
+    let urlPassword: string | undefined;
     try {
       parsed = new URL(rawUrl);
+      // Inside the try: a raw '%' in the credentials passes new URL() but makes
+      // decodeURIComponent throw a bare URIError that never names REDIS_URL.
+      urlUsername = parsed.username ? decodeURIComponent(parsed.username) : undefined;
+      urlPassword = parsed.password ? decodeURIComponent(parsed.password) : undefined;
     } catch {
       // Never echo the value: it may carry a password.
-      throw new Error('REDIS_URL is not a valid URL (expected redis://[user:password@]host:port[/db])');
+      throw new Error('REDIS_URL is not a valid URL (expected redis://host:port[/db], with any user and password before the host)');
     }
     if (parsed.protocol !== 'redis:' && parsed.protocol !== 'rediss:') {
       throw new Error(`REDIS_URL must use redis:// or rediss://, got ${parsed.protocol}//`);
@@ -77,8 +83,8 @@ export function resolveRedisConnection(env: Env = process.env): RedisConnectionS
     const settings = {
       host: parsed.hostname.replace(/^\[|\]$/g, '') || DEFAULT_REDIS_HOST,
       port: parseIntOr(parsed.port, DEFAULT_REDIS_PORT),
-      username: parsed.username ? decodeURIComponent(parsed.username) : undefined,
-      password: parsed.password ? decodeURIComponent(parsed.password) : envPassword,
+      username: urlUsername,
+      password: urlPassword ?? envPassword,
       db: dbSegment ? parseIntOr(dbSegment, envDb) : envDb,
       tls: parsed.protocol === 'rediss:',
     };

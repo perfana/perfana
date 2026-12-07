@@ -12,7 +12,7 @@
 
 import { Worker, Job, Queue } from 'bullmq';
 import IORedis from 'ioredis';
-import { getConfig } from '../config/environment.js';
+import { redisTarget } from '../config/environment.js';
 import { getLogger } from '../lib/utils/logger.js';
 import { getDatabaseService } from '../common/database-accessor.js';
 import {
@@ -28,12 +28,8 @@ const logger = getLogger('simple-worker-factory');
  * Create a Redis connection for BullMQ
  */
 function createRedisConnection(): IORedis {
-  const config = getConfig();
   return new IORedis({
-    host: config.REDIS_HOST,
-    port: config.REDIS_PORT,
-    password: config.REDIS_PASSWORD || undefined,
-    db: config.REDIS_DB,
+    ...redisTarget(),
     maxRetriesPerRequest: null,   // Required for BullMQ
     enableReadyCheck: false,        // Recommended for BullMQ
   });
