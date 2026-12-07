@@ -4,7 +4,7 @@ import { SystemsUnderTestService, SystemSummary } from './systems-under-test.ser
 import { DeleteSystemUnderTestHandler } from './handlers/delete-system-under-test.handler';
 import { SystemUnderTestDeletionProcessor } from './processors/system-under-test-deletion.processor';
 import { SystemUnderTest as SystemUnderTestEntity } from '../../entities';
-import { BadRequestException, HttpStatus, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpStatus, NotFoundException } from '@nestjs/common';
 import { UserContext } from '../../common/decorators/user-context.decorator';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { createAuthorizationServiceMock } from '../../../test/mocks/authorization-service.mock';
@@ -60,6 +60,7 @@ describe('SystemsUnderTestController', () => {
   const mockServiceFactory = () => ({
     findAll: jest.fn(),
     findOne: jest.fn(),
+    findOneForDelete: jest.fn(),
     findSystemSummary: jest.fn(),
     findByName: jest.fn(),
     create: jest.fn(),
@@ -504,7 +505,7 @@ describe('SystemsUnderTestController', () => {
 
   describe('remove', () => {
     it('queues the cascade and does not run it in the request', async () => {
-      service.findOne.mockResolvedValue(mockSystemUnderTest);
+      service.findOneForDelete.mockResolvedValue(mockSystemUnderTest);
 
       const result = await controller.remove('sys-123', mockUserContext);
 
@@ -516,7 +517,7 @@ describe('SystemsUnderTestController', () => {
     it.each(['queued', 'deleting'] as const)(
       'is a no-op while a delete is already %s',
       async (status) => {
-        service.findOne.mockResolvedValue({
+        service.findOneForDelete.mockResolvedValue({
           ...mockSystemUnderTest,
           deletion_status: status,
         } as SystemUnderTestEntity);
@@ -530,7 +531,7 @@ describe('SystemsUnderTestController', () => {
     );
 
     it('falls back to a synchronous delete only when the queue is unavailable', async () => {
-      service.findOne.mockResolvedValue(mockSystemUnderTest);
+      service.findOneForDelete.mockResolvedValue(mockSystemUnderTest);
       deletionProcessor.isAvailable.mockReturnValue(false);
       deleteHandler.execute.mockResolvedValue({ success: true, systemName: 'payment-service' });
 
@@ -542,7 +543,7 @@ describe('SystemsUnderTestController', () => {
     });
 
     it('re-queues a system whose previous deletion failed', async () => {
-      service.findOne.mockResolvedValue({
+      service.findOneForDelete.mockResolvedValue({
         ...mockSystemUnderTest,
         deletion_status: 'failed',
       } as SystemUnderTestEntity);
@@ -550,6 +551,45 @@ describe('SystemsUnderTestController', () => {
       await controller.remove('sys-123', mockUserContext);
 
       expect(deletionProcessor.addJob).toHaveBeenCalledWith('sys-123', 'test-user-123');
+    });
+
+    it('checks sut:delete with the caller\'s roles and queues nothing when it is refused', async () => {
+      service.findOneForDelete.mockRejectedValue(
+        new ForbiddenException('Deleting a system under test requires the organization admin role'),
+      );
+
+      await expect(controller.remove('sys-123', mockUserContext)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+
+      expect(service.findOneForDelete).toHaveBeenCalledWith(
+        'sys-123',
+        'test-user-123',
+        ['user'],
+        expect.any(Boolean),
+      );
+      expect(deletionProcessor.addJob).not.toHaveBeenCalled();
+      expect(deleteHandler.execute).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getDeletePreview', () => {
+    it('is gated like the delete itself', async () => {
+      service.findOneForDelete.mockRejectedValue(new ForbiddenException('nope'));
+
+      await expect(controller.getDeletePreview('sys-123', mockUserContext)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(deleteHandler.getDeletePreview).not.toHaveBeenCalled();
+    });
+
+    it('returns the preview once the gate passes', async () => {
+      service.findOneForDelete.mockResolvedValue(mockSystemUnderTest);
+      (deleteHandler.getDeletePreview as jest.Mock).mockResolvedValue({ testRuns: 3 });
+
+      await expect(controller.getDeletePreview('sys-123', mockUserContext)).resolves.toEqual({
+        testRuns: 3,
+      });
     });
   });
 });

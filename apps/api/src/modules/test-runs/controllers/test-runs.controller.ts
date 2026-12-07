@@ -29,6 +29,14 @@ function isStorableOffset(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= INT4_MAX;
 }
 
+/**
+ * A deletion that is queued or running. `failed` is not in flight: the row is left in place
+ * with that status so the user can retry, and both delete routes queue it again.
+ */
+export function isDeletionInFlight(status: string | null | undefined): boolean {
+  return status === 'queued' || status === 'deleting';
+}
+
 const OFFSET_RANGE_MESSAGE =
   `must be non-negative whole numbers of seconds, no greater than ${INT4_MAX}`;
 
@@ -147,8 +155,10 @@ export class TestRunsController {
       throw new ValidationException(`Test runs not found: ${notFound.join(', ')}`);
     }
 
+    // In flight only. A `failed` row is deliberately re-queueable — it is how the run page's
+    // "retry from the test runs list" works — matching the system-under-test delete.
     const alreadyQueued = existing
-      .filter(tr => tr.deletionStatus !== null && tr.deletionStatus !== undefined)
+      .filter(tr => isDeletionInFlight(tr.deletionStatus))
       .map(tr => tr.id);
 
     // Filter out already-queued IDs
@@ -466,7 +476,8 @@ export class TestRunsController {
       throw new ValidationException(`Test run not found: ${id}`);
     }
     const testRun = existing[0];
-    if (testRun && testRun.deletionStatus) {
+    // A `failed` deletion falls through and is queued again.
+    if (testRun && isDeletionInFlight(testRun.deletionStatus)) {
       return { message: 'Test run is already queued for deletion', status: testRun.deletionStatus };
     }
 

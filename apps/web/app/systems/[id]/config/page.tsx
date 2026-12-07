@@ -24,6 +24,7 @@ import {
   MenuBook as MenuBookIcon,
 } from '@mui/icons-material';
 import { useAuth } from '@/contexts/auth-context';
+import { RequiresPermission } from '@/components/auth/RequiresPermission';
 import { GLOBAL_ADMIN_ROLES } from '@/lib/constants/roles';
 import { env } from '@/lib/env';
 
@@ -172,15 +173,23 @@ export default function SystemConfigurationPage() {
                 Export (admin)
               </Button>
             )}
-            <Button
-              startIcon={<DeleteIcon />}
-              color="error"
-              variant="outlined"
-              size="small"
-              onClick={() => setDeleteDialogOpen(true)}
+            {/* The API refuses this without sut:delete (org-admins): a delete takes every
+                test run of the system with it. */}
+            <RequiresPermission
+              action="sut:delete"
+              orgId={system.organization_id ?? undefined}
+              disabledReason="Only an organization admin can delete a system"
             >
-              Delete System
-            </Button>
+              <Button
+                startIcon={<DeleteIcon />}
+                color="error"
+                variant="outlined"
+                size="small"
+                onClick={() => setDeleteDialogOpen(true)}
+              >
+                Delete System
+              </Button>
+            </RequiresPermission>
           </Box>
         </Box>
         <Typography variant="h4" component="h1" fontWeight="bold" gutterBottom>

@@ -1408,6 +1408,18 @@ describe('TestRunsCrudQueryService', () => {
       expect(result[0].environments).toContainEqual({ environment: 'staging', workloads: ['soak'] });
     });
 
+    it('projects the system description, and null when there is none', async () => {
+      systemRepo.find.mockResolvedValue([
+        { id: 's1', name: 'A', description: 'Checkout flow', created_at: NOW } as SystemUnderTest,
+        { id: 's2', name: 'B', description: '', created_at: NOW } as SystemUnderTest,
+      ]);
+      testRunQb.getMany.mockResolvedValue([]);
+
+      const result = await service.getSystemsSummary(true, [], []);
+
+      expect(result.map(r => r.description)).toEqual(['Checkout flow', null]);
+    });
+
     it('should return empty environments when no test runs exist for a system', async () => {
       const system: Partial<SystemUnderTest> = {
         id: 'no-runs-system',

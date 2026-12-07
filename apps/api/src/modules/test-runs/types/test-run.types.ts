@@ -396,6 +396,8 @@ export interface RelatedTestRun {
 export interface SystemsSummary {
   id: string;
   name: string;
+  /** The system's description; NULL when none was given. The systems list renders it. */
+  description: string | null;
   environments: Array<{
     environment: string;
     workloads: string[];

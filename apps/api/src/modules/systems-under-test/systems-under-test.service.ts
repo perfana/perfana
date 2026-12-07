@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
@@ -13,6 +13,7 @@ import { withRequestEm } from '../../common/db/request-em';
 import { CreateSystemUnderTestDto, UpdatePyroscopeConfigDto } from './dto';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { AuditService } from '../audit/audit.service';
+import { Capability } from '../../constants/capabilities.constants';
 import { parsePagePath } from '../confluence/confluence.client';
 
 export interface SystemSummary {
@@ -280,6 +281,47 @@ export class SystemsUnderTestService {
       this.logger.error(`Failed to fetch system under test ${id}`, error instanceof Error ? error.stack : error);
       throw error;
     }
+  }
+
+  /**
+   * Load a system for deletion: the visibility check of `findOne`, then `sut:delete`
+   * in the system's organization.
+   *
+   * Visibility alone is not enough. Every member of an organization can see its
+   * systems, and deleting one cascades to every test run it holds, so the delete
+   * is reserved for org-admins (and global admins, whom `getCapabilities` grants
+   * the full set). The order matters: a system the caller cannot see is still a
+   * 404, so a 403 never confirms that an id exists in another tenant.
+   *
+   * API-key principals are exempt, as in `TestRunsMutationService`: a key has no
+   * `organization_members` row, so `getCapabilities` is empty for every key, and
+   * issuing one already needs `api-key:create`, which only org-admins hold.
+   */
+  async findOneForDelete(
+    id: string,
+    userId: string,
+    roles: string[],
+    isAdmin: boolean,
+  ): Promise<SystemUnderTestEntity> {
+    const system = await this.findOne(id, userId, isAdmin);
+    if (isAdmin || userId.startsWith('api-key:')) return system;
+
+    const caps = await this.authzService.getCapabilities(
+      userId,
+      roles,
+      system.organization_id ?? null,
+      system.team_id ?? null,
+    );
+    if (!caps.includes(Capability.SutDelete)) {
+      this.logger.warn(
+        `Delete denied: capability=${Capability.SutDelete} userId=${userId} ` +
+          `system=${id} orgId=${system.organization_id ?? 'null'}`,
+      );
+      throw new ForbiddenException(
+        'Deleting a system under test requires the organization admin role',
+      );
+    }
+    return system;
   }
 
   /**

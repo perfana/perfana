@@ -50,7 +50,7 @@ export interface VariableDefinition {
  * longer offered here.
  */
 export const BASE_VARIABLES: VariableDefinition[] = [
-  { name: 'perfana-system-under-test', description: 'System under test ID', example: 'MyAfterburner' },
+  { name: 'perfana-system-under-test', description: 'System under test name', example: 'MyAfterburner' },
   { name: 'perfana-test-environment', description: 'Test environment name', example: 'acceptance' },
   { name: 'perfana-workload', description: 'Workload name', example: 'loadTest' },
   { name: 'perfana-test-run-id', description: 'Test run identifier', example: 'MyAfterburner-acceptance-loadTest-00001' },

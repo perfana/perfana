@@ -39,6 +39,9 @@ export const Capability = {
   ProfileManage: 'profile:manage',
   BenchmarkManage: 'benchmark:manage',
   SutManage: 'sut:manage',
+  // Deleting a system cascades to every one of its test runs, so it is held back from
+  // org-members, who hold SutManage and may edit a system but not destroy its history.
+  SutDelete: 'sut:delete',
   DashboardManage: 'dashboard:manage',
 
   // Organization administration
@@ -114,6 +117,7 @@ const orgAdminExtras: CapabilityValue[] = [
   Capability.ProfileManage,
   Capability.BenchmarkManage,
   Capability.SutManage,
+  Capability.SutDelete,
   Capability.DashboardManage,
   Capability.TestRunDelete,
   Capability.ApiKeyRead,
