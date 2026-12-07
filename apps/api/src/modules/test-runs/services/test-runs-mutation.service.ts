@@ -16,7 +16,7 @@
 
 import { Injectable, Logger, NotFoundException, BadRequestException, ForbiddenException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsSelect, FindOptionsWhere, Repository } from 'typeorm';
+import { FindOptionsSelect, FindOptionsWhere, In, Repository } from 'typeorm';
 import { withRequestEm, runAfterRequestCommit } from '../../../common/db/request-em';
 import { TestRun as TestRunEntity, OwnedResource } from '../../../entities';
 import { UpdateRunningTestDto } from '../dto/update-running-test.dto';
@@ -468,7 +468,104 @@ export class TestRunsMutationService {
   }
 
   /**
-   * Delete a test run by ID.
+   * Refuse a delete before anything is queued, and return the runs it may delete.
+   *
+   * Deleting a run needs `test-run:delete` (org-admins and global admins), the same
+   * bar `sut:delete` sets for a whole system: deleting one run must not be looser
+   * than deleting all of them. Both delete routes call this BEFORE `markQueued`,
+   * because the queued job runs outside the request with no permission check of its
+   * own; a refusal found there used to surface as a 202 followed by a `failed` row.
+   *
+   * All-or-nothing: one refused run refuses the whole request and nothing is queued.
+   *
+   * - A run that does not exist, or that the caller cannot see, is a 404 listing the
+   *   ids. The visibility check is explicit rather than left to `withRequestEm`,
+   *   because RLS is off on a default deploy (`DB_ENABLE_RLS_ROLE`), and a 403 for
+   *   another tenant's run would confirm the id exists.
+   * - A visible run the caller may not delete is a 403.
+   * - API-key principals skip the capability step, as in `assertHasWriteCapability`
+   *   (a key has no membership row, so its capability set is always empty). They
+   *   still need to see the run: a key of one organization cannot delete another's.
+   */
+  async assertCanDeleteTestRuns(
+    ids: string[],
+    userId: string,
+    roles: string[],
+  ): Promise<Array<{ id: string; deletionStatus: string | null }>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return [];
+
+    const runs = await withRequestEm(this.testRunRepo).find({
+      where: { id: In(unique) },
+      select: { id: true, organizationId: true, teamId: true, createdBy: true, deletionStatus: true },
+    });
+
+    const visible: typeof runs = [];
+    for (const run of runs) {
+      const access = await this.authzService.canAccessResource(userId, roles, {
+        organization_id: run.organizationId,
+        team_id: run.teamId ?? null,
+        created_by: run.createdBy ?? '',
+      } as OwnedResource);
+      if (access.allowed) {
+        visible.push(run);
+      } else {
+        this.logger.warn(
+          `Delete refused as not-found: testRun=${run.id} userId=${userId} reason=${access.reason}`,
+        );
+      }
+    }
+
+    const visibleIds = new Set(visible.map((r) => r.id));
+    const missing = unique.filter((id) => !visibleIds.has(id));
+    if (missing.length > 0) {
+      throw new NotFoundException(
+        missing.length === 1 ? `Test run not found: ${missing[0]}` : `Test runs not found: ${missing.join(', ')}`,
+      );
+    }
+
+    if (!userId.startsWith('api-key:')) {
+      // One capability lookup per (organization, team), not per run: a bulk delete
+      // is up to 100 runs and usually all of one scope.
+      const allowedByScope = new Map<string, boolean>();
+      const refused: string[] = [];
+      for (const run of visible) {
+        const scope = `${run.organizationId ?? ''}|${run.teamId ?? ''}`;
+        let allowed = allowedByScope.get(scope);
+        if (allowed === undefined) {
+          const caps = await this.authzService.getCapabilities(
+            userId,
+            roles,
+            run.organizationId ?? null,
+            run.teamId ?? null,
+          );
+          allowed = caps.includes(Capability.TestRunDelete);
+          allowedByScope.set(scope, allowed);
+        }
+        if (!allowed) refused.push(run.id);
+      }
+
+      if (refused.length > 0) {
+        this.logger.warn(
+          `Delete denied: capability=${Capability.TestRunDelete} userId=${userId} ` +
+            `testRuns=${refused.join(',')}`,
+        );
+        throw new ForbiddenException(
+          visible.length === 1
+            ? 'Only an organization admin can delete this test run'
+            : `Only an organization admin can delete these test runs (${refused.length} of ${visible.length} refused); none were deleted`,
+        );
+      }
+    }
+
+    return visible.map((r) => ({ id: r.id, deletionStatus: r.deletionStatus ?? null }));
+  }
+
+  /**
+   * Delete a test run by ID, synchronously.
+   *
+   * The HTTP routes queue the deletion instead (`TestRunsController`); both go
+   * through `assertCanDeleteTestRuns`, as this does.
    *
    * @param id - The test run UUID
    * @param userId - The user ID for authorization checks
@@ -477,10 +574,7 @@ export class TestRunsMutationService {
   async deleteTestRun(id: string, userId: string, roles: string[]): Promise<void> {
     this.logger.debug(`deleteTestRun: id=${id}, userId=${userId}`);
 
-    // Gated on TestRunUpdate, not TestRunDelete: the capability map reserves
-    // TestRunDelete for org-admins, and org-members delete their own runs today.
-    // Viewers are excluded either way, which is the hole being closed here.
-    await this.assertCanModify({ id }, id, userId, roles);
+    await this.assertCanDeleteTestRuns([id], userId, roles);
 
     const command = DeleteTestRunCommand.fromId(id);
     await this.deleteTestRunHandler.execute(command);
