@@ -19,6 +19,9 @@ This lets you go from "a run regressed" to "here is where it went wrong" by digg
    | Splunk Logs, Loki Logs | What the run's logs did; see below | The system has a Splunk or Loki connection |
    | [AWR Reports](awr-reports.md) | Analysis of an Oracle AWR report you upload | Always |
 
+   ![The Root Cause Analysis tab with Distributed Tracing, Pyroscope Profiling and AWR Reports cards](../assets/run-rca.png)
+   *Figure: the Root Cause Analysis tab.*
+
 2. Start from what failed. **View in Distributed Traces** and **View in Dynatrace** in the ⋮ menu of a transaction (on Performance Analysis, a Top 10 list, Anomaly Detection or an SLO) open those cards with the transaction already filtered.
 
 3. Use the **Splunk Logs** card to see what the run's logs did, per panel: error and warning counts, exceptions by type, or any value your logs carry.

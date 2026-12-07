@@ -6,9 +6,14 @@ name: Deploy user guide
 # Replaces the former Quartz "Deploy Documentation" workflow: a repo can host
 # only one Pages site, and this one now owns it.
 
+# A pull request only builds and checks the guide; a push to main also publishes it.
 on:
   push:
     branches: [main]
+    paths:
+      - 'docs-user/**'
+      - '.github/workflows/docs.yml'
+  pull_request:
     paths:
       - 'docs-user/**'
       - '.github/workflows/docs.yml'
@@ -35,13 +40,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.x'
-      - run: pip install mkdocs-material
+      - run: pip install -r requirements.txt
+      # --strict fails on broken internal links and anchors and on pages
+      # missing from the nav (see `validation` in mkdocs.yml).
       - run: mkdocs build --strict
+      # What --strict lets through: mis-indented steps rendered as code,
+      # lists and bold that did not render.
+      - run: python3 scripts/check_site.py site
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
         with:
           path: docs-user/site
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:

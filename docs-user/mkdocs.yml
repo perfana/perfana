@@ -134,3 +134,9 @@ nav:
   - Concepts: concepts.md
   - Troubleshooting: troubleshooting.md
   - What's new: whats-new.md
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn

@@ -1,0 +1,27 @@
+name: User guide coverage
+
+# Fails when a page, test-run card, system configuration section or
+# integration is added to the web app without a user-guide page mapped to it
+# in docs-user/coverage.yml. See docs-user/README.md.
+
+on:
+  pull_request:
+    paths:
+      - 'apps/web/app/**'
+      - 'docs-user/**'
+      - '.github/workflows/docs-coverage.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - run: pip install pyyaml
+      - run: python3 docs-user/scripts/coverage_audit.py

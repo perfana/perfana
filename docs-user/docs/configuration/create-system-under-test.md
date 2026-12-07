@@ -39,9 +39,13 @@ The web app cannot rename a system or change its description. `PATCH /api/system
 
 1. Go to **Systems Under Test** in the sidebar.
    The table lists each system with its number of **Environments** and **Total Workloads**, sorted by name.
+   ![The Systems Under Test page listing a system with its environments, workloads and an Edit Config button](../assets/systems.png)
+   *Figure: the Systems Under Test page.*
 2. On the system's row, select **Edit Config**.
 3. At the top of the configuration page, under **Configuration Scope**, choose the **Environment** and **Workload** to configure.
    Each tab then shows the settings for that combination. When you open the page from a test run, it is preset to that run's environment and workload.
+   ![A system's configuration page with the Configuration Scope selectors and the Grafana Dashboards tab open](../assets/sut-config.png)
+   *Figure: a system's configuration page.*
 
 The tabs, in order:
 
