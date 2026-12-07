@@ -119,7 +119,11 @@ export async function snapshotElasticsearchInsights(
 
   for (const configId of configIds) {
     const config = await loadElasticsearchConfig(db, configId);
-    if (!config) {continue;}
+    if (!config) {
+      // Counted as a failure so the other connections' rows do not replace a complete stored snapshot.
+      result.errors.push(`Elasticsearch connection ${configId} could not be loaded`);
+      continue;
+    }
     if (!elasticsearchConfigBelongsTo(config, run.organizationId)) {
       result.errors.push(`Elasticsearch connection ${config.label} belongs to another organization than this run`);
       continue;
@@ -220,7 +224,7 @@ export async function snapshotElasticsearchInsights(
   // out of the index since, so the old rows can be the only copy.
   if (result.errors.length > 0) {
     const stored = await db.query<{ present: boolean }>(
-      'SELECT EXISTS (SELECT 1 FROM elasticsearch_run_patterns WHERE test_run_id = $1) OR EXISTS (SELECT 1 FROM elasticsearch_run_samples WHERE test_run_id = $1) AS present',
+      'SELECT EXISTS (SELECT 1 FROM elasticsearch_run_patterns WHERE test_run_id = $1) OR EXISTS (SELECT 1 FROM elasticsearch_run_samples WHERE test_run_id = $1) OR EXISTS (SELECT 1 FROM elasticsearch_run_services WHERE test_run_id = $1) AS present',
       [run.testRunId],
     );
     if (stored[0]?.present) {

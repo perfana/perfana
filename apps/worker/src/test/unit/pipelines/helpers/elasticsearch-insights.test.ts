@@ -18,7 +18,7 @@ const run = {
 };
 const t = run.startTime.getTime();
 
-function makeDb(opts: { stored?: boolean } = {}) {
+function makeDb(opts: { stored?: boolean; configs?: string[] } = {}) {
   const tx = { query: vi.fn(async () => []) };
   const db = {
     query: vi.fn(async (sql: string) => {
@@ -28,7 +28,7 @@ function makeDb(opts: { stored?: boolean } = {}) {
       if (sql.includes('AS present')) return [{ present: opts.stored ?? false }];
       return [];
     }),
-    dataSource: { query: vi.fn(async (sql: string) => (sql.includes('to_regclass') ? [{ present: true }] : [{ elasticsearch_config_id: 'cfg' }])) },
+    dataSource: { query: vi.fn(async (sql: string) => (sql.includes('to_regclass') ? [{ present: true }] : (opts.configs ?? ['cfg']).map((id) => ({ elasticsearch_config_id: id })))) },
     transaction: vi.fn(async (fn: (em: unknown) => Promise<unknown>) => fn(tx)),
   };
   return { db, tx };
@@ -102,12 +102,38 @@ describe('snapshotElasticsearchInsights', () => {
   it('keeps the stored snapshot when part of a re-analysis fails', async () => {
     fetchMock.mockImplementation(async (_url: string, init: { body?: string }) => {
       const q = bodyOf(init);
-      if (isLogs(q) && String(q.query).includes('ERROR')) return logs([{ ms: t + 1000, message: 'boom', level: 'ERROR' }]);
+      // Lines come back, the per-application counts fail: rows to store plus an error.
+      if (isLogs(q)) return logs([{ ms: t + 1000, message: 'boom', level: 'ERROR' }]);
       return new Response('boom', { status: 500 });
     });
     const kept = makeDb({ stored: true });
     const partial = await snapshotElasticsearchInsights(kept.db as never, logger, run);
     expect(partial.errors.length).toBeGreaterThan(0);
+    expect(kept.db.transaction).not.toHaveBeenCalled();
+    // Without a stored snapshot the same partial result is written.
+    const fresh = makeDb({ stored: false });
+    await snapshotElasticsearchInsights(fresh.db as never, logger, run);
+    expect(fresh.db.transaction).toHaveBeenCalled();
+    // Per-application totals count as a stored snapshot too.
+    expect(kept.db.query.mock.calls.some(([sql]) => String(sql).includes('AS present') && String(sql).includes('elasticsearch_run_services'))).toBe(true);
+  });
+
+  it('counts a connection that cannot be loaded as a failure, so the others do not replace a stored snapshot', async () => {
+    fetchMock.mockImplementation(async (_url: string, init: { body?: string }) => {
+      const q = bodyOf(init);
+      if (isLogs(q) && String(q.query).includes('ERROR')) return logs([{ ms: t + 1000, message: 'boom', level: 'ERROR' }]);
+      return empty();
+    });
+    const kept = makeDb({ stored: true, configs: ['cfg', 'gone'] });
+    kept.db.query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (sql.includes('to_regclass')) return [{ ok: true }];
+      if (sql.includes('FROM elasticsearch_mappings')) return [{ elasticsearch_config_id: 'cfg', matchers: [{ field: 'app', op: '=', value: 'shop' }], labels: [] }];
+      if (sql.includes('FROM elasticsearch_configs')) return params?.[0] === 'gone' ? [] : [CONFIG];
+      if (sql.includes('AS present')) return [{ present: true }];
+      return [];
+    });
+    const result = await snapshotElasticsearchInsights(kept.db as never, logger, run);
+    expect(result.errors.some((e) => e.includes('gone'))).toBe(true);
     expect(kept.db.transaction).not.toHaveBeenCalled();
   });
 });

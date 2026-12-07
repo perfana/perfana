@@ -113,13 +113,13 @@ function esRegex(value: string): string {
   // as an escaped closing slash and the rest spills into raw query syntax. validateMatchers refuses it.
   if (value.endsWith('\\')) throw new EsError('An Elasticsearch regex may not end in a backslash');
   // Keep `\x` escape pairs as written; escape a bare `/` and Lucene's extra operators (`@` any string,
-  // `~` complement, `&` intersection, `<n-m>` range, `#` empty), which JS reads as literals. Escaped,
+  // `~` complement, `&` intersection, `<n-m>` range, `#` empty, `"` string literal), which JS reads as literals. Escaped,
   // both engines agree, so validateMatchers' empty-match check holds for what Elasticsearch runs.
   let out = '';
   for (let i = 0; i < value.length; i++) {
     const c = value[i]!;
     if (c === '\\') out += c + value[++i];
-    else out += '/@~&<>#'.includes(c) ? `\\${c}` : c;
+    else out += '/@~&<>#"'.includes(c) ? `\\${c}` : c;
   }
   return `/${out}/`;
 }
@@ -253,6 +253,24 @@ export function validateEsQuery(query: string): string | null {
       if (!closed) return 'Unbalanced double quote';
       continue;
     }
+    // A range: Lucene reads everything up to the first `]` or `}` as range text, quoted terms
+    // included, and acts on nothing inside it (no regex, no parentheses). Scan it the same way, or a
+    // `/` in a range would hide a `)` that closes the mapping filter's group early.
+    if (ch === '[' || ch === '{') {
+      let closed = false;
+      for (i++; i < rest.length; i++) {
+        const c = rest[i]!;
+        // No backslash escape here: Lucene's bare range term ends at the first `]` or `}` regardless.
+        if (c === '"') {
+          for (i++; i < rest.length && rest[i] !== '"'; i++) {if (rest[i] === '\\') {i++;}}
+          continue;
+        }
+        if (c === '$' && !/^\$testRunId\b/.test(rest.slice(i))) return 'Only $entities (at the start) and $testRunId are placeholders';
+        if (c === ']' || c === '}') { closed = true; break; }
+      }
+      if (!closed) return 'Unbalanced parentheses or brackets';
+      continue;
+    }
     // A regex literal starts a term: after whitespace, `(`, `:` or at the very start.
     if (ch === '/' && (i === 0 || /[\s(:]/.test(rest[i - 1]!))) {
       let closed = false;
@@ -268,7 +286,7 @@ export function validateEsQuery(query: string): string | null {
       if (/^\$testRunId\b/.test(rest.slice(i))) { i += '$testRunId'.length - 1; continue; }
       return 'Only $entities (at the start) and $testRunId are placeholders';
     }
-    if (ch === '(' || ch === '[' || ch === '{') stack.push(ch);
+    if (ch === '(') stack.push(ch);
     if (ch === ')' || ch === ']' || ch === '}') {
       if (stack.pop() !== pairs[ch]) return 'Unbalanced parentheses or brackets';
     }

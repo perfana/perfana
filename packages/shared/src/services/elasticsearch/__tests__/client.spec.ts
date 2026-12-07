@@ -35,6 +35,12 @@ describe('elasticsearch client', () => {
     expect(validateEsQuery('$entities url:a/b')).toBeNull();
     expect(buildPanelLucene(be, '$entities testRunId:$testRunId', 'r1')).toBe('(service:"afterburner-be") AND (testRunId:"r1")');
     expect(buildPanelLucene(be, '$entities')).toBe('service:"afterburner-be"');
+    // Lucene reads a range as plain text up to the first `]`/`}`, so a `/` (or a backslash) inside
+    // one must not hide a `)` that would close the mapping filter's group early.
+    expect(validateEsQuery('$entities x:[a TO /b] ) OR (*:* /]')).toMatch(/Unbalanced/);
+    expect(validateEsQuery('$entities x:[a TO b\\] ) OR (*:* ]')).toMatch(/Unbalanced/);
+    expect(validateEsQuery('$entities x:{a TO "b]"} AND y:z')).toBeNull();
+    expect(validateEsQuery('$entities x:[a TO $foo]')).toMatch(/placeholders/);
   });
 
   it('maps aggregations onto Grafana metrics', () => {
@@ -221,6 +227,8 @@ describe('elasticsearch client', () => {
     // Lucene reads a literal ending in `\` as an escaped closing slash, so such a value is refused.
     expect(validateMatchers([{ field: 'ns', op: '=~', value: 'trail\\\\' }])).toMatch(/end in a backslash/);
     expect(() => buildFilterQuery([{ field: 'ns', op: '=~', value: 'trail\\' }])).toThrow(/end in a backslash/);
+    // `"` is a string literal in Lucene's regex syntax and a plain character in JS, so it is escaped.
+    expect(buildFilterQuery([{ field: 'ns', op: '=~', value: '.*""' }])).toBe('ns:/.*\\"\\"/');
   });
 
   it('finds error and warning lines by level field casing, else by message words', () => {
