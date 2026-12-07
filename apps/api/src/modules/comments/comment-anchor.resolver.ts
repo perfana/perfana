@@ -396,6 +396,8 @@ export function seriesSource(sourceType: string | null): string {
       return 'splunk';
     case 'loki':
       return 'loki';
+    case 'elasticsearch':
+      return 'elasticsearch';
     default:
       return 'grafana';
   }

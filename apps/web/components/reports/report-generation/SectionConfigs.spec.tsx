@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { GraphPresetsAPI } from '@/lib/graph-presets';
 import { TrendsPresetsAPI } from '@/lib/trends-presets';
 import { fetchLokiRunSummary } from '@/lib/loki';
+import { fetchEsRunSummary } from '@/lib/elasticsearch';
 import {
   HeaderConfigForm,
   headerPreviewTitle,
@@ -19,6 +20,7 @@ import {
   ComparisonsConfigForm,
   Top10ListsConfigForm,
   LokiLogsConfigForm,
+  ElasticsearchLogsConfigForm,
 } from './SectionConfigs';
 
 // Mock authenticatedFetch so data-fetching effects don't blow up in tests
@@ -52,6 +54,10 @@ jest.mock('@/lib/graph-presets', () => ({
 jest.mock('@/lib/loki', () => ({
   fetchLokiRunSummary: jest.fn(),
 }));
+jest.mock('@/lib/elasticsearch', () => ({
+  fetchEsRunSummary: jest.fn(),
+}));
+
 
 jest.mock('./preview/HtmlSectionPreview', () => ({
   __esModule: true,
@@ -661,5 +667,20 @@ describe('LokiLogsConfigForm', () => {
     expect(screen.getByText('Only new patterns')).toBeInTheDocument();
     rerender(<LokiLogsConfigForm config={{ includePatterns: false }} onChange={onChange} onTextChange={() => {}} testRunId="tr-1" />);
     expect(screen.queryByText('Only new patterns')).not.toBeInTheDocument();
+  });
+});
+
+// Value: protects=the Elasticsearch Logs form reads applications from the Elasticsearch summary, not
+// Loki's; fails_when=the wrapper passes the Loki source or drops its own fetcher.
+describe('ElasticsearchLogsConfigForm', () => {
+  it("offers the run's Elasticsearch applications and labels its panels", async () => {
+    (fetchEsRunSummary as jest.Mock).mockResolvedValue({ configured: true, services: [{ service: 'afterburner-be' }] });
+    (fetchLokiRunSummary as jest.Mock).mockReset();
+    render(<ElasticsearchLogsConfigForm config={{}} onChange={() => {}} onTextChange={() => {}} testRunId="tr-1" />);
+    await waitFor(() => expect(fetchEsRunSummary).toHaveBeenCalledWith('tr-1'));
+    expect(fetchLokiRunSummary).not.toHaveBeenCalled();
+    expect(screen.getByText('Elasticsearch panel totals')).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /applications/i }));
+    await waitFor(() => expect(screen.getByRole('option', { name: 'afterburner-be' })).toBeInTheDocument());
   });
 });

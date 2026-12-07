@@ -116,7 +116,7 @@ const LINK_WILDCARD_MAX_SERIES = 50;
 
 /**
  * The toast for a capped wildcard link. A link names a whole dashboard (a Dynatrace host)
- * or one panel with no series (the Loki and Splunk panel menus); "named a whole dashboard"
+ * or one panel with no series (the Loki, Elasticsearch and Splunk panel menus); "named a whole dashboard"
  * was said for both.
  */
 export function linkCapMessage(wholeDashboard: boolean, total: number): string {

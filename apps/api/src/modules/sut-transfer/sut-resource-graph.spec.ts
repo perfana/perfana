@@ -30,6 +30,8 @@ describe('SUT_RESOURCES', () => {
       'series_grouping_rules', 'ds_metric_series_groups',
       'splunk_configs', 'splunk_entity_mappings', 'splunk_queries',
       'loki_configs', 'loki_stream_mappings', 'loki_queries', 'loki_run_patterns', 'loki_run_samples', 'loki_run_services',
+      'elasticsearch_configs', 'elasticsearch_mappings', 'elasticsearch_queries',
+      'elasticsearch_run_patterns', 'elasticsearch_run_samples', 'elasticsearch_run_services',
     ].sort();
     expect([...tables].sort()).toEqual(expected);
   });
@@ -54,6 +56,9 @@ describe('SUT_RESOURCES', () => {
     expect(idx('grafana_instances')).toBeLessThan(idx('loki_configs'));
     expect(idx('loki_configs')).toBeLessThan(idx('loki_stream_mappings'));
     expect(idx('loki_configs')).toBeLessThan(idx('loki_queries'));
+    expect(idx('grafana_instances')).toBeLessThan(idx('elasticsearch_configs'));
+    expect(idx('elasticsearch_configs')).toBeLessThan(idx('elasticsearch_mappings'));
+    expect(idx('elasticsearch_configs')).toBeLessThan(idx('elasticsearch_queries'));
     expect(idx('application_dashboards')).toBeLessThan(idx('ds_control_group_statistics'));
     // tracing_instances is the NOT NULL FK parent of tracing_services.tracing_instance_id.
     expect(idx('tracing_instances')).toBeLessThan(idx('tracing_services'));

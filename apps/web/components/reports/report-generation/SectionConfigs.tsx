@@ -14,6 +14,7 @@ import SectionPreviewModal from './SectionPreviewModal';
 import dynamic from 'next/dynamic';
 import { authenticatedFetch } from '@/lib/api';
 import { fetchLokiRunSummary } from '@/lib/loki';
+import { fetchEsRunSummary } from '@/lib/elasticsearch';
 import type { ReportSectionType, ReportSectionConfig } from '@/lib/api/reports';
 import { REPORT_LIMITS } from '@/lib/api/reports';
 import { GraphPresetsAPI, type GraphPreset } from '@/lib/graph-presets';
@@ -1988,7 +1989,7 @@ export function CommentsConfigForm({ config, onChange, text, onTextChange, testR
   );
 }
 
-// ==================== Loki Logs Config ====================
+// ==================== Loki / Elasticsearch Logs Config ====================
 
 /** @public Every field optional: an empty config is the recommended default. */
 export interface LokiLogsConfig {
@@ -2003,6 +2004,9 @@ export interface LokiLogsConfig {
   services?: string[];
 }
 
+/** @public Same settings as the Loki section: the Elasticsearch card reports the same findings. */
+export type ElasticsearchLogsConfig = LokiLogsConfig;
+
 interface LokiLogsConfigFormProps {
   config: LokiLogsConfig;
   onChange: (config: LokiLogsConfig) => void;
@@ -2012,17 +2016,40 @@ interface LokiLogsConfigFormProps {
   allSections?: ReportSectionConfig[];
 }
 
-export function LokiLogsConfigForm({ config, onChange, text, onTextChange, testRunId, allSections }: LokiLogsConfigFormProps) {
+type RunServices = (testRunId: string) => Promise<{ configured: boolean; services?: Array<{ service: string }> }>;
+
+interface LogsSource {
+  title: string;
+  previewType: 'loki_logs' | 'elasticsearch_logs';
+  panelsLabel: string;
+  fetchSummary: RunServices;
+}
+
+const LOKI_SOURCE: LogsSource = { title: 'Loki Logs', previewType: 'loki_logs', panelsLabel: 'Loki panel totals', fetchSummary: fetchLokiRunSummary as RunServices };
+const ELASTICSEARCH_SOURCE: LogsSource = {
+  title: 'Elasticsearch Logs', previewType: 'elasticsearch_logs', panelsLabel: 'Elasticsearch panel totals', fetchSummary: fetchEsRunSummary as RunServices,
+};
+
+export function LokiLogsConfigForm(props: LokiLogsConfigFormProps) {
+  return <LogsConfigForm {...props} source={LOKI_SOURCE} />;
+}
+
+export function ElasticsearchLogsConfigForm(props: LokiLogsConfigFormProps) {
+  return <LogsConfigForm {...props} source={ELASTICSEARCH_SOURCE} />;
+}
+
+function LogsConfigForm({ config, onChange, text, onTextChange, testRunId, allSections, source }: LokiLogsConfigFormProps & { source: LogsSource }) {
   // Application names come from this run's snapshot; a saved one the run lacks stays selectable.
   const [services, setServices] = useState<string[]>([]);
+  const { fetchSummary } = source;
   useEffect(() => {
     if (!testRunId) return;
     let cancelled = false;
-    fetchLokiRunSummary(testRunId)
+    fetchSummary(testRunId)
       .then((s) => { if (!cancelled && s.configured) setServices((s.services ?? []).map((x) => x.service)); })
       .catch(() => { if (!cancelled) setServices([]); });
     return () => { cancelled = true; };
-  }, [testRunId]);
+  }, [testRunId, fetchSummary]);
 
   const set = (patch: Partial<LokiLogsConfig>) => onChange({ ...config, ...patch });
   const toggle = (key: keyof LokiLogsConfig, label: string, fallback: boolean, helper?: string) => (
@@ -2036,9 +2063,9 @@ export function LokiLogsConfigForm({ config, onChange, text, onTextChange, testR
 
   return (
     <SectionConfigShell
-      sectionTitle="Loki Logs"
-      sectionType="Loki Logs"
-      previewType="loki_logs"
+      sectionTitle={source.title}
+      sectionType={source.title}
+      previewType={source.previewType}
       previewConfig={config}
       text={text}
       onTextChange={onTextChange}
@@ -2052,11 +2079,11 @@ export function LokiLogsConfigForm({ config, onChange, text, onTextChange, testR
       {toggle('includePatterns', 'Top log patterns', true, 'Most frequent patterns, NEW when no baseline run had them')}
       {(config.includePatterns ?? true) && toggle('onlyNewPatterns', 'Only new patterns', false, 'Leave out patterns the baseline runs already had')}
       {toggle('includeSamples', 'Latest error lines', false, 'Raw log lines; may contain identifiers, check before sharing')}
-      {toggle('includePanels', 'Loki panel totals', false)}
+      {toggle('includePanels', source.panelsLabel, false)}
       <FormControl size="small">
-        <InputLabel id="loki-levels">Levels</InputLabel>
+        <InputLabel id={`${source.previewType}-levels`}>Levels</InputLabel>
         <Select
-          labelId="loki-levels"
+          labelId={`${source.previewType}-levels`}
           label="Levels"
           value={config.patternLevels ?? 'warn'}
           onChange={(e) => set({ patternLevels: e.target.value as LokiLogsConfig['patternLevels'] })}

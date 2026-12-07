@@ -42,6 +42,7 @@ import DistributedTracingSection from './components/DistributedTracingSection';
 import PyroscopeSection from './components/PyroscopeSection';
 import SplunkSection from './components/SplunkSection';
 import LokiSection from './components/LokiSection';
+import ElasticsearchSection from './components/ElasticsearchSection';
 import ConfluenceSection from './components/ConfluenceSection';
 import NotificationsSection from './components/NotificationsSection';
 import ReportingTemplatesSection from './components/ReportingTemplatesSection';
@@ -227,6 +228,7 @@ export default function SystemConfigurationPage() {
             {systemData.hasPyroscope && <Tab value="pyroscope" icon={<MemoryIcon />} label="Pyroscope" />}
             {systemData.hasSplunk && <Tab value="splunk" icon={<ArticleIcon />} label="Splunk" />}
             {systemData.hasLoki && <Tab value="loki" icon={<ArticleIcon />} label="Loki" />}
+            {systemData.hasElasticsearch && <Tab value="elasticsearch" icon={<ArticleIcon />} label="Elasticsearch" />}
             {systemData.hasConfluence && <Tab value="confluence" icon={<MenuBookIcon />} label="Confluence" />}
             <Tab value="notifications" icon={<NotificationsIcon />} label="Notifications" />
             <Tab value="templates" icon={<DescriptionIcon />} label="Reporting Templates" />
@@ -335,6 +337,15 @@ export default function SystemConfigurationPage() {
           )}
           {activeTab === 'loki' && systemData.hasLoki && (
             <LokiSection
+              systemId={systemId}
+              systemName={system.name}
+              organizationId={system.organization_id ?? undefined}
+              selectedEnvironment={selectedEnvironment}
+              selectedWorkload={selectedWorkload}
+            />
+          )}
+          {activeTab === 'elasticsearch' && systemData.hasElasticsearch && (
+            <ElasticsearchSection
               systemId={systemId}
               systemName={system.name}
               organizationId={system.organization_id ?? undefined}

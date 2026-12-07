@@ -104,6 +104,7 @@ nav:
       - Connect Pyroscope: integrations/connect-pyroscope.md
       - Connect Splunk: integrations/connect-splunk.md
       - Connect Loki: integrations/connect-loki.md
+      - Connect Elasticsearch: integrations/connect-elasticsearch.md
       - Connect Confluence: integrations/connect-confluence.md
       - Connect distributed tracing: integrations/connect-tracing.md
   - Administration:

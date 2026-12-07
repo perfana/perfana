@@ -35,6 +35,7 @@ import { ErrorAnalysisRenderer } from '../renderers/error-analysis-renderer';
 import { DynatraceHostsRenderer } from '../renderers/dynatrace-hosts-renderer';
 import { CommentsRenderer } from '../renderers/comments-renderer';
 import { LokiLogsRenderer } from '../renderers/loki-logs-renderer';
+import { ElasticsearchLogsRenderer } from '../renderers/elasticsearch-logs-renderer';
 import { PlaceholderRenderer } from '../renderers/placeholder-renderer';
 import { IndexRenderer } from '../renderers/index-renderer';
 import { REPORT_DETAILS_CSS, REPORT_GROUP_FILTER_CSS } from '../renderers/report-style';
@@ -265,6 +266,7 @@ export class ReportHtmlCompilerService {
     // Optional and last for the same positional-construction reason as above.
     @Optional() private readonly commentsRenderer?: CommentsRenderer,
     @Optional() private readonly lokiLogsRenderer?: LokiLogsRenderer,
+    @Optional() private readonly elasticsearchLogsRenderer?: ElasticsearchLogsRenderer,
   ) {}
 
   /**
@@ -597,6 +599,10 @@ export class ReportHtmlCompilerService {
       case 'loki_logs':
         return this.lokiLogsRenderer
           ? await this.lokiLogsRenderer.renderLokiLogsSection(section, testRun, userId, roles)
+          : this.placeholderRenderer.renderPlaceholderSection(sectionTitle, section.type);
+      case 'elasticsearch_logs':
+        return this.elasticsearchLogsRenderer
+          ? await this.elasticsearchLogsRenderer.renderElasticsearchLogsSection(section, testRun, userId, roles)
           : this.placeholderRenderer.renderPlaceholderSection(sectionTitle, section.type);
       case 'index':
         return this.indexRenderer.renderIndexSection(

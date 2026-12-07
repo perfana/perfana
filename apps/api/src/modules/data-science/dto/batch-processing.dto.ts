@@ -23,6 +23,11 @@ export class RefreshSourcesDto {
   @IsBoolean()
   loki?: boolean;
 
+  @ApiProperty({ description: 'Include Elasticsearch log metrics', required: false })
+  @IsOptional()
+  @IsBoolean()
+  elasticsearch?: boolean;
+
   @ApiProperty({ description: 'Include performance test metrics', required: false })
   @IsOptional()
   @IsBoolean()

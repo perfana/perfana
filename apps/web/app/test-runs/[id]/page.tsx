@@ -30,6 +30,7 @@ import DistributedTracingCard from './components/distributed-tracing/Distributed
 import PyroscopeCard from './components/pyroscope/PyroscopeCard';
 import SplunkCard from './components/splunk/SplunkCard';
 import LokiCard from './components/loki/LokiCard';
+import ElasticsearchCard from './components/elasticsearch/ElasticsearchCard';
 import TestRunHeader from './components/header/TestRunHeader';
 import TestRunDetailsCard from './components/test-run-details/TestRunDetailsCard';
 import ConfigurationComparisonSection from './components/configuration-comparison/ConfigurationComparisonSection';
@@ -464,6 +465,7 @@ export default function TestRunDetailsPage() {
               )}
               <CardComments card="splunkExpanded" expanded={expansionState.splunkExpanded}><SplunkCard testRun={testRun} expanded={expansionState.splunkExpanded} onExpand={() => { const wasCollapsed = !expansionState.splunkExpanded; toggleExpansion('splunkExpanded'); if (wasCollapsed) scrollToCard('splunk-card-expanded'); }} /></CardComments>
               <CardComments card="lokiExpanded" expanded={expansionState.lokiExpanded}><LokiCard testRun={testRun} expanded={expansionState.lokiExpanded} onExpand={() => { const wasCollapsed = !expansionState.lokiExpanded; toggleExpansion('lokiExpanded'); if (wasCollapsed) scrollToCard('loki-card-expanded'); }} /></CardComments>
+              <CardComments card="elasticsearchExpanded" expanded={expansionState.elasticsearchExpanded}><ElasticsearchCard testRun={testRun} expanded={expansionState.elasticsearchExpanded} onExpand={() => { const wasCollapsed = !expansionState.elasticsearchExpanded; toggleExpansion('elasticsearchExpanded'); if (wasCollapsed) scrollToCard('elasticsearch-card-expanded'); }} /></CardComments>
               <CardComments card="awrExpanded" expanded={expansionState.awrExpanded}>
                 <AwrReportCard testRun={testRun} showToast={showToast} expanded={expansionState.awrExpanded} onExpand={() => { const wasCollapsed = !expansionState.awrExpanded; toggleExpansion('awrExpanded'); if (wasCollapsed) scrollToCard('awr-report-card-expanded'); }} />
               </CardComments>

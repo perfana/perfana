@@ -51,7 +51,7 @@ export default function DashboardTable({
   onSelectOne
 }: DashboardTableProps) {
 
-  // Placeholders (Dynatrace, performance-test, Splunk, Loki) are hidden, and the section's
+  // Placeholders (Dynatrace, performance-test, Splunk, Loki, Elasticsearch) are hidden, and the section's
   // select-all and copy counts use this same list.
   const filteredDashboards = filterDashboards(dashboards, searchText, selectedTags);
   // Only selections among the rows on screen decide the header checkbox.

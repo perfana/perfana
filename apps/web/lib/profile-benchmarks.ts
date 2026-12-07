@@ -9,6 +9,8 @@ import {
   SPLUNK_DASHBOARD_UID_PATTERN_DEFAULT,
   LOKI_PROFILE_SOURCE,
   LOKI_DASHBOARD_UID_PATTERN_DEFAULT,
+  ELASTICSEARCH_PROFILE_SOURCE,
+  ELASTICSEARCH_DASHBOARD_UID_PATTERN_DEFAULT,
 } from '@perfana/shared/constants';
 
 /**
@@ -82,9 +84,23 @@ export const LOKI_PROFILE_DASHBOARD: ProfileDashboard = {
 export const isLokiProfileDashboard = (d: ProfileDashboard | null): boolean =>
   d?.id === LOKI_PROFILE_DASHBOARD.id;
 
+/** The Elasticsearch twin: `source = 'elasticsearch-panels'`, keyed on the panel title. */
+export const ELASTICSEARCH_PROFILE_DASHBOARD: ProfileDashboard = {
+  id: ELASTICSEARCH_PROFILE_SOURCE,
+  profile: '',
+  dashboardName: 'Elasticsearch — all panels',
+  dashboardUid: ELASTICSEARCH_DASHBOARD_UID_PATTERN_DEFAULT,
+  grafanaLabel: 'Elasticsearch',
+  createdAt: '',
+  updatedAt: '',
+};
+
+export const isEsProfileDashboard = (d: ProfileDashboard | null): boolean =>
+  d?.id === ELASTICSEARCH_PROFILE_DASHBOARD.id;
+
 /** A pseudo-dashboard whose panels are user-authored per workload, so its SLO is keyed on the panel title. */
 export const isTitleKeyedProfileDashboard = (d: ProfileDashboard | null): boolean =>
-  isSplunkProfileDashboard(d) || isLokiProfileDashboard(d);
+  isSplunkProfileDashboard(d) || isLokiProfileDashboard(d) || isEsProfileDashboard(d);
 
 /** Any pseudo-dashboard: a uid regex over generated dashboards, no Grafana template behind it. */
 export const isPatternProfileDashboard = (d: ProfileDashboard | null): boolean =>
@@ -96,6 +112,7 @@ export interface ConfiguredIntegrations {
   splunk: boolean;
   /** Absent means not configured. */
   loki?: boolean;
+  elasticsearch?: boolean;
 }
 
 /**
@@ -112,6 +129,7 @@ export function availablePseudoDashboards(
     ...(integrations.dynatrace || isDynatraceHostsProfileDashboard(selected ?? null) ? [DYNATRACE_HOSTS_PROFILE_DASHBOARD] : []),
     ...(integrations.splunk || isSplunkProfileDashboard(selected ?? null) ? [SPLUNK_PROFILE_DASHBOARD] : []),
     ...(integrations.loki || isLokiProfileDashboard(selected ?? null) ? [LOKI_PROFILE_DASHBOARD] : []),
+    ...(integrations.elasticsearch || isEsProfileDashboard(selected ?? null) ? [ELASTICSEARCH_PROFILE_DASHBOARD] : []),
   ];
 }
 

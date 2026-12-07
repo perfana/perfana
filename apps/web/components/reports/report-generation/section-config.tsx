@@ -129,6 +129,12 @@ export const SECTION_CONFIG: Record<ReportSectionType, { icon: React.ReactNode; 
     description: 'Log error rate against the baseline, applications, top log patterns marked NEW and sampled error lines',
     color: '#00838f',
   },
+  elasticsearch_logs: {
+    icon: <LogsIcon />,
+    label: 'Elasticsearch Logs',
+    description: 'Elasticsearch log error rate against the baseline, applications, top log patterns marked NEW and sampled error lines',
+    color: '#00695c',
+  },
   index: {
     icon: <TocIcon />,
     label: 'Section Index',

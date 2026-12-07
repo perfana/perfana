@@ -280,13 +280,14 @@ export class DataScienceController {
         dynatrace: { type: 'boolean', description: 'Whether any scope has dynatrace_queries configured' },
         splunk: { type: 'boolean', description: 'Whether any scope has an enabled splunk_queries row' },
         loki: { type: 'boolean', description: 'Whether any scope has an enabled loki_queries row' },
+        elasticsearch: { type: 'boolean', description: 'Whether any scope has an enabled elasticsearch_queries row' },
       },
     },
   })
   async getAvailableSources(@Body() dto: AvailableSourcesRequestDto) {
     try {
       if (!dto.scopes || dto.scopes.length === 0) {
-        return { grafana: false, dynatrace: false, splunk: false, loki: false };
+        return { grafana: false, dynatrace: false, splunk: false, loki: false, elasticsearch: false };
       }
 
       const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -304,7 +305,7 @@ export class DataScienceController {
       });
 
       if (uniqueScopes.length === 0) {
-        return { grafana: false, dynatrace: false, splunk: false, loki: false };
+        return { grafana: false, dynatrace: false, splunk: false, loki: false, elasticsearch: false };
       }
 
       // Build WHERE clause for Grafana (application_dashboards uses SUT + env)
@@ -320,6 +321,7 @@ export class DataScienceController {
       let dynatraceHasRows = false;
       let splunkHasRows = false;
       let lokiHasRows = false;
+      let elasticsearchHasRows = false;
 
       if (dtScopes.length > 0) {
         const dtConditions = dtScopes.map((_, i) => {
@@ -355,6 +357,17 @@ export class DataScienceController {
           );
           lokiHasRows = lqResult[0]?.has_rows === true;
         }
+        // And for Elasticsearch (migration 1850).
+        const esResult = await this.dataSource.query(
+          `SELECT to_regclass('public.elasticsearch_queries') IS NOT NULL AS present`,
+        );
+        if (esResult[0]?.present === true) {
+          const eqResult = await this.dataSource.query(
+            `SELECT EXISTS(SELECT 1 FROM elasticsearch_queries WHERE enabled AND (${dtConditions.join(' OR ')})) AS has_rows`,
+            dtParams,
+          );
+          elasticsearchHasRows = eqResult[0]?.has_rows === true;
+        }
       }
 
       // Exclude synthetic dashboards that are not real Grafana dashboards:
@@ -363,8 +376,9 @@ export class DataScienceController {
       // - splunk-*                    created by the Splunk integration
       // - perfana-loki-*             created by the Loki integration (not loki-*: the Loki mixin's
       //                               real dashboards, loki-reads and so on, use that prefix)
+      // - perfana-elasticsearch-*    created by the Elasticsearch integration
       const grafanaResult = await this.dataSource.query(
-        `SELECT EXISTS(SELECT 1 FROM application_dashboards WHERE (${grafanaConditions.join(' OR ')}) AND dashboard_uid NOT LIKE 'performance-test-metrics-%' AND dashboard_uid NOT LIKE 'dynatrace-%' AND dashboard_uid NOT LIKE 'splunk-%' AND dashboard_uid NOT LIKE 'perfana-loki-%') AS has_rows`,
+        `SELECT EXISTS(SELECT 1 FROM application_dashboards WHERE (${grafanaConditions.join(' OR ')}) AND dashboard_uid NOT LIKE 'performance-test-metrics-%' AND dashboard_uid NOT LIKE 'dynatrace-%' AND dashboard_uid NOT LIKE 'splunk-%' AND dashboard_uid NOT LIKE 'perfana-loki-%' AND dashboard_uid NOT LIKE 'perfana-elasticsearch-%') AS has_rows`,
         grafanaParams,
       );
 
@@ -373,12 +387,13 @@ export class DataScienceController {
         dynatrace: dynatraceHasRows,
         splunk: splunkHasRows,
         loki: lokiHasRows,
+        elasticsearch: elasticsearchHasRows,
       };
     } catch (error) {
       const errorMessage = error && typeof error === 'object' && 'message' in error ? (error as Error).message : 'Unknown error';
       this.logger.error(`Failed to check available sources: ${errorMessage}`);
       // Graceful degradation: return all true so dialog shows all options
-      return { grafana: true, dynatrace: true, splunk: true, loki: true };
+      return { grafana: true, dynatrace: true, splunk: true, loki: true, elasticsearch: true };
     }
   }
 

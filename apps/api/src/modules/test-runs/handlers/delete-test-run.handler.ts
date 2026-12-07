@@ -246,6 +246,14 @@ export class DeleteTestRunHandler implements ICommandHandler<DeleteTestRunComman
       if (apps[0]?.present === true) await manager.query('DELETE FROM loki_run_services WHERE test_run_id = $1', [testRunId]);
       this.logger.log(`Deleted Loki snapshots for test_run_id: ${testRunId}`);
     }
+    // Elasticsearch snapshots (migration 1850), same shape and same probe.
+    const es = await manager.query(`SELECT to_regclass('public.elasticsearch_run_patterns') IS NOT NULL AS present`);
+    if (es[0]?.present === true) {
+      for (const t of ['elasticsearch_run_patterns', 'elasticsearch_run_samples', 'elasticsearch_run_services']) {
+        await manager.query(`DELETE FROM ${t} WHERE test_run_id = $1`, [testRunId]);
+      }
+      this.logger.log(`Deleted Elasticsearch snapshots for test_run_id: ${testRunId}`);
+    }
 
     // Delete control group where control_group_id equals test_run_id
     await manager.query('DELETE FROM ds_control_groups WHERE control_group_id = $1', [testRunId]);

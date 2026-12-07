@@ -32,6 +32,10 @@ describe('ReportUtilsService.getSectionTitle', () => {
     top_10_lists: 'Top 10 Lists',
     error_analysis: 'Error Analysis',
     index: 'Index',
+    dynatrace_hosts: 'Dynatrace Hosts',
+    comments: 'Comments',
+    loki_logs: 'Loki Logs',
+    elasticsearch_logs: 'Elasticsearch Logs',
   };
 
   it.each(Object.entries(expectedTitles) as [ReportSectionType, string][])(
@@ -57,6 +61,10 @@ describe('ReportUtilsService.getSectionTitle', () => {
         'top_10_lists',
         'error_analysis',
         'index',
+        'dynatrace_hosts',
+        'comments',
+        'loki_logs',
+        'elasticsearch_logs',
       ].sort(),
     );
   });

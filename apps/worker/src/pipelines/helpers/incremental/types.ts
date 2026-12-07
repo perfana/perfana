@@ -83,6 +83,16 @@ export interface IncrementalMetricsInput {
    * Loki config ID (optional - if provided, only collect from this connection)
    */
   lokiConfigId?: string;
+
+  /**
+   * Whether to collect Elasticsearch log metrics (default: FALSE, for the same reason as Splunk)
+   */
+  collectElasticsearchMetrics?: boolean;
+
+  /**
+   * Elasticsearch config ID (optional - if provided, only collect from this connection)
+   */
+  elasticsearchConfigId?: string;
 }
 
 /**
@@ -152,6 +162,11 @@ export interface IncrementalMetricsOutput {
    * Loki collection result
    */
   loki: CollectionResult;
+
+  /**
+   * Elasticsearch collection result
+   */
+  elasticsearch: CollectionResult;
 
   /**
    * Performance test collection result

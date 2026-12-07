@@ -105,7 +105,8 @@ export function sectionSummary(section: ReportSectionConfig): string | null {
         .filter(Boolean)
         .join(' · ');
     }
-    case 'loki_logs': {
+    case 'loki_logs':
+    case 'elasticsearch_logs': {
       const cfg = (section.config ?? {}) as LokiLogsConfig;
       const parts = [
         cfg.includeApplications !== false ? 'applications' : null,
