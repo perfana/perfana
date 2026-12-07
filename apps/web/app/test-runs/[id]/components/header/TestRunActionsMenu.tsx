@@ -274,7 +274,7 @@ export default function TestRunActionsMenu({
         throw new Error('Failed to delete test run');
       }
 
-      onSuccess?.('Test run deleted successfully');
+      onSuccess?.('Test run queued for deletion');
       setDeleteDialogOpen(false);
 
       // Navigate back to test runs list after deletion

@@ -24,7 +24,7 @@ https://grafana.example.com/d/abc123/jvm?from={perfana-start-epoch-milliseconds}
 
 | Variable | Filled in with |
 |---|---|
-| `{perfana-system-under-test}` | The system's name |
+| `{perfana-system-under-test}` | The system's name, not its id |
 | `{perfana-test-environment}` | The environment |
 | `{perfana-workload}` | The workload |
 | `{perfana-test-run-id}` | The test run's id |

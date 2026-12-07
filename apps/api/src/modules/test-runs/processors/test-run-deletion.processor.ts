@@ -139,7 +139,11 @@ export class TestRunDeletionProcessor implements OnModuleInit, OnModuleDestroy {
         connection: this.redis,
         defaultJobOptions: {
           removeOnComplete: 100,
-          removeOnFail: 50,
+          // Must be true, not a retention count, for the same reason as the SUT queue: jobs
+          // are keyed `delete-tr-{id}` and BullMQ's add no-ops while that key exists, so a
+          // failed job kept in the failed set would swallow the retry of a `failed` run
+          // while the row read `queued` forever. The failure is stamped on the row instead.
+          removeOnFail: true,
           attempts: 3,
           backoff: { type: 'exponential', delay: 10000 },
         },
@@ -255,9 +259,17 @@ export class TestRunDeletionProcessor implements OnModuleInit, OnModuleDestroy {
       timestamp: new Date().toISOString(),
     };
 
-    const job = await this.queue!.add('delete-test-run', jobData, {
-      jobId: `delete-tr-${id}`,
-    });
+    const jobId = `delete-tr-${id}`;
+
+    // A failed job left by a deploy that still retained them (removeOnFail: 50) holds the
+    // key, and `add` would return it without running anything. Clear it so a retry of a
+    // `failed` run actually runs. A job in any other state is a delete in flight: keep it.
+    const existing = await this.queue!.getJob(jobId);
+    if (existing && (await existing.isFailed())) {
+      await existing.remove();
+    }
+
+    const job = await this.queue!.add('delete-test-run', jobData, { jobId });
 
     this.logger.log(`Queued deletion job ${job.id} for test run ${id}`);
     return job.id!;

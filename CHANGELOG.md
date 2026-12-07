@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.134] - 2026-12-07
+
+### Security
+- **Only an organization admin can delete a system under test.** Deleting a system removes every test run it holds, and until now any member or viewer of its organization who could see the system could do it. `DELETE /api/systems-under-test/:id` and its `delete-preview` now need the new `sut:delete` capability, which organization admins and global admins hold; everyone else gets `403`, and **Delete System** is greyed out for them with the reason on hover. API keys can still delete a system. Organization members can still delete single test runs.
+
+### Fixed
+- **The systems list shows each system's description.** `GET /config/systems` left it out, so every row read "No description provided".
+- **A failed test-run deletion can be retried.** Deleting the run again, alone or in a batch, queued nothing and answered "already queued". A failed run now shows **Deletion failed** in the test runs list, and deleting it again queues it, as the run page's banner says.
+- **The run page's delete message says the run was queued for deletion**, not that it was deleted: deletion runs in the background.
+- **The deep-link variable `{perfana-system-under-test}` is labelled "System under test name"** in **Available Variables**. It always filled in the system's name, not its id.
+
 ## [0.2.97.133] - 2026-12-03
 
 ### Added

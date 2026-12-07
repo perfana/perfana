@@ -3,7 +3,9 @@ import { SystemsUnderTestService, LegacyCreateSystemUnderTestDto as CreateSystem
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SystemUnderTest as SystemUnderTestEntity, PyroscopeInstance } from '../../entities';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ROLE_CAPABILITIES, Capability } from '../../constants/capabilities.constants';
+import { OrganizationRole } from '../../constants/roles.constants';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { createAuthorizationServiceMock } from '../../../test/mocks/authorization-service.mock';
 import { AuditService } from '../audit/audit.service';
@@ -158,6 +160,89 @@ describe('SystemsUnderTestService', () => {
       expect(result).toEqual([mockSystemUnderTest]);
       expect(repository.find).toHaveBeenCalled();
       expect(mockAuthzService.getAccessibleOrganizations).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('findOneForDelete', () => {
+    const orgSystem = {
+      ...mockSystemUnderTest,
+      organization_id: 'org-123',
+    } as SystemUnderTestEntity;
+    const roles = ['user'];
+
+    beforeEach(() => {
+      repository.findOne.mockResolvedValue(orgSystem);
+    });
+
+    it('refuses an org-member who can see the system (403, not 404)', async () => {
+      mockAuthzService.getCapabilities.mockResolvedValue([
+        ...ROLE_CAPABILITIES.organization[OrganizationRole.MEMBER],
+      ]);
+
+      await expect(
+        service.findOneForDelete('sys-123', testUserId, roles, false),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(mockAuthzService.getCapabilities).toHaveBeenCalledWith(
+        testUserId,
+        roles,
+        'org-123',
+        'team-456',
+      );
+    });
+
+    it('refuses an org-viewer', async () => {
+      mockAuthzService.getCapabilities.mockResolvedValue([
+        ...ROLE_CAPABILITIES.organization[OrganizationRole.VIEWER],
+      ]);
+
+      await expect(
+        service.findOneForDelete('sys-123', testUserId, roles, false),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('allows an org-admin', async () => {
+      mockAuthzService.getCapabilities.mockResolvedValue([
+        ...ROLE_CAPABILITIES.organization[OrganizationRole.ADMIN],
+      ]);
+
+      await expect(service.findOneForDelete('sys-123', testUserId, roles, false)).resolves.toBe(
+        orgSystem,
+      );
+    });
+
+    it('allows a global admin without asking for capabilities', async () => {
+      await expect(service.findOneForDelete('sys-123', testUserId, roles, true)).resolves.toBe(
+        orgSystem,
+      );
+      expect(mockAuthzService.getCapabilities).not.toHaveBeenCalled();
+    });
+
+    it('exempts an API-key principal, which has no membership row', async () => {
+      mockAuthzService.getCapabilities.mockResolvedValue([]);
+
+      await expect(
+        service.findOneForDelete('sys-123', 'api-key:abc', [], false),
+      ).resolves.toBe(orgSystem);
+      expect(mockAuthzService.getCapabilities).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 before the capability check for a system the caller cannot see', async () => {
+      mockAuthzService.isOrganizationMember.mockResolvedValue(false);
+
+      await expect(
+        service.findOneForDelete('sys-123', testUserId, roles, false),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(mockAuthzService.getCapabilities).not.toHaveBeenCalled();
+    });
+
+    it('is held by org-admins only in the role map', () => {
+      expect(ROLE_CAPABILITIES.organization[OrganizationRole.ADMIN]).toContain(Capability.SutDelete);
+      expect(ROLE_CAPABILITIES.organization[OrganizationRole.MEMBER]).not.toContain(
+        Capability.SutDelete,
+      );
+      expect(ROLE_CAPABILITIES.organization[OrganizationRole.VIEWER]).not.toContain(
+        Capability.SutDelete,
+      );
     });
   });
 

@@ -35,7 +35,8 @@ interface SystemEnvironment {
 interface System {
   id: string;
   name: string;
-  description?: string;
+  /** From `GET /config/systems`; null when the system has none. */
+  description?: string | null;
   environments: SystemEnvironment[];
   created_at: string;
   /**
