@@ -86,6 +86,11 @@ export function useAddSLOHandlers({
           requirementValue: processedRequirementValue,
           description: sloFormData.description,
           tags: sloFormData.tags,
+          // Their own columns are what the worker evaluates with; inside `configuration`
+          // the API used to store them and nothing read them.
+          averageAll: sloFormData.averageAll,
+          validateWithDefaultIfNoData: sloFormData.validateWithDefaultIfNoData,
+          validateWithDefaultIfNoDataValue: processedDefaultValue,
           configuration: {
             requirement: {
               operator: sloFormData.requirementOperator,
@@ -97,12 +102,8 @@ export function useAddSLOHandlers({
             type: 'dynatrace',
             title: `${dynDashboard?.dashboardLabel || 'Dashboard'} - ${dynMetric?.panelTitle || 'Metric'}`,
             yAxesFormat: dynMetric?.metricUnit || null,
-            excludeRampUpTime: sloFormData.excludeRampUpTime,
-            averageAll: sloFormData.averageAll,
             matchPattern: sloFormData.matchPattern,
             invertMatchPattern: sloFormData.invertMatchPattern,
-            validateWithDefaultIfNoData: sloFormData.validateWithDefaultIfNoData,
-            validateWithDefaultIfNoDataValue: processedDefaultValue,
           },
         };
       } else {
@@ -127,6 +128,11 @@ export function useAddSLOHandlers({
           requirementValue: processedRequirementValue,
           description: sloFormData.description,
           tags: sloFormData.tags,
+          // Their own columns are what the worker evaluates with; inside `configuration`
+          // the API used to store them and nothing read them.
+          averageAll: sloFormData.averageAll,
+          validateWithDefaultIfNoData: sloFormData.validateWithDefaultIfNoData,
+          validateWithDefaultIfNoDataValue: processedDefaultValue,
           configuration: {
             requirement: {
               operator: sloFormData.requirementOperator,
@@ -136,12 +142,8 @@ export function useAddSLOHandlers({
             dashboardUid: appDashboard?.dashboard_uid,
             id: grafanaPanel?.id,
             yAxesFormat: grafanaPanel?.yAxesFormat || null,
-            excludeRampUpTime: sloFormData.excludeRampUpTime,
-            averageAll: sloFormData.averageAll,
             matchPattern: sloFormData.matchPattern,
             invertMatchPattern: sloFormData.invertMatchPattern,
-            validateWithDefaultIfNoData: sloFormData.validateWithDefaultIfNoData,
-            validateWithDefaultIfNoDataValue: processedDefaultValue,
           },
         };
       }

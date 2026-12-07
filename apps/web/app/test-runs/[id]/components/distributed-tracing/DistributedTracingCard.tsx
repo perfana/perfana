@@ -3,8 +3,10 @@
 import { useRef } from 'react';
 import {
   Box,
+  Button,
   Card,
   CardContent,
+  CircularProgress,
   Collapse,
   Divider,
   Alert,
@@ -83,8 +85,11 @@ export default function DistributedTracingCard({
     return data.error ? 'error' : 'primary';
   };
 
-  // Hide the card completely when no tracing is configured
-  if (!data.loading && data.tracingServices.length === 0) {
+  // Hide the card only when the load succeeded and found nothing configured, as the Dynatrace
+  // card does. A failed load shows the card in its error state instead of making tracing look
+  // unconfigured, and an expanded card (a drill-down or deep link landed on it) stays so it can
+  // say why it is empty.
+  if (!data.loading && data.tracingServices.length === 0 && !data.loadError && !expanded) {
     return null;
   }
 
@@ -154,6 +159,7 @@ export default function DistributedTracingCard({
           {!expanded && (
             <DistributedTracingCollapsedView
               loading={data.loading}
+              loadError={data.loadError}
               tracingServices={data.tracingServices}
               totalServiceNames={data.totalServiceNames}
               uiTypes={data.uiTypes}
@@ -164,7 +170,23 @@ export default function DistributedTracingCard({
           <Collapse in={expanded}>
             <Divider sx={{ my: 2 }} />
 
-            {data.tracingServices.length === 0 ? (
+            {data.loadError ? (
+              <Alert
+                severity="error"
+                sx={{ mb: 2 }}
+                action={
+                  <Button color="inherit" size="small" onClick={() => { void data.reload(); }}>
+                    Retry
+                  </Button>
+                }
+              >
+                Could not load the tracing configuration: {data.loadError}
+              </Alert>
+            ) : data.tracingServices.length === 0 && data.loading ? (
+              <Box textAlign="center" py={4}>
+                <CircularProgress size={32} />
+              </Box>
+            ) : data.tracingServices.length === 0 ? (
               <Box textAlign="center" py={4}>
                 <Alert severity="info" sx={{ mb: 2 }}>
                   No distributed tracing configured for this test run. Configure tracing services in
@@ -197,6 +219,7 @@ export default function DistributedTracingCard({
                 viewModeTab={data.viewModeTab}
                 onViewModeTabChange={data.handleViewModeTabChange}
                 isTracesDiffEnabled={data.isTracesDiffEnabled}
+                isTracesDiffSupported={data.isTracesDiffSupported}
                 tracingUrl={data.tracingUrl}
                 loading={data.loading}
                 iframeLoading={data.iframeLoading}

@@ -120,6 +120,9 @@ export class BenchmarksController {
     description?: string;
     tags?: string[];
     configuration?: Record<string, unknown>;
+    averageAll?: boolean;
+    validateWithDefaultIfNoData?: boolean;
+    validateWithDefaultIfNoDataValue?: number | null;
   }) {
     try {
       return await this.benchmarksService.create(ctx.userId, ctx.roles, createBenchmarkDto);
@@ -220,6 +223,9 @@ export class BenchmarksController {
     description?: string;
     tags?: string[];
     configuration?: Record<string, unknown>;
+    averageAll?: boolean;
+    validateWithDefaultIfNoData?: boolean;
+    validateWithDefaultIfNoDataValue?: number | null;
     enabled?: boolean;
     valid?: boolean;
   }) {

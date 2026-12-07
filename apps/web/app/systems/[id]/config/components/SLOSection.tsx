@@ -48,7 +48,6 @@ interface SLOSectionProps {
   onEditSLO: (benchmark: Benchmark) => void;
   onDuplicateSLO: (benchmark: Benchmark) => void;
   onDeleteSLO: (benchmark: Benchmark) => void;
-  onViewSLO: (benchmark: Benchmark) => void;
   onBatchDelete: (ids: string[]) => Promise<void>;
 }
 
@@ -69,7 +68,6 @@ export default function SLOSection({
   onEditSLO,
   onDuplicateSLO,
   onDeleteSLO,
-  onViewSLO,
   onBatchDelete
 }: SLOSectionProps) {
   // Split button menu state
@@ -321,7 +319,6 @@ export default function SLOSection({
           onEdit={onEditSLO}
           onDuplicate={onDuplicateSLO}
           onDelete={onDeleteSLO}
-          onView={onViewSLO}
           onClearSearch={() => onSearchChange('')}
           onClearTags={onClearTags}
           onSelectAll={handleSelectAll}

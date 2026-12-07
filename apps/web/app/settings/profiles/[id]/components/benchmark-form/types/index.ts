@@ -36,7 +36,6 @@ export interface BenchmarkFormData {
   requirementOperator: string;
   requirementValue: string;
   tags: string[];
-  excludeRampUpTime: boolean;
   averageAll: boolean;
   matchPattern: string;
   validateWithDefaultIfNoData: boolean;

@@ -4,6 +4,57 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.136] - 2026-12-07
+
+### Changed
+- **Every service now finds Redis the same way.** `REDIS_URL` wins when it is set, and `REDIS_PASSWORD` / `REDIS_DB` fill in what the URL leaves out; otherwise `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` and `REDIS_DB` are used. Until now the API's job queues read `REDIS_URL` while its live updates read the separate settings, the worker's queues read only the separate settings, and perfana-report ignored `REDIS_PASSWORD`, so one deploy could send jobs and live updates to two different Redis servers, or fail to log in to a Redis that has a password. The worker logs which Redis it uses at start-up, with the password masked. **Check your env files when you upgrade:** an older example file shipped `REDIS_URL=redis://localhost:6379` next to `REDIS_HOST`, and that `REDIS_URL` now wins in every service, the worker's queues included.
+- **The worker connects to a `rediss://` Redis over TLS**, and sends a user name in the URL as the Redis ACL user, like the API and perfana-report.
+- **grafana-sync and perfana-report honour `DB_SSL`**, and the migration container treats `DB_SSL=require` as TLS, like the API and worker already did. If your database refuses plain connections, upgrade them together. With `DB_SSL=true` they now verify the database certificate, so give them the same `DB_SSL_CA` or `DB_SSL_REJECT_UNAUTHORIZED` the API has.
+- **`LOG_LEVEL=verbose` no longer stops the worker at boot.** The worker reads `verbose` as `debug` and `log` as `info`, so one env file works for every service, and the API now honours `verbose`.
+- **`CORS_ALLOWED_ORIGINS` falls back to `FRONTEND_URL` when unset**, for HTTP and live updates alike, as documented. A schema default made the fallback unreachable before.
+- **`JOB_PROGRESS_STALE_THRESHOLD_MS` takes effect.** A value set in the environment was ignored until now.
+- **The API refuses to start on a malformed `ENCRYPTION_KEY`**, and logs a warning when it is unset, instead of failing on the first credential it saves.
+- **New operator page: Configuration**, in the user guide, listing which variables each service reads and their known limitations.
+
+### Fixed
+- **A `REDIS_URL` with the wrong scheme or a raw `%` in its password stops boot with a message naming `REDIS_URL`**, and never prints the password.
+
+### Removed
+- **Settings nothing read**: `KEYCLOAK_CLIENT_SECRET`, `KEYCLOAK_POLICY_ENFORCEMENT` and `KEYCLOAK_TOKEN_VALIDATION` on the API (`KEYCLOAK_CLIENT_ID` is now optional), the Grafana database, interval and concurrency settings on grafana-sync and the worker, and `CUSTOM_KEY` / `NEXT_PUBLIC_APP_URL` on the web app. A deploy that still sets them boots normally.
+
+## [0.2.97.135] - 2026-12-07
+
+### Fixed
+- **Average All Values and Use Default If No Data now take effect on SLOs added or edited on the system page.** The Add and Edit SLO dialogs saved both options, but the API stored them where the evaluation never read them, so every such SLO was judged as if both were off. Only SLOs inherited from a profile honoured them. The API now writes them to the columns the checks read (`POST`/`PUT /benchmarks` take `averageAll`, `validateWithDefaultIfNoData` and `validateWithDefaultIfNoDataValue`, and still accept the same keys inside `configuration`), and the Edit dialog shows what is actually applied. Migration 1846 copies the options already saved on existing SLOs into those columns. It skips SLOs that came from a profile, and any SLO where the copy would make it identical to another enabled SLO on the same panel (logged as a NOTICE). **Results already stored for past runs do not change**: re-evaluate a run to apply the options to it. "Use Default If No Data" now needs a value, and the API answers 400 without one.
+- **An aggregated SLO can be switched back on.** Its dialog had **Disable SLO** and nothing to undo it. It now shows **Enable SLO** for a disabled one, plus an **Enabled** switch that **Update SLO** saves.
+- **The Apdex "Too few" tooltip prints the number the minimum is checked against.** It showed the scored executions, while the minimum counts every execution, failed ones included. Results stored before this version still show the old number until the run is re-evaluated.
+
+### Removed
+- **The "Apply to analysis timerange only" checkbox in the system page's metric SLO dialogs and in a profile's SLO form.** A metric SLO is always evaluated over the analysis time range, so the box never did anything. The profile form now leaves the field out of its save, so a stored profile SLO keeps its value. Aggregated and Apdex SLOs keep their switch.
+- **The View Details button in the SLO table.** It only opened a "not yet implemented" alert; Edit shows the same SLO.
+
+### Changed
+- **The "Average All Values" help text says what the option does**: it adds a check on the average, and any single series that misses the threshold still fails the SLO.
+
+## [0.2.97.134] - 2026-12-07
+
+### Changed
+- **Only an event's creator, an admin of its team or organization, or a Perfana administrator can change or delete it.** Until now any member of the organization could delete any event, including another user's notes and recorded alerts. Alerts are recorded by Perfana itself, so only an admin can delete them. Everyone else gets a 403 naming who may.
+- **An event that names a workload shows only on that workload's runs.** `GET /events/by-test-run/:id` now keeps events of the run's own workload plus events with no workload; the **Add Event** dialog sends the run's workload. Events created earlier carry no workload and still show on every workload of their system and environment.
+- **An alert is recorded once per workload, not once per running run.** Two runs of one system and environment used to each list every copy.
+
+### Fixed
+- **The Events card is always on the Results tab**, so the first event can be added from it; it shares the page's event list, so adding or deleting an event also updates the Graphs card's markers. Its collapsed view names the most recent event, where it named the oldest.
+- **The Create Event dialog's default timestamp is your own wall clock**, where it was UTC shown as local time.
+- **A run that has not started shows no events**, instead of every event of its system and environment.
+- **Grafana unified-alerting events link to Grafana.** Alertmanager-format alerts carrying a panel or dashboard URL now get **View in Grafana**.
+- **Editing an event's title, description or tags updates its Grafana annotations**, not only a timestamp change.
+- **Environment Configuration with no baseline run shows "—" instead of the total item count in orange**, and its **ignored** badge counts only ignored keys whose value changed.
+- **The Ignore toggle works when the page URL has no `system`/`environment`/`workload` parameters**; the scope comes from the test run.
+- **`{perfana-previous-test-run-id}` resolves to the run before this one** (the latest completed run of the same scope that started earlier). It resolved to the newest completed run, so it stayed unresolved on the newest run and pointed forward on older ones.
+- **Grafana dashboard links use the connection's Organization ID** instead of `orgId=1`, and the fallback `var-system_under_test` / `var-test_environment` values are URL-encoded. A Tempo trace link keeps an `orgId` written in the tracing URL instead of overwriting it with 1.
+- **The collapsed Dashboards card no longer says "Click to load"**; dashboards load on their own, and it says "No dashboards configured" when there are none.
+
 ## [0.2.97.133] - 2026-12-03
 
 ### Added

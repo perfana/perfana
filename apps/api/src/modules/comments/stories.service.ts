@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In } from 'typeorm';
 import { TestRunComment, TestRunStory, TestRunStoryStep } from '@perfana/shared/entities';
@@ -10,6 +10,7 @@ import { TestRunsGateway } from '../test-runs/gateways/test-runs.gateway';
 import { AuditService } from '../audit/audit.service';
 import { CommentsService, toResponse, type CommentCaller } from './comments.service';
 import type {
+  AppendStoryStepResponse,
   CreateStoryDto,
   StoryResponse,
   StoryStepInputDto,
@@ -33,7 +34,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * run (the RLS SELECT rule of migration 1833 says the same), and the key may change its title,
  * summary and steps only while it is a draft. Any user who may comment on the run (who can see it)
  * may edit, reorder, publish and delete an agent's draft; once a person published it, that person
- * owns it (moderators may still delete) until it is unpublished. A key never publishes,
+ * owns it (moderators may still delete) until it is unpublished, and the key never edits it again. A key never publishes,
  * unpublishes or deletes; every publish records who did it (`published_by_*`).
  */
 @Injectable()
@@ -233,6 +234,7 @@ export class StoriesService {
       const story = await this.loadStory(id, caller, em, true);
       const denial = editDenial(story, caller);
       if (denial) throw new ForbiddenException(denial);
+      assertUnchangedSince(story, dto.expectedUpdatedAt);
       if (dto.title !== undefined) story.title = normaliseTitle(dto.title);
       if (dto.summary !== undefined) story.summary = dto.summary;
       // Unread again for the others: every publish, and an agent's own edit of its draft. A person's
@@ -263,11 +265,12 @@ export class StoriesService {
    * call. A comment already in the story may stay after it was deleted; a new one must be live.
    */
   // audit-skip: edit of a story the caller may edit (editDenial)
-  async replaceSteps(id: string, steps: StoryStepInputDto[], caller: CommentCaller): Promise<StoryResponse> {
+  async replaceSteps(id: string, steps: StoryStepInputDto[], caller: CommentCaller, expectedUpdatedAt?: string): Promise<StoryResponse> {
     const result = await this.tx(async (em) => {
       const story = await this.loadStory(id, caller, em, true);
       const denial = editDenial(story, caller);
       if (denial) throw new ForbiddenException(denial);
+      assertUnchangedSince(story, expectedUpdatedAt);
       if (story.status === 'published' && steps.length === 0) {
         throw new BadRequestException('A published investigation needs at least one step; unpublish it first');
       }
@@ -285,6 +288,44 @@ export class StoriesService {
     });
     this.emit(result.testRunId, result.id, result.organizationIdForEmit);
     return stripEmitOwner(result);
+  }
+
+  /**
+   * Append one step, unless the comment is already a step. Runs under the story's row lock, so two
+   * people adding to the same investigation at once both land: the second waits and appends after
+   * the first, where a client-side read-then-replace would drop one of them.
+   */
+  // audit-skip: edit of a story the caller may edit (editDenial)
+  async appendStep(id: string, step: StoryStepInputDto, caller: CommentCaller): Promise<AppendStoryStepResponse> {
+    const result = await this.tx(async (em) => {
+      const story = await this.loadStory(id, caller, em, true);
+      const denial = editDenial(story, caller);
+      if (denial) throw new ForbiddenException(denial);
+      const repo = em.getRepository(TestRunStoryStep);
+      const existing = await repo.find({ where: { storyId: story.id }, order: { position: 'ASC' } });
+      if (existing.some((s) => s.commentId === step.commentId)) {
+        return { ...(await this.withSteps(story, caller, em)), added: false };
+      }
+      if (existing.length >= STORY_MAX_STEPS) throw new BadRequestException(`An investigation holds at most ${STORY_MAX_STEPS} steps`);
+      await this.validateSteps(em, story.testRunId, [step], new Set());
+      const last = existing.at(-1)?.position ?? 0;
+      await repo.insert(
+        repo.create({
+          storyId: story.id,
+          commentId: step.commentId,
+          position: last + 1,
+          note: step.note?.trim() ? step.note : null,
+          organizationId: story.organizationId,
+        }),
+      );
+      const saved = await em.getRepository(TestRunStory).save({ ...story, updatedAt: new Date() });
+      if (story.status === 'published' || isKey(caller)) await this.bumpActivity(em, saved);
+      await this.touchSeen(em, saved, caller);
+      return { ...(await this.withSteps(saved, caller, em)), added: true };
+    });
+    if (result.added) this.emit(result.testRunId, result.id, result.organizationIdForEmit);
+    const { organizationIdForEmit: _owner, ...rest } = result;
+    return rest;
   }
 
   /** Hard-deletes the story; its steps cascade. Never touches comments. */
@@ -394,11 +435,26 @@ function stripEmitOwner(r: StoryResponse & { organizationIdForEmit: string }): S
   return rest;
 }
 
+/**
+ * Optimistic concurrency for the editor's whole-story writes: refuse with 409 when the story changed
+ * since the client read it. Both sides are millisecond ISO strings (the stored value is read back
+ * through a JS Date), so an unchanged story always compares equal. Absent: no check (an agent's own
+ * writes, older clients).
+ */
+export function assertUnchangedSince(story: Pick<TestRunStory, 'updatedAt'>, expectedUpdatedAt: string | undefined): void {
+  if (expectedUpdatedAt === undefined) return;
+  const stored = new Date(story.updatedAt).getTime();
+  const expected = new Date(expectedUpdatedAt).getTime();
+  if (stored !== expected) {
+    throw new ConflictException('This investigation was changed by someone else since you opened it. Reload it to see their changes, then make yours again.');
+  }
+}
+
 const isKey = (caller: Pick<CommentCaller, 'userId'>): boolean => caller.userId.startsWith('api-key:');
 
 /**
  * Why the caller may not change this story's title, summary, steps or status, or null when it may.
- * - An agent (key): its own story, and only while it is a draft.
+ * - An agent (key): its own story, and only while it is a draft no person has ever published.
  * - A user: their own story; an agent's draft (any user who can see the run may review it); or an
  *   agent's story they published themselves, until it is unpublished.
  * The story is already known to be readable by the caller (`loadStory`).
@@ -406,7 +462,10 @@ const isKey = (caller: Pick<CommentCaller, 'userId'>): boolean => caller.userId.
 export function editDenial(s: TestRunStory, caller: CommentCaller): string | null {
   if (isKey(caller)) {
     if (caller.authorKind !== 'agent' || s.authorId !== caller.userId) return 'An API key can edit only investigations it created';
-    if (s.status !== 'draft') return 'This investigation was published by a person; an API key can no longer change it';
+    // Once a person has published it, it stays closed to the agent, also after an unpublish: the
+    // content is what a person reviewed, and a later republish would put that person's review (or
+    // the next publisher's) under text the agent rewrote in between.
+    if (s.status !== 'draft' || s.publishedById) return 'This investigation was published by a person; an API key can no longer change it';
     return null;
   }
   if (s.authorKind === 'agent') {

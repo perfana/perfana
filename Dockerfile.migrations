@@ -110,7 +110,9 @@ const AppDataSource = new DataSource({
   username: process.env.DB_USERNAME || 'perfana',
   password: process.env.DB_PASSWORD || 'perfana',
   database: process.env.DB_NAME || 'perfana',
-  ssl: process.env.DB_SSL === 'true'
+  // Same rule as parseSslConfig in packages/shared/src/config/typeorm.config.ts:
+  // 'true' and 'require' both enable TLS, anything else disables it.
+  ssl: (process.env.DB_SSL === 'true' || process.env.DB_SSL === 'require')
     ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false', ...(process.env.DB_SSL_CA ? { ca: process.env.DB_SSL_CA } : {}) }
     : false,
   entities: ['entities/**/*.entity.js'],
@@ -134,7 +136,7 @@ async function runMigrations() {
     console.log(`Port: ${process.env.DB_PORT || '5432'}`);
     console.log(`Database: ${process.env.DB_NAME || 'perfana'}`);
     console.log(`User: ${process.env.DB_USERNAME || 'perfana'}`);
-    console.log(`SSL: ${process.env.DB_SSL === 'true' ? 'enabled' : 'disabled'}`);
+    console.log(`SSL: ${(process.env.DB_SSL === 'true' || process.env.DB_SSL === 'require') ? 'enabled' : 'disabled'}`);
 
     await AppDataSource.initialize();
     console.log('Database connection established.');

@@ -13,7 +13,12 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { PyroscopeInstancesService, PyroscopeInstance } from './pyroscope-instances.service';
-import { CreatePyroscopeInstanceDto, UpdatePyroscopeInstanceDto, PyroscopeInstanceQuery } from './dto/pyroscope-instance.dto';
+import {
+  CreatePyroscopeInstanceDto,
+  UpdatePyroscopeInstanceDto,
+  PyroscopeInstanceQuery,
+  TestPyroscopeConnectionDto,
+} from './dto/pyroscope-instance.dto';
 import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
 
 @ApiTags('pyroscope-instances')
@@ -73,7 +78,7 @@ export class PyroscopeInstancesController {
   @ApiResponse({ status: 200, description: 'Connection test result' })
   @ApiResponse({ status: 400, description: 'Connection test failed' })
   async testConnectionWithParams(
-    @Body() testDto: { pyroscopeUrl: string },
+    @Body() testDto: TestPyroscopeConnectionDto,
     @UserCtx() ctx: UserContext,
   ): Promise<{ success: boolean; message: string }> {
     try {

@@ -48,3 +48,39 @@ describe('BenchmarkMapper.mapEntityToBenchmark — apdex_min_samples', () => {
     expect(mapped.apdex_min_samples).toBe(50);
   });
 });
+
+/** The SUT edit dialog reads the evaluation options from these, not from `configuration`. */
+describe('BenchmarkMapper.mapEntityToBenchmark — evaluation option columns', () => {
+  const entity = (overrides: Partial<BenchmarkEntity>): BenchmarkEntity =>
+    ({
+      id: 'bm-2',
+      benchmark_type: 'metric',
+      enabled: true,
+      valid: true,
+      tags: [],
+      configuration: { averageAll: false },
+      metadata: {},
+      created_at: new Date('2026-12-01T00:00:00Z'),
+      updated_at: new Date('2026-12-01T00:00:00Z'),
+      ...overrides,
+    }) as unknown as BenchmarkEntity;
+
+  it('emits the columns, with the numeric default value as a number', () => {
+    const mapped = BenchmarkMapper.mapEntityToBenchmark(
+      entity({
+        average_all: true,
+        validate_with_default_if_no_data: true,
+        validate_with_default_if_no_data_value: '0.5' as unknown as number,
+      }),
+    );
+    expect(mapped.average_all).toBe(true);
+    expect(mapped.validate_with_default_if_no_data).toBe(true);
+    expect(mapped.validate_with_default_if_no_data_value).toBe(0.5);
+  });
+
+  it('keeps a null default value null rather than 0', () => {
+    const mapped = BenchmarkMapper.mapEntityToBenchmark(entity({ validate_with_default_if_no_data_value: undefined }));
+    expect(mapped.validate_with_default_if_no_data_value).toBeNull();
+    expect(mapped.average_all).toBe(false);
+  });
+});

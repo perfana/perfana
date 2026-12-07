@@ -86,7 +86,12 @@ export interface DynatraceCardProps {
   expanded: boolean;
   onExpand: () => void;
   initialFilters?: DrillDownFilters;
-  onConfigurationStatus?: (hasConfiguration: boolean) => void;
+  /**
+   * Reports whether "View in Dynatrace" drill-downs can land: true when a SERVICE
+   * is mapped for the workload (`hasDynatraceServiceMapping`). Not the card's own
+   * visibility, which is any mapping.
+   */
+  onConfigurationStatus?: (hasServiceMapping: boolean) => void;
 }
 
 /**

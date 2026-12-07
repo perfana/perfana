@@ -393,6 +393,27 @@ describe('DynatraceCard', () => {
       });
     });
 
+    it('encodes the scope in the entity mappings query string', async () => {
+      (authenticatedFetch as jest.Mock).mockImplementation((url: string) => {
+        if (url === '/dynatrace') return Promise.resolve({ ok: true, json: async () => mockConfigs });
+        if (url.includes('/dynatrace/entities/mappings')) return Promise.resolve({ ok: true, json: async () => mockEntityMappings });
+        return Promise.resolve({ ok: true, json: async () => [] });
+      });
+
+      const awkward = { ...mockTestRun, test_environment: 'acc & test', workload: 'load#1?x=y' };
+      render(<DynatraceCard testRun={awkward} expanded={false} onExpand={mockOnExpand} />);
+
+      await waitFor(() => {
+        const call = (authenticatedFetch as jest.Mock).mock.calls.find((c: [string]) =>
+          c[0].includes('/dynatrace/entities/mappings'));
+        expect(call).toBeDefined();
+        const params = new URLSearchParams(call[0].split('?')[1]);
+        expect(params.get('environment')).toBe('acc & test');
+        expect(params.get('workload')).toBe('load#1?x=y');
+        expect(params.get('systemId')).toBe('system-123');
+      });
+    });
+
     it('should fetch metric names', async () => {
       (authenticatedFetch as jest.Mock).mockImplementation((url: string) => {
         if (url === '/dynatrace') {
@@ -530,7 +551,10 @@ describe('DynatraceCard', () => {
   });
 
   describe('Empty States', () => {
-    it('should show empty state when no entity mappings exist', async () => {
+    // A connection in the organization is not a mapping for this workload: GET /dynatrace
+    // lists every org connection, so keying visibility on it put a "0 / 0" card on every
+    // system without Dynatrace.
+    it('does not render when the organization has a connection but nothing is mapped', async () => {
       (authenticatedFetch as jest.Mock).mockImplementation((url: string) => {
         if (url === '/dynatrace') {
           return Promise.resolve({ ok: true, json: async () => mockConfigs });
@@ -547,11 +571,49 @@ describe('DynatraceCard', () => {
         return Promise.resolve({ ok: false });
       });
 
-      render(<DynatraceCard testRun={mockTestRun} expanded={true} onExpand={mockOnExpand} />);
+      const onConfigurationStatus = jest.fn();
+      const { container } = render(
+        <DynatraceCard testRun={mockTestRun} expanded={true} onExpand={mockOnExpand} onConfigurationStatus={onConfigurationStatus} />
+      );
 
-      await waitFor(() => {
-        expect(screen.getByText('No Dynatrace entity mappings found for this test run.')).toBeInTheDocument();
+      await waitFor(() => expect(onConfigurationStatus).toHaveBeenCalledWith(false));
+      expect(container.firstChild).toBeNull();
+      expect(screen.queryByText(/0 services/i)).not.toBeInTheDocument();
+    });
+
+    it('renders for a workload mapped to hosts only, and reports no drill-down target', async () => {
+      const hostOnly = [{ ...mockEntityMappings[0]!, id: 'mapping-h', entityId: 'HOST-1', entityType: 'HOST', entityDisplayName: 'web-1' }];
+      (authenticatedFetch as jest.Mock).mockImplementation((url: string) => {
+        if (url === '/dynatrace') return Promise.resolve({ ok: true, json: async () => mockConfigs });
+        if (url.includes('/dynatrace/entities/mappings')) return Promise.resolve({ ok: true, json: async () => hostOnly });
+        return Promise.resolve({ ok: true, json: async () => [] });
       });
+
+      const onConfigurationStatus = jest.fn();
+      render(
+        <DynatraceCard testRun={mockTestRun} expanded={false} onExpand={mockOnExpand} onConfigurationStatus={onConfigurationStatus} />
+      );
+
+      expect(await screen.findByTestId('dynatrace-card-collapsed')).toBeInTheDocument();
+      // "View in Dynatrace" opens the Services tab, so a host-only workload must not
+      // enable it — the card used to report `true` here and overwrite the page's answer.
+      await waitFor(() => expect(onConfigurationStatus).toHaveBeenCalled());
+      expect(onConfigurationStatus).toHaveBeenLastCalledWith(false);
+    });
+
+    it('reports a drill-down target when a service is mapped', async () => {
+      (authenticatedFetch as jest.Mock).mockImplementation((url: string) => {
+        if (url === '/dynatrace') return Promise.resolve({ ok: true, json: async () => mockConfigs });
+        if (url.includes('/dynatrace/entities/mappings')) return Promise.resolve({ ok: true, json: async () => mockEntityMappings });
+        return Promise.resolve({ ok: true, json: async () => [] });
+      });
+
+      const onConfigurationStatus = jest.fn();
+      render(
+        <DynatraceCard testRun={mockTestRun} expanded={false} onExpand={mockOnExpand} onConfigurationStatus={onConfigurationStatus} />
+      );
+
+      await waitFor(() => expect(onConfigurationStatus).toHaveBeenLastCalledWith(true));
     });
 
     it('should show empty state for no related test runs', async () => {

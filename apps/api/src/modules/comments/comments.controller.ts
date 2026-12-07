@@ -8,8 +8,8 @@ import { withOrgFilter } from '../../common/utils/with-org-filter';
 import { CommentCaller, CommentsService } from './comments.service';
 import { CreateCommentDto, MarkSeenDto, ReplyCommentDto, UpdateCommentDto } from './dto/comment.dto';
 import type { CommentResponse, CommentThreadResponse } from './dto/comment.dto';
-import { CreateStoryDto, ReplaceStoryStepsDto, UpdateStoryDto } from './dto/story.dto';
-import type { StoryResponse, StorySummaryResponse } from './dto/story.dto';
+import { AppendStoryStepDto, CreateStoryDto, ReplaceStoryStepsDto, UpdateStoryDto } from './dto/story.dto';
+import type { AppendStoryStepResponse, StoryResponse, StorySummaryResponse } from './dto/story.dto';
 import { StoriesService } from './stories.service';
 
 @ApiTags('Test Run Comments')
@@ -212,9 +212,10 @@ export class CommentsController {
     description:
       "An absent field is left alone; `summary: null` clears it. `status: 'published'` publishes (refused with no steps; `publishedAt` is set on the first publish and kept on unpublish, `publishedBy*` on every publish), `status: 'draft'` unpublishes. " +
       "The author may edit; any user may edit and publish an AI agent's draft, and its publisher keeps it after publishing. " +
-      `An API key with ${API_KEY_COMMENTS_WRITE_ROLE} may change the title and summary of its own draft only, and never sends status.`,
+      `An API key with ${API_KEY_COMMENTS_WRITE_ROLE} may change the title and summary of its own draft only, never one a person has published (also after an unpublish), and never sends status.`,
   })
   @ApiResponse({ status: 400, description: 'Nothing sent, an empty title, or publishing an investigation with no steps' })
+  @ApiResponse({ status: 409, description: '`expectedUpdatedAt` was sent and the investigation changed since: reload it. Nothing is returned; this is not the idempotent-provisioning 409' })
   @ApiResponse({ status: 403, description: 'Not allowed to edit it, an API key sending status or editing a published investigation, or a key without the role' })
   @ApiResponse({ status: 404, description: "Not found, outside your organizations, or someone else's draft" })
   async updateStory(@Param('id') id: string, @Body() dto: UpdateStoryDto, @UserCtx() ctx: UserContext): Promise<StoryResponse> {
@@ -229,11 +230,29 @@ export class CommentsController {
       '`{ steps: [{ commentId, note? }] }` is the full ordered list and replaces every step in one transaction: reorder, add and remove are all this call. A comment already in the investigation may stay after it was deleted; a newly added one must be live. ' +
       `Who may: as for PATCH; an API key with ${API_KEY_COMMENTS_WRITE_ROLE} only on its own draft.`,
   })
+  @ApiResponse({ status: 409, description: '`expectedUpdatedAt` was sent and the investigation changed since: reload it. Nothing is returned; this is not the idempotent-provisioning 409' })
   @ApiResponse({ status: 400, description: 'More than 50 steps, a step that is a reply, on another run, newly added but deleted, or repeated, or emptying a published investigation' })
   @ApiResponse({ status: 403, description: 'Not allowed to edit it, an API key editing a published investigation, or a key without the role' })
   @ApiResponse({ status: 404, description: "Not found, outside your organizations, or someone else's draft" })
   async replaceStorySteps(@Param('id') id: string, @Body() dto: ReplaceStoryStepsDto, @UserCtx() ctx: UserContext): Promise<StoryResponse> {
-    return this.stories.replaceSteps(id, dto.steps, await this.caller(ctx, 'agent'));
+    return this.stories.replaceSteps(id, dto.steps, await this.caller(ctx, 'agent'), dto.expectedUpdatedAt);
+  }
+
+  @Post('stories/:id/steps')
+  @ApiTags('Test Run Investigations')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Append one step to an investigation',
+    description:
+      '`{ commentId, note? }` is added as the last step, unless that comment is already a step (`added: false`, nothing changes). ' +
+      'Appended under the investigation\'s row lock, so two people adding at the same time both land; prefer it to a read-then-PUT. ' +
+      `Who may: as for PATCH; an API key with ${API_KEY_COMMENTS_WRITE_ROLE} only on its own draft.`,
+  })
+  @ApiResponse({ status: 400, description: 'The investigation already holds 50 steps, or the comment is a reply, on another run or deleted' })
+  @ApiResponse({ status: 403, description: 'Not allowed to edit it, an API key editing an investigation a person published, or a key without the role' })
+  @ApiResponse({ status: 404, description: "Not found, outside your organizations, or someone else's draft" })
+  async appendStoryStep(@Param('id') id: string, @Body() dto: AppendStoryStepDto, @UserCtx() ctx: UserContext): Promise<AppendStoryStepResponse> {
+    return this.stories.appendStep(id, dto, await this.caller(ctx, 'agent'));
   }
 
   @Delete('stories/:id')

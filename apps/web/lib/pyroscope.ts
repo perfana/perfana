@@ -9,6 +9,10 @@ export interface PyroscopeInstance {
   backendUrl?: string;
   pyroscopeStandAlone: boolean;
   useProxy: boolean;
+  /** Basic auth username for the server-side calls, if any. */
+  username: string | null;
+  /** Whether a password is stored. The API never returns the password itself. */
+  hasPassword: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -16,12 +20,18 @@ export interface PyroscopeInstance {
 export interface CreatePyroscopeInstanceDto {
   label: string;
   pyroscopeUrl: string;
+  backendUrl?: string;
   pyroscopeStandAlone?: boolean;
   useProxy?: boolean;
+  username?: string | null;
+  password?: string | null;
   organizationId?: string;
 }
 
-export interface UpdatePyroscopeInstanceDto extends Partial<CreatePyroscopeInstanceDto> {}
+/** Absent key keeps the stored value; null (or '') clears it. */
+export interface UpdatePyroscopeInstanceDto extends Partial<Omit<CreatePyroscopeInstanceDto, 'backendUrl' | 'organizationId'>> {
+  backendUrl?: string | null;
+}
 
 export interface PyroscopeInstanceQuery {
   label?: string;
@@ -38,6 +48,8 @@ function transformPyroscopeInstance(data: unknown): PyroscopeInstance {
     backendUrl: (typedData.backend_url || typedData.backendUrl) as string | undefined,
     pyroscopeStandAlone: (typedData.pyroscope_stand_alone ?? typedData.pyroscopeStandAlone ?? false) as boolean,
     useProxy: (typedData.use_proxy ?? typedData.useProxy ?? false) as boolean,
+    username: (typedData.username ?? null) as string | null,
+    hasPassword: Boolean(typedData.has_password ?? typedData.hasPassword ?? false),
     createdAt: (typedData.created_at || typedData.createdAt) as string,
     updatedAt: (typedData.updated_at || typedData.updatedAt) as string,
   };
@@ -148,9 +160,20 @@ export async function testPyroscopeConnection(id: string): Promise<{ success: bo
   return response.json();
 }
 
-export async function testPyroscopeConnectionWithParams(data: {
+export interface TestPyroscopeConnectionParams {
   pyroscopeUrl: string;
-}): Promise<{ success: boolean; message: string }> {
+  backendUrl?: string;
+  username?: string | null;
+  /** Leave out to test an existing instance (`instanceId`) with its stored password. */
+  password?: string | null;
+  useProxy?: boolean;
+  organizationId?: string;
+  instanceId?: string;
+}
+
+export async function testPyroscopeConnectionWithParams(
+  data: TestPyroscopeConnectionParams,
+): Promise<{ success: boolean; message: string }> {
   const response = await authenticatedFetch('/pyroscope-instances/test-connection', {
     method: 'POST',
     headers: {

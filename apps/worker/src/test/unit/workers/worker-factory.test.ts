@@ -6,14 +6,22 @@ import IORedis from 'ioredis';
 // Mock dependencies
 vi.mock('ioredis');
 vi.mock('bullmq');
-vi.mock('../../../config/environment.js', () => ({
-  getConfig: vi.fn(() => ({
-    REDIS_HOST: 'localhost',
-    REDIS_PORT: 6379,
-    REDIS_PASSWORD: 'test-password',
-    REDIS_DB: 0,
-  })),
-}));
+vi.mock('../../../config/environment.js', () => {
+  const mod = {
+    getConfig: vi.fn(() => ({
+      REDIS_HOST: 'localhost',
+      REDIS_PORT: 6379,
+      REDIS_PASSWORD: 'test-password',
+      REDIS_DB: 0,
+    })),
+    redisTarget: vi.fn(() => {
+      // Mirrors the real redisTarget() over whatever getConfig is stubbed to return.
+      const c = (mod as { getConfig: () => Record<string, unknown> }).getConfig();
+      return { host: c.REDIS_HOST, port: c.REDIS_PORT, username: c.REDIS_USERNAME, password: c.REDIS_PASSWORD || undefined, db: c.REDIS_DB };
+    }),
+  };
+  return mod;
+});
 const { mockLogger } = vi.hoisted(() => ({
   mockLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), trace: vi.fn() },
 }));

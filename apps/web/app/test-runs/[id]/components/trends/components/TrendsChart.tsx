@@ -2,12 +2,13 @@
 
 import type { Config, Data, Layout } from 'plotly.js';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Box, Typography, CircularProgress, Button, useTheme } from '@mui/material';
+import { Box, Typography, CircularProgress, useTheme } from '@mui/material';
 import { OpenSeriesInCardsButton } from '../../shared/metric-card-links';
+import { ClearAllSeriesButton } from '../../shared/ClearAllSeriesButton';
 import Plot from '@/components/ResponsivePlot';
 import { RunMeta, TrendsSeries } from '../types';
 import { AnalystChartCard, ChartActions, SeriesTable, useSeriesFocus, type SeriesRow } from '@/components/charts';
-import { SIZE, chartTheme } from '@/lib/charts';
+import { SIZE } from '@/lib/charts';
 import { focusTraces, type PlotlyGraphDiv } from '@/lib/plotly';
 
 interface TrendsChartProps {
@@ -78,7 +79,6 @@ export function TrendsChart({
   showToast,
 }: TrendsChartProps) {
   const mode = useTheme().palette.mode === 'dark' ? 'dark' : 'light';
-  const theme = chartTheme(mode);
   const [cascadeOpen, setCascadeOpen] = useState(false);
   // The actions live in the header, outside the plot, so they need a re-render when the
   // graph div appears: a ref alone would leave them permanently disabled.
@@ -161,13 +161,7 @@ export function TrendsChart({
       actions={
         <>
           <OpenSeriesInCardsButton from="trends" series={addedSeries} />
-          <Button
-            size="small"
-            onClick={onClearAllSeries}
-            sx={{ textTransform: 'none', fontSize: 11, color: theme.faint, '&:hover': { color: theme.error } }}
-          >
-            Remove all
-          </Button>
+          <ClearAllSeriesButton count={addedSeries.length} onClear={onClearAllSeries} mode={mode} />
           <ChartActions graph={graphEl} mode={mode} chartName={title} notify={showToast} />
         </>
       }

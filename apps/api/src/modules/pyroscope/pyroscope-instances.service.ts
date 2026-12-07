@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PyroscopeInstance as PyroscopeInstanceEntity } from '../../entities';
@@ -7,7 +7,16 @@ import { AuthorizationService } from '../../common/services/authorization.servic
 import { withOrgFilter } from '../../common/utils/with-org-filter';
 import { OwnedResource } from '@perfana/shared';
 import { AuditService } from '../audit/audit.service';
-import { CreatePyroscopeInstanceDto, UpdatePyroscopeInstanceDto } from './dto/pyroscope-instance.dto';
+import {
+  CreatePyroscopeInstanceDto,
+  UpdatePyroscopeInstanceDto,
+  TestPyroscopeConnectionDto,
+} from './dto/pyroscope-instance.dto';
+import { ProxyResolverService } from '../proxy/proxy-resolver.service';
+import { validateExternalUrl } from '../../common/security/url-validator';
+import { pyroscopeAuthHeaders, pyroscopeServerUrl } from './pyroscope-auth';
+
+const TEST_CONNECTION_TIMEOUT_MS = 10_000;
 
 export interface PyroscopeInstance {
   id: string;
@@ -15,6 +24,11 @@ export interface PyroscopeInstance {
   pyroscope_url: string;
   backend_url?: string;
   pyroscope_stand_alone: boolean;
+  use_proxy: boolean;
+  /** Basic auth username, or null. */
+  username: string | null;
+  /** Whether a password is stored. The password itself is never returned. */
+  has_password: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -43,6 +57,7 @@ export class PyroscopeInstancesService {
     private pyroscopeInstanceRepo: Repository<PyroscopeInstanceEntity>,
     private readonly authzService: AuthorizationService,
     private readonly auditService: AuditService,
+    private readonly proxyResolver: ProxyResolverService,
   ) {}
 
   /**
@@ -74,6 +89,9 @@ export class PyroscopeInstancesService {
       pyroscope_url: entity.pyroscopeUrl,
       backend_url: entity.backendUrl,
       pyroscope_stand_alone: entity.pyroscopeStandAlone,
+      use_proxy: entity.useProxy ?? false,
+      username: entity.username ?? null,
+      has_password: !!entity.password,
       created_at: entity.createdAt.toISOString(),
       updated_at: entity.updatedAt.toISOString(),
     };
@@ -202,9 +220,11 @@ export class PyroscopeInstancesService {
       const entity = this.pyroscopeInstanceRepo.create({
         label: createDto.label,
         pyroscopeUrl: createDto.pyroscopeUrl,
-        backendUrl: createDto.backendUrl,
+        backendUrl: createDto.backendUrl || undefined,
         pyroscopeStandAlone: createDto.pyroscopeStandAlone || false,
         useProxy: createDto.useProxy || false,
+        username: createDto.username?.trim() || null,
+        password: createDto.password || null,
         createdBy: userId,
         updatedBy: userId,
         organizationId,
@@ -268,10 +288,20 @@ export class PyroscopeInstancesService {
       // resolvable.
       const before = Object.assign(new PyroscopeInstanceEntity(), entity);
 
+      // Never send a stored password to a server it was not entered for: changing the URL
+      // Perfana calls needs the password again (or an explicit clear), as for Splunk.
+      const urlBefore = pyroscopeServerUrl(entity);
+
       // Update only provided fields
       if (updateDto.label !== undefined) entity.label = updateDto.label;
       if (updateDto.pyroscopeUrl !== undefined) entity.pyroscopeUrl = updateDto.pyroscopeUrl;
-      if (updateDto.backendUrl !== undefined) entity.backendUrl = updateDto.backendUrl;
+      // null and '' both clear; an absent key leaves the stored value.
+      if (updateDto.backendUrl !== undefined) entity.backendUrl = (updateDto.backendUrl || null) as string | undefined;
+      if (entity.password && updateDto.password === undefined && pyroscopeServerUrl(entity) !== urlBefore) {
+        throw new BadRequestException('Changing the Pyroscope URL needs the password entered again');
+      }
+      if (updateDto.username !== undefined) entity.username = updateDto.username?.trim() || null;
+      if (updateDto.password !== undefined) entity.password = updateDto.password || null;
       if (updateDto.pyroscopeStandAlone !== undefined) entity.pyroscopeStandAlone = updateDto.pyroscopeStandAlone;
       if (updateDto.useProxy !== undefined) entity.useProxy = updateDto.useProxy;
 
@@ -289,7 +319,7 @@ export class PyroscopeInstancesService {
       this.logger.log(`Pyroscope instance updated: ${id}`);
       return this.mapEntityToDto(updatedEntity);
     } catch (error) {
-      if (error instanceof NotFoundException) {
+      if (error instanceof NotFoundException || error instanceof BadRequestException) {
         throw error;
       }
       this.logger.error('Failed to update Pyroscope instance:', error);
@@ -348,27 +378,13 @@ export class PyroscopeInstancesService {
   }
 
   /**
-   * Test connection to a Pyroscope instance
-   *
-   * @param id - The Pyroscope instance ID
-   * @param userId - The user ID for authorization
-   * @param roles - The user's roles for authorization checks
-   *
-   * Note: PyroscopeInstance entity does not have organization_id yet, so access checks are not applied.
-   * Full access permission checks will be enabled when Phase 4 adds organization_id column.
+   * Test a saved Pyroscope instance with its stored URL, credentials and proxy.
    */
   async testConnection(id: string, userId: string, roles: string[]): Promise<{ success: boolean; message: string }> {
     try {
       this.logger.debug(`testConnection: id=${id}, userId=${userId}`);
-
-      const instance = await this.findOne(id, userId, roles);
-
-      // TODO: Implement actual Pyroscope connection test
-      // For now, return success if instance exists
-      return {
-        success: true,
-        message: `Connection test for ${instance.label} successful`
-      };
+      const entity = await this.loadAccessible(id, userId, roles);
+      return await this.probe(pyroscopeServerUrl(entity), entity, entity.organizationId, entity.useProxy);
     } catch (error) {
       this.logger.error('Failed to test Pyroscope connection:', error);
       return {
@@ -379,34 +395,53 @@ export class PyroscopeInstancesService {
   }
 
   /**
-   * Test Pyroscope connection with provided parameters (without saving)
+   * Test Pyroscope connection settings without saving them.
    *
-   * @param params - Connection parameters
-   * @param userId - The user ID for authorization
-   * @param roles - The user's roles for authorization checks
-   *
-   * Note: This method validates connection parameters without accessing stored data,
-   * so no resource-level authorization is needed. Basic authentication is still required.
+   * With `instanceId` (the edit dialog), a username or password left out of the request falls back
+   * to the stored one, but only while the URL Perfana would call is the stored one: a stored
+   * password is never sent to a server it was not entered for.
    */
   async testConnectionWithParams(
-    params: { pyroscopeUrl: string },
+    params: TestPyroscopeConnectionDto,
     userId: string,
-    _roles: string[],
+    roles: string[],
   ): Promise<{ success: boolean; message: string }> {
     try {
       this.logger.debug(`testConnectionWithParams: userId=${userId}`);
 
-      // TODO: Implement actual Pyroscope connection test with provided parameters
-      // For now, just validate that required fields are present
       if (!params.pyroscopeUrl) {
         throw new Error('Pyroscope URL is required');
       }
 
-      // Return success for now
-      return {
-        success: true,
-        message: 'Connection test successful'
-      };
+      const url = pyroscopeServerUrl({ backendUrl: params.backendUrl, pyroscopeUrl: params.pyroscopeUrl });
+      let username = params.username ?? null;
+      let password = params.password ?? null;
+      let organizationId: string | undefined;
+      let storedWithheld = false;
+
+      if (params.instanceId) {
+        const stored = await this.loadAccessible(params.instanceId, userId, roles);
+        organizationId = stored.organizationId;
+        if (url === pyroscopeServerUrl(stored)) {
+          if (params.username === undefined) username = stored.username ?? null;
+          if (params.password === undefined) password = stored.password ?? null;
+        } else if (params.password === undefined && stored.password) {
+          storedWithheld = true;
+        }
+      } else {
+        const orgIds = await withOrgFilter(userId, roles, this.authzService);
+        if (params.organizationId && orgIds !== null && !orgIds.includes(params.organizationId)) {
+          throw new ForbiddenException('No access to that organization');
+        }
+        organizationId = params.organizationId
+          ?? (await this.authzService.getAccessibleOrganizations(userId))?.[0];
+      }
+
+      const result = await this.probe(url, { username, password }, organizationId, params.useProxy ?? false);
+      if (!result.success && storedWithheld) {
+        result.message += ' The stored password is not sent to a changed URL: enter it again to test.';
+      }
+      return result;
     } catch (error) {
       this.logger.error('Failed to test Pyroscope connection with params:', error);
       return {
@@ -414,5 +449,75 @@ export class PyroscopeInstancesService {
         message: (error && typeof error === 'object' && 'message' in error ? (error as Error).message : null) || 'Connection test failed'
       };
     }
+  }
+
+  /** Same access rule as findOne, returning the entity (with its decrypted password) for internal use. */
+  private async loadAccessible(id: string, userId: string, roles: string[]): Promise<PyroscopeInstanceEntity> {
+    const entity = await withRequestEm(this.pyroscopeInstanceRepo).findOne({ where: { id } });
+    if (!entity) {
+      throw new NotFoundException(`Pyroscope instance with id ${id} not found`);
+    }
+    const accessResult = await this.authzService.canAccessResource(userId, roles, {
+      organization_id: entity.organizationId,
+      created_by: '',
+    } as OwnedResource);
+    if (!accessResult.allowed) {
+      throw new NotFoundException(`Pyroscope instance with id ${id} not found`);
+    }
+    return entity;
+  }
+
+  /**
+   * One small render query over the last five minutes against the same endpoint the flame graph
+   * analysis reads (`/pyroscope/render`), with the same credentials and proxy. An empty profile
+   * still answers 200, so success means "reachable and accepted", not "has data".
+   */
+  private async probe(
+    baseUrl: string,
+    creds: { username?: string | null; password?: string | null },
+    organizationId: string | undefined,
+    useProxy: boolean,
+  ): Promise<{ success: boolean; message: string }> {
+    const validation = validateExternalUrl(baseUrl);
+    if (!validation.isValid) {
+      return { success: false, message: `Invalid Pyroscope URL: ${validation.error}` };
+    }
+
+    const until = Math.floor(Date.now() / 1000);
+    const query = encodeURIComponent('process_cpu:cpu:nanoseconds:cpu:nanoseconds{}');
+    const url = `${baseUrl}/pyroscope/render?query=${query}&from=${until - 300}&until=${until}&format=json`;
+    const agents = organizationId ? await this.proxyResolver.resolve(organizationId, useProxy) : null;
+
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'GET',
+        headers: { Accept: 'application/json', ...pyroscopeAuthHeaders(creds) },
+        signal: AbortSignal.timeout(TEST_CONNECTION_TIMEOUT_MS),
+        ...(agents?.dispatcher ? { dispatcher: agents.dispatcher } : {}),
+      } as RequestInit & { dispatcher?: unknown });
+    } catch (error) {
+      const msg = error && typeof error === 'object' && 'message' in error ? (error as Error).message : 'Unknown error';
+      return { success: false, message: `Could not reach Pyroscope at ${baseUrl}: ${msg}` };
+    }
+
+    if (response.ok) {
+      return { success: true, message: `Connected to Pyroscope at ${baseUrl}` };
+    }
+    if (response.status === 401 || response.status === 403) {
+      return {
+        success: false,
+        message: creds.username && creds.password
+          ? `Pyroscope refused the username and password (HTTP ${response.status})`
+          : `Pyroscope requires a login (HTTP ${response.status}): enter a username and password`,
+      };
+    }
+    if (response.status === 404) {
+      return {
+        success: false,
+        message: `No Pyroscope API at ${baseUrl}/pyroscope/render (HTTP 404). Check the Backend API URL.`,
+      };
+    }
+    return { success: false, message: `Pyroscope answered HTTP ${response.status} ${response.statusText}`.trim() };
   }
 }

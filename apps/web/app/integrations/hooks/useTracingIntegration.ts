@@ -152,10 +152,12 @@ export function useTracingIntegration({ onSnackbar, organizationId }: UseTracing
         tracingUrl: data.tracingUrl!,
         tracingUi: data.tracingUi!,
       });
+      // The endpoint answers 200 with success: false for a failed test.
+      const ok = result.success !== false;
       onSnackbar({
         open: true,
-        message: result.message || 'Connection successful!',
-        severity: 'success',
+        message: result.message || (ok ? 'Connection successful!' : 'Connection test failed'),
+        severity: ok ? 'success' : 'error',
       });
     } catch (err) {
       onSnackbar({

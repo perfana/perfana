@@ -4,13 +4,13 @@
 
 <div class="grid cards" markdown>
 
--   :material-server:{ .lg .middle } **Create a system under test**
+-   :material-server:{ .lg .middle } **Manage a system under test**
 
     ---
 
-    Add the application you want to measure.
+    Create, rename and delete systems, and find their settings.
 
-    [:octicons-arrow-right-24: Create a SUT](create-system-under-test.md)
+    [:octicons-arrow-right-24: Manage a SUT](create-system-under-test.md)
 
 -   :material-check-decagram:{ .lg .middle } **Define SLOs**
 
@@ -19,6 +19,14 @@
     Set the thresholds a run is judged against.
 
     [:octicons-arrow-right-24: Define SLOs](define-slos.md)
+
+-   :material-table-search:{ .lg .middle } **SLO types reference**
+
+    ---
+
+    Every SLO option, and every result an SLO can show.
+
+    [:octicons-arrow-right-24: SLO types](slo-types.md)
 
 -   :material-view-grid-plus:{ .lg .middle } **Create a profile**
 
@@ -32,9 +40,41 @@
 
     ---
 
-    Choose Regression or Baseline mode per workload.
+    Baseline mode, control groups, feedback and changepoints.
 
     [:octicons-arrow-right-24: Configure ADAPT](adapt-settings.md)
+
+-   :material-tune-vertical:{ .lg .middle } **Tune ADAPT per metric**
+
+    ---
+
+    Thresholds, direction and ADAPT templates.
+
+    [:octicons-arrow-right-24: Tune ADAPT](tune-adapt.md)
+
+-   :material-group:{ .lg .middle } **Group series**
+
+    ---
+
+    Combine Kubernetes pods and other changing series.
+
+    [:octicons-arrow-right-24: Group series](series-grouping.md)
+
+-   :material-link-variant:{ .lg .middle } **Configure deep links**
+
+    ---
+
+    Link a test run to the matching view in other tools.
+
+    [:octicons-arrow-right-24: Deep links](deep-links.md)
+
+-   :material-radar:{ .lg .middle } **Map Dynatrace hosts and queries**
+
+    ---
+
+    Choose which Dynatrace entities and metrics a system uses.
+
+    [:octicons-arrow-right-24: Dynatrace mapping](dynatrace-mapping.md)
 
 -   :material-bell-off:{ .lg .middle } **Set up alert filters**
 

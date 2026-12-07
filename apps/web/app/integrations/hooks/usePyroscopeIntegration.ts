@@ -10,12 +10,63 @@ import {
   deletePyroscopeInstance,
   testPyroscopeConnectionWithParams,
   PyroscopeInstance,
+  type CreatePyroscopeInstanceDto,
+  type UpdatePyroscopeInstanceDto,
+  type TestPyroscopeConnectionParams,
 } from '@/lib/pyroscope';
 import {
   createPyroscopeInstanceSchema,
   type CreatePyroscopeInstanceFormData,
 } from '@/lib/validations';
 import { SnackbarState } from '../types';
+
+/**
+ * Basic auth fields. The password field is never pre-filled: blank on an edit means "keep the
+ * stored password", and clearing the username removes both (no login).
+ */
+function credentialFields(data: CreatePyroscopeInstanceFormData, editing: boolean): Pick<UpdatePyroscopeInstanceDto, 'username' | 'password'> {
+  const username = data.username?.trim() ?? '';
+  const password = data.password ?? '';
+  if (!username) return editing ? { username: null, password: null } : {};
+  return password ? { username, password } : { username };
+}
+
+export function buildCreatePayload(data: CreatePyroscopeInstanceFormData, organizationId?: string | null): CreatePyroscopeInstanceDto {
+  return {
+    label: data.label,
+    pyroscopeUrl: data.pyroscopeUrl,
+    ...(data.backendUrl ? { backendUrl: data.backendUrl } : {}),
+    pyroscopeStandAlone: data.pyroscopeStandAlone,
+    useProxy: data.useProxy,
+    ...credentialFields(data, false),
+    ...(organizationId ? { organizationId } : {}),
+  };
+}
+
+export function buildUpdatePayload(data: CreatePyroscopeInstanceFormData): UpdatePyroscopeInstanceDto {
+  return {
+    label: data.label,
+    pyroscopeUrl: data.pyroscopeUrl,
+    backendUrl: data.backendUrl || null,
+    pyroscopeStandAlone: data.pyroscopeStandAlone,
+    useProxy: data.useProxy,
+    ...credentialFields(data, true),
+  };
+}
+
+export function buildTestPayload(
+  data: CreatePyroscopeInstanceFormData,
+  editing: PyroscopeInstance | null,
+  organizationId?: string | null,
+): TestPyroscopeConnectionParams {
+  return {
+    pyroscopeUrl: data.pyroscopeUrl,
+    ...(data.backendUrl ? { backendUrl: data.backendUrl } : {}),
+    useProxy: data.useProxy ?? false,
+    ...credentialFields(data, editing !== null),
+    ...(editing ? { instanceId: editing.id } : organizationId ? { organizationId } : {}),
+  };
+}
 
 interface UsePyroscopeIntegrationProps {
   onSnackbar: (state: SnackbarState) => void;
@@ -38,6 +89,8 @@ export function usePyroscopeIntegration({ onSnackbar, organizationId }: UsePyros
       backendUrl: '',
       pyroscopeStandAlone: false,
       useProxy: false,
+      username: '',
+      password: '',
     },
   });
 
@@ -50,6 +103,8 @@ export function usePyroscopeIntegration({ onSnackbar, organizationId }: UsePyros
         backendUrl: selectedInstance.backendUrl || '',
         pyroscopeStandAlone: selectedInstance.pyroscopeStandAlone,
         useProxy: selectedInstance.useProxy,
+        username: selectedInstance.username ?? '',
+        password: '',
       });
     }
   }, [editDialogOpen, selectedInstance, form]);
@@ -65,13 +120,7 @@ export function usePyroscopeIntegration({ onSnackbar, organizationId }: UsePyros
 
   const handleCreate = async (data: CreatePyroscopeInstanceFormData) => {
     try {
-      const instance = await createPyroscopeInstance({
-        label: data.label!,
-        pyroscopeUrl: data.pyroscopeUrl!,
-        pyroscopeStandAlone: data.pyroscopeStandAlone,
-        useProxy: data.useProxy,
-        ...(organizationId && { organizationId }),
-      });
+      const instance = await createPyroscopeInstance(buildCreatePayload(data, organizationId));
       setInstances([instance, ...instances]);
       setCreateDialogOpen(false);
       form.reset();
@@ -93,7 +142,7 @@ export function usePyroscopeIntegration({ onSnackbar, organizationId }: UsePyros
     if (!selectedInstance) return;
 
     try {
-      const instance = await updatePyroscopeInstance(selectedInstance.id, data);
+      const instance = await updatePyroscopeInstance(selectedInstance.id, buildUpdatePayload(data));
       setInstances(instances.map(p => p.id === instance.id ? instance : p));
       setEditDialogOpen(false);
       setSelectedInstance(null);
@@ -137,13 +186,15 @@ export function usePyroscopeIntegration({ onSnackbar, organizationId }: UsePyros
   const handleTestConnection = async (data: CreatePyroscopeInstanceFormData) => {
     try {
       setTestingConnection(true);
-      const result = await testPyroscopeConnectionWithParams({
-        pyroscopeUrl: data.pyroscopeUrl,
-      });
+      const result = await testPyroscopeConnectionWithParams(
+        buildTestPayload(data, editDialogOpen ? selectedInstance : null, organizationId),
+      );
+      // The endpoint answers 200 with success: false for a failed test.
+      const ok = result.success !== false;
       onSnackbar({
         open: true,
-        message: result.message || 'Connection successful!',
-        severity: 'success',
+        message: result.message || (ok ? 'Connection successful!' : 'Connection test failed'),
+        severity: ok ? 'success' : 'error',
       });
     } catch (err) {
       onSnackbar({

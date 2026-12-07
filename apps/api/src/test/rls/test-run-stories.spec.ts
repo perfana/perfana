@@ -10,7 +10,7 @@
  */
 import { randomUUID } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AppDataSource } from '../../data-source';
 import * as Entities from '../../entities';
 import { CommentsService, CommentCaller } from '../../modules/comments/comments.service';
@@ -104,6 +104,24 @@ describe('StoriesService against a real database', () => {
 
     expect((await stories.list(runUuid, anna)).map((x) => x.id)).toContain(s.id);
     expect((await stories.list(runUuid, mark)).map((x) => x.id)).not.toContain(s.id);
+  });
+
+  // Item 16: concurrent edits. updatedAt has to survive the Postgres round trip unchanged (µs
+  // stored, ms in JS on both sides), or every editor save would 409.
+  it('accepts the updatedAt it handed out, refuses a stale one with 409, and appends concurrently without losing a step', async () => {
+    const [a, b, c] = [await root('one'), await root('two'), await root('three')];
+    const s = await stories.create(runUuid, { title: 'Concurrent', steps: [{ commentId: a.id }] }, anna);
+    const read = await stories.get(s.id, anna);
+    const renamed = await stories.update(s.id, { title: 'Renamed', expectedUpdatedAt: read.updatedAt }, anna);
+    const replaced = await stories.replaceSteps(s.id, [{ commentId: a.id }, { commentId: b.id }], anna, renamed.updatedAt);
+    expect(replaced.steps.map((x) => x.comment.id)).toEqual([a.id, b.id]);
+    await expect(stories.replaceSteps(s.id, [{ commentId: a.id }], anna, read.updatedAt)).rejects.toBeInstanceOf(ConflictException);
+    await expect(stories.update(s.id, { title: 'Stale', expectedUpdatedAt: read.updatedAt }, anna)).rejects.toBeInstanceOf(ConflictException);
+
+    const [r1, r2] = await Promise.all([stories.appendStep(s.id, { commentId: c.id }, anna), stories.appendStep(s.id, { commentId: c.id }, anna)]);
+    expect([r1.added, r2.added].sort()).toEqual([false, true]);
+    const after = await stories.get(s.id, anna);
+    expect(after.steps.map((x) => [x.comment.id, x.position])).toEqual([[a.id, 1], [b.id, 2], [c.id, 3]]);
   });
 
   // Design: "someone else's draft is 404 on GET/PATCH/PUT/DELETE", for an org admin and a global admin too.
@@ -308,6 +326,12 @@ describe('StoriesService against a real database', () => {
       await expect(stories.replaceSteps(s.id, [{ commentId: c.id }], agent)).rejects.toBeInstanceOf(ForbiddenException);
       await expect(stories.update(s.id, { title: 'x' }, anna)).rejects.toBeInstanceOf(ForbiddenException);
       expect((await stories.get(s.id, mark)).canEdit).toBe(true);
+
+      // Unpublished again: people may change it, the key still may not (it is reviewed content).
+      await stories.update(s.id, { status: 'draft' }, mark);
+      await expect(stories.update(s.id, { title: 'x' }, agent)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(stories.appendStep(s.id, { commentId: c.id }, agent)).rejects.toBeInstanceOf(ForbiddenException);
+      expect((await stories.get(s.id, anna)).canEdit).toBe(true);
     });
 
     it("lets any user delete an agent's draft, and keeps a key's story on another org's run at 404", async () => {

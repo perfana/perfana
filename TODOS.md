@@ -11,6 +11,32 @@ with the version it landed in.
 
 ---
 
+## Reporting tab cards
+
+### The report's Comparisons bands still treat every decrease as good (P2)
+
+The Compare card's `bandOf` (`apps/web/app/test-runs/[id]/components/compare/utils/compare-bands.ts`)
+reads each panel's `metricClassification.higherIsBetter` from its panel-level `ds_compare_config`
+row and bands by magnitude alone when there is none. The report renderer it was ported from,
+`bandColor` in `apps/api/src/modules/reports/renderers/comparison-bands.ts`, still colours any
+diff <= 0 green, so a throughput collapse is green in a generated report and red on the card.
+Give the renderer the same direction (the data fetcher can join the panel row), and keep
+`gatedDiffPercent` mirrored as before.
+
+### Compare reads the panel's direction only, never a metric-level override (P3)
+
+`fetchPanelDirections` (`compare/utils/compare-direction.ts`) asks once per panel, without
+`metricName`, so a per-series override of `higherIsBetter` is not reflected in the card's colours.
+One request per series is too many on a select-all; a batch endpoint that resolves the hierarchy
+the way ADAPT does would cover it. The API also does not fall back to the golden-path template for
+a panel with no stored row, so such a panel reads as "no direction".
+
+### Trends preset delete is offered to the owner only, while the API also lets admins delete (P4)
+
+`canDeleteTrendsPreset` matches the Graphs and Compare tables (owner only). A global admin can
+delete any preset through the API but gets no button. Thread an admin flag through all three
+tables if that matters.
+
 ## Test suite
 
 ### The API unit suite is red on main: 77 suites fail on stale spec signatures (P0)

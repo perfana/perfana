@@ -10,6 +10,7 @@ import { TestRunsQueryService } from '../test-runs/services/test-runs-query.serv
 import { TestRunsGateway } from '../test-runs/gateways/test-runs.gateway';
 import { TestRunEventType } from '../test-runs/types/realtime-events.types';
 import { NotificationsService } from '../notifications/notifications.service';
+import { redisConnectionFromConfig } from '../../config/redis.config';
 
 type DatabaseEvent = TestRun | { testRunId: string };
 
@@ -45,8 +46,7 @@ export class RealtimeService extends RealtimePublisherService {
     private testRunsGateway: TestRunsGateway,
     private notificationsService: NotificationsService,
   ) {
-    const redisUrl = configService.get<string>('REDIS_URL', 'redis://localhost:6379');
-    const redisPassword = configService.get<string>('REDIS_PASSWORD', 'redis_dev_password');
+    const { url: redisUrl, password: redisPassword } = redisConnectionFromConfig(configService);
 
     // Initialize parent publisher service
     super(redisUrl, redisPassword);

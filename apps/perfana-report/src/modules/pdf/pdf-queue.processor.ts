@@ -8,6 +8,8 @@ import { ConfigService } from '@nestjs/config';
 import { Worker, Job, ConnectionOptions } from 'bullmq';
 import IORedis from 'ioredis';
 import { PdfService } from './pdf.service';
+import { redactRedisUrl } from '@perfana/shared/config/redis';
+import { redisUrlFromConfig } from '../../config/redis.config';
 
 /**
  * Job data for PDF generation
@@ -70,15 +72,11 @@ export class PdfQueueProcessor implements OnModuleInit, OnModuleDestroy {
    */
   private async initializeConnections(): Promise<void> {
     try {
-      const redisHost = this.configService.get('REDIS_HOST', 'localhost');
-      const redisPort = parseInt(
-        this.configService.get('REDIS_PORT', '6379'),
-        10
-      );
-      const redisUrl = `redis://${redisHost}:${redisPort}`;
+      // Same rule as the API and worker: REDIS_URL, else REDIS_HOST/PORT/PASSWORD/DB.
+      const redisUrl = redisUrlFromConfig(this.configService);
 
       this.logger.log(
-        `Connecting to Redis at: ${redisUrl} for PDF queue processor`
+        `Connecting to Redis at: ${redactRedisUrl(redisUrl)} for PDF queue processor`
       );
 
       this.redis = new IORedis(redisUrl, {

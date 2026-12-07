@@ -107,7 +107,8 @@ export function ApdexTransactionRow({
         <ResultChip
           meetsRequirement={target.meets_requirement}
           belowMinSamples={target.below_min_samples}
-          sampleCount={target.total_count}
+          // The floor counts every execution, not only the scored ones (ApdexCalculator).
+          sampleCount={target.observed_count ?? target.total_count}
           minSamples={minSamples}
         />
       </Box>

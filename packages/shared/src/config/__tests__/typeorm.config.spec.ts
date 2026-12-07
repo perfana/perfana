@@ -1,4 +1,4 @@
-import { createTypeOrmConfig } from '../typeorm.config';
+import { createTypeOrmConfig, parseSslConfig } from '../typeorm.config';
 import { TruncatedQueryLogger } from '../typeorm-logger';
 
 // The migration index pulls in every migration file; none of that matters here.
@@ -60,5 +60,35 @@ describe('createTypeOrmConfig — slow query logging', () => {
     const line = warn.mock.calls[0]?.[0] as string;
     expect(line.startsWith('slow query (2000ms): ' + query.substring(0, 200))).toBe(true);
     expect(line).toContain(`[truncated, total ${query.length} chars]`);
+  });
+});
+
+/**
+ * DB_SSL. Every service (API, worker, grafana-sync, perfana-report) parses it through
+ * this one function, and the migration runner's inline copy has to agree with it.
+ */
+describe('parseSslConfig', () => {
+  const saved = { reject: process.env.DB_SSL_REJECT_UNAUTHORIZED, ca: process.env.DB_SSL_CA };
+  afterEach(() => {
+    if (saved.reject === undefined) delete process.env.DB_SSL_REJECT_UNAUTHORIZED;
+    else process.env.DB_SSL_REJECT_UNAUTHORIZED = saved.reject;
+    if (saved.ca === undefined) delete process.env.DB_SSL_CA;
+    else process.env.DB_SSL_CA = saved.ca;
+  });
+
+  it.each([undefined, '', 'false', 'disable', 'TRUE'])('%p means no TLS', (value) => {
+    expect(parseSslConfig(value)).toBe(false);
+  });
+
+  it.each(['true', 'require'])('%p enables TLS with certificate validation', (value) => {
+    delete process.env.DB_SSL_REJECT_UNAUTHORIZED;
+    delete process.env.DB_SSL_CA;
+    expect(parseSslConfig(value)).toEqual({ rejectUnauthorized: true });
+  });
+
+  it('honours DB_SSL_REJECT_UNAUTHORIZED=false and DB_SSL_CA', () => {
+    process.env.DB_SSL_REJECT_UNAUTHORIZED = 'false';
+    process.env.DB_SSL_CA = '-----BEGIN CERTIFICATE-----';
+    expect(parseSslConfig('require')).toEqual({ rejectUnauthorized: false, ca: '-----BEGIN CERTIFICATE-----' });
   });
 });

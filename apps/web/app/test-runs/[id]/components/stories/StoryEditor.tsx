@@ -35,6 +35,7 @@ import { ClearDragWhenIdle } from '@/components/dnd/ClearDragWhenIdle';
 import {
   deleteStory,
   fetchStory,
+  isStoryConflict,
   replaceStorySteps,
   updateStory,
   type RunStory,
@@ -66,6 +67,8 @@ const sameSteps = (a: DraftStep[], b: DraftStep[]) =>
 export function StoryEditor({ storyId, onClose, onRead }: { storyId: string; onClose: () => void; onRead: (id: string) => void }) {
   const [story, setStory] = useState<RunStory | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Someone else changed the story since it was loaded; the last save was refused (409). */
+  const [conflict, setConflict] = useState(false);
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
   const [steps, setSteps] = useState<DraftStep[]>([]);
@@ -75,6 +78,7 @@ export function StoryEditor({ storyId, onClose, onRead }: { storyId: string; onC
   const clearDrag = useCallback(() => setDragging(false), []);
 
   const load = useCallback((s: RunStory) => {
+    setConflict(false);
     setStory(s);
     setTitle(s.title);
     setSummary(s.summary ?? '');
@@ -114,7 +118,11 @@ export function StoryEditor({ storyId, onClose, onRead }: { storyId: string; onC
     if (from >= 0 && to >= 0) move(from, to);
   };
 
-  /** Save what changed; returns the saved story, or null when it failed. */
+  /**
+   * Save what changed; returns the saved story, or null when it failed. Every write carries the
+   * `updatedAt` this editor last read, so a save from a stale copy is refused (409) instead of
+   * overwriting steps or text someone else added meanwhile; the next write chains the new value.
+   */
   const save = async (): Promise<RunStory | null> => {
     if (!story) return null;
     setBusy(true);
@@ -122,17 +130,44 @@ export function StoryEditor({ storyId, onClose, onRead }: { storyId: string; onC
     try {
       let saved = story;
       if (!sameSteps(steps, toDraft(story))) {
-        saved = await replaceStorySteps(story.id, steps.map((s) => ({ commentId: s.commentId, note: s.note.trim() ? s.note : null })));
+        saved = await replaceStorySteps(
+          story.id,
+          steps.map((s) => ({ commentId: s.commentId, note: s.note.trim() ? s.note : null })),
+          saved.updatedAt,
+        );
       }
       const patch: { title?: string; summary?: string | null } = {};
       if (title.trim() !== saved.title) patch.title = title.trim();
       if (summary.trim() !== (saved.summary ?? '').trim()) patch.summary = summary.trim() ? summary : null;
-      if (Object.keys(patch).length) saved = await updateStory(story.id, patch);
+      if (Object.keys(patch).length) saved = await updateStory(story.id, patch, saved.updatedAt);
       load(saved);
       return saved;
     } catch (e) {
-      setError(message(e));
+      fail(e);
       return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fail = (e: unknown) => {
+    if (isStoryConflict(e)) {
+      setConflict(true);
+      setError('Someone else changed this investigation since you opened it, so your changes were not saved. Reload to see theirs, then make yours again.');
+    } else {
+      setError(message(e));
+    }
+  };
+
+  /** Throw away local edits and load the story as it is now (after a 409). */
+  const reload = async () => {
+    if (!story) return;
+    setBusy(true);
+    try {
+      load(await fetchStory(story.id));
+      setError(null);
+    } catch (e) {
+      setError(message(e));
     } finally {
       setBusy(false);
     }
@@ -143,9 +178,9 @@ export function StoryEditor({ storyId, onClose, onRead }: { storyId: string; onC
     if (!saved) return;
     setBusy(true);
     try {
-      load(await updateStory(saved.id, { status }));
+      load(await updateStory(saved.id, { status }, saved.updatedAt));
     } catch (e) {
-      setError(message(e));
+      fail(e);
     } finally {
       setBusy(false);
     }
@@ -194,7 +229,20 @@ export function StoryEditor({ storyId, onClose, onRead }: { storyId: string; onC
           publishing names you as the reviewer.
         </Alert>
       )}
-      {error && <Alert severity="error">{error}</Alert>}
+      {error && (
+        <Alert
+          severity={conflict ? 'warning' : 'error'}
+          action={
+            conflict ? (
+              <Button color="inherit" size="small" disabled={busy} onClick={() => void reload()}>
+                Reload
+              </Button>
+            ) : undefined
+          }
+        >
+          {error}
+        </Alert>
+      )}
       <TextField
         size="small"
         label="Title"

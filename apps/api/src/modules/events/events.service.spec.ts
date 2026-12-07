@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { EventsService } from './events.service';
 import { Event, SystemUnderTest, ApplicationDashboard, GrafanaInstance } from '../../entities';
 import { AuthorizationService } from '../../common/services/authorization.service';
@@ -85,6 +85,7 @@ describe('EventsService', () => {
             getAccessibleOrganizations: jest.fn(),
             isOrganizationMember: jest.fn(),
             canAccessResource: jest.fn().mockResolvedValue({ allowed: true, reason: 'mocked' }),
+            canModifyResource: jest.fn().mockResolvedValue({ allowed: true, reason: 'mocked' }),
           },
         },
         {
@@ -173,6 +174,86 @@ describe('EventsService', () => {
       expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
         "e.title NOT IN ('Test start', 'Test end')",
       );
+    });
+
+    it('shows a workload its own events and the workload-less ones, never another workload\'s', async () => {
+      mockQueryBuilder.andWhere.mockClear();
+      eventRepo.manager.getRepository.mockReturnValue({
+        findOne: jest.fn().mockResolvedValue({ ...mockTestRun, workload: 'checkout' }),
+      });
+      authzService.isGlobalAdmin.mockReturnValue(true);
+      await service.findByTestRun('tr-1', 'user-1', ['super-admin']);
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+        '(e.workload IS NULL OR e.workload = :workload)',
+        { workload: 'checkout' },
+      );
+    });
+
+    it('adds no workload predicate for a run without a workload', async () => {
+      mockQueryBuilder.andWhere.mockClear();
+      eventRepo.manager.getRepository.mockReturnValue({ findOne: jest.fn().mockResolvedValue(mockTestRun) });
+      authzService.isGlobalAdmin.mockReturnValue(true);
+      await service.findByTestRun('tr-1', 'user-1', ['super-admin']);
+      expect(mockQueryBuilder.andWhere).not.toHaveBeenCalledWith(
+        expect.stringContaining('e.workload'),
+        expect.anything(),
+      );
+    });
+
+    it('returns nothing for a run that has not started, instead of every event of the scope', async () => {
+      mockQueryBuilder.getMany.mockClear();
+      eventRepo.manager.getRepository.mockReturnValue({
+        findOne: jest.fn().mockResolvedValue({ ...mockTestRun, startTime: null }),
+      });
+      await expect(service.findByTestRun('tr-1', 'user-1', ['user'])).resolves.toEqual([]);
+      expect(mockQueryBuilder.getMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('update', () => {
+    const annotated = () => ({
+      ...mockEvent,
+      timestamp: new Date(mockEvent.timestamp),
+      grafanaAnnotationIds: { 'inst-1:dash-1': 42 },
+    });
+
+    beforeEach(() => {
+      eventRepo.save.mockImplementation(async (e: unknown) => e);
+      eventRepo.findOne.mockImplementation(async () => annotated());
+      eventRepo.manager.getRepository.mockReturnValue({ findOne: jest.fn() });
+    });
+
+    it.each([
+      ['title', { title: 'Deployment v2.3.2' }],
+      ['description', { description: 'Rolled back' }],
+      ['tags', { tags: ['deploy', 'rollback'] }],
+      ['timestamp', { timestamp: '2024-01-15T10:05:00Z' }],
+    ])('re-creates the Grafana annotation when the %s changes', async (_field, dto) => {
+      const deleteSpy = jest.spyOn(service as any, 'deleteGrafanaAnnotations').mockResolvedValue(undefined);
+      const syncSpy = jest.spyOn(service as any, 'syncGrafanaAnnotations').mockResolvedValue(undefined);
+      await service.update(mockEvent.id, dto, 'user-1', ['user']);
+      expect(deleteSpy).toHaveBeenCalledTimes(1);
+      expect(syncSpy).toHaveBeenCalledTimes(1);
+      expect(eventRepo.update).toHaveBeenCalledWith(mockEvent.id, { grafanaAnnotationIds: {} });
+    });
+
+    it('leaves the annotation alone when nothing it shows changed', async () => {
+      const deleteSpy = jest.spyOn(service as any, 'deleteGrafanaAnnotations').mockResolvedValue(undefined);
+      const syncSpy = jest.spyOn(service as any, 'syncGrafanaAnnotations').mockResolvedValue(undefined);
+      await service.update(mockEvent.id, {
+        title: mockEvent.title,
+        tags: [...mockEvent.tags],
+        timestamp: mockEvent.timestamp.toISOString(),
+      }, 'user-1', ['user']);
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(syncSpy).not.toHaveBeenCalled();
+    });
+
+    it('refuses an edit by someone who may read but not modify the event', async () => {
+      authzService.canModifyResource.mockResolvedValueOnce({ allowed: false, reason: 'no' });
+      await expect(service.update(mockEvent.id, { title: 'x' }, 'user-2', ['user']))
+        .rejects.toThrow(ForbiddenException);
+      expect(eventRepo.save).not.toHaveBeenCalled();
     });
   });
 
@@ -352,6 +433,24 @@ describe('EventsService', () => {
       // Should not throw even if Grafana annotation deletion fails
       await service.remove(mockEvent.id, 'user-1', ['super-admin']);
       expect(eventRepo.remove).toHaveBeenCalled();
+    });
+
+    it('checks modify permission against the event owner, org and team', async () => {
+      eventRepo.findOne.mockResolvedValue({ ...mockEvent, teamId: 'team-1' });
+      await service.remove(mockEvent.id, 'user-1', ['user']);
+      expect(authzService.canModifyResource).toHaveBeenCalledWith('user-1', ['user'], {
+        organization_id: mockEvent.organizationId,
+        team_id: 'team-1',
+        created_by: 'user-1',
+      });
+    });
+
+    it('refuses a delete by an org member who neither created the event nor administers it', async () => {
+      eventRepo.findOne.mockResolvedValue({ ...mockEvent, grafanaAnnotationIds: { 'inst-1:dash-1': 42 } });
+      authzService.canModifyResource.mockResolvedValueOnce({ allowed: false, reason: 'no' });
+      await expect(service.remove(mockEvent.id, 'user-2', ['user'])).rejects.toThrow(ForbiddenException);
+      expect(eventRepo.remove).not.toHaveBeenCalled();
+      expect(grafanaClient.deleteAnnotation).not.toHaveBeenCalled();
     });
   });
 });

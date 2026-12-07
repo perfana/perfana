@@ -13,11 +13,24 @@ import {
 } from '@mui/material';
 import { createEvent } from '@/lib/events';
 
+/**
+ * A `datetime-local` value (YYYY-MM-DDTHH:MM) for `date` in the browser's own time zone.
+ * `toISOString().slice(0, 16)` gives the UTC wall clock instead, which the field then reads
+ * as local time, so the default was off by the user's UTC offset.
+ */
+export function toDateTimeLocalValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+    + `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 interface CreateEventDialogProps {
   open: boolean;
   onClose: () => void;
   systemUnderTest: string;
   testEnvironment: string;
+  /** The run's workload. Sent so the event shows on this workload's runs only. */
+  workload?: string;
   onCreated: () => void;
   showToast: (message: string) => void;
 }
@@ -27,16 +40,13 @@ export default function CreateEventDialog({
   onClose,
   systemUnderTest,
   testEnvironment,
+  workload,
   onCreated,
   showToast,
 }: CreateEventDialogProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [timestamp, setTimestamp] = useState(() => {
-    const now = new Date();
-    // Format as datetime-local value: YYYY-MM-DDTHH:MM
-    return now.toISOString().slice(0, 16);
-  });
+  const [timestamp, setTimestamp] = useState(() => toDateTimeLocalValue(new Date()));
   const [tagInput, setTagInput] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -70,6 +80,7 @@ export default function CreateEventDialog({
         description: description.trim() || undefined,
         systemUnderTest,
         testEnvironment,
+        workload: workload || undefined,
         timestamp: new Date(timestamp).toISOString(),
         tags: tags.length > 0 ? tags : undefined,
       });
@@ -90,7 +101,7 @@ export default function CreateEventDialog({
   const handleClose = () => {
     setTitle('');
     setDescription('');
-    setTimestamp(new Date().toISOString().slice(0, 16));
+    setTimestamp(toDateTimeLocalValue(new Date()));
     setTagInput('');
     setTags([]);
     onClose();
