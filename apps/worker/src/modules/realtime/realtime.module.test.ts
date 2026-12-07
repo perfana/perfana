@@ -20,7 +20,9 @@ type FactoryProvider = { useFactory: (cfg: { get: (k: string) => string | undefi
 function buildPublisher(env: Record<string, string>) {
   const providers = Reflect.getMetadata('providers', RealtimeModule) as FactoryProvider[];
   const provider = providers.find((p) => typeof p.useFactory === 'function');
-  if (!provider) throw new Error('RealtimeModule has no factory provider');
+  if (!provider) {
+    throw new Error('RealtimeModule has no factory provider');
+  }
   ctorArgs.length = 0;
   provider.useFactory({ get: (k: string) => env[k] });
   return ctorArgs[0];
