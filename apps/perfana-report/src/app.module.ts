@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { parseSslConfig } from '@perfana/shared/config';
 import { createSystemDataSource } from '@perfana/shared/database/data-source-system';
 
 // Import all entities from shared package to ensure complete entity graph
@@ -39,6 +40,8 @@ import { HealthModule } from './modules/health/health.module';
           username: configService.get<string>('DB_USERNAME'),
           password: configService.get<string>('DB_PASSWORD'),
           database: configService.get<string>('DB_NAME'),
+          // Same DB_SSL / DB_SSL_REJECT_UNAUTHORIZED / DB_SSL_CA rule as the API and worker.
+          ssl: parseSslConfig(configService.get<string>('DB_SSL')),
           entities: sharedEntityClasses,
           synchronize: false, // Never auto-sync schema - use migrations instead
           logging: configService.get<string>('DB_LOGGING') === 'true',

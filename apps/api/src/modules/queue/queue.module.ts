@@ -1,6 +1,7 @@
 import { Global, Module, Logger } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import IORedis from 'ioredis';
+import { redisConnectionFromConfig, redactRedisUrl } from '../../config/redis.config';
 
 /**
  * Provides the shared Redis client. Despite the name, this module no longer owns a
@@ -19,10 +20,10 @@ import IORedis from 'ioredis';
       provide: 'REDIS_CLIENT',
       useFactory: (configService: ConfigService) => {
         const logger = new Logger('RedisFactory');
-        const redisUrl = configService.get('REDIS_URL', 'redis://localhost:6379');
+        const redisUrl = redisConnectionFromConfig(configService).url;
 
         logger.log('Initializing Redis client...');
-        logger.log(`Redis URL: ${redisUrl.replace(/:\/\/[^@]*@/, '://***@')}`);
+        logger.log(`Redis URL: ${redactRedisUrl(redisUrl)}`);
 
         const redis = new IORedis(redisUrl, {
           maxRetriesPerRequest: 3,

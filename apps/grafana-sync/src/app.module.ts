@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { parseSslConfig } from '@perfana/shared/config';
 import { createSystemDataSource } from '@perfana/shared/database/data-source-system';
 import { ScheduleModule } from '@nestjs/schedule';
 import grafanaSyncConfig from './config/grafana-sync.config';
@@ -54,6 +55,8 @@ import {
         username: configService.get('DB_USERNAME'),
         password: configService.get('DB_PASSWORD'),
         database: configService.get('DB_NAME'),
+        // Same DB_SSL / DB_SSL_REJECT_UNAUTHORIZED / DB_SSL_CA rule as the API and worker.
+        ssl: parseSslConfig(configService.get<string>('DB_SSL')),
         entities: [
           // Foundation entities (no dependencies - must come first)
           Organization,

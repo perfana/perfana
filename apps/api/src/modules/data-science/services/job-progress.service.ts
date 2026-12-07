@@ -14,6 +14,7 @@ import {
   JobFailedEvent,
   JobStuckEvent,
 } from '@perfana/shared/types';
+import { redisConnectionFromConfig, redactRedisUrl } from '../../../config/redis.config';
 
 /**
  * Service for managing job progress tracking and locks
@@ -59,8 +60,10 @@ export class JobProgressService implements OnModuleInit, OnModuleDestroy {
   private stuckHandlers: Array<(event: JobStuckEvent['payload']) => void> = [];
 
   constructor(private readonly configService: ConfigService) {
-    const configuredThreshold = this.configService.get<number>('JOB_PROGRESS_STALE_THRESHOLD_MS');
-    if (typeof configuredThreshold === 'number' && configuredThreshold > 0) {
+    // Number(), not a typeof check: a value read from the environment is a string unless the
+    // Joi schema converted it, and the typeof guard silently ignored every configured value.
+    const configuredThreshold = Number(this.configService.get('JOB_PROGRESS_STALE_THRESHOLD_MS'));
+    if (Number.isFinite(configuredThreshold) && configuredThreshold > 0) {
       this.staleThresholdMs = configuredThreshold;
     }
   }
@@ -83,10 +86,10 @@ export class JobProgressService implements OnModuleInit, OnModuleDestroy {
    */
   private async initializeRedis() {
     try {
-      const redisUrl = this.configService.get('REDIS_URL', 'redis://localhost:6379');
-      const redisPassword = this.configService.get('REDIS_PASSWORD');
+      // The URL carries the password when one is configured, whichever form set it.
+      const { url: redisUrl, password: redisPassword } = redisConnectionFromConfig(this.configService);
 
-      this.logger.log(`Connecting to Redis for job progress tracking: ${redisUrl}`);
+      this.logger.log(`Connecting to Redis for job progress tracking: ${redactRedisUrl(redisUrl)}`);
 
       // Connection for subscribing to pub/sub channels
       this.subscriberRedis = new Redis(redisUrl, {

@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
 import { GeneratedReport } from '@perfana/shared';
+import { redisConnectionFromConfig, redactRedisUrl } from '../../../config/redis.config';
 
 /**
  * Job data for PDF generation
@@ -69,10 +70,10 @@ export class PdfGenerationProcessor implements OnModuleInit, OnModuleDestroy {
    */
   private async initializeConnections(): Promise<void> {
     try {
-      const redisUrl = this.configService.get('REDIS_URL', 'redis://localhost:6379');
+      const redisUrl = redisConnectionFromConfig(this.configService).url;
       const isDevelopment = this.configService.get('NODE_ENV') === 'development';
 
-      this.logger.log(`Connecting to Redis at: ${redisUrl} for PDF generation processor`);
+      this.logger.log(`Connecting to Redis at: ${redactRedisUrl(redisUrl)} for PDF generation processor`);
 
       this.redis = new IORedis(redisUrl, {
         maxRetriesPerRequest: null, // Critical for BullMQ

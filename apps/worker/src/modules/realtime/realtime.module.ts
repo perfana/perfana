@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { RealtimePublisherService } from '@perfana/shared/realtime';
+import { resolveRedisConnection } from '@perfana/shared/config/redis';
 
 /**
  * Realtime Module for Worker
@@ -15,18 +16,15 @@ import { RealtimePublisherService } from '@perfana/shared/realtime';
       provide: RealtimePublisherService,
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => {
-        // Construct Redis URL from REDIS_HOST and REDIS_PORT (set in docker-compose)
-        // Fallback to REDIS_URL if provided and not localhost
-        const redisUrlEnv = configService.get<string>('REDIS_URL', 'redis://127.0.0.1:6379');
-        const redisHost = configService.get<string>('REDIS_HOST', '127.0.0.1');
-        const redisPort = configService.get<number>('REDIS_PORT', 6379);
-
-        const redisUrl = redisUrlEnv !== 'redis://127.0.0.1:6379'
-          ? redisUrlEnv
-          : `redis://${redisHost}:${redisPort}`;
-
-        const redisPassword = configService.get<string>('REDIS_PASSWORD');
-        return new RealtimePublisherService(redisUrl, redisPassword);
+        // Same Redis as the worker's queues and the API: REDIS_URL, else REDIS_HOST/PORT/PASSWORD/DB.
+        const { url, password } = resolveRedisConnection({
+          REDIS_URL: configService.get<string>('REDIS_URL'),
+          REDIS_HOST: configService.get<string>('REDIS_HOST'),
+          REDIS_PORT: configService.get<string>('REDIS_PORT'),
+          REDIS_PASSWORD: configService.get<string>('REDIS_PASSWORD'),
+          REDIS_DB: configService.get<string>('REDIS_DB'),
+        });
+        return new RealtimePublisherService(url, password);
       },
     },
   ],
