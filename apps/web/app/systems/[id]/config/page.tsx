@@ -397,6 +397,8 @@ export default function SystemConfigurationPage() {
           deleteInfo: dashboard.deleteInfo,
           deleteFromGrafana: dashboard.deleteFromGrafana,
           availableGrafanaDashboards: dashboard.availableGrafanaDashboards,
+          availableDashboardsNotice: dashboard.availableDashboardsNotice,
+          availableDashboardsLoading: dashboard.availableDashboardsLoading,
           formLoading: dashboard.formLoading,
           editFormLoading: dashboard.editFormLoading,
           deleteLoading: dashboard.deleteLoading,

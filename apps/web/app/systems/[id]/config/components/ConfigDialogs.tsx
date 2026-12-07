@@ -25,6 +25,8 @@ interface DashboardDialogState {
   deleteInfo: DeleteInfo | null;
   deleteFromGrafana: boolean;
   availableGrafanaDashboards: GrafanaDashboard[];
+  availableDashboardsNotice?: string | null;
+  availableDashboardsLoading?: boolean;
   formLoading: boolean;
   editFormLoading: boolean;
   deleteLoading: boolean;
@@ -102,6 +104,8 @@ export default function ConfigDialogs({
         onClose={onAddDashboardClose}
         onSubmit={onAddDashboardSubmit}
         availableDashboards={dashboard.availableGrafanaDashboards}
+        availableDashboardsNotice={dashboard.availableDashboardsNotice}
+        availableDashboardsLoading={dashboard.availableDashboardsLoading}
         systemName={systemName}
         environment={selectedEnvironment}
         loading={dashboard.formLoading}

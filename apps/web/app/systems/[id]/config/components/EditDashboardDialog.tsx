@@ -8,7 +8,8 @@ import {
   Box,
   Typography,
   TextField,
-  CircularProgress
+  CircularProgress,
+  Alert
 } from '@mui/material';
 import { authenticatedFetch } from '@/lib/api';
 import { DashboardVariable, DashboardVariableOption } from '@/lib/types';
@@ -46,8 +47,7 @@ export default function EditDashboardDialog({
   const [variableOptions, setVariableOptions] = useState<Record<string, DashboardVariableOption[]>>({});
   const [loadingVariables, setLoadingVariables] = useState<Record<string, boolean>>({});
   const [variableErrors, setVariableErrors] = useState<Record<string, string>>({});
-
-  // Helper function for auth headers
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Function to fetch variable options from Grafana
   // Only the variable's name is used; callers pass either a stored
@@ -115,6 +115,7 @@ export default function EditDashboardDialog({
   // Initialize form when dashboard or dialog state changes
   useEffect(() => {
     if (open && dashboard) {
+      setSubmitError(null);
       setDashboardLabel(dashboard.dashboard_label || '');
       
       // Initialize variable values from dashboard
@@ -154,7 +155,16 @@ export default function EditDashboardDialog({
       values
     }));
 
-    await onSubmit(dashboardLabel, variables);
+    setSubmitError(null);
+    try {
+      await onSubmit(dashboardLabel, variables);
+    } catch (err) {
+      setSubmitError(
+        err && typeof err === 'object' && 'message' in err
+          ? (err as Error).message
+          : 'Failed to update dashboard configuration',
+      );
+    }
   };
 
   if (!dashboard) return null;
@@ -216,6 +226,12 @@ export default function EditDashboardDialog({
                 );
               })}
             </Box>
+          )}
+
+          {submitError && (
+            <Alert severity="error" sx={{ mt: 2 }} onClose={() => setSubmitError(null)}>
+              {submitError}
+            </Alert>
           )}
 
           {systemId && selectedEnvironment && (

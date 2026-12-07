@@ -18,6 +18,14 @@ describe('ApplicationDashboardsService', () => {
   const mockUserId = 'test-user-id';
   const mockRoles = ['user'];
 
+  /** Answer findOtherReferences per Grafana dashboard uid ($3). */
+  const referencesByUid = (
+    svc: ApplicationDashboardsService,
+    map: Record<string, Array<{ system_name: string | null; test_environment: string; organization_id: string }>>,
+  ) => {
+    (svc['dataSource'] as any).query.mockImplementation(async (_sql: string, params: unknown[]) => map[params[2] as string] ?? []);
+  };
+
   const mockDate = new Date('2024-01-15T10:00:00.000Z');
 
   const mockGrafanaInstance = {
@@ -123,6 +131,8 @@ describe('ApplicationDashboardsService', () => {
 
     const mockDataSource = {
       createQueryRunner: jest.fn(),
+      // findOtherReferences: no other application dashboard references the Grafana dashboard.
+      query: jest.fn().mockResolvedValue([]),
       manager: {
         createQueryBuilder: jest.fn(),
       },
@@ -1707,13 +1717,72 @@ describe('ApplicationDashboardsService', () => {
         systemUnderTest: { id: 'system-uuid', name: 'Test System' },
       };
       appDashboardRepo.findOne.mockResolvedValue(appDashboardWithMultipleSuts as any);
+      referencesByUid(service, {
+        'shared-uid': [
+          { system_name: 'Other System', test_environment: 'acc', organization_id: 'org-1' },
+          { system_name: 'Another System', test_environment: 'prod', organization_id: 'org-1' },
+        ],
+      });
 
       // Act
       const result = await service.getDeleteInfo('app-dashboard-uuid', mockUserId, mockRoles);
 
       // Assert
       expect(result.canDeleteFromGrafana).toBe(false);
-      expect(result.otherSuts).toEqual(['Other System', 'Another System']);
+      expect(result.otherSuts).toEqual(['Other System (acc)', 'Another System (prod)']);
+    });
+
+    it('should not offer Grafana deletion while another environment of the SAME system uses it', async () => {
+      // used_by_sut holds system names only, so it reads as orphaned; the row check does not.
+      appDashboardRepo.findOne.mockResolvedValue({
+        ...mockApplicationDashboardEntity,
+        grafanaDashboard: { ...mockGrafanaDashboard, uid: 'jvm-uid', usedBySut: ['Test System'] },
+        systemUnderTest: { id: 'system-uuid', name: 'Test System' },
+      } as any);
+      referencesByUid(service, {
+        'jvm-uid': [{ system_name: 'Test System', test_environment: 'acc', organization_id: 'org-1' }],
+      });
+
+      const result = await service.getDeleteInfo('app-dashboard-uuid', mockUserId, mockRoles);
+
+      expect(result.canDeleteFromGrafana).toBe(false);
+      expect(result.otherSuts).toEqual(['Test System (acc)']);
+    });
+
+    it('should match references by grafana_dashboard_id or by uid within the instance, excluding itself', async () => {
+      appDashboardRepo.findOne.mockResolvedValue({
+        ...mockApplicationDashboardEntity,
+        grafanaDashboard: { ...mockGrafanaDashboard, id: 'gd-1', uid: 'jvm-uid', grafanaInstanceId: 'inst-1' },
+      } as any);
+      const query = (service['dataSource'] as any).query as jest.Mock;
+
+      await service.getDeleteInfo('app-dashboard-uuid', mockUserId, mockRoles);
+
+      const [sql, params] = query.mock.calls[0];
+      expect(sql).toMatch(/grafana_dashboard_id = \$2/);
+      expect(sql).toMatch(/dashboard_uid = \$3::text AND ad\.grafana_instance_id = \$4/);
+      expect(params).toEqual([['app-dashboard-uuid'], 'gd-1', 'jvm-uid', 'inst-1']);
+    });
+
+    it('should count, not name, references in organizations the caller cannot see', async () => {
+      const authz = service['authzService'] as any;
+      authz.isGlobalAdmin.mockReturnValue(false);
+      authz.getAccessibleOrganizations.mockResolvedValue(['org-1']);
+      appDashboardRepo.findOne.mockResolvedValue({
+        ...mockApplicationDashboardEntity,
+        grafanaDashboard: { ...mockGrafanaDashboard, uid: 'jvm-uid' },
+      } as any);
+      referencesByUid(service, {
+        'jvm-uid': [
+          { system_name: 'Mine', test_environment: 'acc', organization_id: 'org-1' },
+          { system_name: 'Secret', test_environment: 'prod', organization_id: 'org-2' },
+        ],
+      });
+
+      const result = await service.getDeleteInfo('app-dashboard-uuid', mockUserId, mockRoles);
+
+      expect(result.canDeleteFromGrafana).toBe(false);
+      expect(result.otherSuts).toEqual(['Mine (acc)', '1 configuration in another organization']);
     });
 
     it('should return canDeleteFromGrafana false when no grafana dashboard linked', async () => {
@@ -1863,6 +1932,9 @@ describe('ApplicationDashboardsService', () => {
       appDashboardRepo.findOne
         .mockResolvedValueOnce(orphanDashboard as any)
         .mockResolvedValueOnce(sharedDashboard as any);
+      referencesByUid(service, {
+        'shared-uid': [{ system_name: 'Other System', test_environment: 'prod', organization_id: 'org-1' }],
+      });
 
       // Act
       const result = await service.getBatchDeleteInfo(['orphan-id', 'shared-id'], mockUserId, mockRoles);
@@ -1892,6 +1964,9 @@ describe('ApplicationDashboardsService', () => {
       };
 
       appDashboardRepo.findOne.mockResolvedValue(sharedDashboard as any);
+      referencesByUid(service, {
+        'shared-uid': [{ system_name: 'Other System', test_environment: 'prod', organization_id: 'org-1' }],
+      });
 
       // Act
       const result = await service.getBatchDeleteInfo(['shared-id'], mockUserId, mockRoles);
@@ -1970,6 +2045,9 @@ describe('ApplicationDashboardsService', () => {
         .mockResolvedValueOnce(makeOrphan('id-1', 'uid-1') as any)
         .mockResolvedValueOnce(makeOrphan('id-2', 'uid-2') as any)
         .mockResolvedValueOnce(sharedDash as any);
+      referencesByUid(service, {
+        'shared-uid': [{ system_name: 'Other System', test_environment: 'prod', organization_id: 'org-1' }],
+      });
 
       // Act
       const result = await service.getBatchDeleteInfo(['id-1', 'id-2', 'shared-id'], mockUserId, mockRoles);
@@ -1977,6 +2055,27 @@ describe('ApplicationDashboardsService', () => {
       // Assert
       expect(result.orphanedDashboards).toHaveLength(2);
       expect(result.nonOrphanedCount).toBe(1);
+    });
+
+    it('should treat the rest of the batch as gone, and list one Grafana dashboard once', async () => {
+      // Two environments of one system share a Grafana dashboard and are deleted together.
+      const row = (id: string, env: string) => ({
+        ...mockApplicationDashboardEntity,
+        id,
+        testEnvironment: env,
+        grafanaDashboard: { ...mockGrafanaDashboard, name: 'JVM', uid: 'jvm-uid' },
+      });
+      appDashboardRepo.findOne
+        .mockResolvedValueOnce(row('ad-acc', 'acc') as any)
+        .mockResolvedValueOnce(row('ad-prod', 'prod') as any);
+      const query = (service['dataSource'] as any).query as jest.Mock;
+
+      const result = await service.getBatchDeleteInfo(['ad-acc', 'ad-prod'], mockUserId, mockRoles);
+
+      // Both lookups exclude the whole batch.
+      expect(query.mock.calls[0][1][0]).toEqual(['ad-acc', 'ad-acc', 'ad-prod']);
+      expect(result.orphanedDashboards).toHaveLength(1);
+      expect(result.orphanedDashboards[0].grafanaDashboardUid).toBe('jvm-uid');
     });
   });
 
@@ -2042,6 +2141,9 @@ describe('ApplicationDashboardsService', () => {
         systemUnderTest: { id: 'system-uuid', name: 'Test System' },
       };
       appDashboardRepo.findOne.mockResolvedValue(sharedEntity as any);
+      referencesByUid(service, {
+        'shared-uid': [{ system_name: 'Test System', test_environment: 'acc', organization_id: 'org-1' }],
+      });
 
       const grafanaClientService = service['grafanaClientService'] as any;
       grafanaClientService.deleteDashboard = jest.fn();

@@ -85,6 +85,7 @@ nav:
   - Configuration:
       - configuration/index.md
       - Manage a system under test: configuration/create-system-under-test.md
+      - Configure Grafana dashboards: configuration/grafana-dashboards.md
       - Define SLOs: configuration/define-slos.md
       - SLO types reference: configuration/slo-types.md
       - Create a profile: configuration/create-profile.md

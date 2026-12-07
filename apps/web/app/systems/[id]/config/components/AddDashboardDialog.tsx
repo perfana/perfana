@@ -9,7 +9,8 @@ import {
   Typography,
   TextField,
   Autocomplete,
-  CircularProgress
+  CircularProgress,
+  Alert
 } from '@mui/material';
 import { GrafanaDashboard, VariableValue } from './types';
 import { authenticatedFetch } from '@/lib/api';
@@ -21,6 +22,10 @@ interface AddDashboardDialogProps {
   onClose: () => void;
   onSubmit: (dashboardId: string, label: string, variables: VariableValue[]) => Promise<void>;
   availableDashboards: GrafanaDashboard[];
+  /** Why the picker is empty (no instance, a failed fetch, nothing synchronised). */
+  availableDashboardsNotice?: string | null;
+  /** The picker's list is being fetched. */
+  availableDashboardsLoading?: boolean;
   systemName?: string;
   environment?: string;
   loading: boolean;
@@ -31,6 +36,8 @@ export default function AddDashboardDialog({
   onClose,
   onSubmit,
   availableDashboards,
+  availableDashboardsNotice = null,
+  availableDashboardsLoading = false,
   systemName,
   environment,
   loading
@@ -41,10 +48,12 @@ export default function AddDashboardDialog({
   const [variableOptions, setVariableOptions] = useState<Record<string, DashboardVariableOption[]>>({});
   const [loadingVariables, setLoadingVariables] = useState<Record<string, boolean>>({});
   const [variableErrors, setVariableErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Reset form when dialog opens
   useEffect(() => {
     if (open) {
+      setSubmitError(null);
       setSelectedDashboard(null);
       setDashboardLabel('');
       setVariableValues({});
@@ -201,7 +210,17 @@ export default function AddDashboardDialog({
       values
     }));
 
-    await onSubmit(selectedDashboard.id, dashboardLabel, variables);
+    setSubmitError(null);
+    try {
+      await onSubmit(selectedDashboard.id, dashboardLabel, variables);
+    } catch (err) {
+      // The dialog stays open with the form intact; say why the save was refused.
+      setSubmitError(
+        err && typeof err === 'object' && 'message' in err
+          ? (err as Error).message
+          : 'Failed to add dashboard configuration',
+      );
+    }
   };
 
   return (
@@ -214,13 +233,20 @@ export default function AddDashboardDialog({
       </DialogTitle>
       <DialogContent>
         <Box sx={{ pt: 2 }}>
+          {availableDashboardsNotice && !availableDashboardsLoading && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              {availableDashboardsNotice}
+            </Alert>
+          )}
           {/* Dashboard Selection */}
           <Autocomplete
             options={availableDashboards}
             getOptionLabel={(option) => option.name}
             value={selectedDashboard}
             onChange={(_, newValue) => handleDashboardSelection(newValue)}
-            loading={loading}
+            loading={loading || availableDashboardsLoading}
+            loadingText="Loading Grafana dashboards…"
+            noOptionsText={availableDashboardsNotice ?? 'No Grafana dashboards found'}
             renderInput={(params) => (
               <TextField
                 {...params}
@@ -232,7 +258,7 @@ export default function AddDashboardDialog({
                   ...params.InputProps,
                   endAdornment: (
                     <>
-                      {loading ? <CircularProgress size={20} /> : null}
+                      {loading || availableDashboardsLoading ? <CircularProgress size={20} /> : null}
                       {params.InputProps.endAdornment}
                     </>
                   ),
@@ -301,6 +327,12 @@ export default function AddDashboardDialog({
                 </Box>
               ))}
             </Box>
+          )}
+
+          {submitError && (
+            <Alert severity="error" sx={{ mt: 2 }} onClose={() => setSubmitError(null)}>
+              {submitError}
+            </Alert>
           )}
         </Box>
       </DialogContent>

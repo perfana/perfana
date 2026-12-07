@@ -47,7 +47,7 @@ The tabs, in order:
 
 | Tab | What you configure | Shown |
 |---|---|---|
-| **Grafana dashboards** | The dashboards Perfana collects metrics from, and [series grouping](series-grouping.md) | Always |
+| **Grafana dashboards** | See [Configure Grafana dashboards](grafana-dashboards.md), and [series grouping](series-grouping.md) | Always |
 | **Service Level Objectives** | See [Define SLOs](define-slos.md) | Always |
 | **Deep Links** | See [Configure deep links](deep-links.md) | Always |
 | **Dynatrace** | See [Map Dynatrace hosts and queries](dynatrace-mapping.md) | Once a Dynatrace connection exists |

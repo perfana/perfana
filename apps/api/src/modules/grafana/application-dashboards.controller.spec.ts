@@ -427,6 +427,25 @@ describe('ApplicationDashboardsController', () => {
   });
 
   describe('Happy Path - Create Operation', () => {
+    describe('duplicate label (uq_application_dashboards_unique)', () => {
+      const uniqueViolation = Object.assign(new Error('duplicate key value violates unique constraint "uq_application_dashboards_unique"'), {
+        code: '23505',
+      });
+
+      it('answers 409 with a readable message on create', async () => {
+        service.create.mockRejectedValue(uniqueViolation);
+        await expect(controller.create({} as CreateApplicationDashboardDto, mockUserContext)).rejects.toMatchObject({
+          status: 409,
+          message: expect.stringContaining('same label'),
+        });
+      });
+
+      it('answers 409 on update too (a rename onto an existing label)', async () => {
+        service.update.mockRejectedValue(Object.assign(new Error('x'), { driverError: { code: '23505' } }));
+        await expect(controller.update('id', {} as never, mockUserContext)).rejects.toMatchObject({ status: 409 });
+      });
+    });
+
     describe('create', () => {
       it('should create a new application dashboard', async () => {
         // Arrange

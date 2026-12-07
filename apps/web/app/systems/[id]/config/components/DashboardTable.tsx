@@ -20,28 +20,15 @@ import {
 } from '@mui/icons-material';
 import { ApplicationDashboard } from '@/lib/types';
 import { filterSystemTags } from '@perfana/shared/utils';
-
-// Artificial dashboards don't exist in Grafana - they're synthetic entries
-const ARTIFICIAL_DASHBOARD_UID_PREFIXES = [
-  'performance-test-metrics-',  // Performance metrics pipeline
-  'dynatrace-',                  // Dynatrace host metrics
-];
-
-/**
- * Check if a dashboard is "artificial" (synthetic entry for metrics)
- * These dashboards don't actually exist in Grafana
- */
-function isArtificialDashboard(dashboard: { dashboard_uid?: string }): boolean {
-  const uid = dashboard.dashboard_uid;
-  if (!uid) return false;
-  return ARTIFICIAL_DASHBOARD_UID_PREFIXES.some(prefix => uid.startsWith(prefix));
-}
+import { filterDashboards, grafanaDashboardUrl } from './dashboard-list';
 
 interface DashboardTableProps {
   dashboards: ApplicationDashboard[];
   searchText: string;
   selectedTags: string[];
   selectedDashboardIds: Set<string>;
+  /** Used to fill `var-system_under_test` in the Grafana link. */
+  systemName?: string;
   onEdit: (dashboard: ApplicationDashboard) => void;
   onDelete: (dashboard: ApplicationDashboard) => void;
   onClearSearch: () => void;
@@ -55,6 +42,7 @@ export default function DashboardTable({
   searchText,
   selectedTags,
   selectedDashboardIds,
+  systemName,
   onEdit,
   onDelete,
   onClearSearch,
@@ -63,33 +51,11 @@ export default function DashboardTable({
   onSelectOne
 }: DashboardTableProps) {
 
-  const getFilteredDashboards = () => {
-    // First, filter out artificial dashboards (created by performance-metrics pipeline)
-    // These should not be shown in the system under test config
-    let filtered = dashboards.filter(d => !isArtificialDashboard(d));
-
-    // Apply search filter
-    if (searchText) {
-      const searchLower = searchText.toLowerCase();
-      filtered = filtered.filter(d => 
-        d.dashboard_name.toLowerCase().includes(searchLower) ||
-        d.dashboard_label?.toLowerCase().includes(searchLower) ||
-        d.tags?.some(t => t.toLowerCase().includes(searchLower))
-      );
-    }
-    
-    // Apply tag filter (OR logic)
-    if (selectedTags.length > 0) {
-      filtered = filtered.filter(d => {
-        const dashboardTags = filterSystemTags(d.tags || []);
-        return selectedTags.some(tag => dashboardTags.includes(tag));
-      });
-    }
-    
-    return filtered;
-  };
-
-  const filteredDashboards = getFilteredDashboards();
+  // Placeholders (Dynatrace, performance-test, Splunk, Loki) are hidden, and the section's
+  // select-all and copy counts use this same list.
+  const filteredDashboards = filterDashboards(dashboards, searchText, selectedTags);
+  // Only selections among the rows on screen decide the header checkbox.
+  const selectedVisibleCount = filteredDashboards.filter(d => selectedDashboardIds.has(d.id)).length;
 
   return (
     <TableContainer sx={{ maxHeight: 600 }}>
@@ -98,8 +64,8 @@ export default function DashboardTable({
           <TableRow>
             <TableCell padding="checkbox" sx={{ backgroundColor: 'background.paper' }}>
               <Checkbox
-                checked={selectedDashboardIds.size > 0 && selectedDashboardIds.size === filteredDashboards.length}
-                indeterminate={selectedDashboardIds.size > 0 && selectedDashboardIds.size < filteredDashboards.length}
+                checked={selectedVisibleCount > 0 && selectedVisibleCount === filteredDashboards.length}
+                indeterminate={selectedVisibleCount > 0 && selectedVisibleCount < filteredDashboards.length}
                 onChange={onSelectAll}
                 inputProps={{ 'aria-label': 'Select all dashboards' }}
               />
@@ -230,11 +196,20 @@ export default function DashboardTable({
                       {dashboard.variables
                         .filter(variable => variable && !Array.isArray(variable) && typeof variable.name === 'string' && !['system_under_test', 'test_environment'].includes(variable.name))
                         .map((variable, index) => {
-                          // Display variable values
-                          const displayValue = Array.isArray(variable.values) ? variable.values.join(', ') : variable.values;
+                          // Collection substitutes only the first value, so show that one
+                          // and flag the rest instead of listing them as if they applied.
+                          const values = Array.isArray(variable.values) ? variable.values : variable.values ? [String(variable.values)] : [];
+                          const ignored = values.length - 1;
                           return (
                             <Typography key={index} variant="caption">
-                              <strong>{variable.name}:</strong> {displayValue || '(empty)'}
+                              <strong>{variable.name}:</strong> {values[0] || '(empty)'}
+                              {ignored > 0 && (
+                                <Tooltip title={`Only the first value is used when collecting metrics. Ignored: ${values.slice(1).join(', ')}`}>
+                                  <Box component="span" sx={{ color: 'warning.main', ml: 0.5 }}>
+                                    (+{ignored} ignored)
+                                  </Box>
+                                </Tooltip>
+                              )}
                             </Typography>
                           );
                         })}
@@ -287,21 +262,29 @@ export default function DashboardTable({
                 </TableCell>
                 <TableCell align="center">
                   <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
-                    {/* Only show "View in Grafana" for real dashboards, not artificial ones from performance-metrics pipeline */}
-                    {!isArtificialDashboard(dashboard) && (
-                      <Tooltip title="View in Grafana">
-                        <IconButton
-                          size="small"
-                          disabled
-                          onClick={() => {
-                            // Grafana instance details need to be loaded separately
-                          }}
+                    {(() => {
+                      const url = grafanaDashboardUrl(dashboard, systemName);
+                      return (
+                        <Tooltip
+                          title={url ? 'View in Grafana' : 'No Grafana URL for this dashboard: its instance has no client URL or no longer exists'}
                         >
-                          <MonitorHeartIcon />
-                        </IconButton>
-                      </Tooltip>
-                    )}
-                    
+                          {/* span: a disabled button takes no pointer events, so the tooltip needs a wrapper */}
+                          <span>
+                            <IconButton
+                              size="small"
+                              disabled={!url}
+                              aria-label={`View ${dashboard.dashboard_name} in Grafana`}
+                              onClick={() => {
+                                if (url) window.open(url, '_blank', 'noopener,noreferrer');
+                              }}
+                            >
+                              <MonitorHeartIcon />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      );
+                    })()}
+
                     <Tooltip title="Edit Configuration">
                       <IconButton
                         size="small"

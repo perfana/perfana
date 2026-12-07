@@ -70,6 +70,21 @@ export class BatchDeleteDto {
  */
 const MAX_BATCH_DELETE_IDS = 500;
 
+/**
+ * `uq_application_dashboards_unique` is (system, environment, Grafana instance, dashboard uid,
+ * label). Its 23505 used to reach the dialog as a 400 carrying raw Postgres text, and the web
+ * client then dropped the message altogether. Answer a 409 the user can act on.
+ */
+function duplicateDashboardConflict(error: unknown): HttpException | null {
+  const e = error as { code?: string; driverError?: { code?: string; constraint?: string }; constraint?: string } | null;
+  const code = e?.code ?? e?.driverError?.code;
+  if (code !== '23505') return null;
+  return new HttpException(
+    'This environment already has this Grafana dashboard configured under the same label. Choose a different label, or edit the existing configuration.',
+    HttpStatus.CONFLICT,
+  );
+}
+
 @ApiTags('grafana/application-dashboards')
 @Controller('grafana/application-dashboards')
 @ApiBearerAuth()
@@ -264,6 +279,7 @@ export class ApplicationDashboardsController {
   @ApiOperation({ summary: 'Create a new application dashboard' })
   @ApiResponse({ status: 201, description: 'The application dashboard has been created' })
   @ApiResponse({ status: 400, description: 'Invalid input data' })
+  @ApiResponse({ status: 409, description: 'Same dashboard and label already configured for this environment (constraint violation; returns no resource)' })
   async create(
     @Body() createDto: CreateApplicationDashboardDto,
     @UserCtx() ctx: UserContext,
@@ -272,6 +288,8 @@ export class ApplicationDashboardsController {
       return await this.applicationDashboardsService.create(createDto, ctx.userId, ctx.roles);
     } catch (error) {
       this.logger.error('Failed to create application dashboard:', error);
+      const conflict = duplicateDashboardConflict(error);
+      if (conflict) throw conflict;
       throw new HttpException(
         (error && typeof error === 'object' && 'message' in error ? (error as Error).message : null) || 'Failed to create application dashboard',
         HttpStatus.BAD_REQUEST,
@@ -297,6 +315,8 @@ export class ApplicationDashboardsController {
       if (error instanceof NotFoundException) {
         throw new HttpException('Application dashboard not found', HttpStatus.NOT_FOUND);
       }
+      const conflict = duplicateDashboardConflict(error);
+      if (conflict) throw conflict;
       throw new HttpException(
         (error && typeof error === 'object' && 'message' in error ? (error as Error).message : null) || 'Failed to update application dashboard',
         HttpStatus.BAD_REQUEST,

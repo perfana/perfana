@@ -67,7 +67,7 @@ export default function DeleteConfirmationDialog({
         {grafanaOption?.canDeleteFromGrafana && (
           <Box sx={{ mt: 2 }}>
             <Alert severity="warning" sx={{ mb: 2 }}>
-              This dashboard is not used by any other system. You can optionally delete it from Grafana as well.
+              This dashboard is not used by any other system or environment. You can optionally delete it from Grafana as well.
             </Alert>
             <FormControlLabel
               control={

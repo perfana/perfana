@@ -57,13 +57,22 @@ export default function VariableValuesField({
   };
 
   const queryText = typeof query === 'string' ? query : query?.query;
-  const helperText = fetchError
+  // The worker substitutes ONE value per variable (`variable.values[0]` in
+  // apps/worker/src/pipelines/panels/helpers.ts); a multi-value join would need a
+  // per-datasource syntax (regex alternation, `{a,b}`, ...). Say so rather than let a
+  // second value look like it widens the query.
+  const extraValuesNote =
+    value.length > 1
+      ? `Only the first value (${value[0]}) is used when collecting metrics; the other ${value.length - 1} ${value.length === 2 ? 'is' : 'are'} ignored.`
+      : '';
+  const baseHelperText = fetchError
     ? `Could not load values from Grafana: ${fetchError}. Type values manually instead.`
     : optionsLoaded && !loading && options.length === 0
       ? 'Grafana returned no values for this variable. Type values manually instead.'
       : queryText
         ? `Query: ${queryText}`
         : '';
+  const helperText = [extraValuesNote, baseHelperText].filter(Boolean).join(' ');
 
   return (
     <Autocomplete
@@ -84,7 +93,7 @@ export default function VariableValuesField({
           variant="outlined"
           placeholder={`Select or enter ${name} values`}
           helperText={helperText}
-          FormHelperTextProps={{ sx: fetchError ? { color: 'warning.main' } : undefined }}
+          FormHelperTextProps={{ sx: fetchError || extraValuesNote ? { color: 'warning.main' } : undefined }}
           InputProps={{
             ...params.InputProps,
             endAdornment: (
@@ -104,6 +113,9 @@ export default function VariableValuesField({
             size="small"
             {...getTagProps({ index })}
             key={optionValue(option)}
+            // Values after the first are not used by collection; dim them.
+            sx={index > 0 ? { opacity: 0.55, textDecoration: 'line-through' } : undefined}
+            title={index > 0 ? 'Not used: only the first value is substituted' : undefined}
           />
         ))
       }
