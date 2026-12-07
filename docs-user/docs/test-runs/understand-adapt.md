@@ -1,42 +1,78 @@
 # Understand ADAPT verdicts
 
-Read Perfana's automated regression detection (ADAPT) to see whether a run got better, worse, or stayed the same compared to a baseline of similar past runs.
+ADAPT, Perfana's automated regression detection, compares each metric of a test run with a control group of earlier runs of the same system, environment and workload. It then decides whether the run regressed.
 
 **Before you start**
-- You need an open test run that has been analysed. See [Read a test run](read-a-run.md).
+- Open a test run that has finished and been analysed. See [Read a test run](read-a-run.md).
 
-**Steps**
-1. On the test run, open the **Results** tab and go to **Anomaly Detection**.
-   You see the overall verdict for the run and a per-metric list of conclusions.
-   ![The Anomaly Detection results table with per-metric classifications and Mark as Regression, Variability, and Changepoint buttons](../assets/run-adapt.png)
-   *Figure: Anomaly Detection - per-metric classifications and the review actions.*
-2. Read each metric's label. ADAPT classifies every metric against the baseline as one of:
-   - **No change** — the metric is in line with the baseline.
-   - **Improvement** — the metric got better.
-   - **Regression** — the metric got worse (this is what to investigate).
-   - **Inconclusive** — there isn't enough signal to decide.
-3. To focus, filter the list by conclusion.
-   The list shows only metrics with the conclusion you chose, so you can go straight to regressions.
-4. Review an anomaly and, when you've judged it, accept it.
-   The anomaly is marked as reviewed so your team knows it's been looked at.
+## Read the card
 
-**Baselines and change points**
+On the test run, open the **Results** tab. The **Anomaly Detection** card shows:
 
-ADAPT compares each run against a baseline built from a control group of similar past runs. When a run reflects a deliberate, permanent performance shift (for example, after a planned change), mark it so the baseline resets from that point forward:
+- the number of **Regressions Detected**;
+- a badge per conclusion, with a count. Click one to filter on it.
 
-1. Open the run's actions menu and click **Mark as Changepoint**.
-   The run is flagged as a change point, and future comparisons use the new baseline.
+Other badges:
 
-Use **Remove Changepoint** to undo this if you marked the wrong run.
+| Badge | Meaning |
+|---|---|
+| **Baseline mode** | The run is in Baseline mode and cannot fail on ADAPT. See [Configure ADAPT](../configuration/adapt-settings.md). |
+| **Changepoint** | A new baseline starts at this run. |
+| **N unresolved** | Regressions from earlier runs that are still there. |
+| **outdated** | Settings changed since these results were calculated. |
+| **Feedback required**, **Accepted**, **Confirmed regression** | The feedback state of the run. |
 
-**Result**
-You can read the overall verdict and per-metric conclusions, focus on regressions, accept reviewed anomalies, and reset the baseline with a change point when a permanent shift is expected.
+Expand the card to see one row per metric. The columns are Dashboard, Panel, Metric, Classification, Conclusion, Test Value, Control Group and Difference. Filter by dashboard, panel, classification or conclusion, or search.
+
+The Difference column is red when the value went up and green when it went down, whatever the metric's direction. The Conclusion is what counts.
+
+A Control Group value captioned **configured** means no baseline run had the series. It is compared with a value set in its ADAPT settings instead.
+
+## Conclusions
+
+| Conclusion | Meaning | Fails the run? |
+|---|---|---|
+| **regression** | Clearly worse than the baseline | Yes |
+| **improvement** | Clearly better | No |
+| **increase** / **decrease** | Clearly different, but the metric has no direction (higher or lower is better), so ADAPT cannot say worse or better | No |
+| **partial regression**, **partial improvement**, **partial increase**, **partial decrease** | Some checks found a difference, not all | No |
+| **no difference** | In line with the baseline | No |
+| **incomparable** | Too few data points on the run or in the baseline, or no baseline run has this series | No |
+| **ignored** | The metric is set to be ignored | No |
+
+The run regresses on ADAPT when at least one metric is a **regression**, or when a regression from an earlier run is still unresolved. Combined with the SLO results, that decides whether the run passes.
+
+To change how a metric is judged, expand its row, select **Statistical Analysis** and the gear icon. See [Tune ADAPT per metric](../configuration/tune-adapt.md).
+
+## Give feedback
+
+When ADAPT finds regressions on a run whose SLOs did not fail, a banner asks for feedback on the run as a whole:
+
+- **Mark as Variability**: the differences are acceptable. The run passes on ADAPT and stays in later baselines.
+- **Mark as Regression**: the run really is worse. It fails and is left out of later baselines.
+- **Mark as Changepoint**: performance changed permanently on purpose. A new baseline starts at this run.
+
+Without feedback, the run joins later baselines as it is.
+
+The **Unresolved Regressions** tab lists regressions first seen in earlier runs that this run still shows. You can mark them as variability, accept them as a regression, or mark a changepoint.
+
+For what each choice does to later runs, see [Configure ADAPT](../configuration/adapt-settings.md#give-feedback-on-a-run).
+
+## When there is no result
+
+- **While the run is going**, the card says results will be available after the test run has finished.
+- **With no usable baseline**, the card explains why instead, for example because the run is a changepoint or the baseline runs were too short. See [When ADAPT has no baseline](../configuration/adapt-settings.md#when-adapt-has-no-baseline).
 
 **Troubleshooting**
-- *Everything is Inconclusive* — there may be too few comparable past runs to form a reliable baseline. Run the test more times under the same conditions.
-- *A known, intended change keeps flagging as a Regression* — mark that run as a change point so the baseline resets from it.
+
+| Symptom | Cause and fix |
+|---|---|
+| A slower run passes on ADAPT | The workload may be in Baseline mode, the default for a new workload. Switch it to **Regression** on the system's **ADAPT Settings** tab. Or the metric has no direction: it then reads **increase**. |
+| Many series read **incomparable** | They have too few data points, or are new or renamed. See [Troubleshooting](../troubleshooting.md#a-series-reads-incomparable-in-anomaly-detection). For Kubernetes pods, use [series grouping](../configuration/series-grouping.md). |
+| A known, intended change keeps failing runs | Mark the first run after the change as a changepoint. |
 
 **Related**
-- [Concepts](../concepts.md)
-- [ADAPT settings](../configuration/adapt-settings.md)
+- [Configure ADAPT](../configuration/adapt-settings.md)
+- [Tune ADAPT per metric](../configuration/tune-adapt.md)
 - [Check SLO results](slo-check-results.md)
+- [Concepts](../concepts.md)

@@ -8,7 +8,7 @@ The Results tab shows, from top to bottom:
 2. **Environment Configuration**
 3. **Grafana Dashboards**
 4. **Anomaly Detection**: see [Understand ADAPT verdicts](understand-adapt.md)
-5. **Performance Analysis**: see [Read a test run](read-a-run.md)
+5. **Performance Analysis**: see [The Performance Analysis card](performance-analysis.md)
 6. **Service Level Objectives**: see [Check SLO results](slo-check-results.md)
 7. **Deep Links**, only when the workload has at least one deep link
 8. **Events**, always, so you can add the first event from it

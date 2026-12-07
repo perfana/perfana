@@ -51,6 +51,7 @@ nav:
   - Home: index.md
   - Getting started:
       - getting-started/index.md
+      - Quickstart: getting-started/quickstart.md
       - Navigate Perfana: getting-started/navigating.md
   - Test runs:
       - test-runs/index.md
@@ -58,20 +59,40 @@ nav:
       - Upload a JMeter result file: test-runs/upload-jtl.md
       - Find and filter test runs: test-runs/find-and-filter-runs.md
       - Read a test run: test-runs/read-a-run.md
+      - How a test run is analysed: test-runs/how-a-run-is-analysed.md
+      - The Performance Analysis card: test-runs/performance-analysis.md
+      - Set the analysis window: test-runs/analysis-window.md
+      - Re-evaluate or re-fetch a run: test-runs/reevaluate-and-refetch.md
+      - Why a run shows Data Issues: test-runs/data-issues.md
       - Configuration, dashboards, events and deep links: test-runs/results-cards.md
-      - Comment on a test run: test-runs/comments.md
       - Check SLO results: test-runs/slo-check-results.md
       - Understand ADAPT verdicts: test-runs/understand-adapt.md
+      - Graphs: test-runs/graphs.md
+      - Trends: test-runs/trends.md
       - Compare test runs: test-runs/compare-runs.md
-      - Investigate root cause: test-runs/root-cause-analysis.md
+      - Investigate root cause:
+          - test-runs/root-cause-analysis.md
+          - The Dynatrace card: test-runs/dynatrace-card.md
+          - The Distributed Tracing card: test-runs/tracing-card.md
+          - The Pyroscope card: test-runs/pyroscope-card.md
+          - Upload an Oracle AWR report: test-runs/awr-reports.md
+      - Comments:
+          - Comment on a test run: test-runs/comments.md
+          - Write an investigation: test-runs/investigations.md
+          - Mark a chart: test-runs/chart-markers.md
+          - Comments from AI agents: test-runs/ai-agent-comments.md
       - Generate and share a report: test-runs/generate-report.md
   - Configuration:
       - configuration/index.md
-      - Create a system under test: configuration/create-system-under-test.md
+      - Manage a system under test: configuration/create-system-under-test.md
       - Define SLOs: configuration/define-slos.md
+      - SLO types reference: configuration/slo-types.md
       - Create a profile: configuration/create-profile.md
       - Configure ADAPT: configuration/adapt-settings.md
+      - Tune ADAPT per metric: configuration/tune-adapt.md
+      - Group series: configuration/series-grouping.md
       - Configure deep links: configuration/deep-links.md
+      - Map Dynatrace hosts and queries: configuration/dynatrace-mapping.md
       - Set up alert filters: configuration/alert-filters.md
       - Manage reporting templates: configuration/reporting-templates.md
       - Send notifications: configuration/notifications.md
@@ -90,8 +111,19 @@ nav:
       - Manage organizations: administration/organizations.md
       - Manage teams: administration/teams.md
       - Review audit logs: administration/audit-logs.md
-      - Set up data retention: administration/data-retention.md
   - Operate:
-      - Configure a deployment: operate/configuration.md
+      - operate/index.md
+      - Install Perfana: operate/install.md
+      - Configuration reference: operate/configuration.md
+      - Authentication and users: operate/authentication.md
+      - Database: operate/database.md
+      - Reverse proxy, TLS and OpenShift: operate/network.md
+      - Upgrade Perfana: operate/upgrade.md
+      - Data retention: administration/data-retention.md
+      - Proxy settings: operate/proxy-settings.md
+      - Log viewer: operate/log-viewer.md
+      - System export and import: operate/sut-transfer.md
   - API: api.md
   - Concepts: concepts.md
+  - Troubleshooting: troubleshooting.md
+  - What's new: whats-new.md

@@ -1,6 +1,6 @@
 import { Injectable, Logger, HttpException, HttpStatus } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import {
   AnalyzeFlamegraphDto,
   FlamegraphAnalysisResponseDto,
@@ -12,6 +12,7 @@ import { withOrgFilter } from '../../common/utils/with-org-filter';
 import { PyroscopeInstance } from '../../entities';
 import { ProxyResolverService } from '../proxy/proxy-resolver.service';
 import { AuthorizationService } from '../../common/services/authorization.service';
+import { pyroscopeAuthHeaders } from './pyroscope-auth';
 
 /**
  * Pyroscope profile structure (flamebearer format)
@@ -94,25 +95,27 @@ export class PyroscopeAnalysisService {
         );
       }
 
-      // Resolve org proxy server-side from the Pyroscope instance matching the target backend URL,
-      // scoped to organizations the CALLER can access (closes cross-tenant SSRF pivot / IDOR).
-      // Global admins match any instance; regular users only match instances in their orgs.
+      // Resolve the org proxy and the basic-auth credentials server-side from the Pyroscope
+      // instance whose server URL is the target, scoped to organizations the CALLER can access
+      // (closes cross-tenant SSRF pivot / IDOR). The web card sends the backend URL, or the
+      // Pyroscope URL when the instance has none, so both shapes are matched. Credentials only
+      // ever go to the URL of the instance they belong to.
       let dispatcher: unknown;
+      let authHeaders: Record<string, string> = {};
       const orgIds = await withOrgFilter(userId, roles, this.authzService);
-      let instanceWhere: object;
-      if (orgIds === null) {
-        // Global admin — match any instance with this backendUrl
-        instanceWhere = { backendUrl };
-      } else if (orgIds.length === 0) {
-        // No accessible orgs — safe default: no proxy (dummy UUID matches nothing)
-        instanceWhere = { backendUrl, organizationId: In(['00000000-0000-0000-0000-000000000000']) };
-      } else {
-        instanceWhere = { backendUrl, organizationId: In(orgIds) };
-      }
+      const orgScope = orgIds === null
+        ? {}
+        : { organizationId: In(orgIds.length > 0 ? orgIds : ['00000000-0000-0000-0000-000000000000']) };
+      const instanceWhere = [
+        { backendUrl, ...orgScope },
+        { backendUrl: IsNull(), pyroscopeUrl: backendUrl, ...orgScope },
+        { backendUrl: '', pyroscopeUrl: backendUrl, ...orgScope },
+      ];
       const instance = await withRequestEm(this.pyroscopeInstanceRepo).findOne({ where: instanceWhere });
       if (instance) {
         const agents = await this.proxyResolver.resolve(instance.organizationId, instance.useProxy);
         dispatcher = agents?.dispatcher;
+        authHeaders = pyroscopeAuthHeaders(instance);
       }
 
       // Fetch both profiles in parallel
@@ -128,6 +131,7 @@ export class PyroscopeAnalysisService {
           baselineStartTime,
           baselineEndTime,
           dispatcher,
+          authHeaders,
         ),
         this.fetchPyroscopeFlamegraph(
           backendUrl,
@@ -136,6 +140,7 @@ export class PyroscopeAnalysisService {
           currentStartTime,
           currentEndTime,
           dispatcher,
+          authHeaders,
         ),
       ]);
 
@@ -205,6 +210,7 @@ export class PyroscopeAnalysisService {
     from: number,
     until: number,
     dispatcher?: unknown,
+    authHeaders: Record<string, string> = {},
   ): Promise<PyroscopeProfile> {
     // Map profilerLabel back to full profile type
     // profilerLabel is like "process_cpu/cpu", need to convert to full type
@@ -251,6 +257,7 @@ export class PyroscopeAnalysisService {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
+          ...authHeaders,
         },
         ...(dispatcher ? { dispatcher } : {}),
       } as RequestInit & { dispatcher?: unknown });

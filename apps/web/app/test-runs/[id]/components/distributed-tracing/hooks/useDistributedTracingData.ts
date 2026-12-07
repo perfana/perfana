@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTheme } from '@mui/material';
 import { authenticatedFetch } from '@/lib/api';
-import { TracingService, generateTracingUrl } from '@/lib/distributed-tracing';
+import { TracingService, TracingRequestFilter, generateTracingUrl } from '@/lib/distributed-tracing';
 import {
   DrillDownFilters,
   ServiceNameItem,
@@ -39,6 +39,9 @@ export function useDistributedTracingData({
   // Basic state
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set only when the tracing services could not be loaded; distinguishes "the load failed"
+  // from "nothing is configured", which both leave tracingServices empty.
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Tracing services and configuration
   const [tracingServices, setTracingServices] = useState<TracingService[]>([]);
@@ -89,16 +92,13 @@ export function useDistributedTracingData({
     [requestNames, selectedScenario, selectedTransaction]
   );
 
-  // Build the request name pattern for Grafana variable
-  const requestNamePattern = useMemo(() => {
-    if (!selectedScenario) return '.*';
-    if (!selectedTransaction) return `${selectedScenario}\\\\|.*`;
-    if (!selectedSampler) return `${selectedScenario}\\\\|${selectedTransaction}\\\\|.*`;
-    return `${selectedScenario}\\\\|${selectedTransaction}\\\\|${selectedSampler}`;
-  }, [selectedScenario, selectedTransaction, selectedSampler]);
-
-  // Check if Traces Diff tab should be enabled
-  const isTracesDiffEnabled = Boolean(selectedScenario && selectedTransaction);
+  // The picked request filter; each backend's link builder turns it into its own syntax.
+  const requestFilter = useMemo<TracingRequestFilter | null>(
+    () => (selectedScenario
+      ? { scenario: selectedScenario, transaction: selectedTransaction, sampler: selectedSampler }
+      : null),
+    [selectedScenario, selectedTransaction, selectedSampler],
+  );
 
   // Get unique UI types for collapsed state
   const uiTypes = useMemo(() =>
@@ -136,6 +136,12 @@ export function useDistributedTracingData({
     [tracingServices, currentServiceNameItem]
   );
 
+  // Traces Diff queries Tempo's API server-side (TempoService), so it exists for Tempo only.
+  const isTracesDiffSupported = currentServiceNameItem?.tracingUi === 'tempo';
+
+  // Check if Traces Diff tab should be enabled
+  const isTracesDiffEnabled = isTracesDiffSupported && Boolean(selectedScenario && selectedTransaction);
+
   // Load tracing services
   const loadTracingServices = useCallback(async (): Promise<void> => {
     try {
@@ -155,17 +161,15 @@ export function useDistributedTracingData({
       }
 
       const services = await response.json();
+      // An empty list is "not configured", not an error: the card hides itself for it.
       setTracingServices(Array.isArray(services) ? services : []);
-
-      if (!services || (Array.isArray(services) && services.length === 0)) {
-        setError('No tracing services configured for this test run');
-      }
+      setLoadError(null);
     } catch (err) {
-      setError(
-        err && typeof err === 'object' && 'message' in err
-          ? (err as Error).message
-          : 'Failed to load tracing services'
-      );
+      const message = err && typeof err === 'object' && 'message' in err
+        ? (err as Error).message
+        : 'Failed to load tracing services';
+      setLoadError(message);
+      setError(message);
       setTracingServices([]);
     } finally {
       setLoading(false);
@@ -205,7 +209,7 @@ export function useDistributedTracingData({
         startTime: testRun.start_time,
         endTime: testRun.end_time,
         serviceName: currentServiceNameItem.serviceName,
-        requestName: requestNamePattern !== '.*' ? requestNamePattern : undefined,
+        requestFilter,
         minDuration: minDuration || undefined,
         maxDuration: maxDuration || undefined,
         themeMode: theme.palette.mode,
@@ -220,7 +224,7 @@ export function useDistributedTracingData({
       );
       setTracingUrl(null);
     }
-  }, [currentService, currentServiceNameItem, testRun, requestNamePattern, minDuration, maxDuration, theme.palette.mode]);
+  }, [currentService, currentServiceNameItem, testRun, requestFilter, minDuration, maxDuration, theme.palette.mode]);
 
   // Load tracing services on mount
   useEffect(() => {
@@ -335,6 +339,7 @@ export function useDistributedTracingData({
     // Loading states
     loading,
     error,
+    loadError,
     iframeLoading,
 
     // Tracing services
@@ -365,6 +370,7 @@ export function useDistributedTracingData({
     totalServiceNames,
     uiTypes,
     isTracesDiffEnabled,
+    isTracesDiffSupported,
 
     // Actions
     setError,
@@ -377,5 +383,6 @@ export function useDistributedTracingData({
     handleServiceNameTabChange,
     handleViewModeTabChange,
     handleOpenExternal,
+    reload: loadTracingServices,
   };
 }

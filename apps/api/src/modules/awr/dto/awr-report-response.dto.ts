@@ -225,6 +225,12 @@ export class AwrReportListItemDto {
   })
   parseStatus!: ParseStatus;
 
+  @ApiPropertyOptional({
+    description: 'Why parsing failed (only when parseStatus is failed)',
+    example: 'AWR reports must be HTML; generate the report with report type html',
+  })
+  parseError?: string;
+
   @ApiProperty({
     description: 'When the report was uploaded',
     example: '2024-01-15T11:30:00Z',

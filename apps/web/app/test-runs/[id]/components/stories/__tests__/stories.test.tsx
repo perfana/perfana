@@ -325,7 +325,7 @@ describe('StoryEditor', () => {
       { commentId: 'b', note: 'first the spike' },
       { commentId: 'c', note: null },
       { commentId: 'a', note: null },
-    ]);
+    ], '2026-11-20T12:00:00Z');
     expect(api.updateStory).not.toHaveBeenCalled();
   });
 
@@ -344,9 +344,30 @@ describe('StoryEditor', () => {
     await screen.findByTestId('story-editor');
     fireEvent.click(screen.getByRole('button', { name: 'Remove step 1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
-    await waitFor(() => expect(api.updateStory).toHaveBeenCalledWith('s1', { status: 'published' }));
-    expect(api.replaceStorySteps).toHaveBeenCalledWith('s1', [{ commentId: 'b', note: null }, { commentId: 'c', note: null }]);
+    await waitFor(() => expect(api.updateStory).toHaveBeenCalledWith('s1', { status: 'published' }, '2026-11-20T12:00:00Z'));
+    expect(api.replaceStorySteps).toHaveBeenCalledWith('s1', [{ commentId: 'b', note: null }, { commentId: 'c', note: null }], '2026-11-20T12:00:00Z');
     expect(await screen.findByText('Published')).toBeInTheDocument();
+  });
+
+  // Item 16: a save from a stale copy is refused by the API (409) instead of overwriting someone
+  // else's steps; the editor says so, keeps the edits on screen and offers a reload.
+  it('chains updatedAt between writes, and on a 409 says someone else changed it and reloads on request', async () => {
+    api.fetchStory.mockResolvedValue(draft());
+    api.replaceStorySteps.mockResolvedValue({ ...draft(), steps: draft().steps.slice(1), updatedAt: '2026-11-20T12:00:05Z' });
+    api.updateStory.mockRejectedValueOnce(Object.assign(new Error('Saving the investigation failed (409)'), { status: 409 }));
+    render(<StoryEditor storyId="s1" onClose={jest.fn()} onRead={jest.fn()} />);
+    await screen.findByTestId('story-editor');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove step 1' }));
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.updateStory).toHaveBeenCalledWith('s1', { title: 'Renamed' }, '2026-11-20T12:00:05Z'));
+    expect(await screen.findByText(/Someone else changed this investigation/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Title')).toHaveValue('Renamed');
+    const fresh = { ...draft(), title: 'Their title', updatedAt: '2026-11-20T12:01:00Z' };
+    api.fetchStory.mockResolvedValue(fresh);
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Their title'));
+    expect(screen.queryByText(/Someone else changed this investigation/)).not.toBeInTheDocument();
   });
 });
 

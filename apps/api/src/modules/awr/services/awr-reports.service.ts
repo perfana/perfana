@@ -1,6 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, FindOptionsWhere, ILike } from 'typeorm';
+import { Repository, FindOptionsWhere, ILike, Not } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { AwrReport, ParseStatus, FileType, ParsedAwrData } from '../entities/awr-report.entity';
 import { AwrAnalysis, AwrInsight } from '../entities/awr-analysis.entity';
@@ -376,6 +381,63 @@ export class AwrReportsService {
     }
   }
 
+  /**
+   * Reset a report so it can be parsed again from what was stored at upload.
+   *
+   * Refuses (400) a report with neither inline content nor a URL, since there is
+   * nothing to parse, and (409) one that is being parsed right now. The status
+   * flip is conditional on the row not being `parsing`, so two retries cannot
+   * both start a parse.
+   */
+  async resetForReparse(reportId: string): Promise<UploadAwrReportResponseDto> {
+    // Probe for content without loading it: raw_content can be tens of MB.
+    const row = await this.awrReportRepo
+      .createQueryBuilder('r')
+      .select('r.id', 'id')
+      .addSelect('r.file_name', 'file_name')
+      .addSelect('r.file_size', 'file_size')
+      .addSelect('r.parse_status', 'parse_status')
+      .addSelect("(COALESCE(length(r.raw_content), 0) > 0 OR COALESCE(r.raw_content_url, '') <> '')", 'has_content')
+      .where('r.id = :reportId', { reportId })
+      .getRawOne<{
+        id: string;
+        file_name: string;
+        file_size: number | string;
+        parse_status: ParseStatus;
+        has_content: boolean;
+      }>();
+
+    if (!row) {
+      throw new ResourceNotFoundException('AWR Report', reportId);
+    }
+    if (!row.has_content) {
+      throw new BadRequestException(
+        'The content of this AWR report was not kept, so it cannot be parsed again. Upload the report again.',
+      );
+    }
+    if (row.parse_status === 'parsing') {
+      throw new ConflictException('This AWR report is being parsed right now');
+    }
+
+    const result = await this.awrReportRepo.update(
+      { id: reportId, parseStatus: Not('parsing' as ParseStatus) },
+      { parseStatus: 'pending' as ParseStatus, parseError: null } as unknown as QueryDeepPartialEntity<AwrReport>,
+    );
+    if (!result.affected) {
+      throw new ConflictException('This AWR report is being parsed right now');
+    }
+
+    this.logger.log(`Reset AWR report ${reportId} for re-parse`);
+
+    return {
+      id: row.id,
+      fileName: row.file_name,
+      fileSize: Number(row.file_size),
+      parseStatus: 'pending',
+      message: 'AWR report queued for parsing',
+    };
+  }
+
   // ========== Delete Operations ==========
 
   /**
@@ -557,6 +619,7 @@ export class AwrReportsService {
       beginTime: report.beginTime,
       endTime: report.endTime,
       parseStatus: report.parseStatus,
+      parseError: report.parseStatus === 'failed' ? report.parseError : undefined,
       uploadedAt: report.uploadedAt,
       severitySummary: analysis?.severitySummary,
     };
