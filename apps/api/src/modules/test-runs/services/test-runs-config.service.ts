@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { getRequestEm, withRequestEm } from '../../../common/db/request-em';
@@ -17,6 +17,7 @@ import { ResourceNotFoundException, ValidationException } from '../../../common/
 import { AuthorizationService } from '../../../common/services/authorization.service';
 import { withOrgFilter } from '../../../common/utils/with-org-filter';
 import { AuditService } from '../../audit/audit.service';
+import { Capability } from '../../../constants/capabilities.constants';
 import safeRegex from 'safe-regex';
 
 @Injectable()
@@ -427,6 +428,64 @@ export class TestRunsConfigService {
       this.logger.error(`Failed to add test run configs by UUID for ${testRunUuid}:`, error);
       throw error;
     }
+  }
+
+  /**
+   * `addTestRunConfigsByUuid` for a request-driven caller: authorizes the caller on
+   * the run first, and refuses rather than silently skipping a run it cannot find.
+   *
+   * `addTestRunConfigsByUuid` itself performs no access check — it is the internal
+   * path (JTL import, which has already authorized its run). Before this method
+   * existed `POST /dynatrace/hosts/:hostId/store-properties` called it directly, so
+   * any authenticated caller could write `host.*` rows into any tenant's run by
+   * naming its UUID. There is no RLS backstop on a default deploy.
+   *
+   * - A run outside the caller's organizations or restricted team answers **404**
+   *   with the same message as a missing run, so existence is not disclosed.
+   * - A run the caller can see but not modify (org-viewer) answers **403**, the same
+   *   write gate as `TestRunsMutationService.assertHasWriteCapability`. API-key
+   *   principals are exempt from that gate for the same reason they are there: a key
+   *   has no `organization_members` row, so `getCapabilities` is empty for it.
+   */
+  async addTestRunConfigsByUuidForCaller(
+    testRunUuid: string,
+    tags: string[],
+    configItems: Array<{ key: string; value: string }>,
+    userId: string,
+    roles: string[],
+  ): Promise<void> {
+    const run = await withRequestEm(this.testRunRepo).findOne({
+      where: { id: testRunUuid },
+      select: { id: true, organizationId: true, teamId: true },
+    });
+    const notFound = () => new NotFoundException(`Test run not found: ${testRunUuid}`);
+    if (!run) throw notFound();
+
+    // `null` = global admin. `withOrgFilter` does not short-circuit on an empty
+    // userId — it resolves no organizations, so a call with no principal refuses.
+    const orgIds = await withOrgFilter(userId, roles, this.authzService);
+    if (orgIds !== null) {
+      const orgId = run.organizationId;
+      if (!orgId || !orgIds.includes(orgId)) {
+        this.logger.warn(`store config denied: run=${run.id} org=${orgId ?? 'null'} not accessible to ${userId || '(none)'}`);
+        throw notFound();
+      }
+      if (run.teamId) {
+        const teamAccess = await this.authzService.canViewTeamResources(userId, run.teamId);
+        if (!teamAccess.allowed) {
+          this.logger.warn(`store config denied: run=${run.id} team=${run.teamId}: ${teamAccess.reason}`);
+          throw notFound();
+        }
+      }
+      if (!userId.startsWith('api-key:')) {
+        const caps = await this.authzService.getCapabilities(userId, roles, orgId, run.teamId ?? null);
+        if (!caps.includes(Capability.TestRunUpdate)) {
+          throw new ForbiddenException('You do not have permission to modify this test run');
+        }
+      }
+    }
+
+    await this.addTestRunConfigsByUuid(run.id, tags, configItems);
   }
 
   async addTestRunConfigJson(

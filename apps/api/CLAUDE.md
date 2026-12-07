@@ -2195,3 +2195,18 @@ every scope value before the query, because TypeORM drops an undefined key and t
 widens to every system; and an update that may move the parent (`systemUnderTestId` on
 `PUT /benchmarks/:id`) has to authorize the new parent first, or the scope is the caller's choice.
 `benchmark-dashboard-scope.spec.ts` covers both and fails if either guard is removed.
+
+**An integration id in the body or query is the same class again** (Root Cause Analysis tab,
+2026-12-07). Four routes resolved a caller-supplied id and then acted on it with no tenant check:
+`POST /dynatrace/hosts/:hostId/store-properties` wrote `host.*` configs into any run by UUID
+(now `TestRunsConfigService.addTestRunConfigsByUuidForCaller`: 404 outside the caller's orgs or
+restricted team, 403 without `test-run:update`; the bare `addTestRunConfigsByUuid` stays for the
+already-authorized JTL import); the Dynatrace host metrics/problems/properties reads loaded a
+config by id (`findConfigForCaller`) and the entity-mapping list read every org's
+(`getEntityMappings` now takes a **required** `accessibleOrgIds`); `POST /trace-analysis/compare`
+and the `/tempo` routes queried any org's Tempo (`TempoService.assertTracingInstanceAccess`,
+org predicate in the query); and AWR checked the current report but not `baselineReportId` on
+`comparison-summary`, nor an explicit report id on `compare-test-runs`, and listed baseline
+reports from every run. The AWR baseline list is now limited to the **same system** and the
+caller's orgs, and every AWR denial is a 404 — they were 401s, which mean "not authenticated".
+The Dynatrace reads that still have this shape are filed in TODOS.md (RBAC).

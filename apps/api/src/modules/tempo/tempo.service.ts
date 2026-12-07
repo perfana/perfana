@@ -1,10 +1,12 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { validateExternalUrl } from '../../common/security/url-validator';
 import { withRequestEm } from '../../common/db/request-em';
 import { TracingInstance } from '@perfana/shared';
 import { ProxyResolverService } from '../proxy/proxy-resolver.service';
+import { AuthorizationService } from '../../common/services/authorization.service';
+import { withOrgFilter } from '../../common/utils/with-org-filter';
 import {
   SearchTracesDto,
   SearchTracesResponseDto,
@@ -22,7 +24,41 @@ export class TempoService {
     @InjectRepository(TracingInstance)
     private readonly tracingInstanceRepo: Repository<TracingInstance>,
     private readonly proxyResolver: ProxyResolverService,
+    private readonly authzService: AuthorizationService,
   ) {}
+
+  /**
+   * Refuse a tracing instance outside the caller's organizations.
+   *
+   * Every method below takes a bare `tracingInstanceId` and resolves it with no
+   * organization predicate, then queries that instance's Tempo — with its stored
+   * credentials and proxy — on the caller's behalf. A request-driven route must call
+   * this first. There is no RLS backstop on a default deploy.
+   *
+   * The organization predicate is in the query, not applied to a fetched row, and an
+   * instance outside the caller's access answers the same 404 as a missing one so its
+   * existence is not disclosed. Global admins (`withOrgFilter` = null) see every
+   * instance.
+   */
+  async assertTracingInstanceAccess(
+    tracingInstanceId: string,
+    userId: string,
+    roles: string[],
+  ): Promise<void> {
+    const orgIds = await withOrgFilter(userId, roles, this.authzService);
+    const notFound = () => new NotFoundException(`Tracing instance not found: ${tracingInstanceId}`);
+    // `In([])` renders `IN ()`; a caller with no organizations can reach nothing.
+    if (orgIds !== null && orgIds.length === 0) throw notFound();
+    const count = await withRequestEm(this.tracingInstanceRepo).count({
+      where: orgIds === null
+        ? { id: tracingInstanceId }
+        : { id: tracingInstanceId, organizationId: In(orgIds) },
+    });
+    if (count === 0) {
+      this.logger.warn(`Tracing instance ${tracingInstanceId} is not accessible to ${userId || '(none)'}`);
+      throw notFound();
+    }
+  }
 
   /**
    * Search for traces matching the given criteria

@@ -1554,6 +1554,23 @@ an empty result or a 404, never a 403, see item 48 in the root CLAUDE.md), and g
 `apps/api` for the same "explicit id wins" arm. RLS is no backstop on a default deploy.
 **Where:** the three methods above, and their controllers' `organizationId` query params.
 
+### More Dynatrace reads load a config by id with no organization check (P1)
+
+**Priority:** P1
+**Origin:** closing the Root Cause Analysis tab's access gaps (2026-12-07). Out of that
+change's scope, same shape as what it fixed.
+**Why:** that change scoped `fetchHostMetrics`, `fetchHostProblems`, `fetchHostProperties`
+and `getEntityMappings` in `apps/api/src/modules/dynatrace/dynatrace.service.ts` through
+`findConfigForCaller` / an org predicate in `getEntityMappings`. These still resolve a
+Dynatrace config (host + API token) by id or host with no organization check, each carrying
+the stale "will be added when DynatraceConfig entity has organization_id" note:
+`fetchEntities`, `fetchRequestAttributes`, `getRequestAttributesForConfig`. Also unscoped:
+the per-config lookups inside `fetchHostsOverview` / `fetchHostsReport` (the overview's
+mappings are now org-scoped, so a config is reached only through an accessible mapping), and
+`copyEntityMappings`' source read, which passes `null` to `getEntityMappings`.
+**What:** route each through `findConfigForCaller` (404 outside access); give
+`copyEntityMappings` the caller's orgs for the source read. RLS is no backstop on a default deploy.
+
 ### Schema changes reach new databases only, and the code assumes otherwise
 
 **Priority:** P3 (was P0 — part 1 shipped in v0.2.75.0; what is left is the dead-code cleanup at the bottom)

@@ -646,11 +646,30 @@ export class DynatraceRepository {
   }
 
   // Entity Mapping Methods
-  async getEntityMappings(systemId?: string, environment?: string, workload?: string) {
+  /**
+   * @param accessibleOrgIds - Required on purpose: `null` reads every organization
+   *   (global admin, or a system path that authorized its scope already); an array
+   *   restricts the read to mappings owned by those organizations, and an empty array
+   *   reads nothing. As an optional parameter a forgotten argument would silently
+   *   restore the cross-tenant read — there is no RLS backstop on a default deploy.
+   */
+  async getEntityMappings(
+    accessibleOrgIds: string[] | null,
+    systemId?: string,
+    environment?: string,
+    workload?: string,
+  ) {
+    // `IN (:...orgIds)` on an empty array renders `IN ()`, a syntax error.
+    if (accessibleOrgIds !== null && accessibleOrgIds.length === 0) return [];
+
     const queryBuilder = withRequestEm(this.entityMappingRepo)
       .createQueryBuilder('mapping')
       .leftJoinAndSelect('mapping.dynatraceConfig', 'config')
       .orderBy('mapping.createdAt', 'DESC');
+
+    if (accessibleOrgIds !== null) {
+      queryBuilder.andWhere('mapping.organizationId IN (:...accessibleOrgIds)', { accessibleOrgIds });
+    }
 
     if (!systemId) {
       const results = await queryBuilder.getMany();
@@ -673,7 +692,7 @@ export class DynatraceRepository {
       }
     }
 
-    queryBuilder.where(`(${conditions.join(' OR ')})`, { systemId, environment, workload });
+    queryBuilder.andWhere(`(${conditions.join(' OR ')})`, { systemId, environment, workload });
 
     const results = await queryBuilder.getMany();
 
