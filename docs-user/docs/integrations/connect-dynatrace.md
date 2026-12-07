@@ -1,46 +1,52 @@
 # Connect Dynatrace
 
-Connect Dynatrace so Perfana can pull problems and service metrics into a test run's Root Cause Analysis. Set this up when you want Dynatrace observability alongside your load-test results.
+Connect a Dynatrace environment so Perfana can collect host and service metrics during each test run, show Dynatrace problems and services on the run's **Root Cause Analysis** tab, and link straight into Dynatrace for the run's time range.
+
+Connecting is the first half. The second half is telling Perfana, per system, which Dynatrace hosts and metrics belong to it: see [Map Dynatrace hosts and queries](../configuration/dynatrace-mapping.md).
 
 **Before you start**
-- Select your active organization in the sidebar (**Configuration** group).
-- Be an **organization admin** of the organization you are adding the integration to. Creating an integration is an org-admin action.
-- Know whether your Dynatrace is **Managed** or **SaaS**, and have your environment URL (the **Server URL**) and an API token with read access.
-- If your browser reaches Dynatrace at a different address than your servers do (a reverse proxy, or split DNS), have that browser-facing address too.
-- Know the request attributes your load test sends for the test-run id and the request name (used for mapping).
+- Be an **organization admin** of the organization selected in the sidebar.
+- Know whether your Dynatrace is **SaaS** or **Managed**, and its address.
+- Have an **API token** that can read entities, metrics and problems (`entities.read`, `metrics.read`, `problems.read`), and request attributes if you use them (`ReadConfig`). On **SaaS**, also a **platform token** for the Grail platform API.
+- If your browser reaches Dynatrace at a different address than Perfana's servers do (a reverse proxy, or split DNS), have that browser-facing address too.
 
-**Steps**
-1. In the sidebar, open **Integrations**.
-   The Integrations page opens.
-2. Click **Add Integration**, choose **Dynatrace**, then click **Connect**.
-   The Dynatrace connection dialog opens.
-3. Select your deployment type, **Managed** or **SaaS**.
-   The form adjusts to the deployment you chose.
-4. Enter the **Server URL** and your **API token**.
-   The Server URL is the address Perfana's own server uses to call the Dynatrace API. It is fixed once the integration is created, so get it right here — the field is read-only when you reopen the dialog later.
-   ![The Add Integration dialog with Grafana, Dynatrace, Pyroscope, and Distributed Tracing options](../assets/integration-picker.png)
-   *Figure: choose Dynatrace in the Add Integration dialog.*
-5. Optional: enter a **Client URL**.
-   This is the address your **browser** opens Dynatrace at when you click a link out of Perfana. Fill it in only when it differs from the Server URL — for example when Dynatrace sits behind a reverse proxy, or when split DNS means the internal name does not resolve from a laptop. On a **Managed** deployment include the environment path (`…/e/<env-id>`). Leave it empty and links use the Server URL, as before.
-6. Set the **request-attribute mapping** so Perfana can match Dynatrace requests to your test runs: map the attribute that carries the **test-run id** and the attribute that carries the **request name**.
-   These mappings let Perfana correlate Dynatrace data with the correct run and transactions.
-7. Click **Test Connection**.
-   Perfana confirms it can reach the Dynatrace environment with the supplied token.
-8. Save the integration.
-   A Dynatrace card appears on the Integrations page with **Settings** and **Delete** actions.
+## Steps
 
-**Result**
-Dynatrace is connected at the organization level. The Dynatrace card now appears in the Root Cause Analysis tab of a test run.
+1. In the sidebar, open **Integrations** and select **Add Integration**.
+2. Select the **Dynatrace** card. **Configure Dynatrace** opens.
+3. Fill in:
+    - **Label**: a name for this connection, for example *Production Dynatrace*.
+    - **Server URL**: the address Perfana's servers call, for example `https://abc12345.live.dynatrace.com`. It cannot be changed later.
+    - **Client URL (Optional)**: the address your browser opens Dynatrace at, only if it differs from the Server URL. On Managed, include the environment path (`…/e/<env-id>`). Links out of Perfana use it; leave it empty and they use the Server URL.
+    - **API Token**.
+    - **Platform API Token (Optional)**: shown for SaaS. Despite the label, a SaaS connection **without** a platform token collects no metrics.
+    - **Deployment Type**: **SaaS (Cloud)** or **Managed (On-Premise)**.
+    - **Use proxy**: switch on to call Dynatrace through the organization's [proxy](../operate/proxy-settings.md).
+4. Select **Test Connection**. On success Perfana shows how many entities it can see, and the **Request Attributes (Optional)** section appears.
+5. Optional: under **Request Attributes**, choose the **Test Run ID Attribute** and **Request Name Attribute** your load test sends in its requests. They let the run's Dynatrace views filter to the test's own requests.
+6. Select **Configure**.
 
-**Changing the integration later**
-Open the Dynatrace card and click **Settings**. You can rename it, set or clear the Client URL, and change the request-attribute mapping. Leave the **API token blank** to keep the existing one — you only need to paste a token in when you are actually rotating it. (**Test Connection** does need a token, so paste one in if you want to re-test.) The **Server URL cannot be changed** after creation; if it moves, add a new integration and delete the old one.
+The connection appears as a card on the Integrations page, with **Configure** and **Delete**.
 
-**Troubleshooting**
-- *Test Connection fails* — Verify the Server URL matches your deployment type (Managed URLs differ from SaaS) and that the API token has the required read scopes.
-- *No Dynatrace data on a run* — Check that your load test actually sends the mapped request attributes for test-run id and request name.
-- *Links to Dynatrace open an address your browser cannot reach* — Your browser and Perfana's server see Dynatrace at different addresses. Open the Dynatrace card, click **Settings**, and set the **Client URL** to the address you use in your browser. On Managed, include the environment path (`…/e/<env-id>`).
-- *"You do not have permission to create a Dynatrace configuration in this organization"* — You are not an org admin of the organization selected in the sidebar. Ask an org admin, or switch to an organization where you are one.
+!!! note "Test Connection does not use the proxy"
+    It calls Dynatrace directly, and saving does not depend on it. If Dynatrace is reachable only through the proxy, the test fails while collection works.
+
+## Change the connection later
+
+Select **Configure** on the Dynatrace card. You can change everything except the Server URL. Leave **API Token** empty to keep the current one. The edit dialog has no **Test Connection** button. If the Server URL changes, add a new connection and delete the old one.
+
+## Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| *Invalid API token* | The token is wrong or expired. |
+| *API token lacks required permissions* | Add the missing scope to the token: see *Before you start*. |
+| *Dynatrace API endpoint not found* | Check the Server URL: SaaS looks like `https://<tenant>.live.dynatrace.com`, Managed like `https://<host>/e/<env-id>`. |
+| A SaaS connection collects nothing | Add the **Platform API Token**. |
+| Links to Dynatrace open an address your browser cannot reach | Set the **Client URL**. |
+| *You do not have permission to create a Dynatrace configuration in this organization* | You are not an organization admin of the organization selected in the sidebar. |
 
 **Related**
-- [Root Cause Analysis](../test-runs/root-cause-analysis.md)
-- [Connect Grafana](connect-grafana.md)
+- [Map Dynatrace hosts and queries](../configuration/dynatrace-mapping.md)
+- [Investigate root cause](../test-runs/root-cause-analysis.md)
+- [Proxy settings](../operate/proxy-settings.md)

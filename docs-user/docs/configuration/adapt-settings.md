@@ -1,37 +1,110 @@
 # Configure ADAPT
 
-ADAPT is Perfana's automated regression detection. It compares each run against a baseline of similar past runs. The **ADAPT Mode** setting controls how that baseline is built, and you set it per environment and workload.
+ADAPT is Perfana's automated regression detection. It compares each test run with a **control group**: earlier runs of the same system, environment and workload. This page covers what decides that comparison:
 
-**Before you start**
-- You have a [system under test](create-system-under-test.md).
-- You know which environment and workload you want to configure.
+- the workload's **ADAPT mode**;
+- which runs go into the control group;
+- **changepoints**, which start a new baseline;
+- the feedback you give on a run.
 
-**Steps**
-1. Open the system from **Systems Under Test** (`/systems`) using its **Edit Config** button.
-   You see the system's configuration page.
+To change how one metric is judged (thresholds, direction, ignoring it), see [Tune ADAPT per metric](tune-adapt.md). To read the results, see [Understand ADAPT verdicts](../test-runs/understand-adapt.md).
 
-2. Open the **ADAPT Settings** tab.
-   You see the **Configuration Scope** and the **ADAPT Mode** selector.
-   ![The ADAPT Settings tab showing the Configuration Scope and ADAPT Mode selector](../assets/sut-adapt-settings.png)
-   *Figure: the ADAPT Settings tab - choose Regression or Baseline mode per environment and workload.*
+## A new workload starts in Baseline mode
 
-3. Under **Configuration Scope**, choose the **Environment** and **Workload** these settings apply to.
-   The mode you pick next applies only to runs that match this environment and workload.
+A workload's first test run has nothing to compare with. Perfana therefore:
 
-4. Choose an **ADAPT Mode**:
-   - **Regression (compare against last 10 successful runs)** — the default. Each new run is compared against the last 10 successful runs to detect regressions.
-   - **Baseline** — every new run is marked as accepted variability and is always added to the control group, regardless of its SLO results. Use this when you are deliberately establishing a new baseline (for example, right after an infrastructure change).
+- makes that run a **changepoint**, the start of the workload's baseline;
+- sets the run's mode to **Baseline**, accepted as variability;
+- sets the **workload's** ADAPT mode to **Baseline** too.
 
-5. Click **Save**.
-   New runs of this environment and workload are analysed using the mode you chose.
+So every later run of the workload is also in Baseline mode, and **ADAPT does not fail any of them**, until you switch the workload to Regression. ADAPT still analyses those runs and shows per-metric results. The run just cannot turn red on ADAPT. SLOs are checked as usual.
 
-**Result**
-ADAPT uses the mode you selected for each new matching run. In Regression mode, runs that drift beyond the baseline are flagged as regressions. For how to read the outcome, see [Understand ADAPT results](../test-runs/understand-adapt.md).
+When you have a few good runs, switch the workload to **Regression**.
+
+## Set the ADAPT mode
+
+1. Open the system's configuration (**Systems Under Test** > **Edit Config**).
+2. Under **Configuration Scope**, choose the **Environment** and **Workload**.
+3. Open the **ADAPT Settings** tab and choose an **ADAPT Mode**:
+    - **Regression (compare against last 10 successful runs)**: ADAPT can fail a run when a metric regresses. Use this normally.
+    - **Baseline (always accept into control group)**: every new run is accepted as variability, never fails on ADAPT and always joins the control group, even when its SLOs failed. Use this while you build a new baseline, for example after an infrastructure change.
+4. Select **Save**.
+
+The mode is copied onto each run when the run starts, so a change applies to **new** runs only. A pipeline can also set the mode of a single run when it creates the run, through the API's `adaptMode` field.
+
+To change the mode of one existing run, use **Disable Baseline Mode** in the run's actions menu, or **Switch to Regression mode** on its Anomaly Detection banner. That changes only that run and does not re-evaluate it; select **Re-evaluate** afterwards.
+
+## Which runs form the control group
+
+A run's control group is the **10 most recent** earlier runs, or fewer if there are fewer, that:
+
+- belong to the same system, environment and workload;
+- started on or after the latest changepoint, the changepoint run itself included;
+- were not confirmed as a regression (**Mark as Regression**);
+- met their SLOs, have no SLOs, or ran in Baseline mode.
+
+Notes:
+
+- Runs still waiting for feedback are included, even if ADAPT found regressions in them.
+- Runs with [data issues](../test-runs/data-issues.md) are not left out automatically.
+- The same control group is used for every metric of a run.
+
+To see which runs were in it, open the run's **Compare** card and pick **Control group** as the baseline. Its caption lists the runs.
+
+## Give feedback on a run
+
+When ADAPT finds a regression on a run whose SLOs did not fail, the Anomaly Detection card shows a banner asking for feedback. The feedback is about the **whole run**:
+
+| Action | What it means | Effect |
+|---|---|---|
+| **Mark as Variability** | The differences are normal noise or an accepted change | The run passes on ADAPT and stays in later control groups |
+| **Mark as Regression** | The run really is worse | The run fails and is left out of later control groups |
+| **Mark as Changepoint** | Performance changed permanently on purpose | A new baseline starts at this run; see below |
+
+Without feedback, the run joins later control groups as it is. Marking a run as regression or variability re-evaluates the **newer** runs of the workload, because their control groups change.
+
+## Mark a changepoint
+
+Mark a changepoint when performance changes on purpose and for good, for example after a release that makes a page heavier. Earlier runs then stop counting as the baseline.
+
+You can mark a run as a changepoint:
+
+- with **Mark as Changepoint** on the Anomaly Detection banner;
+- from the run's actions menu;
+- from its row menu on the **Test Runs** list;
+- for several runs at once, from the batch toolbar.
+
+Marking a changepoint:
+
+- removes the run's ADAPT results and feedback;
+- re-evaluates the run and every later finished run of the workload;
+- makes later control groups start at this run, which is part of them.
+
+The changepoint run itself has no control group. Its card says *This test run is a changepoint — a new baseline was established*.
+
+**Remove Changepoint** undoes it. If it was the latest changepoint, the later runs are re-evaluated from the previous one.
+
+## When ADAPT has no baseline
+
+Instead of results, the card shows a message explaining why there is no usable baseline:
+
+| Message starts with | What to do |
+|---|---|
+| *This test run is a changepoint* | Nothing: the next runs are compared with this one. |
+| *This test run is too short to analyze* | Run a full-length test, or shorten the workload's [analysis window](../test-runs/analysis-window.md) offsets. |
+| *ADAPT requires valid baseline data* | The control runs were too short or aborted. Run at least one full-length test. |
+| *ADAPT found no comparable metrics* | This run and its baseline collected from different metrics sources. Check the system's dashboards and queries. |
+| *ADAPT could not build a baseline* | The control runs have data, but combining it failed. Select **Recalculate baseline statistics (N runs)**. When it finishes, **Re-evaluate** this run. |
 
 **Troubleshooting**
-- *New runs are never flagged, even when slower* — the workload may be in **Baseline** mode, which accepts every run. Switch it back to **Regression** once your new baseline is established.
-- *Everything is flagged as a regression on a brand-new workload* — there aren't yet enough successful runs to form a reliable baseline. Run the test a few more times under the same conditions.
+
+| Symptom | Cause and fix |
+|---|---|
+| New runs never fail on ADAPT, even when slower | The workload is in Baseline mode, which is the default for a new workload. Switch it to **Regression**. |
+| A slow run became part of the baseline | Nobody gave feedback, so it joined the control group. Use **Mark as Regression** on it. |
+| A known, intended change keeps failing runs | Mark the first run after the change as a changepoint. |
 
 **Related**
-- [Understand ADAPT results](../test-runs/understand-adapt.md)
-- [Concepts](../concepts.md)
+- [Tune ADAPT per metric](tune-adapt.md)
+- [Understand ADAPT verdicts](../test-runs/understand-adapt.md)
+- [Group series](series-grouping.md)

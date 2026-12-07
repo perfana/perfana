@@ -22,6 +22,18 @@ names no service reads (`DATABASE_*`, `CORS_ORIGINS`, `HYPERTABLE_SPACE_PARTITIO
 `NEXT_PUBLIC_USE_KEYCLOAK_AUTH` (false, not true). The configuration page lists the stale names
 under "Settings that do nothing".
 
+**Phase 3 is done.** New: Group series, Configure deep links, Map Dynatrace hosts and
+queries, Tune ADAPT per metric (card settings, Save as template, ADAPT templates, how a panel
+follows its template until hand-edited). Rewritten: Manage a system under test (was *Create*;
+adds environments, workloads, renaming and queued deletion), Connect Dynatrace, Configure
+ADAPT (control group, feedback, changepoints, no-baseline messages), Understand ADAPT verdicts
+(the real conclusion labels; "No change" and "Inconclusive" never existed). Found in the code
+and now documented: the first run of a workload switches the **whole workload** to Baseline
+mode, so ADAPT fails nothing until someone switches it to Regression; only a `regression`
+label fails a run, so a metric without a direction is informational. Product defects found
+along the way were queued as separate tasks (Dynatrace setup gaps, ADAPT settings form
+defaults, grouping-rule detach, deletion UI gaps).
+
 Not documented in detail on purpose: the Helm chart at `perfana/helm-charts` (its image tags,
 missing migration job, missing `ENCRYPTION_KEY` and Keycloak defaults do not match the current
 app); the install page only points at it with a checklist.
@@ -177,7 +189,7 @@ Phases are in priority order. Effort figures are rough writer-days, assuming the
 6. OpenShift and CSP/reverse-proxy notes.
 7. Move *Data retention* here. Add **Proxy settings**, **Log viewer**, **SUT export/import**.
 
-### Phase 3: Configure and tune (4–5 days)
+### Phase 3: Configure and tune (done 2026-12-07)
 
 1. Manage environments and workloads; delete a system.
 2. **Group series** (series grouping rules on a SUT and on a profile).

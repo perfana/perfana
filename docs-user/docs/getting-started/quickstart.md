@@ -58,7 +58,9 @@ A run reaches Perfana in two parts: **perfana-cli** tells the Perfana API that a
 2. Click it. While the test runs, the **Performance Analysis** card shows live figures.
 3. When the test ends, Perfana analyses the run. After a few minutes the run shows its result: SLO checks under **Service Level Objectives**, and regression verdicts under **Anomaly Detection**.
 
-Your first run has no earlier runs to compare against, so **Anomaly Detection** has nothing to judge yet. From the next run of the same system, environment and workload on, ADAPT compares each run with the ones before it. See [Understand ADAPT verdicts](../test-runs/understand-adapt.md).
+Your first run has no earlier runs to compare against, so **Anomaly Detection** has nothing to judge yet. From the next run of the same system, environment and workload on, ADAPT compares each run with the ones before it.
+
+A new workload starts in **Baseline** mode, in which ADAPT shows its results but never fails a run. Once you have a few good runs, switch the workload to **Regression** on the system's **ADAPT Settings** tab. See [Configure ADAPT](../configuration/adapt-settings.md).
 
 See [Read a test run](../test-runs/read-a-run.md) for a tour of the page.
 

@@ -72,11 +72,15 @@ nav:
       - Generate and share a report: test-runs/generate-report.md
   - Configuration:
       - configuration/index.md
-      - Create a system under test: configuration/create-system-under-test.md
+      - Manage a system under test: configuration/create-system-under-test.md
       - Define SLOs: configuration/define-slos.md
       - SLO types reference: configuration/slo-types.md
       - Create a profile: configuration/create-profile.md
       - Configure ADAPT: configuration/adapt-settings.md
+      - Tune ADAPT per metric: configuration/tune-adapt.md
+      - Group series: configuration/series-grouping.md
+      - Configure deep links: configuration/deep-links.md
+      - Map Dynatrace hosts and queries: configuration/dynatrace-mapping.md
       - Set up alert filters: configuration/alert-filters.md
       - Manage reporting templates: configuration/reporting-templates.md
       - Send notifications: configuration/notifications.md

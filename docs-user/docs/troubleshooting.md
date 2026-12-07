@@ -94,7 +94,7 @@ Two things are expected and are not a fault:
 
 **Cause:** A series grouping rule takes effect the next time a run's statistics are calculated, and **Re-evaluate** does not recalculate statistics. Until then the run has no grouped series to show or compare. On versions before 0.2.97.76 the Compare, Graphs and Trends pickers always listed the individual pods because of a bug.
 
-**What to do:** When you save a grouping rule from a run, keep **Recalculate this run and its baseline runs now** ticked. For a run already analysed, use the recalculate notice on its Anomaly Detection card. If grouped charts stay empty on a current version, the operator should look in the API log for `Series grouping unavailable`. See series grouping in [Create a profile](configuration/create-profile.md).
+**What to do:** When you save a grouping rule from a run, keep **Recalculate this run and its baseline runs now** ticked. For a run already analysed, use the recalculate notice on its Anomaly Detection card. If grouped charts stay empty on a current version, the operator should look in the API log for `Series grouping unavailable`. See [Group series](configuration/series-grouping.md).
 
 ## SLOs and ADAPT
 
@@ -107,13 +107,13 @@ Two things are expected and are not a fault:
 1. On the run's Anomaly Detection section, click **Recalculate baseline statistics (N runs)**.
 2. When those runs have finished recalculating, **Re-evaluate** this run.
 
-If instead everything reads Inconclusive because there are too few past runs, see [Understand ADAPT verdicts](test-runs/understand-adapt.md).
+For the other messages shown when ADAPT has no baseline, see [Configure ADAPT](configuration/adapt-settings.md#when-adapt-has-no-baseline).
 
 ### A series reads incomparable in Anomaly Detection
 
 **Cause:** ADAPT compares a series only when it has at least 2 data points on this run and, on average, on each baseline run. Below that, a verdict would be based on noise. It also reads incomparable when no baseline run has the series, for example after its name changed.
 
-**What to do:** If the series really has few points by nature, lower **Samples** in the panel's compare template, or the minimum sample count in the series' own compare settings. For a series that is new or was renamed, enter a value to compare against in its compare settings, or wait until enough new runs have it. Operators can change the default for the installation with `ADAPT_MIN_SAMPLE_COUNT`.
+**What to do:** If the series really has few points by nature, lower **Minimum samples** in an [ADAPT template](configuration/tune-adapt.md#adapt-templates) for the panel. For a series that is new or was renamed, enter a value under **Compare against** in its [ADAPT settings](configuration/tune-adapt.md), or wait until enough new runs have it. Operators can change the default for the installation with `ADAPT_MIN_SAMPLE_COUNT`.
 
 ### A change to a compare template does not reach a panel
 
