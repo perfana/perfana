@@ -397,8 +397,13 @@ export class TestRunsService {
     return this.mutationService.initTest(initDto, userId, roles, organizationId);
   }
 
-  async findByIds(ids: string[]): Promise<Array<{ id: string; deletionStatus?: string | null }>> {
-    return this.queryService.findByIds(ids);
+  /** 404 for a run the caller cannot see, 403 without `test-run:delete`; see the mutation service. */
+  async assertCanDeleteTestRuns(
+    ids: string[],
+    userId: string,
+    roles: string[],
+  ): Promise<Array<{ id: string; deletionStatus: string | null }>> {
+    return this.mutationService.assertCanDeleteTestRuns(ids, userId, roles);
   }
 
   async deleteTestRun(id: string, userId: string, roles: string[]): Promise<void> {

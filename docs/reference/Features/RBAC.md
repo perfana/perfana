@@ -207,7 +207,7 @@ The table below collapses 26 owned-resource entity classes into the user-facing 
 | **System Under Test** (SUT) | org-member (+ team rule) | org-member | org-member or owner | org-admin (or an API key) | `sut:manage`; delete and its preview need `sut:delete` (v0.2.97.137), because the delete cascades to every test run |
 | SUT environment | inherits SUT | inherits SUT | inherits SUT | inherits SUT | Lifecycle bound to SUT |
 | SUT workload | inherits SUT | inherits SUT | inherits SUT | inherits SUT | Lifecycle bound to SUT |
-| **Test run** | org-viewer (+ team rule) | (ingested via API key) | org-member | org-admin or owner | `test-run:{read,update,delete,annotate}` |
+| **Test run** | org-viewer (+ team rule) | (ingested via API key) | org-member | org-admin (or an API key) | `test-run:{read,update,annotate}`; delete and bulk delete need `test-run:delete`, checked before the deletion is queued (v0.2.97.136). There is no owner rule: runs are ingested by API keys, so a run's creator is almost never a person |
 | Test run event | inherits test run | org-member | org-member | org-admin or owner | |
 | Test run annotation | inherits test run | org-member | org-member | org-member | `test-run:annotate` |
 | **Profile** | member of the profile's organization (any role); 404 outside | org-admin in the named organization, or the first organization by id where the caller is org-admin | org-admin in the profile's organization | org-admin in the profile's organization | Enforced in `ProfilesService` with `isOrganizationAdmin`; `profile:manage` is not consulted; no owner rule (v0.2.97.57) |

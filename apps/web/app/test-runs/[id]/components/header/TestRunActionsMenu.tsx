@@ -18,6 +18,7 @@ import { MoreVert, Sync, PlaylistAddCheck, Delete as DeleteIcon, Flag, LayersCle
 import { useRouter } from 'next/navigation';
 import { authenticatedFetch } from '@/lib/api';
 import { TestRun } from '@/types/test-runs';
+import { RequiresPermission } from '@/components/auth/RequiresPermission';
 import { useJobProgress } from '@/hooks/useJobProgress';
 import { RefreshMissingDataDialog, RefreshSources } from '@/components/dialogs/RefreshSourcesDialog';
 import { AvailableSources, fetchAvailableSources, getTestRunScope } from '@/lib/refresh-sources';
@@ -268,7 +269,10 @@ export default function TestRunActionsMenu({
       });
 
       if (!response.ok) {
-        throw new Error('Failed to delete test run');
+        // 403 (not an org admin) and 404 carry a reason worth showing.
+        const body = await response.json().catch(() => null);
+        const message = body && typeof body.message === 'string' ? body.message : null;
+        throw new Error(message ?? 'Failed to delete test run');
       }
 
       onSuccess?.('Test run queued for deletion');
@@ -282,7 +286,7 @@ export default function TestRunActionsMenu({
       }
     } catch (err) {
       console.error('Failed to delete test run:', err);
-      onError?.('Failed to delete test run');
+      onError?.(err instanceof Error ? err.message : 'Failed to delete test run');
       setDeleteDialogOpen(false);
     } finally {
       setIsLoading(false);
@@ -413,10 +417,17 @@ export default function TestRunActionsMenu({
           </>
         )}
         <Divider />
-        <MenuItem onClick={handleDeleteClick} disabled={isLoading} sx={{ color: 'error.main' }}>
-          <DeleteIcon sx={{ mr: 1.5, fontSize: '1.2rem' }} />
-          Delete
-        </MenuItem>
+        {/* test-run:delete is org-admin only, the same bar as deleting the whole system. */}
+        <RequiresPermission
+          action="test-run:delete"
+          orgId={testRun.organizationId ?? testRun.organization_id}
+          disabledReason="Only an organization admin can delete a test run"
+        >
+          <MenuItem onClick={handleDeleteClick} disabled={isLoading} sx={{ color: 'error.main' }}>
+            <DeleteIcon sx={{ mr: 1.5, fontSize: '1.2rem' }} />
+            Delete
+          </MenuItem>
+        </RequiresPermission>
       </Menu>
 
       <Dialog open={deleteDialogOpen} onClose={handleDeleteCancel}>

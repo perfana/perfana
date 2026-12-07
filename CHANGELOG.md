@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.140] - 2026-12-07
+
+### Changed
+- **Only an organization admin can delete a test run.** Deleting runs now needs `test-run:delete`, which only organization admins (and Perfana administrators) hold, the same bar as deleting a whole system. Organization members can still edit, re-evaluate and annotate runs. API keys are unaffected. The **Delete** item in a run's actions menu and the **Delete** button in the test runs list's batch toolbar are greyed out for anyone else; in the batch toolbar you must be an admin of every selected run's organization.
+- **A refused delete answers 403 and changes nothing.** `DELETE /api/test-runs/:id` and `POST /api/test-runs/bulk-delete` used to queue the deletion with a 202 before any permission check, so a refused run read **queued**, then **failed**. They now check first: 403 without `test-run:delete`, 404 for a run that does not exist or that you cannot see, and in either case `deletion_status` is left alone and nothing is queued. A bulk delete is all-or-nothing: one refused run refuses the request. A missing run now answers 404 on both routes, where it was a 400.
+
+### Security
+- **A test run could be deleted by id from another organization.** Neither delete route checked anything beyond sign-in: the only permission check sat in a service method no route called, and the queued job reads the run outside any request, so row-level security never applies to it either. Any signed-in user, an org viewer included, could delete any run whose UUID they knew. Both routes now authorize every run before queuing it.
+
 ## [0.2.97.139] - 2026-12-07
 
 Fixes from the review of 0.2.97.138, which was merged before they were pushed.

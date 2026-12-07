@@ -29,7 +29,7 @@ Open a single test run and find your way around its tabs to understand how the t
    You can investigate the underlying system behaviour for the run.
 5. Open the **Reporting** tab to produce and compare outputs. It offers **Generate Report**, [Graphs](graphs.md), [Trends](trends.md) and [Compare](compare-runs.md).
    You can create a shareable report or compare this run against others.
-6. To act on the whole run, open the **Actions** menu in the header. It offers **Re-evaluate**, **Re-fetch**, **Mark as Changepoint** (or **Remove Changepoint**), **Disable Baseline Mode** (only for a run in baseline mode), and **Delete**. See [Re-evaluate or re-fetch a test run](reevaluate-and-refetch.md).
+6. To act on the whole run, open the **Actions** menu in the header. It offers **Re-evaluate**, **Re-fetch**, **Mark as Changepoint** (or **Remove Changepoint**), **Disable Baseline Mode** (only for a run in baseline mode), and **Delete**. **Delete** is available to organization admins only; for anyone else it is greyed out. See [Re-evaluate or re-fetch a test run](reevaluate-and-refetch.md).
    ![The run actions menu showing Re-evaluate, Re-fetch, Mark as Changepoint, and Delete](../assets/run-actions-menu.png)
    *Figure: the run actions menu.*
 
