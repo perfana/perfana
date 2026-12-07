@@ -224,6 +224,53 @@ export const getAccentColor = (comparisons: ConfigComparison[]): string => {
 };
 
 /**
+ * Accent colour when there is nothing to compare against: no baseline run picked, or the
+ * picked run recorded no configuration. Every row then reads "new" by construction, which
+ * says nothing about whether anything changed, so the card must not turn orange.
+ */
+export const NO_BASELINE_ACCENT = '#9e9e9e';
+
+/**
+ * Whether a comparison has a baseline at all. Without one `createConfigComparisons` marks
+ * every row "new", so counting those as changes reports the total as the change count.
+ */
+export const hasComparisonBaseline = (
+  selectedRelatedTestRun: string,
+  selectedConfigs: ConfigItem[],
+): boolean => Boolean(selectedRelatedTestRun) && selectedConfigs.length > 0;
+
+/**
+ * Rows the "ignored" badge counts: ignored keys that actually differ from the baseline.
+ * An ignored key whose value is unchanged is just unchanged, and is counted there.
+ */
+export const countIgnoredChanges = (comparisons: ConfigComparison[]): number =>
+  comparisons.filter(c => c.isExpected && c.status !== 'same').length;
+
+/**
+ * The system / environment / workload an ignore rule is saved under. The test run is the
+ * authority; the page URL is a fallback only, because a run opened from a link without
+ * those query parameters used to leave the Ignore toggle doing nothing at all.
+ * `system` is the system's NAME: the expected-config-changes endpoints look it up by name.
+ */
+export interface ConfigScope { system: string; environment: string; workload: string }
+
+export const resolveConfigScope = (
+  testRun: {
+    systems_under_test?: { name?: string } | null;
+    system_under_test?: { name?: string } | null;
+    test_environment?: string;
+    workload?: string;
+  } | null | undefined,
+  searchParams: { get(name: string): string | null } | null | undefined,
+): ConfigScope | null => {
+  const system = testRun?.systems_under_test?.name || testRun?.system_under_test?.name
+    || searchParams?.get('system') || '';
+  const environment = testRun?.test_environment || searchParams?.get('environment') || '';
+  const workload = testRun?.workload || searchParams?.get('workload') || '';
+  return system && environment && workload ? { system, environment, workload } : null;
+};
+
+/**
  * Count unexpected changes for KPI display
  */
 export const countUnexpectedChanges = (comparisons: ConfigComparison[]): number => {

@@ -12,7 +12,7 @@ import type Redis from 'ioredis';
 import { getLogger } from '../lib/utils/logger.js';
 import { OrchestrateReevaluateBatchJobSchema, type JobResult, type GapFillAction, type TestRunGapAnalysis, JOB_NAMES } from '../types/jobs.js';
 import { SIMPLE_QUEUES, getJobOptions } from '../config/simple-queues.js';
-import { getConfig } from '../config/environment.js';
+import { redisTarget } from '../config/environment.js';
 import { getDatabaseService } from '../common/database-accessor.js';
 import { getRedisPool } from '../config/redis-pool.js';
 import { JobLockService } from '../services/JobLockService.js';
@@ -140,12 +140,8 @@ export function assertStageSucceeded(stage: string, returnValue: unknown): void 
  * Create a simple queue instance (NO priority, NO rate limiting)
  */
 function createSimpleQueue(queueName: string): Queue {
-  const env = getConfig();
   const connection = new IORedis({
-    host: env.REDIS_HOST,
-    port: env.REDIS_PORT,
-    password: env.REDIS_PASSWORD || undefined,
-    db: env.REDIS_DB,
+    ...redisTarget(),
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
   });
@@ -160,12 +156,8 @@ function createSimpleQueue(queueName: string): Queue {
  * Create QueueEvents for job completion tracking
  */
 function createQueueEvents(queueName: string): QueueEvents {
-  const env = getConfig();
   const connection = new IORedis({
-    host: env.REDIS_HOST,
-    port: env.REDIS_PORT,
-    password: env.REDIS_PASSWORD || undefined,
-    db: env.REDIS_DB,
+    ...redisTarget(),
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
   });

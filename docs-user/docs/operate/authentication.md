@@ -37,7 +37,6 @@ Connect your company's identity provider in Keycloak: an OpenID Connect or SAML 
 |---|---|---|
 | API | `KEYCLOAK_URL` | Keycloak as the API reaches it, for example `http://keycloak:8080`. |
 | API | `KEYCLOAK_REALM` | `perfana-prod` |
-| API | `KEYCLOAK_CLIENT_ID` | `perfana-api`. Required, though its value is not used. |
 | Web | `NEXT_PUBLIC_USE_KEYCLOAK_AUTH` | `true`. Without it the sign-in page shows a form that cannot sign anyone in. |
 | Web | `NEXT_PUBLIC_KEYCLOAK_URL` | Keycloak as the browser reaches it, for example `https://sso.example.com`. |
 | Web | `NEXT_PUBLIC_KEYCLOAK_REALM` | `perfana-prod` |

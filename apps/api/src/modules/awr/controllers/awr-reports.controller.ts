@@ -67,7 +67,11 @@ import {
   ComparisonSummaryDto,
   AvailableBaselinesResponseDto,
 } from '../dto';
-import type { FileType } from '../entities/awr-report.entity';
+import {
+  AWR_TEXT_REPORT_MESSAGE,
+  hasTextReportExtension,
+  looksLikeHtml,
+} from '../utils/report-format';
 
 // Maximum file size: 50MB
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
@@ -176,14 +180,14 @@ export class AwrReportsController {
         fileType: {
           type: 'string',
           enum: ['html', 'text'],
-          description: 'File type (auto-detected if not provided)',
+          description: 'File type. Only html is accepted; text reports are refused with a 400.',
         },
       },
       required: ['file'],
     },
   })
   @ApiResponse({ status: 201, description: 'AWR report uploaded successfully', type: UploadAwrReportResponseDto })
-  @ApiResponse({ status: 400, description: 'Invalid file or request' })
+  @ApiResponse({ status: 400, description: 'Invalid file or request, or a text (non-HTML) AWR report' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async uploadReport(
     @Param('testRunId', ParseUUIDPipe) testRunId: string,
@@ -205,18 +209,26 @@ export class AwrReportsController {
       throw new BadRequestException('No file uploaded');
     }
 
-    this.logger.log(`Uploading AWR report for test run ${testRunId}: ${file.originalname}`);
+    // Only HTML reports can be parsed (there is no text-report parser), so refuse a
+    // text report here instead of storing it and failing the parse later.
+    const rawContent = file.buffer.toString('utf-8');
+    if (
+      dto.fileType === 'text' ||
+      hasTextReportExtension(file.originalname) ||
+      !looksLikeHtml(rawContent)
+    ) {
+      throw new BadRequestException(AWR_TEXT_REPORT_MESSAGE);
+    }
 
-    // Detect file type from extension or content-type
-    const fileType = this.detectFileType(file, dto.fileType);
+    this.logger.log(`Uploading AWR report for test run ${testRunId}: ${file.originalname}`);
 
     // Create report record
     const createOptions: CreateAwrReportOptions = {
       testRunId,
       fileName: file.originalname,
       fileSize: file.size,
-      fileType,
-      rawContent: file.buffer.toString('utf-8'),
+      fileType: 'html',
+      rawContent,
       uploadedBy: userId,
     };
 
@@ -242,7 +254,12 @@ export class AwrReportsController {
     example: '550e8400-e29b-41d4-a716-446655440000',
   })
   @ApiResponse({ status: 201, description: 'AWR report uploaded successfully', type: UploadAwrReportResponseDto })
-  @ApiResponse({ status: 400, description: 'Invalid URL or request' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Invalid URL or request, or a URL naming a text report (.txt/.text or fileType text). ' +
+      'A body fetched later that is not HTML fails parsing with the same message.',
+  })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async uploadReportByUrl(
     @Param('testRunId', ParseUUIDPipe) testRunId: string,
@@ -258,10 +275,14 @@ export class AwrReportsController {
       throw new UnauthorizedException('Access denied to this test run');
     }
 
+    // The body is fetched when the report is parsed, so only what the request says can be
+    // checked here; a non-HTML body is refused by the parser with the same message.
+    if (dto.fileType === 'text' || hasTextReportExtension(dto.url)) {
+      throw new BadRequestException(AWR_TEXT_REPORT_MESSAGE);
+    }
+
     this.logger.log(`Uploading AWR report by URL for test run ${testRunId}: ${dto.url}`);
 
-    // Detect file type from URL or provided value
-    const fileType: FileType = dto.fileType || this.detectFileTypeFromUrl(dto.url);
     const fileName = dto.fileName || this.extractFileNameFromUrl(dto.url);
 
     // Create report record with URL reference
@@ -269,7 +290,7 @@ export class AwrReportsController {
       testRunId,
       fileName,
       fileSize: 0, // Will be updated after fetching
-      fileType,
+      fileType: 'html',
       rawContentUrl: dto.url,
       uploadedBy: userId,
     };
@@ -434,6 +455,39 @@ export class AwrReportsController {
     }
     await this.awrReportsService.delete(reportId);
     return { message: 'AWR report deleted successfully' };
+  }
+
+  /**
+   * Re-parse an AWR report from its stored content
+   */
+  @Post('awr-reports/:reportId/reparse')
+  @ApiOperation({
+    summary: 'Re-parse AWR report',
+    description:
+      'Reset the report to pending and parse it again from its stored content (or by ' +
+      're-fetching its URL). Used by the Retry button after a failed parse.',
+  })
+  @ApiParam({
+    name: 'reportId',
+    description: 'AWR report UUID',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+  })
+  @ApiResponse({ status: 201, description: 'Re-parse queued', type: UploadAwrReportResponseDto })
+  @ApiResponse({ status: 400, description: 'The report content was not kept; upload it again' })
+  @ApiResponse({ status: 404, description: 'AWR report not found' })
+  @ApiResponse({ status: 409, description: 'The report is being parsed right now' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  async reparseReport(
+    @Param('reportId', ParseUUIDPipe) reportId: string,
+    @UserCtx() ctx: UserContext,
+  ): Promise<UploadAwrReportResponseDto> {
+    const hasAccess = await this.validateReportAccess(reportId, ctx);
+    if (!hasAccess) {
+      throw new UnauthorizedException('Access denied to this report');
+    }
+    const result = await this.awrReportsService.resetForReparse(reportId);
+    this.parseReportAsync(reportId);
+    return result;
   }
 
   // ==================== Analysis Endpoints ====================
@@ -693,34 +747,6 @@ export class AwrReportsController {
       throw new UnauthorizedException('User ID not found in request');
     }
     return userId;
-  }
-
-  /**
-   * Detect file type from file metadata or provided value
-   */
-  private detectFileType(file: Express.Multer.File, providedType?: string): FileType {
-    if (providedType === 'html' || providedType === 'text') {
-      return providedType;
-    }
-
-    const extension = file.originalname.toLowerCase().split('.').pop();
-    if (extension === 'txt' || extension === 'text') {
-      return 'text';
-    }
-
-    // Default to HTML
-    return 'html';
-  }
-
-  /**
-   * Detect file type from URL
-   */
-  private detectFileTypeFromUrl(url: string): FileType {
-    const lowerUrl = url.toLowerCase();
-    if (lowerUrl.endsWith('.txt') || lowerUrl.endsWith('.text')) {
-      return 'text';
-    }
-    return 'html';
   }
 
   /**

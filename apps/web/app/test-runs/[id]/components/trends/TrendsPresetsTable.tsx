@@ -19,6 +19,15 @@ import { TrendsPreset, PresetType } from '@/lib/trends-presets';
 
 export type { TrendsPreset } from '@/lib/trends-presets';
 
+/**
+ * Only the preset's owner may delete it — the rule `TrendsPresetsService.remove` enforces with a
+ * 403. A shared (global) preset is NOT deletable by everyone it is shared with: offering the
+ * button there only ended in "Failed to delete preset". Same rule as the Graphs and Compare tables.
+ */
+export function canDeleteTrendsPreset(preset: Pick<TrendsPreset, 'created_by'>, currentUserId?: string): boolean {
+  return !!currentUserId && preset.created_by === currentUserId;
+}
+
 interface TrendsPresetsTableProps {
   presets: TrendsPreset[];
   loading: boolean;
@@ -127,7 +136,7 @@ export default function TrendsPresetsTable({
                       <PlayArrow fontSize="small" />
                     </IconButton>
                   </Tooltip>
-                  {(preset.created_by === currentUserId || preset.is_global) && (
+                  {canDeleteTrendsPreset(preset, currentUserId) && (
                     <Tooltip title="Delete preset">
                       <IconButton
                         size="small"

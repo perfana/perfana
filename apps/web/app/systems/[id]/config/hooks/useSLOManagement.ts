@@ -35,7 +35,6 @@ interface UseSLOManagementReturn {
   handleDeleteSLO: (benchmark: Benchmark) => void;
   handleConfirmDeleteSLO: (systemId: string, environment: string, workload: string) => Promise<{ error?: string }>;
   handleBatchDeleteSLOs: (ids: string[], systemId: string, environment: string, workload: string) => Promise<void>;
-  handleViewSLO: (benchmark: Benchmark) => void;
   /** Clones the SLO into the same scope and returns the clone, or null on failure. */
   handleDuplicateSLO: (benchmark: Benchmark, systemId: string, environment: string, workload: string) => Promise<Benchmark | null>;
 
@@ -241,12 +240,6 @@ export function useSLOManagement(): UseSLOManagementReturn {
     }
   }, [fetchBenchmarks]);
 
-  // Handle view SLO
-  const handleViewSLO = useCallback((_benchmark: Benchmark) => {
-    // TODO: Implement View SLO details
-    alert('View SLO functionality is not yet implemented in the refactored version. Please use the original page for now.');
-  }, []);
-
   // Handle SLO tag toggle
   const handleSloTagToggle = useCallback((tag: string) => {
     setSelectedSloTags(prev =>
@@ -303,7 +296,6 @@ export function useSLOManagement(): UseSLOManagementReturn {
     handleDeleteSLO,
     handleConfirmDeleteSLO,
     handleBatchDeleteSLOs,
-    handleViewSLO,
     handleDuplicateSLO,
 
     // Filter actions

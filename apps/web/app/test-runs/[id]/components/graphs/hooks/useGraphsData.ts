@@ -54,6 +54,17 @@ interface UseGraphsDataProps {
   graphsExpanded: boolean;
 }
 
+/**
+ * The toast after an add. "with data" was said of every added series, including the ones
+ * whose fetch came back empty.
+ */
+export function addedSeriesMessage(added: number, withData: number): string {
+  const noun = (n: number) => (n === 1 ? 'metric' : 'metrics');
+  if (withData >= added) return `Added ${added} ${noun(added)} with data`;
+  if (withData === 0) return `Added ${added} ${noun(added)}; none has data for this run`;
+  return `Added ${added} ${noun(added)}; ${added - withData} without data for this run`;
+}
+
 export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
   // Dashboard state — the cascade (MetricSeriesCascade) holds the panel/series selection.
   const [dashboards, setDashboards] = useState<ApplicationDashboard[]>([]);
@@ -417,7 +428,7 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
     try {
       const fetched = await fetchSeriesBatch(filteredNewSeries, zoomRange);
       setSeriesData(prev => new Map([...prev, ...fetched]));
-      showToast(`Added ${filteredNewSeries.length} metric(s) with data`);
+      showToast(addedSeriesMessage(filteredNewSeries.length, fetched.filter(([, rows]) => rows.length > 0).length));
       return filteredNewSeries.length;
     } catch (error) {
       console.error('Error fetching series data:', error);

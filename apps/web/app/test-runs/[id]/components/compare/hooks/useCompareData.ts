@@ -38,6 +38,7 @@ import {
   fetchSamplerUrlMap,
   isRequestPanel,
 } from '@/lib/url-perf-panels';
+import { fetchPanelDirections, directionKeyOf } from '../utils/compare-direction';
 
 interface UseCompareDataProps {
   testRun: TestRun | null;
@@ -227,6 +228,17 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
         seriesGroups.get(key)!.metricNames.push(series.metricName);
       }
 
+      // Each panel's direction, so the table can tell a throughput drop from a response-time
+      // drop. Fetched alongside the statistics, not after them.
+      const directionsPromise = fetchPanelDirections(
+        {
+          systemUnderTestId: testRun.system_under_test_id,
+          testEnvironment: testRun.test_environment,
+          workload: testRun.workload,
+        },
+        addedSeries.map(s => ({ dashboardId: s.dashboardId, panelId: s.panelId })),
+      );
+
       const allCurrentMetrics: MetricStatistic[] = [];
       const allSelectedMetrics: MetricStatistic[] = [];
       const allComparisons: MetricComparison[] = [];
@@ -375,6 +387,13 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
             panelId: series.panelId,
             yAxesFormat: series.yAxesFormat,
           });
+        }
+      }
+
+      const directions = await directionsPromise;
+      for (const c of allComparisons) {
+        if (c.dashboardId != null && c.panelId != null) {
+          c.higherIsBetter = directions.get(directionKeyOf(c.dashboardId, c.panelId)) ?? null;
         }
       }
 

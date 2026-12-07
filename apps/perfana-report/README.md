@@ -55,6 +55,11 @@ The Perfana Report service is a specialized microservice that handles resource-i
 
 #### Optional
 
+- `REDIS_PASSWORD` - Redis password
+- `REDIS_DB` - Redis database index (default: 0)
+- `REDIS_URL` - Redis URL (`redis://` or `rediss://`); when set it overrides `REDIS_HOST` / `REDIS_PORT`, with `REDIS_PASSWORD` / `REDIS_DB` filling in what it omits. Same rule as the API and worker (`packages/shared/src/config/redis.ts`).
+- `DB_SSL` - `true` or `require` connect over TLS (default: `false`); `DB_SSL_REJECT_UNAUTHORIZED` and `DB_SSL_CA` as in the other services
+
 - `BROWSER_POOL_SIZE` - Number of browsers in pool (default: 3)
 - `PDF_TIMEOUT_MS` - PDF generation timeout in ms (default: 90000)
 - `QUEUE_CONCURRENCY` - Concurrent jobs to process (default: 2)

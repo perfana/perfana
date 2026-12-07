@@ -22,6 +22,14 @@ export interface CreateBenchmarkDto {
   description?: string;
   tags?: string[];
   configuration?: Partial<BenchmarkConfiguration>;
+  /**
+   * The three evaluation options the worker reads from their own columns (`average_all`,
+   * `validate_with_default_if_no_data[_value]`). Omitted, the same key inside `configuration`
+   * is used, which is where the web dialogs sent them before these fields existed.
+   */
+  averageAll?: boolean;
+  validateWithDefaultIfNoData?: boolean;
+  validateWithDefaultIfNoDataValue?: number | null;
 }
 
 /**
@@ -46,6 +54,14 @@ export interface UpdateBenchmarkDto {
   description?: string;
   tags?: string[];
   configuration?: Partial<BenchmarkConfiguration>;
+  /**
+   * The three evaluation options the worker reads from their own columns (`average_all`,
+   * `validate_with_default_if_no_data[_value]`). Omitted, the same key inside `configuration`
+   * is used, which is where the web dialogs sent them before these fields existed.
+   */
+  averageAll?: boolean;
+  validateWithDefaultIfNoData?: boolean;
+  validateWithDefaultIfNoDataValue?: number | null;
   enabled?: boolean;
   valid?: boolean;
 }

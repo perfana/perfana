@@ -23,6 +23,7 @@ function getUiTypeBadgeColor(uiType: string): 'blue' | 'purple' | 'green' {
 
 export function DistributedTracingCollapsedView({
   loading,
+  loadError,
   tracingServices,
   totalServiceNames,
   uiTypes,
@@ -32,7 +33,7 @@ export function DistributedTracingCollapsedView({
       {/* Primary KPI Display */}
       <Box sx={{ py: 1 }}>
         <KPIDisplay
-          value={loading ? '—' : (!tracingServices || tracingServices.length === 0) ? 0 : totalServiceNames}
+          value={loading || loadError ? '—' : (!tracingServices || tracingServices.length === 0) ? 0 : totalServiceNames}
           label="Services Configured"
           loading={loading}
           color={(!tracingServices || tracingServices.length === 0) ? 'neutral' : 'primary'}
@@ -48,7 +49,9 @@ export function DistributedTracingCollapsedView({
           justifyContent: 'center',
         }}
       >
-        {uiTypes.length > 0 ? (
+        {loadError ? (
+          <SoftBadge label="Failed to load" color="red" />
+        ) : uiTypes.length > 0 ? (
           <>
             {uiTypes.slice(0, 2).map((uiType) => (
               <SoftBadge

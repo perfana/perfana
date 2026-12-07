@@ -12,8 +12,8 @@ Set these before the first start. Everything else has a usable default.
 |---|---|---|
 | `DB_HOST`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME` | API, worker, grafana-sync, report, migration | The PostgreSQL connection. See [Database](database.md). |
 | `ENCRYPTION_KEY` | API, worker, grafana-sync | 64 hexadecimal characters. Encrypts stored credentials. Use the **same value** on all three. See [the warning below](#encryption-key). |
-| `REDIS_URL` (API, worker) and `REDIS_HOST` (all) | API, worker, report | The Redis address. |
-| `KEYCLOAK_URL`, `KEYCLOAK_REALM`, `KEYCLOAK_CLIENT_ID` | API | Keycloak as the API reaches it. See [Authentication](authentication.md). |
+| `REDIS_URL`, or `REDIS_HOST` and `REDIS_PORT` | API, worker, report | The Redis address. Set one form for every service. See [Redis](#redis). |
+| `KEYCLOAK_URL`, `KEYCLOAK_REALM` | API | Keycloak as the API reaches it. See [Authentication](authentication.md). |
 | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_KEYCLOAK_URL`, `NEXT_PUBLIC_KEYCLOAK_REALM`, `NEXT_PUBLIC_KEYCLOAK_CLIENT_ID`, `NEXT_PUBLIC_USE_KEYCLOAK_AUTH=true` | Web | The API and Keycloak as the browser reaches them. |
 | `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`, `APP_URL` | API | The address users open Perfana at. See [Reverse proxy](network.md#addresses-perfana-needs-to-know). |
 
@@ -28,7 +28,7 @@ openssl rand -hex 32
 !!! danger "Keep the key"
     Changing or losing the key makes every credential saved under the old one unreadable: each integration must then be re-entered. Store it with your other secrets and back it up. Never use the key from the demo setup.
 
-Without a usable key on the API, notification channels cannot be saved (the API answers 503). The worker and grafana-sync refuse to start without one.
+The worker and grafana-sync refuse to start without a valid key. The API starts without one and logs a warning, because most pages work without it; saving a notification channel (the API answers 503) or reading a stored credential then fails until the key is set. The API refuses to start when the key is set but is not 64 hexadecimal characters, so a typo is caught at deploy time.
 
 ## Shared settings
 
@@ -48,24 +48,23 @@ Read by the API, worker, grafana-sync, report service and migration runner.
 | `DB_SSL_CA` | none | A PEM CA certificate to check the server against. |
 | `DB_POOL_SIZE` | API `50`, worker `30` | Maximum connections in the service's main pool. Keep the total of all services under PostgreSQL's `max_connections`. |
 
+Every service and the migration runner handle `DB_SSL` the same way: `true` and `require` both connect over TLS and check the server certificate.
+
 !!! warning "Known limitations: database TLS"
-    - grafana-sync and the report service do not apply `DB_SSL` yet. They cannot connect to a PostgreSQL that only accepts TLS.
-    - The migration runner turns on TLS only for `DB_SSL=true`, not for `require`. Use `true`.
+    - Before v0.2.97.136, grafana-sync and the report service ignored `DB_SSL`, and the migration runner treated `DB_SSL=require` as no TLS. If your database refuses plain connections, upgrade all services together.
 
 ### Redis
 
-| Setting | Services | Default | Meaning |
-|---|---|---|---|
-| `REDIS_URL` | API, worker | `redis://localhost:6379` | Redis connection URL for job queues and rate limiting. Put a password in the URL: `redis://:password@redis:6379`. |
-| `REDIS_HOST` | API, worker, report | `127.0.0.1` (report: `localhost`) | Redis host. The API uses it for live updates. |
-| `REDIS_PORT` | API, worker, report | `6379` | Redis port. |
-| `REDIS_PASSWORD` | API, worker | none | Redis password for the connections that use `REDIS_HOST`. |
-| `REDIS_DB` | worker | `0` | Redis database number. |
+The API, the worker and the report service use Redis; grafana-sync does not. All three find it the same way:
+
+1. When `REDIS_URL` is set, it wins. The host, port, user and database come from it. When the URL holds no password, `REDIS_PASSWORD` is used, and when it names no database, `REDIS_DB` is used.
+2. Otherwise `REDIS_HOST` (default `127.0.0.1`), `REDIS_PORT` (default `6379`), `REDIS_PASSWORD` and `REDIS_DB` (default `0`).
+
+Set one form for every service. The API and the worker log which Redis they use at start-up, with the password masked; the worker's line also says whether it came from `REDIS_URL` or `REDIS_HOST`.
 
 !!! warning "Known limitations: Redis"
-    - The API needs Redis twice: `REDIS_URL` for queues and `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD` for live updates. Point both at the same Redis.
-    - The report service does not send `REDIS_PASSWORD` yet. It needs a Redis that accepts connections without a password.
-    - TLS to Redis (`rediss://`) is not supported on every connection. Keep Redis on a private network.
+    - A `rediss://` URL turns on TLS, and a user name in the URL is sent as the Redis ACL user, in every service. TLS uses the system's trusted certificates; there is no setting for a private CA yet.
+    - Before v0.2.97.136 the API's live updates used `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD` while its job queues used `REDIS_URL`, the worker's queues used `REDIS_HOST`/`REDIS_PORT` only, and the report service dropped `REDIS_PASSWORD`. If an env file sets both forms, `REDIS_URL` now wins everywhere: remove a stale `REDIS_URL` (older example files shipped `redis://localhost:6379`) or make it match `REDIS_HOST`.
 
 ### Outbound proxy
 
@@ -80,7 +79,7 @@ A proxy set in the UI takes priority. See [Proxy settings](proxy-settings.md).
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `LOG_LEVEL` | `info` | `error`, `warn`, `info` or `debug` on every service. The API also accepts `verbose`, but the worker refuses to start with it, so do not use `verbose` in a shared settings file. |
+| `LOG_LEVEL` | `info` | `error`, `warn`, `log`, `info`, `debug` or `verbose` on every service. The worker has no `verbose` or `log` level of its own: it logs `verbose` as `debug` and `log` as `info`. |
 
 ## API
 
@@ -88,16 +87,16 @@ A proxy set in the UI takes priority. See [Proxy settings](proxy-settings.md).
 |---|---|---|
 | `KEYCLOAK_URL` | Required | Keycloak's address as the API reaches it. |
 | `KEYCLOAK_REALM` | Required | The realm, for example `perfana-prod`. |
-| `KEYCLOAK_CLIENT_ID` | Required | Must be set, for example to `perfana-api`, but its value is not used. |
 | `KEYCLOAK_ACCEPTED_ISSUERS` | `<KEYCLOAK_URL>/realms/<realm>` | Comma-separated token issuers to accept. Set it when the browser reaches Keycloak at a different address than the API does. See [Authentication](authentication.md). |
 | `KEYCLOAK_ADMIN_CLIENT_ID` | `admin-cli` | Keycloak client the API uses to search users (when adding members to a team). |
 | `KEYCLOAK_ADMIN_CLIENT_SECRET` | none | Its secret. Without it, user search does not work. |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:4001` | Comma-separated browser addresses allowed to call the API and receive live updates. |
+| `CORS_ALLOWED_ORIGINS` | `FRONTEND_URL` | Comma-separated browser addresses allowed to call the API and receive live updates. Leave it unset to allow `FRONTEND_URL` only. |
 | `FRONTEND_URL` | `http://localhost:4001` | Address of the web app, used in notification links. |
 | `APP_URL` | `http://localhost:4000` | Address of the web app, used in report share links and in Confluence publishing. |
 | `API_BODY_LIMIT` | `10mb` | Largest JSON request body accepted. |
 | `SWAGGER_ENABLED` | off | Set to `true` to serve the API documentation at `/api/docs` in production. |
 | `NOTIFICATION_WEBHOOK_ALLOWED_HOSTS` | none | Hosts a Mattermost webhook may post to even though they resolve to a private address. Comma-separated; `*.example.com` is allowed. Without an entry, Mattermost must resolve to a public address. Slack and Teams ignore it. |
+| `JOB_PROGRESS_STALE_THRESHOLD_MS` | `300000` | How long a running analysis can go without reporting progress before the API stops showing it as active. |
 | `STALE_TIMEOUT_MINUTES` | `2` | Minutes without an update before a running test run is marked **Stale**. |
 | `SCHEMA_DRIFT_CHECK` | `warn` | Start-up check that the database has every column the API expects. `warn` logs missing columns, `strict` refuses to start, `off` skips it. See [Upgrade](upgrade.md). |
 | `THROTTLE_TTL`, `THROTTLE_LIMIT` | `60000`, `100` | Rate limit: requests allowed per window (window in milliseconds), per client. |
@@ -217,9 +216,14 @@ The optional MCP server lets AI agents query Perfana.
 
 ## Settings that do nothing
 
-Older guides and example files mention settings that no Perfana service reads. Remove them from your configuration to avoid confusion: `DATABASE_URL` and other `DATABASE_*` names (use `DB_*`), `CORS_ORIGIN` and `CORS_ORIGINS` (use `CORS_ALLOWED_ORIGINS`), `KEYCLOAK_ADMIN_USER` and `KEYCLOAK_ADMIN_PASSWORD` (use `KEYCLOAK_ADMIN_CLIENT_ID` and `_SECRET`), `PERFANA_URL` and `NEXT_PUBLIC_APP_URL` on the API (use `FRONTEND_URL`), `HYPERTABLE_SPACE_PARTITIONS`, `GRAFANA_URL`, `GRAFANA_API_KEY`, `DYNATRACE_URL`, `DYNATRACE_HOST`, and the `GRAFANA_MYSQL_*` and `GRAFANA_PG_*` settings. Grafana and Dynatrace connections are configured in the UI, not through environment variables.
+Nothing reads these settings. A deploy that still sets them starts normally; remove them to avoid confusion.
 
-**Related**
-- [Install Perfana](install.md)
-- [Database](database.md)
-- [Reverse proxy, TLS and OpenShift](network.md)
+| Service | Settings |
+|---|---|
+| API | `KEYCLOAK_CLIENT_ID`, `KEYCLOAK_CLIENT_SECRET`, `KEYCLOAK_POLICY_ENFORCEMENT`, `KEYCLOAK_TOKEN_VALIDATION`, `PERFANA_URL` and `NEXT_PUBLIC_APP_URL` (use `FRONTEND_URL`) |
+| Worker | `GRAFANA_CONCURRENCY`, `GRAFANA_BATCH_SIZE`, `QUEUE_CONCURRENCY`, `QUEUE_RETRY_LIMIT`, `QUEUE_RETRY_DELAY`, `METRICS_BATCH_SIZE`, `METRICS_DUAL_WRITE`, `DYNATRACE_HOST` |
+| grafana-sync | `GRAFANA_MAX_SERIES`, `GRAFANA_PROMETHEUS_QUERY_RANGE_DAYS`, `GRAFANA_USE_DB_DIRECT_ACCESS`, `GRAFANA_MYSQL_*`, `GRAFANA_PG_*`, `TESTRUN_SANITY_CHECKER_INTERVAL`, `SANITY_CHECKER_INTERVAL` |
+| Web | `CUSTOM_KEY`, `NEXT_PUBLIC_APP_URL` |
+| Any | `DATABASE_URL` and other `DATABASE_*` names (use `DB_*`), `CORS_ORIGIN` and `CORS_ORIGINS` (use `CORS_ALLOWED_ORIGINS`), `KEYCLOAK_ADMIN_USER` and `KEYCLOAK_ADMIN_PASSWORD` (use `KEYCLOAK_ADMIN_CLIENT_ID` and `_SECRET`), `HYPERTABLE_SPACE_PARTITIONS`, `GRAFANA_URL`, `GRAFANA_API_KEY`, `DYNATRACE_URL` |
+
+`QUEUE_CONCURRENCY` is still read by the report service, where it sets how many PDFs render at once. Grafana and Dynatrace connections are configured in the UI, not through environment variables.

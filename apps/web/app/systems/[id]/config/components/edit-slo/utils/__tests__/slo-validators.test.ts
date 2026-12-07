@@ -36,7 +36,6 @@ function makeFormData(overrides: Partial<SLOFormData> = {}): SLOFormData {
     requirementOperator: 'lt',
     requirementValue: '500',
     tags: [],
-    excludeRampUpTime: true,
     averageAll: false,
     matchPattern: '',
     // apps/web/tsconfig.json excludes **/*.test.ts, so nothing type-checks this
@@ -650,7 +649,7 @@ describe('adoptPanelUnit', () => {
 
   it('re-shows the default value scaled too', () => {
     const prev = makeFormData({ requirementValue: '0.9', validateWithDefaultIfNoDataValue: '0.5' });
-    const next = adoptPanelUnit(prev, 'percentunit', { ...record, configuration: { validateWithDefaultIfNoDataValue: 0.5 } });
+    const next = adoptPanelUnit(prev, 'percentunit', { ...record, validate_with_default_if_no_data_value: 0.5 });
     expect(next).toMatchObject({ thresholdUnit: 'percentunit', requirementValue: '90', validateWithDefaultIfNoDataValue: '50' });
   });
 

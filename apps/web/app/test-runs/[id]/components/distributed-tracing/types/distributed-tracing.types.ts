@@ -46,6 +46,8 @@ export interface ServiceNameItem {
  */
 export interface DistributedTracingCollapsedViewProps {
   loading: boolean;
+  /** Set when the tracing services could not be loaded. */
+  loadError?: string | null;
   tracingServices: TracingService[];
   totalServiceNames: number;
   uiTypes: string[];
@@ -91,6 +93,8 @@ export interface UseDistributedTracingDataReturn {
   // Loading states
   loading: boolean;
   error: string | null;
+  /** Set only when the tracing services failed to load (as opposed to none being configured). */
+  loadError: string | null;
   iframeLoading: boolean;
 
   // Tracing services
@@ -121,6 +125,8 @@ export interface UseDistributedTracingDataReturn {
   totalServiceNames: number;
   uiTypes: string[];
   isTracesDiffEnabled: boolean;
+  /** Traces Diff needs a Tempo backend; false for Jaeger and Elastic APM. */
+  isTracesDiffSupported: boolean;
 
   // Actions
   setError: (error: string | null) => void;
@@ -133,4 +139,5 @@ export interface UseDistributedTracingDataReturn {
   handleServiceNameTabChange: (event: React.SyntheticEvent, newValue: number) => void;
   handleViewModeTabChange: (event: React.SyntheticEvent, newValue: number) => void;
   handleOpenExternal: () => void;
+  reload: () => Promise<void>;
 }

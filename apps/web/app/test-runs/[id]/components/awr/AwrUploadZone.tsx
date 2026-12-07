@@ -11,7 +11,7 @@
  * - Drag & drop file upload
  * - File browser selection
  * - URL-based upload (optional)
- * - File validation (type, size)
+ * - File validation (type, size); text (.txt) reports are refused, as the API does
  * - Upload progress indication
  * - Error handling with snackbar notifications
  * - Accessible with keyboard navigation
@@ -39,6 +39,7 @@ import {
   IconButton,
   alpha,
 } from '@mui/material';
+import type { Theme } from '@mui/material/styles';
 import {
   CloudUpload as UploadIcon,
   InsertDriveFile as FileIcon,
@@ -286,29 +287,30 @@ export default function AwrUploadZone({
     }
   }, [urlInputVisible, handleClearUrl]);
 
-  // Determine border color based on state
-  const getBorderColor = (): string => {
+  // Border and background follow the theme, so the zone reads in dark mode too.
+  // alpha() is applied to opaque `.main` shades only: it REPLACES the alpha channel, so
+  // on an already-translucent token (action.hover, divider) it would paint a slab.
+  const getBorderColor = (theme: Theme): string => {
     if (uploadError || uploadByUrlError) {
-      return '#f44336'; // error
+      return theme.palette.error.main;
     }
     if (isDragActive) {
-      return '#1976d2'; // primary
+      return theme.palette.primary.main;
     }
     if (isAnyUploading) {
-      return '#ff9800'; // warning
+      return theme.palette.warning.main;
     }
-    return '#e0e0e0'; // default
+    return theme.palette.divider;
   };
 
-  // Determine background color based on state
-  const getBackgroundColor = (): string => {
+  const getBackgroundColor = (theme: Theme): string => {
     if (isDragActive) {
-      return alpha('#1976d2', 0.08);
+      return alpha(theme.palette.primary.main, 0.08);
     }
     if (isAnyUploading) {
-      return alpha('#ff9800', 0.04);
+      return alpha(theme.palette.warning.main, 0.04);
     }
-    return '#fafafa';
+    return theme.palette.action.hover;
   };
 
   // Compact mode renders minimal UI
@@ -371,25 +373,26 @@ export default function AwrUploadZone({
             handleBrowseClick();
           }
         }}
-        sx={{
-          border: `2px dashed ${getBorderColor()}`,
+        sx={(theme) => ({
+          border: `2px dashed ${getBorderColor(theme)}`,
           borderRadius: 2,
           p: 4,
           textAlign: 'center',
           cursor: disabled || isAnyUploading ? 'not-allowed' : 'pointer',
-          backgroundColor: getBackgroundColor(),
+          backgroundColor: getBackgroundColor(theme),
           transition: 'all 0.2s ease-in-out',
           opacity: disabled ? 0.6 : 1,
           '&:hover': {
-            borderColor: disabled || isAnyUploading ? undefined : '#1976d2',
-            backgroundColor: disabled || isAnyUploading ? undefined : alpha('#1976d2', 0.04),
+            borderColor: disabled || isAnyUploading ? undefined : theme.palette.primary.main,
+            backgroundColor:
+              disabled || isAnyUploading ? undefined : alpha(theme.palette.primary.main, 0.04),
           },
           '&:focus': {
             outline: 'none',
-            borderColor: '#1976d2',
-            boxShadow: `0 0 0 3px ${alpha('#1976d2', 0.2)}`,
+            borderColor: theme.palette.primary.main,
+            boxShadow: `0 0 0 3px ${alpha(theme.palette.primary.main, 0.2)}`,
           },
-        }}
+        })}
       >
         {/* Uploading state */}
         {isAnyUploading && (
@@ -457,7 +460,8 @@ export default function AwrUploadZone({
               </Link>
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ mt: 2, display: 'block' }}>
-              Accepted formats: HTML (.html, .htm) | Max size: {formatFileSize(MAX_AWR_FILE_SIZE)}
+              HTML reports only (.html, .htm); text reports are not supported | Max size:{' '}
+              {formatFileSize(MAX_AWR_FILE_SIZE)}
             </Typography>
           </Box>
         )}
@@ -533,14 +537,14 @@ export default function AwrUploadZone({
             mt: 2,
             p: 2,
             borderRadius: 1,
-            backgroundColor: alpha('#4caf50', 0.08),
-            border: `1px solid ${alpha('#4caf50', 0.3)}`,
+            backgroundColor: (theme) => alpha(theme.palette.success.main, 0.08),
+            border: (theme) => `1px solid ${alpha(theme.palette.success.main, 0.3)}`,
             display: 'flex',
             alignItems: 'center',
             gap: 1.5,
           }}
         >
-          <FileIcon sx={{ color: '#4caf50' }} />
+          <FileIcon sx={{ color: 'success.main' }} />
           <Box sx={{ flexGrow: 1 }}>
             <Typography variant="body2" sx={{ fontWeight: 500 }}>
               {selectedFile.name}
@@ -549,7 +553,7 @@ export default function AwrUploadZone({
               {formatFileSize(selectedFile.size)}
             </Typography>
           </Box>
-          <SuccessIcon sx={{ color: '#4caf50' }} />
+          <SuccessIcon sx={{ color: 'success.main' }} />
         </Box>
       )}
     </Box>

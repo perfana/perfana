@@ -272,10 +272,8 @@ export function HtmlReportViewerModal({
   const handleOpenInNewTab = useCallback(() => {
     if (shareId) {
       // Use frontend HTML view page for public access
-      const baseUrl = typeof window !== 'undefined'
-        ? window.location.origin
-        : process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:4000';
-      const htmlViewUrl = `${baseUrl}/reports/share/${shareId}`;
+      // A click handler only runs in the browser, so the origin is always known.
+      const htmlViewUrl = `${window.location.origin}/reports/share/${shareId}`;
       window.open(htmlViewUrl, '_blank');
     } else if (htmlContent) {
       // Create a blob URL for authenticated content

@@ -159,7 +159,9 @@ export default function TestRunDetailsPage() {
   const { testRun, loading, error, setTestRun, refreshTestRun, editingState, setEditingState } =
     useTestRunData({ testRunId, onLoadComplete: handleTestRunLoaded });
 
-  const { events } = useEventsData(testRunId);
+  // One fetch for the page: the Events card and the Graphs card's markers read the same list,
+  // so an event added or deleted in the card reaches both.
+  const { events, loading: eventsLoading, refetch: refetchEvents } = useEventsData(testRunId);
 
   const hasDeepLinks = useHasDeepLinks(
     testRun?.system_under_test_id || testRun?.systems_under_test?.id,
@@ -436,11 +438,11 @@ export default function TestRunDetailsPage() {
                   <DeepLinksCard testRun={testRun} expanded={expansionState.deepLinksExpanded} onExpand={() => { const wasCollapsed = !expansionState.deepLinksExpanded; toggleExpansion('deepLinksExpanded'); if (wasCollapsed) scrollToCard('deep-links-card-expanded'); }} />
                 </CardComments>
               )}
-              {events.length > 0 && (
-                <CardComments card="eventsExpanded" expanded={expansionState.eventsExpanded}>
-                  <EventsCard testRun={testRun} testRunId={testRunId} expanded={expansionState.eventsExpanded} onExpand={() => { const wasCollapsed = !expansionState.eventsExpanded; toggleExpansion('eventsExpanded'); if (wasCollapsed) scrollToCard('events-card-expanded'); }} showToast={showToast} />
-                </CardComments>
-              )}
+              {/* Always shown: "Add Event" lives inside this card, so hiding it until an event
+                  exists made the first event impossible to add from here. */}
+              <CardComments card="eventsExpanded" expanded={expansionState.eventsExpanded}>
+                <EventsCard testRun={testRun} events={events} loading={eventsLoading} onRefetch={refetchEvents} expanded={expansionState.eventsExpanded} onExpand={() => { const wasCollapsed = !expansionState.eventsExpanded; toggleExpansion('eventsExpanded'); if (wasCollapsed) scrollToCard('events-card-expanded'); }} showToast={showToast} />
+              </CardComments>
             </Box>
             </TabBody>
             </TabErrorBoundary>
@@ -463,7 +465,7 @@ export default function TestRunDetailsPage() {
               <CardComments card="splunkExpanded" expanded={expansionState.splunkExpanded}><SplunkCard testRun={testRun} expanded={expansionState.splunkExpanded} onExpand={() => { const wasCollapsed = !expansionState.splunkExpanded; toggleExpansion('splunkExpanded'); if (wasCollapsed) scrollToCard('splunk-card-expanded'); }} /></CardComments>
               <CardComments card="lokiExpanded" expanded={expansionState.lokiExpanded}><LokiCard testRun={testRun} expanded={expansionState.lokiExpanded} onExpand={() => { const wasCollapsed = !expansionState.lokiExpanded; toggleExpansion('lokiExpanded'); if (wasCollapsed) scrollToCard('loki-card-expanded'); }} /></CardComments>
               <CardComments card="awrExpanded" expanded={expansionState.awrExpanded}>
-                <AwrReportCard testRun={testRun} expanded={expansionState.awrExpanded} onExpand={() => { const wasCollapsed = !expansionState.awrExpanded; toggleExpansion('awrExpanded'); if (wasCollapsed) scrollToCard('awr-report-card-expanded'); }} />
+                <AwrReportCard testRun={testRun} showToast={showToast} expanded={expansionState.awrExpanded} onExpand={() => { const wasCollapsed = !expansionState.awrExpanded; toggleExpansion('awrExpanded'); if (wasCollapsed) scrollToCard('awr-report-card-expanded'); }} />
               </CardComments>
             </Box>
             </TabBody>

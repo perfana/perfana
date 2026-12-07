@@ -186,7 +186,9 @@ export class DataSanityCheckPipeline extends BasePipelineTypeORM {
         }
       }
 
-      // 3c. Zero/negative analysis window warning
+      // 3c. Analysis offsets that do not fit the run. Since v0.2.93.3 the whole run is
+      // analysed in that case (`analysisOffsetsFit`, packages/shared/src/database/run-window.ts),
+      // so this is a configuration warning, not a statement that nothing was analysed.
       if (testRun.startTime && testRun.endTime) {
         const durationSeconds =
           (new Date(testRun.endTime).getTime() - new Date(testRun.startTime).getTime()) / 1000;
@@ -194,8 +196,9 @@ export class DataSanityCheckPipeline extends BasePipelineTypeORM {
         const endOffset   = testRun.analysisEndOffset ?? 0;
         if (startOffset + endOffset >= durationSeconds) {
           warnings.push(
-            `Analysis window is zero or negative: start offset (${startOffset}s) + end offset (${endOffset}s) ` +
-            `>= total duration (${Math.round(durationSeconds)}s). No data will be included in analysis.`
+            `Analysis offsets do not fit the run: start offset (${startOffset}s) + end offset (${endOffset}s) ` +
+            `>= total duration (${Math.round(durationSeconds)}s). The whole run was analysed instead; ` +
+            `shorten the workload's analysis offsets to trim it.`
           );
         }
       }

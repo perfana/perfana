@@ -204,7 +204,7 @@ The table below collapses 26 owned-resource entity classes into the user-facing 
 | Organization member | org-member | org-admin | org-admin | org-admin | `org:manage-members` |
 | **Team** | org-member | org-admin | org-admin / team-admin | org-admin | `team-admin` can rename own team |
 | Team member | org-member (subject to team restriction) | org-admin / team-admin | org-admin / team-admin | org-admin / team-admin | `team:manage-members` |
-| **System Under Test** (SUT) | org-member (+ team rule) | org-member | org-member or owner | org-admin (or an API key) | `sut:manage`; delete and its preview need `sut:delete` (v0.2.97.134), because the delete cascades to every test run |
+| **System Under Test** (SUT) | org-member (+ team rule) | org-member | org-member or owner | org-admin (or an API key) | `sut:manage`; delete and its preview need `sut:delete` (v0.2.97.137), because the delete cascades to every test run |
 | SUT environment | inherits SUT | inherits SUT | inherits SUT | inherits SUT | Lifecycle bound to SUT |
 | SUT workload | inherits SUT | inherits SUT | inherits SUT | inherits SUT | Lifecycle bound to SUT |
 | **Test run** | org-viewer (+ team rule) | (ingested via API key) | org-member | org-admin or owner | `test-run:{read,update,delete,annotate}` |

@@ -4,6 +4,7 @@ import { Queue, Worker, Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { DataSource } from 'typeorm';
 import { DeleteSystemUnderTestHandler } from '../handlers/delete-system-under-test.handler';
+import { redisConnectionFromConfig } from '../../../config/redis.config';
 
 export interface SystemUnderTestDeletionJobData {
   id: string;
@@ -42,7 +43,7 @@ export class SystemUnderTestDeletionProcessor implements OnModuleInit, OnModuleD
   ) {}
 
   async onModuleInit(): Promise<void> {
-    const redisUrl = this.configService.get('REDIS_URL', 'redis://localhost:6379');
+    const redisUrl = redisConnectionFromConfig(this.configService).url;
     const isDevelopment = this.configService.get('NODE_ENV') === 'development';
 
     const options = {

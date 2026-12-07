@@ -63,6 +63,7 @@ export default function TrendsCard({
     trendsExpanded,
     addedSeries: trendsData.addedSeries,
     cursorIndex,
+    currentRunId: testRun?.test_run_id ?? testRunId,
   });
 
   const first = trendsData.addedSeries[0];
@@ -158,6 +159,7 @@ export default function TrendsCard({
                 timeRange={trendsData.timeRange}
                 onTimeRangeChange={trendsData.handleTimeRangeChange}
                 customTimeRange={trendsData.customTimeRange}
+                rangeEnd={testRun?.end_time ? trendsData.rangeAnchor() : null}
                 onCustomTimeRangeChange={trendsData.handleCustomTimeRangeChange}
                 evaluateType={trendsData.evaluateType}
                 onEvaluateTypeChange={trendsData.handleEvaluateTypeChange}

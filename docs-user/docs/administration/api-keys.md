@@ -43,5 +43,5 @@ Any user who may create a key can tick the option; it does not need a role you h
 
 **Related**
 - [Send your first test run](../test-runs/send-first-run.md)
-- [Comment on a test run](../test-runs/comments.md) — including comments written by AI agents
+- [Comments from AI agents](../test-runs/ai-agent-comments.md)
 - [Manage organizations](organizations.md)

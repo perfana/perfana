@@ -1,6 +1,7 @@
-// ponytail: pure port of apps/api/src/modules/reports/renderers/comparison-bands.ts
-// (bandColor/gatedDiffPercent) + REPORT_COLORS.dot palette. Keep in sync if the
-// report's band semantics change.
+// Started as a port of apps/api/src/modules/reports/renderers/comparison-bands.ts
+// (bandColor/gatedDiffPercent) + REPORT_COLORS.dot palette. `gatedDiffPercent` still
+// mirrors it; `bandOf` has since learned the metric's direction (see below), which the
+// report's `bandColor` has not (TODOS.md).
 
 import { toUnitScale } from '@/lib/units';
 
@@ -43,10 +44,31 @@ export function gatedDiffPercent(
   return diffPercent;
 }
 
-/** Band for a percentage diff. Any diff <= 0 is "good" (lower/faster is better). Inclusive boundaries. */
-export function bandOf(diffPercent: number | null | undefined, thresholds: DiffThresholds): Band {
+/**
+ * A metric's direction preference: `false` lower is better (response times, errors),
+ * `true` higher is better (throughput, Apdex), `null`/`undefined` unknown. Read from the
+ * series' `ds_compare_config` (`metricClassification.higherIsBetter`), the same field ADAPT
+ * judges with.
+ */
+export type HigherIsBetter = boolean | null | undefined;
+
+/**
+ * Band for a percentage diff. Inclusive boundaries.
+ *
+ * A change in the metric's good direction is "good" however large. A change in the bad
+ * direction is banded by magnitude. With no known direction the band is magnitude only, so
+ * the colour says "this moved a lot", never "this got better": treating every decrease as
+ * good called a throughput or hit-count collapse an improvement.
+ */
+export function bandOf(
+  diffPercent: number | null | undefined,
+  thresholds: DiffThresholds,
+  higherIsBetter?: HigherIsBetter,
+): Band {
   if (diffPercent == null) return 'neutral';
-  if (diffPercent <= 0) return 'good';
+  if (diffPercent === 0) return 'good';
+  if (higherIsBetter === false && diffPercent < 0) return 'good';
+  if (higherIsBetter === true && diffPercent > 0) return 'good';
   const abs = Math.abs(diffPercent);
   if (abs <= thresholds.good) return 'good';
   if (abs <= thresholds.warning) return 'warn';
@@ -58,11 +80,24 @@ export function rankOf(band: Band): 0 | 1 | 2 {
 }
 
 /** Worst band across a row's diffs (drives row accent + group summary counts). */
-export function worstBand(diffPercents: (number | null | undefined)[], thresholds: DiffThresholds): Band {
+export function worstBand(
+  diffPercents: (number | null | undefined)[],
+  thresholds: DiffThresholds,
+  higherIsBetter?: HigherIsBetter,
+): Band {
   let worst: Band = 'good';
   for (const d of diffPercents) {
-    const b = bandOf(d, thresholds);
+    const b = bandOf(d, thresholds, higherIsBetter);
     if (rankOf(b) > rankOf(worst)) worst = b;
   }
   return worst;
+}
+
+/** `metricClassification.higherIsBetter` out of a stored compare config, or null when it has none. */
+export function higherIsBetterOf(configData: unknown): boolean | null {
+  if (!configData || typeof configData !== 'object') return null;
+  const mc = (configData as { metricClassification?: unknown }).metricClassification;
+  if (!mc || typeof mc !== 'object') return null;
+  const v = (mc as { higherIsBetter?: unknown }).higherIsBetter;
+  return typeof v === 'boolean' ? v : null;
 }

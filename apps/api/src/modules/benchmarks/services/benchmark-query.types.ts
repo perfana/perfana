@@ -80,6 +80,10 @@ export interface Benchmark {
   min_apdex_score?: number;
   include_failed_requests: boolean;
   exclude_ramp_up_time: boolean;
+  /** The columns the worker evaluates with; `configuration` may hold stale copies on old rows. */
+  average_all: boolean;
+  validate_with_default_if_no_data: boolean;
+  validate_with_default_if_no_data_value: number | null;
   apdex_min_samples: number;
   // Aggregated SLO fields
   aggregate_metric?: string;

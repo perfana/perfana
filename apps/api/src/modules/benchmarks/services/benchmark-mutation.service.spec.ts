@@ -490,6 +490,135 @@ describe('BenchmarkMutationService', () => {
     });
   });
 
+  // The worker reads average_all / validate_with_default_if_no_data[_value] from their columns
+  // only. Before this, create() hard-coded them and update() never wrote them, so the dialog's
+  // options were saved into `configuration` and silently ignored for every system-page SLO.
+  describe('evaluation options reach the columns the worker reads', () => {
+    const base = {
+      systemUnderTestId: 'sut-1',
+      testEnvironment: 'production',
+      workload: 'loadTest',
+      evaluateType: 'avg',
+      requirementOperator: 'lt',
+      requirementValue: 500,
+    };
+    const createPayload = async (body: Record<string, unknown>) => {
+      const created = buildEntity({ id: 'bm-opts' });
+      benchmarkRepo.create.mockReturnValue(created);
+      benchmarkRepo.save.mockResolvedValue(created);
+      await service.create(userId, roles, { ...base, ...body } as never);
+      return (benchmarkRepo.create as jest.Mock).mock.calls[0][0];
+    };
+    const updateData = async (body: Record<string, unknown>, existing = buildEntity({ id: 'bm-opts-u' })) => {
+      queryService.findOne.mockResolvedValue(existing as never);
+      benchmarkRepo.findOne.mockResolvedValue(existing);
+      benchmarkRepo.update.mockResolvedValue({} as never);
+      await service.update(existing.id, userId, roles, body as never);
+      return (benchmarkRepo.update as jest.Mock).mock.calls[0][1];
+    };
+
+    it('create() writes the explicit fields into the columns and mirrors them into configuration', async () => {
+      const payload = await createPayload({
+        averageAll: true,
+        validateWithDefaultIfNoData: true,
+        validateWithDefaultIfNoDataValue: 0.25,
+      });
+      expect(payload).toMatchObject({
+        average_all: true,
+        validate_with_default_if_no_data: true,
+        validate_with_default_if_no_data_value: 0.25,
+      });
+      expect(payload.configuration).toMatchObject({
+        averageAll: true,
+        validateWithDefaultIfNoData: true,
+        validateWithDefaultIfNoDataValue: 0.25,
+      });
+    });
+
+    it('create() honours the keys a client still posts only inside configuration', async () => {
+      const payload = await createPayload({
+        configuration: { averageAll: true, validateWithDefaultIfNoData: true, validateWithDefaultIfNoDataValue: 3 },
+      });
+      expect(payload).toMatchObject({
+        average_all: true,
+        validate_with_default_if_no_data: true,
+        validate_with_default_if_no_data_value: 3,
+      });
+    });
+
+    it('create() lets an explicit field win over a contradicting configuration key', async () => {
+      const payload = await createPayload({ averageAll: false, configuration: { averageAll: true } });
+      expect(payload.average_all).toBe(false);
+      expect(payload.configuration.averageAll).toBe(false);
+    });
+
+    it('create() defaults both options off when nothing names them', async () => {
+      const payload = await createPayload({});
+      expect(payload).toMatchObject({ average_all: false, validate_with_default_if_no_data: false });
+    });
+
+    it('create() refuses "use default" with no default value, and a non-numeric value', async () => {
+      await expect(createPayload({ validateWithDefaultIfNoData: true })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        createPayload({ validateWithDefaultIfNoData: true, validateWithDefaultIfNoDataValue: 'abc' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(benchmarkRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('update() writes the columns from the explicit fields', async () => {
+      const data = await updateData({
+        averageAll: true,
+        validateWithDefaultIfNoData: true,
+        validateWithDefaultIfNoDataValue: 7,
+      });
+      expect(data).toMatchObject({
+        average_all: true,
+        validate_with_default_if_no_data: true,
+        validate_with_default_if_no_data_value: 7,
+      });
+      // The JSON is brought in line too, even with no configuration in the body.
+      expect(data.configuration).toMatchObject({ averageAll: true, validateWithDefaultIfNoData: true });
+    });
+
+    it('update() maps the keys the edit dialog used to send inside configuration', async () => {
+      const data = await updateData({
+        configuration: { averageAll: true, validateWithDefaultIfNoData: false, validateWithDefaultIfNoDataValue: null },
+      });
+      expect(data).toMatchObject({
+        average_all: true,
+        validate_with_default_if_no_data: false,
+        validate_with_default_if_no_data_value: null,
+      });
+    });
+
+    it('update() leaves the columns alone when the body names none of the options', async () => {
+      const data = await updateData({ requirementValue: 42 });
+      expect(data).not.toHaveProperty('average_all');
+      expect(data).not.toHaveProperty('validate_with_default_if_no_data');
+      expect(data).not.toHaveProperty('validate_with_default_if_no_data_value');
+    });
+
+    it('update() switching "use default" on keeps the stored value when the body sends none', async () => {
+      const existing = buildEntity({
+        id: 'bm-opts-v',
+        validate_with_default_if_no_data: false,
+        validate_with_default_if_no_data_value: 5,
+      });
+      const data = await updateData({ validateWithDefaultIfNoData: true }, existing);
+      expect(data.validate_with_default_if_no_data).toBe(true);
+      expect(data).not.toHaveProperty('validate_with_default_if_no_data_value');
+    });
+
+    it('update() refuses "use default" when neither the body nor the row has a value', async () => {
+      const existing = buildEntity({ id: 'bm-opts-w' });
+      queryService.findOne.mockResolvedValue(existing as never);
+      await expect(
+        service.update(existing.id, userId, roles, { validateWithDefaultIfNoData: true } as never),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(benchmarkRepo.update).not.toHaveBeenCalled();
+    });
+  });
+
   // #717: the web form posted "500ms"; Number() made it NaN and Postgres numeric stored it.
   describe('requirementValue must be finite', () => {
     const base = { systemUnderTestId: 'sut-1', testEnvironment: 'production', workload: 'loadTest', evaluateType: 'avg' };

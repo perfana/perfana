@@ -14,7 +14,8 @@ async function runMigrations() {
     username: process.env.DB_USERNAME || 'perfana',
     password: process.env.DB_PASSWORD || 'perfana',
     database: process.env.DB_NAME || 'perfana',
-    ssl: process.env.DB_SSL === 'true'
+    // 'true' and 'require' both enable TLS, as parseSslConfig in @perfana/shared/config does.
+    ssl: process.env.DB_SSL === 'true' || process.env.DB_SSL === 'require'
       ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false', ...(process.env.DB_SSL_CA ? { ca: process.env.DB_SSL_CA } : {}) }
       : false,
     entities: [],

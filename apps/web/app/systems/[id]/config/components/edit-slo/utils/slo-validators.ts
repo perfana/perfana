@@ -175,7 +175,7 @@ export function adoptPanelUnit(
   benchmark: {
     evaluate_type?: string;
     requirement_value?: number | string;
-    configuration?: { validateWithDefaultIfNoDataValue?: number | string | null } | null;
+    validate_with_default_if_no_data_value?: number | string | null;
   },
 ): SLOFormData {
   if (prev.thresholdUnit || !liveUnit || liveUnit === TREND_UNIT) return prev;
@@ -191,7 +191,7 @@ export function adoptPanelUnit(
   const requirementValue = rescale(prev.requirementValue, benchmark.requirement_value);
   const validateWithDefaultIfNoDataValue = rescale(
     prev.validateWithDefaultIfNoDataValue,
-    benchmark.configuration?.validateWithDefaultIfNoDataValue ?? undefined,
+    benchmark.validate_with_default_if_no_data_value ?? undefined,
   );
   if (requirementValue === null || validateWithDefaultIfNoDataValue === null) return prev;
   return { ...prev, thresholdUnit: liveUnit, requirementValue, validateWithDefaultIfNoDataValue };

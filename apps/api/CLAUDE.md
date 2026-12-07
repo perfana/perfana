@@ -1824,7 +1824,7 @@ Three things that matter:
   does not reach the systems list on its own — which is how the badge would quietly stop
   rendering.
 
-**Who may delete is `sut:delete`, org-admins only** (v0.2.97.134). Before that the route ran only
+**Who may delete is `sut:delete`, org-admins only** (v0.2.97.137). Before that the route ran only
 `findOne`'s visibility check, so every org-member and org-viewer who could see a system could wipe
 its whole test-run history. `SystemsUnderTestService.findOneForDelete` gates both `DELETE :id` and
 `GET :id/delete-preview`: visibility first (404, so a 403 never confirms an id), then the
@@ -1834,7 +1834,7 @@ on `test-run:update` and so open to org-members — `test-run:delete` exists but
 
 `remove` is idempotent: a system already `queued` or `deleting` returns 202 without enqueuing
 again, and a `failed` one is deliberately re-queueable. `DELETE /test-runs/:id` and
-`/test-runs/bulk-delete` follow the same rule since v0.2.97.134 (`isDeletionInFlight`); before it
+`/test-runs/bulk-delete` follow the same rule since v0.2.97.137 (`isDeletionInFlight`); before it
 they treated `failed` as in flight and a failed run could never be retried. Both queues use
 `removeOnFail: true` for that reason, and `TestRunDeletionProcessor.addJob` also removes a stale
 failed job left by a deploy that still retained them. `systems-under-test.controller.spec.ts`

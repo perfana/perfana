@@ -64,11 +64,23 @@ nav:
       - Set the analysis window: test-runs/analysis-window.md
       - Re-evaluate or re-fetch a run: test-runs/reevaluate-and-refetch.md
       - Why a run shows Data Issues: test-runs/data-issues.md
-      - Comment on a test run: test-runs/comments.md
+      - Configuration, dashboards, events and deep links: test-runs/results-cards.md
       - Check SLO results: test-runs/slo-check-results.md
       - Understand ADAPT verdicts: test-runs/understand-adapt.md
+      - Graphs: test-runs/graphs.md
+      - Trends: test-runs/trends.md
       - Compare test runs: test-runs/compare-runs.md
-      - Investigate root cause: test-runs/root-cause-analysis.md
+      - Investigate root cause:
+          - test-runs/root-cause-analysis.md
+          - The Dynatrace card: test-runs/dynatrace-card.md
+          - The Distributed Tracing card: test-runs/tracing-card.md
+          - The Pyroscope card: test-runs/pyroscope-card.md
+          - Upload an Oracle AWR report: test-runs/awr-reports.md
+      - Comments:
+          - Comment on a test run: test-runs/comments.md
+          - Write an investigation: test-runs/investigations.md
+          - Mark a chart: test-runs/chart-markers.md
+          - Comments from AI agents: test-runs/ai-agent-comments.md
       - Generate and share a report: test-runs/generate-report.md
   - Configuration:
       - configuration/index.md

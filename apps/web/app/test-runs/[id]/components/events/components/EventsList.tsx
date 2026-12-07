@@ -40,6 +40,23 @@ interface EventsListProps {
   showToast: (message: string) => void;
 }
 
+/**
+ * The Grafana page an alert event links to, or null. Legacy Grafana alerts carry a panel or
+ * rule URL; Grafana unified alerting posts in the Alertmanager format, so those events have
+ * source `alertmanager` and carry `panelUrl` / `dashboardUrl`. A plain Prometheus
+ * Alertmanager alert carries only `generatorUrl` (a Prometheus expression page), which is not
+ * a Grafana link and is not offered.
+ */
+export function getAlertLink(event: PerfanaEvent): string | null {
+  const meta = event.alertMetadata;
+  if (!meta) return null;
+  const pick = (...urls: Array<string | undefined>) =>
+    urls.find((u) => typeof u === 'string' && /^https?:\/\//i.test(u)) ?? null;
+  if (event.source === 'grafana') return pick(meta.panelUrl, meta.ruleUrl);
+  if (event.source === 'alertmanager') return pick(meta.panelUrl, meta.dashboardUrl);
+  return null;
+}
+
 export default function EventsList({ events, onRefetch, showToast }: EventsListProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [eventToDelete, setEventToDelete] = useState<PerfanaEvent | null>(null);
@@ -69,14 +86,6 @@ export default function EventsList({ events, onRefetch, showToast }: EventsListP
     }
   };
 
-  const getAlertLink = (event: PerfanaEvent): string | null => {
-    // Only Grafana alerts have viewable panel/rule URLs.
-    // Alertmanager/Prometheus alerts don't carry dashboard URLs.
-    if (event.source !== 'grafana' || !event.alertMetadata) return null;
-    return (event.alertMetadata.panelUrl as string)
-      || (event.alertMetadata.ruleUrl as string)
-      || null;
-  };
 
   if (events.length === 0) {
     return (
