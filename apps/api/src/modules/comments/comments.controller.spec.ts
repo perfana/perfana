@@ -20,6 +20,7 @@ describe('CommentsController', () => {
     create: jest.fn(),
     update: jest.fn(),
     replaceSteps: jest.fn(),
+    appendStep: jest.fn(),
     remove: jest.fn(),
     markSeen: jest.fn(),
   };
@@ -132,7 +133,7 @@ describe('CommentsController', () => {
     await controller.updateStory('s', { summary: 'why' }, agentKey);
     expect(stories.update).toHaveBeenCalledWith('s', { summary: 'why' }, agent);
     await controller.replaceStorySteps('s', { steps: [{ commentId: 'c1' }] }, agentKey);
-    expect(stories.replaceSteps).toHaveBeenCalledWith('s', [{ commentId: 'c1' }], agent);
+    expect(stories.replaceSteps).toHaveBeenCalledWith('s', [{ commentId: 'c1' }], agent, undefined);
   });
 
   it('refuses a story delete from a comments:write key with 403', async () => {
@@ -163,6 +164,19 @@ describe('CommentsController', () => {
   it('hands the step list of a PUT through as the ordered array', async () => {
     const steps = [{ commentId: 'c2' }, { commentId: 'c1', note: 'then' }];
     await controller.replaceStorySteps('s', { steps }, person);
-    expect(stories.replaceSteps).toHaveBeenCalledWith('s', steps, { userId: 'sub-1', displayName: 'Ada', orgIds: ['org-a'] });
+    expect(stories.replaceSteps).toHaveBeenCalledWith('s', steps, { userId: 'sub-1', displayName: 'Ada', orgIds: ['org-a'] }, undefined);
+  });
+
+  it('passes expectedUpdatedAt of a PUT to the service', async () => {
+    const steps = [{ commentId: 'c1' }];
+    await controller.replaceStorySteps('s', { steps, expectedUpdatedAt: '2026-11-20T10:00:00.000Z' }, person);
+    expect(stories.replaceSteps).toHaveBeenCalledWith('s', steps, expect.objectContaining({ userId: 'sub-1' }), '2026-11-20T10:00:00.000Z');
+  });
+
+  it('appends a step through POST stories/:id/steps, for a person and a comments:write key', async () => {
+    await controller.appendStoryStep('s', { commentId: 'c1' }, person);
+    expect(stories.appendStep).toHaveBeenCalledWith('s', { commentId: 'c1' }, { userId: 'sub-1', displayName: 'Ada', orgIds: ['org-a'] });
+    await controller.appendStoryStep('s', { commentId: 'c2' }, agentKey);
+    expect(stories.appendStep).toHaveBeenLastCalledWith('s', { commentId: 'c2' }, { userId: 'api-key:456', displayName: 'Claude analysis agent', orgIds: ['org-a'], authorKind: 'agent' });
   });
 });

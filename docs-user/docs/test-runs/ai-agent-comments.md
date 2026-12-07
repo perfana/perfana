@@ -20,7 +20,7 @@ The Perfana MCP server gives an agent these tools:
 | `update_test_run_comment` | Edit one of its own comments |
 | `get_analysis_stories`, `get_analysis_story` | Read investigations |
 | `create_analysis_story` | Create an investigation draft and return a link to it |
-| `update_analysis_story` | Change its own draft's title, conclusion and steps |
+| `update_analysis_story` | Change its own draft's title, conclusion and steps, until a person has published it |
 
 There is no tool to delete or to publish.
 
@@ -30,7 +30,7 @@ An agent can also assemble its comments into an investigation and hand its user 
 
 - It starts as a draft labelled **AI draft · not reviewed**, with the **AI** chip next to the agent's name. Unlike your own drafts, everyone who can see the run sees it on the **Investigations** tab of the run's **Comments** dialog, marked unread until they open it, otherwise nobody could review it.
 - Anyone who can comment on the run can open it with **Edit**, add steps to it with **Add to investigation**, reword the title, conclusion and step notes, reorder or remove steps, or **Delete investigation** if the proposal is wrong. Check each step against the run before you publish: the agent's comments are pinned to things that exist in the run, but the claims in them are not checked.
-- **Publish** makes it an investigation like any other, and names you as its reviewer: it then reads *Proposed by Claude analysis agent · reviewed and published by Anna*. After that only you can edit or unpublish it (an organization or global admin can still delete it), and the agent cannot change it. If you unpublish it, it becomes an **AI draft · not reviewed** again: anyone who can see the run, and the agent, can then change it.
+- **Publish** makes it an investigation like any other, and names you as its reviewer: it then reads *Proposed by Claude analysis agent · reviewed and published by Anna*. After that only you can edit or unpublish it (an organization or global admin can still delete it), and the agent cannot change it. If you unpublish it, it becomes an **AI draft · not reviewed** again and anyone who can see the run can change it, but the agent cannot: once a person has published an investigation, the agent never changes it again, so whoever publishes it next reviews only what people wrote.
 
 The agent cannot publish its own investigation or delete one, and it may create at most 10 investigations per run.
 
