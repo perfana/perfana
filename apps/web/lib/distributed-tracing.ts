@@ -149,8 +149,14 @@ export function generateTempoUrl(params: TracingUrlParams): string {
   // Build Grafana dashboard query parameters (legacy format)
   const queryParams = new URLSearchParams();
 
-  // Grafana org ID (default to 1)
-  queryParams.append('orgId', '1');
+  // Grafana org ID: the one the configured Tempo dashboard URL names, else 1. A tracing
+  // instance has no org column of its own, so its URL is where an operator states it
+  // (`https://grafana/d/abc/traces?orgId=3`). It used to be overwritten with 1 unconditionally,
+  // and any query the URL already carried was mangled by a second '?'.
+  const [baseUrl, existingQuery = ''] = tracingService.tracingInstance.tracingUrl.split('?');
+  const existing = new URLSearchParams(existingQuery);
+  existing.forEach((value, key) => { if (key !== 'orgId') queryParams.append(key, value); });
+  queryParams.append('orgId', existing.get('orgId')?.trim() || '1');
 
   // Time range
   queryParams.append('from', startMs.toString());
@@ -183,8 +189,7 @@ export function generateTempoUrl(params: TracingUrlParams): string {
   queryParams.append('kiosk', '');
 
   // Construct full URL (no /explore path - direct to Grafana dashboard)
-  const baseUrl = tracingService.tracingInstance.tracingUrl.replace(/\/$/, ''); // Remove trailing slash
-  return `${baseUrl}?${queryParams.toString()}`;
+  return `${baseUrl!.replace(/\/$/, '')}?${queryParams.toString()}`;
 }
 
 /**

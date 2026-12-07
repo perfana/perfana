@@ -63,9 +63,10 @@ export function DashboardsCollapsedView({
               }}
             />
           ))
-        ) : (
+        ) : dashboardsLoading ? null : (
+          // Dashboards load on their own; there is nothing to click to load them.
           <SoftBadge
-            label={dashboards.length === 0 ? "Click to load" : "No tags"}
+            label={dashboards.length === 0 ? 'No dashboards configured' : 'No tags'}
             color="neutral"
           />
         )}

@@ -16,6 +16,9 @@ import {
   createConfigComparisons,
   filterComparisons,
   getAccentColor,
+  hasComparisonBaseline,
+  NO_BASELINE_ACCENT,
+  resolveConfigScope,
 } from '../utils/comparison-formatters';
 
 export function useConfigComparison({
@@ -57,18 +60,26 @@ export function useConfigComparison({
   const testRunConfigsAttempted = useRef(false);
   const selectedTestRunConfigsAttempted = useRef<Record<string, boolean>>({});
 
+  // The run's own system / environment / workload, the URL only as a fallback. Keyed on the
+  // primitives so a fresh testRun object does not re-create every callback below.
+  const scopeSystem = testRun?.systems_under_test?.name || testRun?.system_under_test?.name;
+  const scope = resolveConfigScope(
+    { systems_under_test: { name: scopeSystem }, test_environment: testRun?.test_environment, workload: testRun?.workload },
+    searchParams,
+  );
+  const scopeKey = scope ? `${scope.system}\u0000${scope.environment}\u0000${scope.workload}` : '';
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const getScope = useCallback(() => scope, [scopeKey]);
+
   // Build URL with query parameters
   const buildUrlWithParams = useCallback((baseUrl: string): string => {
-    const system = searchParams.get('system');
-    const environment = searchParams.get('environment');
-    const workload = searchParams.get('workload');
-
-    if (system && environment && workload) {
-      const queryParams = new URLSearchParams({ system, environment, workload });
+    const s = getScope();
+    if (s) {
+      const queryParams = new URLSearchParams({ system: s.system, environment: s.environment, workload: s.workload });
       return `${baseUrl}?${queryParams.toString()}`;
     }
     return baseUrl;
-  }, [searchParams]);
+  }, [getScope]);
 
   // Load test run configurations
   const loadTestRunConfigs = useCallback(async (targetTestRunId: string) => {
@@ -220,17 +231,14 @@ export function useConfigComparison({
     try {
       setExpectedChangesLoading(true);
 
-      const system = searchParams.get('system');
-      const environment = searchParams.get('environment');
-      const workload = searchParams.get('workload');
-
-      if (!system || !environment || !workload) {
+      const s = getScope();
+      if (!s) {
         setExpectedConfigChanges([]);
         setExpectedChangesLoaded(true);
         return;
       }
 
-      const queryParams = new URLSearchParams({ system, environment, workload });
+      const queryParams = new URLSearchParams({ system: s.system, environment: s.environment, workload: s.workload });
       const response = await authenticatedFetch(
         `/test-runs/expected-config-changes?${queryParams.toString()}`
       );
@@ -262,18 +270,18 @@ export function useConfigComparison({
     } finally {
       setExpectedChangesLoading(false);
     }
-  }, [searchParams]);
+  }, [getScope]);
 
   // Toggle expected configuration change
   const toggleExpectedConfigChange = useCallback(async (configKey: string, isCurrentlyExpected: boolean) => {
     try {
-      const system = searchParams.get('system');
-      const environment = searchParams.get('environment');
-      const workload = searchParams.get('workload');
-
-      if (!system || !environment || !workload) {
+      const s = getScope();
+      if (!s) {
+        // Only reachable before the test run has loaded. Say so rather than doing nothing.
+        showToast('Cannot change ignored keys: the test run has not loaded its system, environment and workload');
         return;
       }
+      const { system, environment, workload } = s;
 
       if (isCurrentlyExpected) {
         // Remove from expected changes
@@ -342,7 +350,7 @@ export function useConfigComparison({
       console.error('Failed to toggle expected config change:', err);
       showToast('Failed to update ignore status');
     }
-  }, [searchParams, statusFilters, showToast, loadExpectedConfigChanges]);
+  }, [getScope, statusFilters, showToast, loadExpectedConfigChanges]);
 
   // Handle related test run selection change
   const handleRelatedTestRunChange = useCallback((selectedTestRunId: string) => {
@@ -424,8 +432,10 @@ export function useConfigComparison({
     keyFilter
   );
 
-  // Compute accent color
-  const accentColor = getAccentColor(configComparisons);
+  // Compute accent color. Without a baseline every row is "new" by construction, which is
+  // not a change, so the card stays neutral rather than orange.
+  const hasBaseline = hasComparisonBaseline(selectedRelatedTestRun, selectedTestRunConfigs);
+  const accentColor = hasBaseline ? getAccentColor(configComparisons) : NO_BASELINE_ACCENT;
 
   return {
     // Configuration data
@@ -457,6 +467,7 @@ export function useConfigComparison({
     filteredComparisons,
     comparisonReady,
     accentColor,
+    hasBaseline,
 
     // Loading functions
     loadTestRunConfigs,

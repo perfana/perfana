@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Event, SystemUnderTest, ApplicationDashboard, GrafanaInstance, TestRun } from '../../entities';
@@ -63,11 +63,18 @@ export class EventsService {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(testRunId);
     const testRun = await this.eventRepo.manager.getRepository(TestRun).findOne({
       where: isUuid ? { id: testRunId } : { testRunId },
-      select: ['id', 'systemUnderTestId', 'testEnvironment', 'startTime', 'endTime'],
+      select: ['id', 'systemUnderTestId', 'testEnvironment', 'workload', 'startTime', 'endTime'],
     });
 
     if (!testRun) {
       throw new NotFoundException(`Test run ${testRunId} not found`);
+    }
+
+    // A run that has not started has no window to place events in. Without this guard the
+    // time predicate below was simply skipped, and such a run listed every event ever recorded
+    // for its system and environment.
+    if (!testRun.startTime) {
+      return [];
     }
 
     const orgIds = await withOrgFilter(userId, roles, this.authzService);
@@ -79,14 +86,20 @@ export class EventsService {
       .andWhere('e.test_environment = :env', { env: testRun.testEnvironment })
       .orderBy('e.timestamp', 'ASC');
 
-    // Time window: startTime - 120s to endTime + 120s (or now if no endTime)
-    if (testRun.startTime) {
-      const from = new Date(new Date(testRun.startTime).getTime() - 120_000);
-      const to = testRun.endTime
-        ? new Date(new Date(testRun.endTime).getTime() + 120_000)
-        : new Date();
-      qb.andWhere('e.timestamp BETWEEN :from AND :to', { from, to });
+    // Workload: an event that names one belongs to that workload's runs only; an event with
+    // no workload (a deploy posted by CI for the whole environment, or one created before the
+    // dialog sent it) applies to every workload. Without this, two workloads running at once
+    // on the same system and environment saw each other's events.
+    if (testRun.workload) {
+      qb.andWhere('(e.workload IS NULL OR e.workload = :workload)', { workload: testRun.workload });
     }
+
+    // Time window: startTime - 120s to endTime + 120s (or now if no endTime)
+    const from = new Date(new Date(testRun.startTime).getTime() - 120_000);
+    const to = testRun.endTime
+      ? new Date(new Date(testRun.endTime).getTime() + 120_000)
+      : new Date();
+    qb.andWhere('e.timestamp BETWEEN :from AND :to', { from, to });
 
     // Filter out auto-generated test start/end events
     qb.andWhere("e.title NOT IN ('Test start', 'Test end')");
@@ -178,10 +191,39 @@ export class EventsService {
     return this.eventRepo.findOne({ where: { id: saved.id }, relations: ['systemUnderTest'] }) as Promise<Event>;
   }
 
+  /**
+   * Editing or deleting an event needs more than reading it: its creator, an admin of its team
+   * or organization, or a global admin (`canModifyResource`). Until v0.2.97.134 any member of
+   * the organization could delete any event, including another user's notes and the alert
+   * events the webhook records. Alert events are created by `system:alerts`, so only an
+   * admin can remove those.
+   */
+  private async assertCanModify(event: Event, userId: string, roles: string[], action: string): Promise<void> {
+    const result = await this.authzService.canModifyResource(userId, roles, {
+      organization_id: event.organizationId,
+      team_id: event.teamId,
+      created_by: event.createdBy ?? '',
+    } as OwnedResource);
+    if (!result.allowed) {
+      throw new ForbiddenException(
+        `Only the event's creator or an organization or team admin can ${action} this event`,
+      );
+    }
+  }
+
   async update(id: string, dto: UpdateEventDto, userId: string, roles: string[]): Promise<Event> {
     const event = await this.findOne(id, userId, roles);
+    await this.assertCanModify(event, userId, roles, 'edit');
 
-    const timestampChanged = dto.timestamp && new Date(dto.timestamp).getTime() !== event.timestamp.getTime();
+    // The annotation carries the timestamp, the tags and the text (title + description), so a
+    // change to any of them has to reach Grafana. Only a timestamp change used to.
+    const sameTags = (a?: string[], b?: string[]) =>
+      JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+    const annotationChanged =
+      (dto.timestamp !== undefined && new Date(dto.timestamp).getTime() !== event.timestamp.getTime())
+      || (dto.title !== undefined && dto.title !== event.title)
+      || (dto.description !== undefined && (dto.description || '') !== (event.description || ''))
+      || (dto.tags !== undefined && !sameTags(dto.tags, event.tags));
 
     if (dto.title !== undefined) event.title = dto.title;
     if (dto.description !== undefined) event.description = dto.description;
@@ -191,10 +233,14 @@ export class EventsService {
 
     const saved = await this.eventRepo.save(event);
 
-    // If timestamp changed, re-sync Grafana annotations
-    if (timestampChanged) {
+    // Re-create the annotations from the saved event (delete + create, the same calls create
+    // and remove already make, so no Grafana permission beyond theirs is needed).
+    if (annotationChanged) {
       await this.deleteGrafanaAnnotations(event);
-      event.grafanaAnnotationIds = {};
+      // Forget the old ids first: if every re-create fails, keeping them would point a later
+      // delete at annotations that are already gone.
+      saved.grafanaAnnotationIds = {};
+      await this.eventRepo.update(saved.id, { grafanaAnnotationIds: {} });
       await this.syncGrafanaAnnotations(saved);
     }
 
@@ -203,6 +249,7 @@ export class EventsService {
 
   async remove(id: string, userId: string, roles: string[]): Promise<void> {
     const event = await this.findOne(id, userId, roles);
+    await this.assertCanModify(event, userId, roles, 'delete');
 
     // Best-effort Grafana annotation cleanup
     await this.deleteGrafanaAnnotations(event);

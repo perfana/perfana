@@ -14,6 +14,7 @@ Connect a distributed-tracing backend so Perfana can link traces into a test run
 3. Select your backend: **Tempo**, **Jaeger**, or **Elastic APM**.
    The form adjusts to the backend you chose.
 4. Enter the backend URL and any required credentials.
+   For **Tempo** the URL is the Grafana dashboard that shows the traces. If that Grafana uses organizations, end the URL with `?orgId=<id>`; Perfana keeps it in the links it builds, and uses organization 1 otherwise.
    ![The Add Integration dialog with Grafana, Dynatrace, Pyroscope, and Distributed Tracing options](../assets/integration-picker.png)
    *Figure: choose Distributed Tracing in the Add Integration dialog.*
 5. Choose how Perfana shows traces: **embed (iframe)** to display the tracing UI inside Perfana, or **external link** to open it in a new tab.

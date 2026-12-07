@@ -4,6 +4,25 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.134] - 2026-12-07
+
+### Changed
+- **Only an event's creator, an admin of its team or organization, or a Perfana administrator can change or delete it.** Until now any member of the organization could delete any event, including another user's notes and recorded alerts. Alerts are recorded by Perfana itself, so only an admin can delete them. Everyone else gets a 403 naming who may.
+- **An event that names a workload shows only on that workload's runs.** `GET /events/by-test-run/:id` now keeps events of the run's own workload plus events with no workload; the **Add Event** dialog sends the run's workload. Events created earlier carry no workload and still show on every workload of their system and environment.
+- **An alert is recorded once per workload, not once per running run.** Two runs of one system and environment used to each list every copy.
+
+### Fixed
+- **The Events card is always on the Results tab**, so the first event can be added from it; it shares the page's event list, so adding or deleting an event also updates the Graphs card's markers. Its collapsed view names the most recent event, where it named the oldest.
+- **The Create Event dialog's default timestamp is your own wall clock**, where it was UTC shown as local time.
+- **A run that has not started shows no events**, instead of every event of its system and environment.
+- **Grafana unified-alerting events link to Grafana.** Alertmanager-format alerts carrying a panel or dashboard URL now get **View in Grafana**.
+- **Editing an event's title, description or tags updates its Grafana annotations**, not only a timestamp change.
+- **Environment Configuration with no baseline run shows "—" instead of the total item count in orange**, and its **ignored** badge counts only ignored keys whose value changed.
+- **The Ignore toggle works when the page URL has no `system`/`environment`/`workload` parameters**; the scope comes from the test run.
+- **`{perfana-previous-test-run-id}` resolves to the run before this one** (the latest completed run of the same scope that started earlier). It resolved to the newest completed run, so it stayed unresolved on the newest run and pointed forward on older ones.
+- **Grafana dashboard links use the connection's Organization ID** instead of `orgId=1`, and the fallback `var-system_under_test` / `var-test_environment` values are URL-encoded. A Tempo trace link keeps an `orgId` written in the tracing URL instead of overwriting it with 1.
+- **The collapsed Dashboards card no longer says "Click to load"**; dashboards load on their own, and it says "No dashboards configured" when there are none.
+
 ## [0.2.97.133] - 2026-12-03
 
 ### Added

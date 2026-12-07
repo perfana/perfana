@@ -191,6 +191,7 @@ export default function ConfigurationComparisonSection({
               configComparisons={configData.configComparisons}
               selectedRelatedTestRun={configData.selectedRelatedTestRun}
               testRunConfigs={configData.testRunConfigs}
+              selectedTestRunConfigs={configData.selectedTestRunConfigs}
             />
           )}
 

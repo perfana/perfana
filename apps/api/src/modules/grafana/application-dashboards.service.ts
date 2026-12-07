@@ -70,6 +70,8 @@ export interface ApplicationDashboard {
     label: string;
     client_url: string;
     server_url?: string;
+    /** The Grafana organization the instance's token belongs to; a dashboard link needs it as `orgId`. */
+    org_id?: string;
   } | undefined;
   systems_under_test?: {
     id: string;
@@ -305,6 +307,7 @@ export class ApplicationDashboardsService {
             label: row.grafanaInstance.label,
             client_url: row.grafanaInstance.client_url,
             server_url: row.grafanaInstance.server_url,
+            org_id: row.grafanaInstance.orgId,
           } : undefined,
           systems_under_test: row.systemUnderTest ? {
             id: row.systemUnderTest.id,
@@ -390,6 +393,7 @@ export class ApplicationDashboardsService {
           label: result.grafanaInstance.label,
           client_url: result.grafanaInstance.client_url,
           server_url: result.grafanaInstance.server_url,
+          org_id: result.grafanaInstance.orgId,
         } : undefined,
         systems_under_test: result.systemUnderTest ? {
           id: result.systemUnderTest.id,
@@ -490,6 +494,7 @@ export class ApplicationDashboardsService {
           label: resultWithRelations.grafanaInstance.label,
           client_url: resultWithRelations.grafanaInstance.client_url,
           server_url: resultWithRelations.grafanaInstance.server_url,
+          org_id: resultWithRelations.grafanaInstance.orgId,
         } : undefined,
         systems_under_test: resultWithRelations.systemUnderTest ? {
           id: resultWithRelations.systemUnderTest.id,
