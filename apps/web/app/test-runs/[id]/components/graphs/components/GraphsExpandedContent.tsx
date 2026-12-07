@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Box, InputBase, Button, useTheme } from '@mui/material';
-import { BookmarkBorder, DeleteSweepOutlined } from '@mui/icons-material';
+import { BookmarkBorder } from '@mui/icons-material';
 
 import { SeriesConfig, ApplicationDashboard, MetricDataPoint, ChartTimeRange, GraphsChartProps } from '../types';
 import type { TestRun } from '@/types/test-runs';
@@ -13,6 +13,7 @@ import GraphsChart from '../GraphsChart';
 import GraphPresetsTable from '../GraphPresetsTable';
 import PresetsAccordion from '../../shared/PresetsAccordion';
 import { OpenSeriesInCardsButton } from '../../shared/metric-card-links';
+import { ClearAllSeriesButton } from '../../shared/ClearAllSeriesButton';
 import { SeriesCascadePanel, type AxisDisplayMode } from '@/components/charts';
 import { SANS, SIZE, chartTheme } from '@/lib/charts';
 
@@ -91,16 +92,6 @@ export function GraphsExpandedContent({
   ...markerProps
 }: GraphsExpandedContentProps) {
   const mode = useTheme().palette.mode === 'dark' ? 'dark' : 'light';
-  const [confirmClear, setConfirmClear] = useState(false);
-
-  // Disarm the Clear-all confirm by itself, so an armed button cannot sit waiting for a
-  // stray click minutes later. Cleared on unmount: the card lives in a Collapse and gets
-  // torn down, and a pending timer would set state on a dead component.
-  useEffect(() => {
-    if (!confirmClear) return;
-    const t = setTimeout(() => setConfirmClear(false), 3000);
-    return () => clearTimeout(t);
-  }, [confirmClear]);
   const theme = chartTheme(mode);
 
   return (
@@ -158,31 +149,7 @@ export function GraphsExpandedContent({
               >
                 Save as preset
               </Button>
-              {/* Two clicks, not a modal: assembling 17 series is real work to lose, but
-                  it is re-addable, so a dialog would cost more than the mistake. The armed
-                  state disarms itself after 3s so it cannot sit waiting for a stray click. */}
-              <Button
-                size="small"
-                variant="text"
-                startIcon={<DeleteSweepOutlined sx={{ fontSize: 14 }} />}
-                onClick={() => {
-                  if (confirmClear) {
-                    onClearAllSeries?.();
-                    setConfirmClear(false);
-                  } else {
-                    setConfirmClear(true);
-                  }
-                }}
-                onBlur={() => setConfirmClear(false)}
-                sx={{
-                  flexShrink: 0,
-                  textTransform: 'none',
-                  fontSize: 11,
-                  color: confirmClear ? theme.error : undefined,
-                }}
-              >
-                {confirmClear ? `Clear ${addedSeries.length}?` : 'Clear all'}
-              </Button>
+              <ClearAllSeriesButton count={addedSeries.length} onClear={() => onClearAllSeries?.()} mode={mode} />
             </>
           ) : undefined
         }

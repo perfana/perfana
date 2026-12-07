@@ -16,6 +16,7 @@ import {
   TIME_RANGE_OPTIONS,
   EVALUATE_TYPE_OPTIONS,
 } from '../types';
+import { toDatetimeLocalValue, fromDatetimeLocalValue } from '@/lib/datetime-local';
 
 /**
  * The view controls above the Trends chart: time range and aggregation.
@@ -35,6 +36,8 @@ interface TrendsSelectionControlsProps {
   onTimeRangeChange: (range: (typeof TIME_RANGE_OPTIONS)[number]) => void;
   customTimeRange: { from: Date; to: Date };
   onCustomTimeRangeChange: (field: 'from' | 'to', date: Date | null) => void;
+  /** Where a relative range ends (the viewed run's end), or null while the run is still going. */
+  rangeEnd?: Date | null;
 
   // Evaluate type
   evaluateType: string;
@@ -52,6 +55,7 @@ export function TrendsSelectionControls({
   onTimeRangeChange,
   customTimeRange,
   onCustomTimeRangeChange,
+  rangeEnd,
   evaluateType,
   onEvaluateTypeChange,
   onSavePresetClick,
@@ -75,6 +79,11 @@ export function TrendsSelectionControls({
                 label="Time range"
                 variant="outlined"
                 fullWidth
+                // A relative range is counted back from this run, not from now: say so, or
+                // "Last week" on a run from March reads as the wrong week.
+                helperText={timeRange.value !== 'custom' && rangeEnd
+                  ? `Up to this run (${rangeEnd.toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })})`
+                  : undefined}
               />
             )}
           />
@@ -142,8 +151,8 @@ export function TrendsSelectionControls({
           <TextField
             label="From"
             type="datetime-local"
-            value={customTimeRange.from.toISOString().slice(0, 16)}
-            onChange={(e) => onCustomTimeRangeChange('from', new Date(e.target.value))}
+            value={toDatetimeLocalValue(customTimeRange.from)}
+            onChange={(e) => onCustomTimeRangeChange('from', fromDatetimeLocalValue(e.target.value))}
             variant="outlined"
             fullWidth
             InputLabelProps={{
@@ -153,8 +162,8 @@ export function TrendsSelectionControls({
           <TextField
             label="To"
             type="datetime-local"
-            value={customTimeRange.to.toISOString().slice(0, 16)}
-            onChange={(e) => onCustomTimeRangeChange('to', new Date(e.target.value))}
+            value={toDatetimeLocalValue(customTimeRange.to)}
+            onChange={(e) => onCustomTimeRangeChange('to', fromDatetimeLocalValue(e.target.value))}
             variant="outlined"
             fullWidth
             InputLabelProps={{

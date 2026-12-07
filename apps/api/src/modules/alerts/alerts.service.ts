@@ -204,10 +204,15 @@ export class AlertsService {
       parsed.tags, omitFilters, sut, parsed.testEnvironment, testRuns,
     );
 
-    // 4. Create events for each matched test run
+    // 4. Create ONE event per workload among the running runs. This used to create one event
+    // per running run, so two runs of one workload, or any concurrent workloads, each listed
+    // every copy: `GET /events/by-test-run` matches on system, environment and window, and
+    // every copy matched. Each event now carries its workload, and that endpoint shows a
+    // workload's events only to that workload's runs (an event with no workload to all).
     const eventTags = Object.entries(filteredTags).map(([k, v]) => `${k}=${v}`);
+    const timestamp = new Date().toISOString();
 
-    for (const testRun of testRuns) {
+    for (const target of AlertsService.eventTargets(testRuns, sut.organization_id)) {
       try {
         await this.eventsService.create(
           {
@@ -215,17 +220,21 @@ export class AlertsService {
             description: parsed.description,
             systemUnderTest: sut.id,
             testEnvironment: parsed.testEnvironment,
-            timestamp: new Date().toISOString(),
+            workload: target.workload,
+            timestamp,
             source,
             tags: eventTags,
             alertMetadata: parsed.metadata,
-            organizationId: testRun.organizationId || sut.organization_id,
+            organizationId: target.organizationId,
           },
           'system:alerts',
           [],
         );
       } catch (err) {
-        this.logger.error(`Failed to create event for test run ${testRun.id}: ${err}`);
+        this.logger.error(
+          `Failed to create alert event for ${parsed.systemUnderTest}/${parsed.testEnvironment}`
+            + `${target.workload ? `/${target.workload}` : ''}: ${err}`,
+        );
       }
     }
 
@@ -233,6 +242,24 @@ export class AlertsService {
     await this.checkAbortConditions(parsed, source, sut, testRuns);
 
     return testRuns.length;
+  }
+
+  /**
+   * The distinct (workload, organization) pairs among the running runs: one alert event each.
+   * A run with no workload yields an event with none, which every workload's runs show.
+   */
+  static eventTargets(
+    testRuns: Array<Pick<TestRun, 'workload' | 'organizationId'>>,
+    fallbackOrganizationId: string,
+  ): Array<{ workload?: string; organizationId: string }> {
+    const seen = new Map<string, { workload?: string; organizationId: string }>();
+    for (const run of testRuns) {
+      const workload = run.workload || undefined;
+      const organizationId = run.organizationId || fallbackOrganizationId;
+      const key = `${workload ?? ''}\u0000${organizationId}`;
+      if (!seen.has(key)) seen.set(key, { workload, organizationId });
+    }
+    return Array.from(seen.values());
   }
 
   /**

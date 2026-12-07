@@ -784,7 +784,7 @@ describe('DashboardsSection', () => {
       });
     });
 
-    it('should show "Click to load" badge when no dashboards are loaded yet', async () => {
+    it('does not offer "Click to load" while dashboards load on their own', async () => {
       // Mock a fetch that stays pending so dashboards never load
       (authenticatedFetch as jest.Mock).mockImplementation(
         () => new Promise(() => {})
@@ -795,9 +795,10 @@ describe('DashboardsSection', () => {
         await Promise.resolve();
       });
 
-      // In collapsed state with loading state, KPIDisplay shows a spinner
-      // The SoftBadge shows "Click to load" when dashboards array is empty
-      expect(screen.getByText('Click to load')).toBeInTheDocument();
+      // Loading is automatic, so the collapsed card must not invite a click to load. While the
+      // fetch is out only the KPI spinner shows; "No dashboards configured" waits for the answer.
+      expect(screen.queryByText('Click to load')).not.toBeInTheDocument();
+      expect(screen.queryByText('No dashboards configured')).not.toBeInTheDocument();
     });
   });
 

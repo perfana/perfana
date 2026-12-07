@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.2.97.134] - 2026-12-06
+## [0.2.97.135] - 2026-12-07
 
 ### Fixed
 - **Average All Values and Use Default If No Data now take effect on SLOs added or edited on the system page.** The Add and Edit SLO dialogs saved both options, but the API stored them where the evaluation never read them, so every such SLO was judged as if both were off. Only SLOs inherited from a profile honoured them. The API now writes them to the columns the checks read (`POST`/`PUT /benchmarks` take `averageAll`, `validateWithDefaultIfNoData` and `validateWithDefaultIfNoDataValue`, and still accept the same keys inside `configuration`), and the Edit dialog shows what is actually applied. Migration 1846 copies the options already saved on existing SLOs into those columns. It skips SLOs that came from a profile, and any SLO where the copy would make it identical to another enabled SLO on the same panel (logged as a NOTICE). **Results already stored for past runs do not change**: re-evaluate a run to apply the options to it. "Use Default If No Data" now needs a value, and the API answers 400 without one.
@@ -17,6 +17,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 - **The "Average All Values" help text says what the option does**: it adds a check on the average, and any single series that misses the threshold still fails the SLO.
+
+## [0.2.97.134] - 2026-12-07
+
+### Changed
+- **Only an event's creator, an admin of its team or organization, or a Perfana administrator can change or delete it.** Until now any member of the organization could delete any event, including another user's notes and recorded alerts. Alerts are recorded by Perfana itself, so only an admin can delete them. Everyone else gets a 403 naming who may.
+- **An event that names a workload shows only on that workload's runs.** `GET /events/by-test-run/:id` now keeps events of the run's own workload plus events with no workload; the **Add Event** dialog sends the run's workload. Events created earlier carry no workload and still show on every workload of their system and environment.
+- **An alert is recorded once per workload, not once per running run.** Two runs of one system and environment used to each list every copy.
+
+### Fixed
+- **The Events card is always on the Results tab**, so the first event can be added from it; it shares the page's event list, so adding or deleting an event also updates the Graphs card's markers. Its collapsed view names the most recent event, where it named the oldest.
+- **The Create Event dialog's default timestamp is your own wall clock**, where it was UTC shown as local time.
+- **A run that has not started shows no events**, instead of every event of its system and environment.
+- **Grafana unified-alerting events link to Grafana.** Alertmanager-format alerts carrying a panel or dashboard URL now get **View in Grafana**.
+- **Editing an event's title, description or tags updates its Grafana annotations**, not only a timestamp change.
+- **Environment Configuration with no baseline run shows "—" instead of the total item count in orange**, and its **ignored** badge counts only ignored keys whose value changed.
+- **The Ignore toggle works when the page URL has no `system`/`environment`/`workload` parameters**; the scope comes from the test run.
+- **`{perfana-previous-test-run-id}` resolves to the run before this one** (the latest completed run of the same scope that started earlier). It resolved to the newest completed run, so it stayed unresolved on the newest run and pointed forward on older ones.
+- **Grafana dashboard links use the connection's Organization ID** instead of `orgId=1`, and the fallback `var-system_under_test` / `var-test_environment` values are URL-encoded. A Tempo trace link keeps an `orgId` written in the tracing URL instead of overwriting it with 1.
+- **The collapsed Dashboards card no longer says "Click to load"**; dashboards load on their own, and it says "No dashboards configured" when there are none.
 
 ## [0.2.97.133] - 2026-12-03
 

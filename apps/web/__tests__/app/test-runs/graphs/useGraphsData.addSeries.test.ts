@@ -89,7 +89,7 @@ it('adds series from several panels across several dashboards and loads only the
   const [rt, heap] = result.current.addedSeries;
   expect(result.current.seriesData.get(rt!.id)).toEqual([point('T01', 280)]);
   expect(result.current.seriesData.get(heap!.id)).toEqual([point('used', 1)]);
-  expect(showToast).toHaveBeenCalledWith('Added 2 metric(s) with data');
+  expect(showToast).toHaveBeenCalledWith('Added 2 metrics with data');
   expect(result.current.chartDataLoading).toBe(false);
   // The chart name follows the added series
   await waitFor(() => expect(result.current.chartName).not.toBe(''));
@@ -242,7 +242,7 @@ it('answers an empty series when the panel request fails, without dropping the s
 
   expect(result.current.addedSeries).toHaveLength(1);
   expect(result.current.seriesData.get(result.current.addedSeries[0]!.id)).toEqual([]);
-  expect(showToast).toHaveBeenCalledWith('Added 1 metric(s) with data');
+  expect(showToast).toHaveBeenCalledWith('Added 1 metric; none has data for this run');
 });
 
 /**

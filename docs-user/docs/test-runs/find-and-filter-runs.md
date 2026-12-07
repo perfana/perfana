@@ -22,7 +22,7 @@ Browse all your test runs, narrow the list to the ones you care about, share tha
 **Batch actions**
 
 - **Re-evaluate** — re-runs the SLO checks and analysis against the existing collected data.
-- **Re-fetch** — pulls the metrics again from the data sources, then re-evaluates.
+- **Re-fetch** — opens the **Re-fetch Missing Data** dialog for the selected runs: fill gaps in the sources you tick, or switch on **Force re-fetch all data** to collect everything again. See [Re-fetch a run](read-a-run.md#re-fetch-a-run).
 - **Mark as Changepoint** — marks the runs as a permanent performance shift that resets the baseline.
 - **Remove Changepoint** — removes that change point mark.
 - **Delete** — permanently removes the selected runs. You're asked to confirm first.

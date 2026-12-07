@@ -11,7 +11,8 @@ interface EventsCollapsedViewProps {
 }
 
 export default function EventsCollapsedView({ events, loading }: EventsCollapsedViewProps) {
-  const mostRecent = events.length > 0 ? events[0] : null;
+  // The API returns events oldest first, so the most recent one is the last.
+  const mostRecent = events.length > 0 ? events[events.length - 1] : null;
   const manualCount = events.filter(e => !e.source || e.source === 'manual').length;
   const alertCount = events.filter(e => e.source && e.source !== 'manual').length;
 
@@ -39,6 +40,11 @@ export default function EventsCollapsedView({ events, loading }: EventsCollapsed
           />
         )}
       </Box>
+      {!mostRecent && (
+        <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
+          No events yet. Open the card to add one.
+        </Typography>
+      )}
       {mostRecent && (
         <Box sx={{ textAlign: 'center', mt: 0.5 }}>
           <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.85rem', color: 'text.primary' }} noWrap>

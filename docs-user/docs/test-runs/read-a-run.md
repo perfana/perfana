@@ -34,6 +34,15 @@ Open a single test run and find your way around its tabs to understand how the t
 **Result**
 You can read a run's metadata, move between the Results, Root Cause Analysis, and Reporting tabs, and edit its tags and annotations.
 
+## Re-fetch a run
+
+**Re-fetch** always opens the **Re-fetch Missing Data** dialog, also for a run whose only source is its load test (JMeter, k6 and the like). The dialog lists the run's configured sources plus **Performance test metrics**.
+
+- **Re-fetch Missing Data** (the default) collects only the time ranges that are missing for the sources you tick. A finished run's performance-test metrics are never reported as missing, so this does not rebuild them.
+- **Force re-fetch all data** collects every ticked source again for the whole run and rebuilds its performance-test panels from the stored samples. Use it when performance-test panels are empty or wrong on a run analysed by an older Perfana version, or after a fix that changes how data is collected.
+
+Statistics are recalculated when the re-fetch collected new data; SLO checks and ADAPT are re-evaluated afterwards either way. Re-fetch is disabled on a run past [data retention](../administration/data-retention.md), because the raw data it would rebuild from is gone.
+
 **While the test is still running**
 Expand **Performance Analysis** to see its live controls, in a row under the card title with the **LIVE** badge:
 - **Time window** — show the whole test so far, or only the last 1, 5, 15 or 30 minutes.

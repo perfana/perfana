@@ -24,6 +24,7 @@ function trendsData(over: Record<string, unknown> = {}) {
     timeRange: week,
     customTimeRange: { from: new Date('2026-11-01T00:00:00Z'), to: new Date('2026-11-20T00:00:00Z') },
     evaluateType: 'avg',
+    rangeAnchor: () => new Date(),
     setAddedSeries: jest.fn(),
     handleTimeRangeChange: jest.fn(),
     handleCustomTimeRangeChange: jest.fn(),
@@ -84,6 +85,14 @@ describe('useTrendsCommentView', () => {
     const d = data as unknown as Record<string, jest.Mock>;
     expect(d.handleTimeRangeChange!).toHaveBeenCalledWith(custom);
     expect(d.handleCustomTimeRangeChange!).toHaveBeenCalledWith('from', new Date(view.customRange[0]));
+  });
+
+  // A relative range ends at the viewed run, so the recorded window is the one on screen.
+  it('records a relative range counted back from the run the card anchors on', () => {
+    const anchor = new Date('2025-03-10T12:00:00Z');
+    renderHook(() => useTrendsCommentView(trendsData({ rangeAnchor: () => anchor }), jest.fn()));
+    const view = capture?.() as { customRange: [string, string] };
+    expect(view.customRange).toEqual(['2025-03-03T12:00:00.000Z', '2025-03-10T12:00:00.000Z']);
   });
 
   it('replays a view once per key and Undo restores the previous one', () => {
