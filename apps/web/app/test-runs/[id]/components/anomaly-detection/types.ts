@@ -185,14 +185,20 @@ export interface ConfigFormData {
   ignore?: boolean;
   metricClassification: {
     classification?: string;
-    higherIsBetter?: boolean;
+    /** null: no direction (the series can only read increase/decrease). */
+    higherIsBetter?: boolean | null;
   };
   thresholds: {
     aggregation?: string;
-    /** Entered as a percentage; divided by 100 before it is sent. */
+    /**
+     * Entered as a percentage; divided by 100 before it is sent. Required: a stored null switches
+     * the percentage check off, and ADAPT needs that check to call a series a regression.
+     */
     percentageThreshold: number;
-    iqrThreshold?: number;
-    absoluteThreshold?: number;
+    iqrThreshold?: number | null;
+    absoluteThreshold?: number | null;
+    /** null or absent: not written, the deployment's ADAPT_MIN_SAMPLE_COUNT applies. */
+    minSampleCount?: number | null;
   };
   /** null or absent: off. */
   defaultValueIfControlGroupMissing?: number | null;

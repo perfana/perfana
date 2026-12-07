@@ -147,8 +147,9 @@ describe('useAnomalyDetection — handleConfigSave', () => {
       return { ok: true };
     });
 
+    let summary: string | undefined;
     await act(async () => {
-      await result.current.handleConfigSave('row_0', configData, 'all-dashboards');
+      summary = await result.current.handleConfigSave('row_0', configData, 'all-dashboards');
     });
 
     // Two targets: dash-a/panel 10 and dash-b/panel 20 — "Memory usage" on dash-c is excluded,
@@ -162,7 +163,9 @@ describe('useAnomalyDetection — handleConfigSave', () => {
     const dashB = posted.find((p) => p.applicationDashboardId === 'dash-b')!;
     expect(dashB.metricsSourceId).toBe('ms-2');
 
-    expect(showToast).toHaveBeenCalledWith('Configuration saved for panel "CPU usage" on 2 dashboards');
+    expect(summary).toBe('Configuration saved for panel "CPU usage" on 2 dashboards');
+    // The caller shows the one toast; the save itself shows none.
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it('all-dashboards: singular wording when only the row\'s own dashboard matches', async () => {
@@ -170,11 +173,12 @@ describe('useAnomalyDetection — handleConfigSave', () => {
     const { result, showToast } = await setupExpanded(rows);
     mockComparConfigPost(() => ({ ok: true }));
 
+    let summary: string | undefined;
     await act(async () => {
-      await result.current.handleConfigSave('row_0', configData, 'all-dashboards');
+      summary = await result.current.handleConfigSave('row_0', configData, 'all-dashboards');
     });
 
-    expect(showToast).toHaveBeenCalledWith('Configuration saved for panel "CPU usage" on 1 dashboard');
+    expect(summary).toBe('Configuration saved for panel "CPU usage" on 1 dashboard');
   });
 
   it('metric scope: a single POST carries the row\'s metric name', async () => {
@@ -187,14 +191,16 @@ describe('useAnomalyDetection — handleConfigSave', () => {
       return { ok: true };
     });
 
+    let summary: string | undefined;
     await act(async () => {
-      await result.current.handleConfigSave('row_0', configData, 'metric');
+      summary = await result.current.handleConfigSave('row_0', configData, 'metric');
     });
 
     expect(posted).toHaveLength(1);
     expect(posted[0]!.metricName).toBe('cpu.used');
     expect((posted[0] as { configData: { source: string } }).configData.source).toBe('metric');
-    expect(showToast).toHaveBeenCalledWith('Configuration saved successfully (metric level)');
+    expect(summary).toBe('Configuration saved (metric level)');
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it('panel scope: a single POST with no metric name, even with other matching-title panels present', async () => {
@@ -210,8 +216,9 @@ describe('useAnomalyDetection — handleConfigSave', () => {
       return { ok: true };
     });
 
+    let summary: string | undefined;
     await act(async () => {
-      await result.current.handleConfigSave('row_0', configData, 'panel');
+      summary = await result.current.handleConfigSave('row_0', configData, 'panel');
     });
 
     // Scope 'panel' targets only the row's own (dashboard, panel) — the fan-out is
@@ -219,7 +226,7 @@ describe('useAnomalyDetection — handleConfigSave', () => {
     expect(posted).toHaveLength(1);
     expect(posted[0]!.applicationDashboardId).toBe('dash-a');
     expect(posted[0]!.metricName).toBeUndefined();
-    expect(showToast).toHaveBeenCalledWith('Configuration saved successfully (panel level)');
+    expect(summary).toBe('Configuration saved (panel level)');
   });
 
   it('a rowKey that resolves to no row reports an error and posts nothing', async () => {
@@ -233,11 +240,12 @@ describe('useAnomalyDetection — handleConfigSave', () => {
     });
 
     await act(async () => {
-      await result.current.handleConfigSave('row_99', configData, 'panel');
+      await expect(result.current.handleConfigSave('row_99', configData, 'panel'))
+        .rejects.toThrow('Could not find metric data for configuration');
     });
 
     expect(post).not.toHaveBeenCalled();
-    expect(showToast).toHaveBeenCalledWith('Error: Could not find metric data for configuration');
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it('all-dashboards: a partial fan-out failure names what landed and what did not', async () => {
@@ -256,17 +264,16 @@ describe('useAnomalyDetection — handleConfigSave', () => {
       return { ok: true };
     });
 
+    let summary: string | undefined;
     await act(async () => {
-      await result.current.handleConfigSave('row_0', configData, 'all-dashboards');
+      summary = await result.current.handleConfigSave('row_0', configData, 'all-dashboards');
     });
 
     // Both targets were requested, and the partial write is reported as such: the server writes
     // each target independently with no rollback, so an all-or-nothing error toast would hide that
     // one dashboard already has the new config.
     expect(posted.sort()).toEqual(['dash-a', 'dash-b']);
-    expect(showToast).toHaveBeenCalledWith(
-      'Configuration saved on 1 of 2 dashboards — 1 failed: panel locked',
-    );
+    expect(summary).toBe('Configuration saved on 1 of 2 dashboards — 1 failed: panel locked');
   });
 
   it('all-dashboards: every target failing is an error, not a partial success', async () => {
@@ -282,11 +289,82 @@ describe('useAnomalyDetection — handleConfigSave', () => {
       json: async () => ({ message: 'panel locked' }),
     }));
 
+    // Nothing landed, so the server's own message surfaces rather than "saved on 0 of 2".
     await act(async () => {
-      await result.current.handleConfigSave('row_0', configData, 'all-dashboards');
+      await expect(result.current.handleConfigSave('row_0', configData, 'all-dashboards'))
+        .rejects.toThrow('panel locked');
+    });
+    expect(showToast).not.toHaveBeenCalled();
+  });
+  it('refuses an empty percentage threshold instead of storing null/100 = 0', async () => {
+    const { result } = await setupExpanded([row({})]);
+    const post = jest.fn();
+    mockComparConfigPost((payload) => {
+      post(payload);
+      return { ok: true };
     });
 
-    // Nothing landed, so the server's own message surfaces rather than "saved on 0 of 2".
-    expect(showToast).toHaveBeenCalledWith('Error: panel locked');
+    await act(async () => {
+      await expect(result.current.handleConfigSave(
+        'row_0',
+        { ...configData, thresholds: { ...configData.thresholds, percentageThreshold: null as unknown as number } },
+        'metric',
+      )).rejects.toThrow('A percentage threshold of 0 or more is required');
+    });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('writes a typed percentage as a fraction, and 0 as 0', async () => {
+    const { result } = await setupExpanded([row({})]);
+    const posted: Array<{ configData: { thresholds: Record<string, unknown> } }> = [];
+    mockComparConfigPost((payload) => {
+      posted.push(payload as never);
+      return { ok: true };
+    });
+
+    await act(async () => {
+      await result.current.handleConfigSave('row_0', configData, 'metric');
+      await result.current.handleConfigSave(
+        'row_0',
+        { ...configData, thresholds: { ...configData.thresholds, percentageThreshold: 0 } },
+        'metric',
+      );
+    });
+    expect(posted[0]!.configData.thresholds.percentageThreshold).toBe(0.1);
+    expect(posted[1]!.configData.thresholds.percentageThreshold).toBe(0);
+  });
+
+  it('saves "no direction" as higherIsBetter null, not false', async () => {
+    const { result } = await setupExpanded([row({})]);
+    const posted: Array<{ configData: { metricClassification: Record<string, unknown> } }> = [];
+    mockComparConfigPost((payload) => {
+      posted.push(payload as never);
+      return { ok: true };
+    });
+
+    await act(async () => {
+      await result.current.handleConfigSave(
+        'row_0',
+        { ...configData, metricClassification: { classification: 'unclassified', higherIsBetter: null } },
+        'metric',
+      );
+    });
+    expect(posted[0]!.configData.metricClassification.higherIsBetter).toBeNull();
+  });
+
+  it('writes minSampleCount only when it is a whole number', async () => {
+    const { result } = await setupExpanded([row({})]);
+    const posted: Array<{ configData: { thresholds: Record<string, unknown> } }> = [];
+    mockComparConfigPost((payload) => {
+      posted.push(payload as never);
+      return { ok: true };
+    });
+
+    await act(async () => {
+      await result.current.handleConfigSave('row_0', { ...configData, thresholds: { ...configData.thresholds, minSampleCount: 1 } }, 'metric');
+      await result.current.handleConfigSave('row_0', { ...configData, thresholds: { ...configData.thresholds, minSampleCount: null } }, 'metric');
+    });
+    expect(posted[0]!.configData.thresholds.minSampleCount).toBe(1);
+    expect(posted[1]!.configData.thresholds).not.toHaveProperty('minSampleCount');
   });
 });

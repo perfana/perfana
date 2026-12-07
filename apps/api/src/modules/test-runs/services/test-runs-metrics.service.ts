@@ -980,6 +980,38 @@ export class TestRunsMetricsService {
         throw new ResourceNotFoundException('DS compare configuration', id);
       }
 
+      // A delete fires no `trigger_mark_stale_on_config_update` (deliberately: SUT deletion deletes
+      // these rows in bulk), so mark the results computed with this config here. Deleting a row hands
+      // its series back to a broader row, a template or ADAPT's defaults, so they are outdated just as
+      // after an edit. Advisory: the delete has committed, so a failure here is logged, not thrown.
+      try {
+        await this.dsCompareConfigRepo.query(
+          `UPDATE ds_adapt_results
+              SET is_stale = true, stale_reason = 'Configuration removed', stale_at = NOW()
+            WHERE EXISTS (SELECT 1 FROM test_runs tr
+                           WHERE tr.test_run_id = ds_adapt_results.test_run_id
+                             AND tr.system_under_test_id = $1
+                             AND ($2 = '' OR tr.test_environment = $2)
+                             AND tr.workload = $3)
+              AND application_dashboard_id = $4
+              AND panel_id = $5
+              AND ($6::text IS NULL OR metric_name = $6)
+              AND is_stale = false`,
+          [
+            existingConfig.system_under_test_id,
+            existingConfig.test_environment,
+            existingConfig.workload,
+            existingConfig.application_dashboard_id,
+            existingConfig.panel_id,
+            existingConfig.metric_name ?? null,
+          ],
+        );
+      } catch (err) {
+        this.logger.error(
+          `Deleted ds-compare config ${id} but could not mark its results stale: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+
       this.logger.log(`Deleted ds-compare config ${id}${isAdmin ? ' (admin)' : ` (orgs: ${organizationIds.length})`}`);
     } catch (error) {
       if (error instanceof ResourceNotFoundException) {

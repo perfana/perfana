@@ -13,7 +13,11 @@ interface UseAnomalyTableHandlersProps {
   showToast?: (message: string) => void;
   onRefreshAnomalyData?: () => void;
   onDeleteAnomaly?: (anomaly: AnomalyData, options: DeleteOptions) => Promise<void>;
-  onConfigSave?: (rowKey: string, data: unknown, scope: ConfigScope) => void;
+  /**
+   * Saves the config; may resolve with a summary of what landed (e.g. "saved on 2 of 3 dashboards"),
+   * which becomes the start of the one toast this hook shows. Rejects when nothing was saved.
+   */
+  onConfigSave?: (rowKey: string, data: unknown, scope: ConfigScope) => Promise<string | void> | string | void;
 }
 
 export function useAnomalyTableHandlers({
@@ -192,17 +196,34 @@ export function useAnomalyTableHandlers({
     setConfigSaveDialogOpen(true);
   }, []);
 
-  // Handle config save dialog choice
+  // Handle config save dialog choice. One toast per save: the save's own summary, followed by what
+  // happened to the re-analysis. A failed save stops here, so no re-analysis runs on the old config.
   const handleConfigSaveDialogChoice = useCallback(async (updateOption: 'none' | 'current' | 'all') => {
     if (!pendingConfigSave) return;
 
+    const message = (err: unknown, fallback: string) =>
+      err && typeof err === 'object' && 'message' in err ? (err as Error).message : fallback;
+    const finish = () => {
+      setConfigSaveDialogOpen(false);
+      setPendingConfigSave(null);
+      setConfigSaveLoading(false);
+    };
+
     setConfigSaveLoading(true);
 
+    let summary = 'Configuration saved';
     try {
       if (onConfigSave) {
-        await onConfigSave(pendingConfigSave.rowKey, pendingConfigSave.data, pendingConfigSave.scope);
+        const saved = await onConfigSave(pendingConfigSave.rowKey, pendingConfigSave.data, pendingConfigSave.scope);
+        if (typeof saved === 'string' && saved) summary = saved;
       }
+    } catch (error) {
+      showToast?.(`Failed to save configuration: ${message(error, 'unknown error')}`);
+      finish();
+      return;
+    }
 
+    try {
       if (updateOption === 'current') {
         const testRunIdForReeval = testRun?.test_run_id || testRunId;
 
@@ -224,9 +245,7 @@ export function useAnomalyTableHandlers({
 
         const result = await response.json();
 
-        if (showToast) {
-          showToast('Configuration saved and re-analysis started for this test run');
-        }
+        showToast?.(`${summary}. Re-analysis started for this test run.`);
 
         const jobId = result.data?.jobId || result.jobId;
         if (jobId) {
@@ -256,14 +275,8 @@ export function useAnomalyTableHandlers({
         const testRunIds = testRunsData.testRunIds || [];
 
         if (testRunIds.length === 0) {
-          if (showToast) {
-            showToast('Configuration saved. No changepoint or control group test runs found.');
-          }
+          showToast?.(`${summary}. No finished test runs found to re-analyze.`);
         } else {
-          if (showToast) {
-            showToast(`Configuration saved. Re-analyzing ${testRunIds.length} test runs.`);
-          }
-
           const response = await authenticatedFetch('/data/reevaluate/batch', {
             method: 'POST',
             headers: {
@@ -282,12 +295,10 @@ export function useAnomalyTableHandlers({
 
           const result = await response.json();
 
-          if (showToast) {
-            const changepointInfo = testRunsData.changepointTestRunId
-              ? ` starting from changepoint ${testRunsData.changepointTestRunId}`
-              : '';
-            showToast(`Configuration saved and re-analysis started for ${testRunIds.length} test runs${changepointInfo}`);
-          }
+          const changepointInfo = testRunsData.changepointTestRunId
+            ? ` since change point ${testRunsData.changepointTestRunId}`
+            : '';
+          showToast?.(`${summary}. Re-analysis started for ${testRunIds.length} test runs${changepointInfo}.`);
 
           const jobId = result.data?.jobId || result.jobId;
           if (jobId) {
@@ -295,24 +306,17 @@ export function useAnomalyTableHandlers({
           }
         }
       } else {
-        if (showToast) {
-          showToast('Configuration saved without updating analysis');
-        }
+        showToast?.(`${summary}, without updating the analysis.`);
       }
-
-      setConfigSaveDialogOpen(false);
-      setPendingConfigSave(null);
 
       if (updateOption !== 'none') {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
-
     } catch (error) {
-      if (showToast) {
-        showToast('Failed to save configuration');
-      }
+      // The configuration is stored; only the re-analysis did not start.
+      showToast?.(`${summary}, but the re-analysis could not be started: ${message(error, 'unknown error')}`);
     } finally {
-      setConfigSaveLoading(false);
+      finish();
     }
   }, [pendingConfigSave, onConfigSave, testRun, testRunId, showToast, pollJobCompletion]);
 
