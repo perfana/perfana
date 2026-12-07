@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, In } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { DynatraceConfig } from '../../entities';
 import { DynatraceQuery } from '../../entities';
@@ -130,6 +130,39 @@ export class DynatraceRepository {
 
   async findById(id: string) {
     return withRequestEm(this.configRepo).findOne({ where: { id } });
+  }
+
+  /**
+   * Configs for a host within the caller's organizations — up to TWO, so the caller
+   * can refuse on ambiguity instead of taking an arbitrary row.
+   *
+   * `dynatrace_configs.host` carries no unique constraint: two organizations can
+   * point at the same tenant, and `findByHost` (kept for create's duplicate check)
+   * returns whichever row Postgres reads first. `accessibleOrgIds` is required:
+   * `null` is a global admin, an empty array reads nothing.
+   */
+  async findByHostInOrgs(host: string, accessibleOrgIds: string[] | null) {
+    if (accessibleOrgIds !== null && accessibleOrgIds.length === 0) return [];
+    return withRequestEm(this.configRepo).find({
+      where: accessibleOrgIds === null
+        ? { host }
+        : { host, organizationId: In(accessibleOrgIds) },
+      order: { id: 'ASC' },
+      take: 2,
+    });
+  }
+
+  /**
+   * Every config in the caller's organizations, oldest host first (`findAll`'s order).
+   * `null` is a global admin; an empty array reads nothing.
+   */
+  async findAllInOrgs(accessibleOrgIds: string[] | null) {
+    if (accessibleOrgIds === null) return this.findAll();
+    if (accessibleOrgIds.length === 0) return [];
+    return withRequestEm(this.configRepo).find({
+      where: { organizationId: In(accessibleOrgIds) },
+      order: { host: 'ASC' },
+    });
   }
 
   async create(dto: {

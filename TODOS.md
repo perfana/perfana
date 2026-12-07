@@ -1554,23 +1554,6 @@ an empty result or a 404, never a 403, see item 48 in the root CLAUDE.md), and g
 `apps/api` for the same "explicit id wins" arm. RLS is no backstop on a default deploy.
 **Where:** the three methods above, and their controllers' `organizationId` query params.
 
-### More Dynatrace reads load a config by id with no organization check (P1)
-
-**Priority:** P1
-**Origin:** closing the Root Cause Analysis tab's access gaps (2026-12-07). Out of that
-change's scope, same shape as what it fixed.
-**Why:** that change scoped `fetchHostMetrics`, `fetchHostProblems`, `fetchHostProperties`
-and `getEntityMappings` in `apps/api/src/modules/dynatrace/dynatrace.service.ts` through
-`findConfigForCaller` / an org predicate in `getEntityMappings`. These still resolve a
-Dynatrace config (host + API token) by id or host with no organization check, each carrying
-the stale "will be added when DynatraceConfig entity has organization_id" note:
-`fetchEntities`, `fetchRequestAttributes`, `getRequestAttributesForConfig`. Also unscoped:
-the per-config lookups inside `fetchHostsOverview` / `fetchHostsReport` (the overview's
-mappings are now org-scoped, so a config is reached only through an accessible mapping), and
-`copyEntityMappings`' source read, which passes `null` to `getEntityMappings`.
-**What:** route each through `findConfigForCaller` (404 outside access); give
-`copyEntityMappings` the caller's orgs for the source read. RLS is no backstop on a default deploy.
-
 ### Schema changes reach new databases only, and the code assumes otherwise
 
 **Priority:** P3 (was P0 — part 1 shipped in v0.2.75.0; what is left is the dead-code cleanup at the bottom)
@@ -5564,6 +5547,18 @@ an import into an environment without that profile. Raised by the /ship data-mig
 **Effort:** XS **Priority:** P3 **Depends on:** a new migration.
 
 ## Completed
+
+- **More Dynatrace reads load a config by id with no organization check (P1)** — **Completed:** 2026-12-07 (unreleased).
+  `fetchEntities` (by id, and its no-id fallback, which was the oldest-host config of the whole
+  table) and `getRequestAttributesForConfig` go through `findConfigForCaller` (404 outside the
+  caller's orgs). `fetchRequestAttributes` and `findByHost` resolve the host with the caller's orgs
+  in the query (`findByHostInOrgs`, `take: 2`) — `dynatrace_configs.host` is not unique — answering
+  404 for none and 409 rather than picking for several; `getRequestAttributesForConfig` now queries
+  with its own config instead of re-resolving by host. `fetchHostsOverview` / `fetchHostsReport`
+  refuse a config whose organization differs from its host mappings' (`findConfigForMappings`), and
+  `copyEntityMappings` reads its source within the caller's orgs. Still unscoped, same shape:
+  `copyQueries`' source read (`findQueryBySystemAndEnvironment`), and `create`'s duplicate-host
+  check, which is global — one org configuring a tenant blocks another org from configuring it.
 
 - **`test-run-stories.spec.ts` races the local worker and fails its cleanup (P0)** — **Completed:** v0.2.97.100 (2026-11-25).
   `deleteSystemFixtures` (`apps/api/src/test/rls/delete-system-fixtures.ts`) locks the spec's systems,

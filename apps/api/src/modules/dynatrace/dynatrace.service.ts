@@ -233,6 +233,56 @@ export class DynatraceService {
   }
 
   /**
+   * Load the config a group of host mappings points at, and refuse it unless it
+   * belongs to the same organization as every one of those mappings.
+   *
+   * A mapping is stamped with its config's organization at creation, so on clean data
+   * this never refuses. It is what keeps a mapping from being a pointer into another
+   * tenant's Dynatrace (host + API token): the overview reads mappings scoped to the
+   * caller and the report reads the run's own system's mappings, so a config whose
+   * organization differs from its mapping's is never reached through either.
+   */
+  private async findConfigForMappings(
+    configId: string,
+    mappings: ReadonlyArray<{ organizationId?: string }>,
+  ) {
+    const config = await this.repository.findById(configId);
+    if (!config) throw new Error(`Dynatrace configuration ${configId} not found`);
+    if (mappings.some((m) => m.organizationId !== config.organizationId)) {
+      throw new Error(
+        `Dynatrace configuration ${configId} belongs to a different organization than its host mappings`,
+      );
+    }
+    return config;
+  }
+
+  /**
+   * Resolve a Dynatrace config by HOST for the caller. `host` is not unique — two
+   * organizations can configure the same tenant — so the lookup carries the caller's
+   * organizations in the query and refuses on ambiguity rather than picking a row.
+   *
+   * - None in the caller's organizations: 404, the same as a host nobody configured.
+   * - Two or more (a global admin, or a member of two organizations that both
+   *   configured it): 409, naming the by-id route. Picking either is the bug.
+   */
+  private async findConfigByHostForCaller(host: string, userId: string, roles: string[]) {
+    const orgIds = await withOrgFilter(userId, roles, this.authzService);
+    const matches = await this.repository.findByHostInOrgs(host, orgIds);
+    if (matches.length === 0) {
+      throw new NotFoundException(`Dynatrace configuration for host ${host} not found`);
+    }
+    if (matches.length > 1) {
+      this.logger.error(
+        `Dynatrace host ${host} matches ${matches.length} configurations visible to ${userId || '(none)'} — refusing to guess`,
+      );
+      throw new ConflictException(
+        `More than one Dynatrace configuration uses host ${host}; address it by id instead`,
+      );
+    }
+    return matches[0]!;
+  }
+
+  /**
    * Find all Dynatrace configurations
    *
    * @param userId - The user ID for authorization
@@ -304,10 +354,10 @@ export class DynatraceService {
   async findByHost(host: string, userId: string, roles: string[]) {
     this.logger.debug(`findByHost: host=${host}, userId=${userId}`);
 
-    const config = await this.repository.findByHost(host);
-    if (!config) {
-      throw new NotFoundException(`Dynatrace configuration for host ${host} not found`);
-    }
+    // Scoped in the query: `host` is not unique, and resolving it bare then
+    // authorizing picked an arbitrary row — another org's config made the caller's
+    // own read as missing.
+    const config = await this.findConfigByHostForCaller(host, userId, roles);
 
     // Delegate the admin / membership decision to AuthorizationService.
     // team_id is omitted to preserve the prior behavior of not checking team membership.
@@ -564,25 +614,24 @@ export class DynatraceService {
    * @param entityName - Optional entity name filter
    * @param dynatraceConfigId - Optional specific Dynatrace configuration ID
    *
-   * Note: DynatraceConfig entity does not have organization_id yet, so access checks are not applied.
-   * Full access permission checks will be enabled when Phase 4 adds organization_id column.
+   * The config is scoped to the caller's organizations; one outside them answers 404.
    */
-  async fetchEntities(userId: string, _roles: string[], entityType?: string, entityName?: string, dynatraceConfigId?: string, tagKey?: string, tagValue?: string) {
+  async fetchEntities(userId: string, roles: string[], entityType?: string, entityName?: string, dynatraceConfigId?: string, tagKey?: string, tagValue?: string) {
     // Log authorization context for debugging
     this.logger.debug(`fetchEntities: userId=${userId}, dynatraceConfigId=${dynatraceConfigId}`);
 
     let config;
 
     if (dynatraceConfigId) {
-      // Fetch specific Dynatrace instance by ID
-      config = await this.repository.findById(dynatraceConfigId);
-      if (!config) {
-        throw new NotFoundException(`Dynatrace configuration with ID ${dynatraceConfigId} not found`);
-      }
-      // NOTE: Access permission check will be added here when DynatraceConfig entity has organization_id
+      // Scoped to the caller's organizations: 404 for a config outside them.
+      config = await this.findConfigForCaller(dynatraceConfigId, userId, roles);
     } else {
-      // Fallback to first configured Dynatrace instance for backward compatibility
-      const configs = await this.repository.findAll();
+      // Fallback to the first configured Dynatrace instance, for backward
+      // compatibility — but the first one the CALLER can reach. Unscoped this was the
+      // oldest-host row of the whole table, whichever tenant owned it.
+      const configs = await this.repository.findAllInOrgs(
+        await withOrgFilter(userId, roles, this.authzService),
+      );
       if (configs.length === 0 || !configs[0]) {
         throw new BadRequestException('No Dynatrace instance configured. Please configure a Dynatrace instance first.');
       }
@@ -747,25 +796,24 @@ export class DynatraceService {
    * @param userId - The user ID for authorization
    * @param roles - The user's roles for authorization checks
    *
-   * Note: DynatraceConfig entity does not have organization_id yet, so access checks are not applied.
-   * Full access permission checks will be enabled when Phase 4 adds organization_id column.
+   * The config is scoped to the caller's organizations; one outside them answers 404.
    */
-  async fetchRequestAttributes(host: string, userId: string, _roles: string[]) {
+  async fetchRequestAttributes(host: string, userId: string, roles: string[]) {
     // Log authorization context for debugging
     this.logger.debug(`fetchRequestAttributes: host=${host}, userId=${userId}`);
 
     // Normalize URL by removing trailing slash for consistency
     const normalizedHost = this.normalizeUrl(host);
 
-    // Get the config for this host to retrieve the API token
-    const config = await this.repository.findByHost(normalizedHost);
-    if (!config) {
-      throw new NotFoundException(`Dynatrace configuration for host ${normalizedHost} not found`);
-    }
+    // The config for this host, within the caller's organizations (404 outside them,
+    // 409 when more than one matches).
+    const config = await this.findConfigByHostForCaller(normalizedHost, userId, roles);
 
-    // NOTE: Access permission check will be added here when DynatraceConfig entity has organization_id
-    // For now, all configs are accessible (treated as legacy data)
+    return this.fetchRequestAttributesWithConfig(config);
+  }
 
+  private async fetchRequestAttributesWithConfig(config: { host: string; apiToken: string; organizationId: string; useProxy: boolean }) {
+    const normalizedHost = this.normalizeUrl(config.host);
     try {
       const response = await axios.get(`${normalizedHost}/api/config/v1/service/requestAttributes`, {
         headers: {
@@ -804,24 +852,18 @@ export class DynatraceService {
    * @param userId - The user ID for authorization
    * @param roles - The user's roles for authorization checks
    *
-   * Note: DynatraceConfig entity does not have organization_id yet, so access checks are not applied.
-   * Full access permission checks will be enabled when Phase 4 adds organization_id column.
+   * The config is scoped to the caller's organizations; one outside them answers 404.
    */
   async getRequestAttributesForConfig(id: string, userId: string, roles: string[]) {
     // Log authorization context for debugging
     this.logger.debug(`getRequestAttributesForConfig: id=${id}, userId=${userId}`);
 
-    // Get the configuration
-    const config = await this.repository.findById(id);
-    if (!config) {
-      throw new NotFoundException(`Dynatrace configuration with ID ${id} not found`);
-    }
+    // Scoped to the caller's organizations: 404 for a config outside them.
+    const config = await this.findConfigForCaller(id, userId, roles);
 
-    // NOTE: Access permission check will be added here when DynatraceConfig entity has organization_id
-    // For now, all configs are accessible (treated as legacy data)
-
-    // Use the environment variable API token to fetch request attributes
-    return this.fetchRequestAttributes(config.host, userId, roles);
+    // Query with THIS config's token. Re-resolving by host (as this did) could land on
+    // another organization's row for the same tenant, since `host` is not unique.
+    return this.fetchRequestAttributesWithConfig(config);
   }
 
   // DQL Methods
@@ -1769,6 +1811,7 @@ export class DynatraceService {
       entityId: string;
       entityDisplayName: string;
       dynatraceConfigId: string;
+      organizationId?: string;
     }>;
     if (hosts.length === 0) return [];
 
@@ -1791,8 +1834,7 @@ export class DynatraceService {
         dynatraceConfigId: configId,
       }));
       try {
-        const config = await this.repository.findById(configId);
-        if (!config) throw new Error(`Dynatrace configuration ${configId} not found`);
+        const config = await this.findConfigForMappings(configId, configHosts);
 
         const baseUrl = this.normalizeUrl(config.host);
         const proxyOpts = await this.proxyOpts(config);
@@ -1865,8 +1907,7 @@ export class DynatraceService {
         labels: h.labels ?? [],
       }));
       try {
-        const config = await this.repository.findById(configId);
-        if (!config) throw new Error(`Dynatrace configuration ${configId} not found`);
+        const config = await this.findConfigForMappings(configId, configHosts);
         const baseUrl = this.normalizeUrl(config.host);
         const proxyOpts = await this.proxyOpts(config);
         const entitySelector = `type("HOST"),entityId(${configHosts.map((h) => `"${h.entityId}"`).join(',')})`;
@@ -2283,8 +2324,10 @@ export class DynatraceService {
    * system-level in the target (no environment, no workload).
    */
   async copyEntityMappings(dto: CopyDynatraceDto, userId: string, roles: string[]): Promise<CopyResult> {
+    // Read the source within the caller's organizations: a source the caller cannot
+    // see copies nothing (and no counts about it come back).
     let sourceMappings = await this.repository.getEntityMappings(
-      null,
+      await withOrgFilter(userId, roles, this.authzService),
       dto.sourceSystemUnderTestId,
       dto.sourceTestEnvironment,
       dto.sourceWorkload,

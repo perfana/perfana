@@ -1,3 +1,4 @@
+import { In } from 'typeorm';
 import { DynatraceRepository } from './dynatrace.repository';
 
 /**
@@ -537,5 +538,50 @@ describe('DynatraceRepository — getEntityMappings is organization-scoped', () 
       expect.stringContaining('organizationId'),
       expect.anything(),
     );
+  });
+});
+
+/**
+ * `dynatrace_configs.host` has no unique constraint, so a by-host lookup must carry
+ * the caller's organizations in the query and ask for two rows (to refuse on
+ * ambiguity) — not take whichever row Postgres reads first.
+ */
+describe('DynatraceRepository — scoped config lookups', () => {
+  const stubRepo = () => ({}) as never;
+  const build = () => {
+    const configRepo = { find: jest.fn().mockResolvedValue([]) };
+    const repository = new DynatraceRepository(
+      configRepo as never,
+      stubRepo(),
+      stubRepo(),
+      stubRepo(),
+      stubRepo(),
+      stubRepo(),
+      { transaction: jest.fn() } as never,
+    );
+    return { repository, configRepo };
+  };
+
+  it('findByHostInOrgs puts the organizations in the query and takes two', async () => {
+    const { repository, configRepo } = build();
+    await repository.findByHostInOrgs('https://t.live.dynatrace.com', ['org-a']);
+    expect(configRepo.find).toHaveBeenCalledWith({
+      where: { host: 'https://t.live.dynatrace.com', organizationId: In(['org-a']) },
+      order: { id: 'ASC' },
+      take: 2,
+    });
+  });
+
+  it('findByHostInOrgs and findAllInOrgs read nothing for an empty organization list', async () => {
+    const { repository, configRepo } = build();
+    await expect(repository.findByHostInOrgs('h', [])).resolves.toEqual([]);
+    await expect(repository.findAllInOrgs([])).resolves.toEqual([]);
+    expect(configRepo.find).not.toHaveBeenCalled();
+  });
+
+  it('findAllInOrgs filters on the organizations', async () => {
+    const { repository, configRepo } = build();
+    await repository.findAllInOrgs(['org-a']);
+    expect(configRepo.find).toHaveBeenCalledWith({ where: { organizationId: In(['org-a']) }, order: { host: 'ASC' } });
   });
 });

@@ -2209,4 +2209,9 @@ org predicate in the query); and AWR checked the current report but not `baselin
 `comparison-summary`, nor an explicit report id on `compare-test-runs`, and listed baseline
 reports from every run. The AWR baseline list is now limited to the **same system** and the
 caller's orgs, and every AWR denial is a 404 — they were 401s, which mean "not authenticated".
-The Dynatrace reads that still have this shape are filed in TODOS.md (RBAC).
+The remaining Dynatrace config reads followed the same day: `fetchEntities` and
+`getRequestAttributesForConfig` use `findConfigForCaller`, and anything keyed on a config's **host**
+goes through `findConfigByHostForCaller` — `dynatrace_configs.host` has **no unique constraint**
+(two organizations can configure one tenant), so it scopes the query and refuses on ambiguity
+(409) instead of taking the first row. The host overview and report refuse a config whose
+organization differs from its mapping's (`findConfigForMappings`).
