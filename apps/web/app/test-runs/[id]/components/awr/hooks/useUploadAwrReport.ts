@@ -166,6 +166,19 @@ export const ACCEPTED_AWR_FILE_TYPES = [
 ] as const;
 
 /**
+ * Why a text AWR report is refused. Matches the API's 400, which applies the same rule:
+ * only Oracle's HTML report type can be parsed.
+ */
+export const AWR_HTML_ONLY_MESSAGE =
+  'AWR reports must be HTML; generate the report with report type html';
+
+/** True for a file name or URL path ending in .txt or .text (query and fragment ignored). */
+function hasTextReportExtension(nameOrUrl: string): boolean {
+  const path = nameOrUrl.split(/[?#]/, 1)[0] ?? '';
+  return /\.(txt|text)$/i.test(path.trim());
+}
+
+/**
  * Maximum file size for AWR reports (50MB)
  */
 export const MAX_AWR_FILE_SIZE = 50 * 1024 * 1024;
@@ -182,6 +195,11 @@ export function validateAwrFile(file: File): { valid: boolean; error?: string } 
     };
   }
 
+  // A text report is refused by name, with the message that says what to do instead
+  if (hasTextReportExtension(file.name)) {
+    return { valid: false, error: AWR_HTML_ONLY_MESSAGE };
+  }
+
   // Check file type
   const fileExtension = `.${file.name.split('.').pop()?.toLowerCase()}`;
   const isValidType = ACCEPTED_AWR_FILE_TYPES.some(
@@ -191,7 +209,7 @@ export function validateAwrFile(file: File): { valid: boolean; error?: string } 
   if (!isValidType) {
     return {
       valid: false,
-      error: 'Invalid file type. Please upload an HTML AWR report.',
+      error: 'Invalid file type. AWR reports must be HTML (.html, .htm).',
     };
   }
 
@@ -210,6 +228,9 @@ export function validateAwrUrl(url: string): { valid: boolean; error?: string } 
     const parsedUrl = new URL(url);
     if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
       return { valid: false, error: 'URL must use HTTP or HTTPS protocol' };
+    }
+    if (hasTextReportExtension(parsedUrl.pathname)) {
+      return { valid: false, error: AWR_HTML_ONLY_MESSAGE };
     }
     return { valid: true };
   } catch {

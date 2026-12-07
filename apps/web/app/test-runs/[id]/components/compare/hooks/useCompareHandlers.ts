@@ -9,6 +9,8 @@ import {
   RelatedTestRun,
   MetricComparison,
   MetricStatistic,
+  ApplicationDashboard,
+  Panel,
 } from '../types';
 import { TestRun } from '@/types/test-runs';
 import {
@@ -37,6 +39,13 @@ interface UseCompareHandlersProps {
   setShowGraphs: (graphs: Record<string, boolean> | ((prev: Record<string, boolean>) => Record<string, boolean>)) => void;
   setGraphData: (data: Record<string, GraphData> | ((prev: Record<string, GraphData>) => Record<string, GraphData>)) => void;
   setGraphLoading: (loading: Record<string, boolean> | ((prev: Record<string, boolean>) => Record<string, boolean>)) => void;
+  /**
+   * The cascade's first dashboard/panel, which "Save Preset" needs. Series that arrive
+   * without the cascade ("Open in…" from another card) set them here, or the button stays
+   * disabled with a full comparison on screen. Same fallback as Trends' handleAddSeries.
+   */
+  setSelectedDashboard?: React.Dispatch<React.SetStateAction<ApplicationDashboard | null>>;
+  setSelectedMetric?: React.Dispatch<React.SetStateAction<Panel | null>>;
 }
 
 export function useCompareHandlers({
@@ -53,6 +62,8 @@ export function useCompareHandlers({
   setShowGraphs,
   setGraphData,
   setGraphLoading,
+  setSelectedDashboard,
+  setSelectedMetric,
 }: UseCompareHandlersProps) {
   // The baseline a graph answer belongs to. useCompareData closes every open graph when the
   // baseline changes; an answer still in flight then must not write its data or reopen the row
@@ -90,13 +101,18 @@ export function useCompareHandlers({
           existing.metricName === newS.metricName
       ));
 
+    // Preset saving needs one dashboard/panel. The cascade sets them when it is used; a
+    // hand-off from another card bypasses it, and the cascade may have been cleared since.
+    setSelectedDashboard?.(prev => prev ?? picks[0]!.dashboard);
+    setSelectedMetric?.(prev => prev ?? (picks[0]!.panel as Panel));
+
     if (newSeries.length > 0) {
       setAddedSeries(prev => [...prev, ...newSeries]);
       showToast(`Added ${newSeries.length} series to comparison`);
     } else {
       showToast('Selected series already added');
     }
-  }, [addedSeries, setAddedSeries, showToast]);
+  }, [addedSeries, setAddedSeries, setSelectedDashboard, setSelectedMetric, showToast]);
 
   // Remove a series from the comparison
   const handleRemoveSeries = useCallback((seriesId: string) => {

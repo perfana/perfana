@@ -11,6 +11,11 @@ import {
   DrillDownFilters,
 } from '../types';
 import { deriveFilterOptions } from '../utils/dynatrace-formatters';
+import {
+  fetchWorkloadDynatraceMappings,
+  hasAnyDynatraceMapping,
+  hasDynatraceServiceMapping,
+} from '../utils/dynatrace-mappings';
 
 interface UseDynatraceDataProps {
   testRun: TestRun;
@@ -28,7 +33,9 @@ export function useDynatraceData({
   onConfigurationStatus,
 }: UseDynatraceDataProps) {
   // Loading and error state
-  const [loading, setLoading] = useState(false);
+  // Starts true: the mount effect fetches immediately, and starting false let the
+  // configuration-status effect report "not configured" before the first answer.
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Data state
@@ -74,32 +81,17 @@ export function useDynatraceData({
       setLoading(true);
       setError(null);
 
-      const [configsResponse, mappingsResponse] = await Promise.all([
-        authenticatedFetch('/dynatrace', {
-          method: 'GET',
-          headers: { 'Content-Type': 'application/json' },
-        }),
-        authenticatedFetch(
-          `/dynatrace/entities/mappings?systemId=${testRun.system_under_test_id}&environment=${testRun.test_environment}&workload=${testRun.workload}`,
-          { method: 'GET', headers: { 'Content-Type': 'application/json' } }
-        ),
-      ]);
-
-      if (!configsResponse.ok) {
-        throw new Error('Failed to fetch Dynatrace configurations');
-      }
-
-      const configsData = await configsResponse.json();
-      setConfigs(configsData || []);
-
-      // No configured instance means no mapping can be actionable, so drop them
-      // rather than listing entities that link nowhere.
-      const mappingsData = configsData?.length && mappingsResponse.ok
-        ? await mappingsResponse.json()
-        : [];
-      setEntityMappings(mappingsData || []);
+      // Shared with the drill-down gate (useConfigurationStatus) so the two cannot
+      // disagree on scoping or on what counts as "configured".
+      const { configs: configsData, mappings: mappingsData } = await fetchWorkloadDynatraceMappings({
+        system_under_test_id: testRun.system_under_test_id,
+        test_environment: testRun.test_environment,
+        workload: testRun.workload,
+      });
+      setConfigs(configsData);
+      setEntityMappings(mappingsData);
       setEntities(
-        (mappingsData || []).map((mapping: DynatraceEntityMapping) => ({
+        mappingsData.map((mapping: DynatraceEntityMapping) => ({
           entityId: mapping.entityId,
           displayName: mapping.entityDisplayName,
           type: mapping.entityType,
@@ -123,7 +115,7 @@ export function useDynatraceData({
   // so it never gates the card — the metrics badge just appears when it lands.
   const fetchRequestNames = useCallback(async () => {
     try {
-      const response = await authenticatedFetch(`/test-runs/${testRunId}/request-names`);
+      const response = await authenticatedFetch(`/test-runs/${encodeURIComponent(testRunId)}/request-names`);
       setMetricNames(response.ok ? (await response.json()) || [] : []);
     } catch {
       setMetricNames([]);
@@ -140,7 +132,7 @@ export function useDynatraceData({
       const environment = testRun.test_environment;
       const workload = testRun.workload;
 
-      let url = `/test-runs/${testRunId}/related`;
+      let url = `/test-runs/${encodeURIComponent(testRunId)}/related`;
       if (system && environment && workload) {
         const queryParams = new URLSearchParams({ system, environment, workload });
         url += `?${queryParams.toString()}`;
@@ -176,12 +168,17 @@ export function useDynatraceData({
     }
   }, [expanded, testRun, relatedTestRuns.length, fetchRelatedTestRuns]);
 
-  // Report configuration status to parent
+  // Report the drill-down gate to the parent. This feeds the "View in Dynatrace"
+  // menu items, which open the Services tab, so it is the SERVICE check — not the
+  // card's own any-mapping visibility rule. It used to report any mapping here and
+  // overwrite the page's service-only answer, so a host-only workload offered a
+  // drill-down that landed on an empty Services tab.
+  const hasServiceMapping = hasDynatraceServiceMapping(entityMappings);
   useEffect(() => {
     if (!loading && onConfigurationStatus) {
-      onConfigurationStatus(entityMappings.length > 0);
+      onConfigurationStatus(hasServiceMapping);
     }
-  }, [loading, entityMappings.length, onConfigurationStatus]);
+  }, [loading, hasServiceMapping, onConfigurationStatus]);
 
   // Apply initial filters
   useEffect(() => {
@@ -278,6 +275,7 @@ export function useDynatraceData({
     metricNames,
     serviceEntities,
     hostEntities,
+    hasAnyMapping: hasAnyDynatraceMapping(entityMappings),
 
     // Filter state
     selectedScenario,

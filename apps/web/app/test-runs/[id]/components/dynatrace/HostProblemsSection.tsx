@@ -15,6 +15,46 @@ import {
 import { Warning, CheckCircle } from '@mui/icons-material';
 import { HostProblemResponse } from '@/lib/dynatrace';
 
+/**
+ * Dynatrace's problem `severityLevel` values. The chip used to key on
+ * CRITICAL/HIGH/MEDIUM/LOW, which Dynatrace never sends, so every chip was grey.
+ */
+const SEVERITY_TONES: Record<string, SeverityTone> = {
+  AVAILABILITY: 'error',
+  ERROR: 'error',
+  PERFORMANCE: 'warning',
+  RESOURCE_CONTENTION: 'warning',
+  MONITORING_UNAVAILABLE: 'warning',
+  CUSTOM_ALERT: 'info',
+  INFO: 'info',
+};
+
+const SEVERITY_LABELS: Record<string, string> = {
+  AVAILABILITY: 'Availability',
+  ERROR: 'Error',
+  PERFORMANCE: 'Performance',
+  RESOURCE_CONTENTION: 'Resource contention',
+  MONITORING_UNAVAILABLE: 'Monitoring unavailable',
+  CUSTOM_ALERT: 'Custom alert',
+  INFO: 'Info',
+};
+
+export type SeverityTone = 'error' | 'warning' | 'info' | 'default';
+
+export function severityTone(severityLevel: string | null | undefined): SeverityTone {
+  return SEVERITY_TONES[(severityLevel ?? '').trim().toUpperCase()] ?? 'default';
+}
+
+/** Known levels get a readable label; an unknown one is title-cased from its code. */
+export function severityLabel(severityLevel: string | null | undefined): string {
+  const key = (severityLevel ?? '').trim().toUpperCase();
+  if (!key) return 'Unknown';
+  return SEVERITY_LABELS[key]
+    ?? key.toLowerCase().split('_').filter(Boolean)
+      .map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+      .join(' ');
+}
+
 interface HostProblemsSectionProps {
   problems: HostProblemResponse[];
 }
@@ -22,16 +62,6 @@ interface HostProblemsSectionProps {
 export default function HostProblemsSection({
   problems
 }: HostProblemsSectionProps) {
-  const getSeverityColor = (severity: string): string => {
-    const severityMap: Record<string, string> = {
-      CRITICAL: '#f44336',
-      HIGH: '#ff9800',
-      MEDIUM: '#ffc107',
-      LOW: '#2196f3',
-    };
-    return severityMap[severity.toUpperCase()] || '#9e9e9e';
-  };
-
   const formatTimestamp = (timestamp: string): string => {
     return new Date(timestamp).toLocaleString();
   };
@@ -101,18 +131,16 @@ export default function HostProblemsSection({
               {problems.map((problem) => (
                 <TableRow key={problem.problemId} hover>
                   <TableCell>
+                    {/* `color` + outlined uses the palette's `.main` shade, which reads
+                        on both surfaces; no hand-picked hex or `.dark` shade here. */}
                     <Chip
                       icon={<Warning />}
-                      label={problem.severityLevel}
+                      label={severityLabel(problem.severityLevel)}
+                      title={problem.severityLevel}
                       size="small"
-                      sx={{
-                        backgroundColor: `${getSeverityColor(problem.severityLevel)}15`,
-                        color: getSeverityColor(problem.severityLevel),
-                        fontWeight: 600,
-                        '& .MuiChip-icon': {
-                          color: getSeverityColor(problem.severityLevel),
-                        },
-                      }}
+                      color={severityTone(problem.severityLevel)}
+                      variant="outlined"
+                      sx={{ fontWeight: 600 }}
                     />
                   </TableCell>
                   <TableCell>

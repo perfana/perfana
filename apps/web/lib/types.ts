@@ -157,6 +157,8 @@ export interface CheckResultTarget {
   tolerating_count?: number;
   frustrated_count?: number;
   total_count?: number;
+  /** Apdex: every execution, failed included — what the minimum-samples floor counts. Absent on results stored before it was recorded. */
+  observed_count?: number;
   /** Apdex: had data, but fewer than the SLO's minimum samples — not evaluated. */
   below_min_samples?: boolean;
   /** Trend: slope present but its correlation or point count was below the floor — not evaluated. */
@@ -222,7 +224,7 @@ export interface Benchmark {
   average_all?: boolean;
   match_pattern?: string;
   validate_with_default_if_no_data?: boolean;
-  validate_with_default_if_no_data_value?: number;
+  validate_with_default_if_no_data_value?: number | null;
   exclude_ramp_up_time: boolean;
   panel_title?: string;
   panel_id?: number;

@@ -14,6 +14,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException } from '@nestjs/common';
+import { LessThan, Not } from 'typeorm';
 import { DeepLinksService } from './deep-links.service';
 import { DeepLinksRepository } from './deep-links.repository';
 import { DeepLink } from './entities/deep-link.entity';
@@ -848,16 +849,52 @@ describe('DeepLinksService', () => {
         // Assert
         expect(result.url).toBe('https://example.com/?previous=test-100');
         expect(result.isValid).toBe(true);
+        // The run BEFORE this one: started earlier, and never this run itself.
         expect(testRunRepo.findOne).toHaveBeenCalledWith({
           where: {
             systemUnderTestId: 'system-uuid',
             testEnvironment: 'test',
             workload: 'load',
             completed: true,
+            startTime: LessThan(new Date('2024-01-15T10:00:00.000Z')),
+            testRunId: Not('test-123'),
           },
           select: ['testRunId'],
           order: { startTime: 'DESC' },
         });
+      });
+
+      it('anchors on this run\'s start, so an older run does not point forward to the newest', async () => {
+        const deepLink: DeepLink = {
+          ...mockDeepLink,
+          url: 'https://example.com/?previous={perfana-previous-test-run-id}',
+        };
+        testRunConfigRepo.find.mockResolvedValue([]);
+        testRunRepo.findOne.mockResolvedValue({ testRunId: 'test-099' } as TestRunEntity);
+
+        const older = createMockTestRun({ test_run_id: 'test-100', start_time: '2024-01-10T08:00:00.000Z' });
+        const result = await service.resolveVariables(deepLink, older);
+
+        expect(result.url).toBe('https://example.com/?previous=test-099');
+        const where = testRunRepo.findOne.mock.calls[0][0].where;
+        expect(where.startTime).toEqual(LessThan(new Date('2024-01-10T08:00:00.000Z')));
+        expect(where.testRunId).toEqual(Not('test-100'));
+      });
+
+      it('without a start time, takes the newest completed run other than this one', async () => {
+        const deepLink: DeepLink = {
+          ...mockDeepLink,
+          url: 'https://example.com/?previous={perfana-previous-test-run-id}',
+        };
+        testRunConfigRepo.find.mockResolvedValue([]);
+        testRunRepo.findOne.mockResolvedValue({ testRunId: 'test-122' } as TestRunEntity);
+
+        const result = await service.resolveVariables(deepLink, createMockTestRun({ start_time: undefined }));
+
+        expect(result.url).toBe('https://example.com/?previous=test-122');
+        const where = testRunRepo.findOne.mock.calls[0][0].where;
+        expect(where.startTime).toBeUndefined();
+        expect(where.testRunId).toEqual(Not('test-123'));
       });
 
       it('should not replace previous test run id when it is the same as current', async () => {

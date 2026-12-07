@@ -21,6 +21,8 @@ export interface PerfanaEvent {
   description?: string;
   systemUnderTestId: string;
   testEnvironment: string;
+  /** Null for an event that applies to every workload of its system and environment. */
+  workload?: string | null;
   timestamp: string;
   source: EventSource;
   tags?: string[];
@@ -42,6 +44,8 @@ export interface CreateEventInput {
   description?: string;
   systemUnderTest: string;
   testEnvironment: string;
+  /** Omit for an event that applies to every workload of the system and environment. */
+  workload?: string;
   timestamp: string;
   tags?: string[];
   organizationId?: string;

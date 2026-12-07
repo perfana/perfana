@@ -226,28 +226,32 @@ export class AwrComparisonService {
    * Get available baselines for comparison with a report
    *
    * @param reportId - Current report ID
+   * @param accessibleOrgIds - Caller's organizations (`null` = global admin)
    * @param limit - Maximum baselines to return
    * @returns Available baselines
    */
   async getAvailableBaselines(
     reportId: string,
+    accessibleOrgIds: string[] | null,
     limit: number = 20,
   ): Promise<AvailableBaselinesResponseDto> {
-    return this.dataFetcher.getAvailableBaselines(reportId, limit);
+    return this.dataFetcher.getAvailableBaselines(reportId, accessibleOrgIds, limit);
   }
 
   /**
    * Get available baselines for a test run
    *
    * @param testRunId - Current test run ID
+   * @param accessibleOrgIds - Caller's organizations (`null` = global admin)
    * @param limit - Maximum baselines to return
    * @returns Available baselines
    */
   async getAvailableBaselinesForTestRun(
     testRunId: string,
+    accessibleOrgIds: string[] | null,
     limit: number = 20,
   ): Promise<AvailableBaselinesResponseDto> {
-    return this.dataFetcher.getAvailableBaselinesForTestRun(testRunId, limit);
+    return this.dataFetcher.getAvailableBaselinesForTestRun(testRunId, accessibleOrgIds, limit);
   }
 
   // ==================== Retrieval Methods ====================

@@ -117,12 +117,9 @@ export default function TestRunActionsMenu({
     const scopes = [getTestRunScope(testRun)];
     const sources = await fetchAvailableSources(scopes);
 
-    if (!sources.grafana && !sources.dynatrace && !sources.splunk && !sources.loki) {
-      // Only performance metrics — skip dialog, refresh immediately
-      handleRefreshConfirm({ grafana: false, dynatrace: false, splunk: false, loki: false, performanceMetrics: true });
-      return;
-    }
-
+    // Always open the dialog, even for a run with only performance-test metrics:
+    // it is the only place to ask for a force re-fetch, which a finalised run
+    // needs to rebuild its perf-test panels (a missing-data refresh skips them).
     setAvailableSources(sources);
     setRefreshDialogOpen(true);
   };
@@ -274,7 +271,7 @@ export default function TestRunActionsMenu({
         throw new Error('Failed to delete test run');
       }
 
-      onSuccess?.('Test run deleted successfully');
+      onSuccess?.('Test run queued for deletion');
       setDeleteDialogOpen(false);
 
       // Navigate back to test runs list after deletion

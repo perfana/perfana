@@ -64,14 +64,22 @@ vi.mock('../../../config/incremental-collection.config.js', () => ({
   })),
 }));
 
-vi.mock('../../../config/environment.js', () => ({
-  getConfig: vi.fn(() => ({
-    REDIS_HOST: '127.0.0.1',
-    REDIS_PORT: 6379,
-    REDIS_PASSWORD: undefined,
-    REDIS_DB: 0,
-  })),
-}));
+vi.mock('../../../config/environment.js', () => {
+  const mod = {
+    getConfig: vi.fn(() => ({
+      REDIS_HOST: '127.0.0.1',
+      REDIS_PORT: 6379,
+      REDIS_PASSWORD: undefined,
+      REDIS_DB: 0,
+    })),
+    redisTarget: vi.fn(() => {
+      // Mirrors the real redisTarget() over whatever getConfig is stubbed to return.
+      const c = (mod as { getConfig: () => Record<string, unknown> }).getConfig();
+      return { host: c.REDIS_HOST, port: c.REDIS_PORT, username: c.REDIS_USERNAME, password: c.REDIS_PASSWORD || undefined, db: c.REDIS_DB };
+    }),
+  };
+  return mod;
+});
 
 vi.mock('../../../workers/simple-worker-factory.js', () => ({
   createSimpleQueue: vi.fn(() => ({

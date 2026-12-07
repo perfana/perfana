@@ -40,7 +40,6 @@ export interface SLOFormData {
   requirementOperator: string;
   requirementValue: string;
   tags: string[];
-  excludeRampUpTime: boolean;
   averageAll: boolean;
   matchPattern: string;
   invertMatchPattern: boolean;
@@ -68,7 +67,6 @@ export const initialSLOFormData: SLOFormData = {
   requirementOperator: 'lt',
   requirementValue: '',
   tags: [],
-  excludeRampUpTime: true,
   averageAll: false,
   matchPattern: '',
   invertMatchPattern: false,

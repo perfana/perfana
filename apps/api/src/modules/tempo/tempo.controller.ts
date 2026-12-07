@@ -28,7 +28,9 @@ export class TempoController {
   })
   @ApiResponse({ status: 400, description: 'Invalid request parameters' })
   @ApiResponse({ status: 500, description: 'Failed to search Tempo' })
-  async searchTraces(@Body() dto: SearchTracesDto, @UserCtx() _ctx: UserContext): Promise<SearchTracesResponseDto> {
+  @ApiResponse({ status: 404, description: 'Tracing instance not found or outside the caller\'s access' })
+  async searchTraces(@Body() dto: SearchTracesDto, @UserCtx() ctx: UserContext): Promise<SearchTracesResponseDto> {
+    await this.tempoService.assertTracingInstanceAccess(dto.tracingInstanceId, ctx.userId, ctx.roles);
     return this.tempoService.searchTraces(dto);
   }
 
@@ -48,8 +50,9 @@ export class TempoController {
   async getTraceDetails(
     @Param('traceId') traceId: string,
     @Body() dto: GetTraceDto,
-    @UserCtx() _ctx: UserContext,
+    @UserCtx() ctx: UserContext,
   ): Promise<TraceDetailsResponseDto> {
+    await this.tempoService.assertTracingInstanceAccess(dto.tracingInstanceId, ctx.userId, ctx.roles);
     return this.tempoService.getTraceDetails(dto.tracingInstanceId, traceId);
   }
 
@@ -71,8 +74,9 @@ export class TempoController {
   })
   async healthCheck(
     @Body() dto: GetTraceDto,
-    @UserCtx() _ctx: UserContext,
+    @UserCtx() ctx: UserContext,
   ): Promise<{ success: boolean; message: string }> {
+    await this.tempoService.assertTracingInstanceAccess(dto.tracingInstanceId, ctx.userId, ctx.roles);
     return this.tempoService.healthCheck(dto.tracingInstanceId);
   }
 }

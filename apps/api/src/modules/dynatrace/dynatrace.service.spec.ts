@@ -67,9 +67,15 @@ describe('DynatraceService', () => {
     dynatraceConfig: undefined,
   };
 
-  const mockRepositoryFactory = () => ({
+  const mockRepositoryFactory = () => {
+    const repo = {
     findAll: jest.fn(),
     findByHost: jest.fn(),
+    // The scoped lookups default to the bare mocks, so a test that only stubs
+    // findByHost / findAll keeps describing the same data. The organization tests at
+    // the bottom of this file stub these directly.
+    findByHostInOrgs: jest.fn(),
+    findAllInOrgs: jest.fn(),
     findById: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
@@ -98,7 +104,14 @@ describe('DynatraceService', () => {
     getDistinctEntityLabels: jest.fn(),
     getSystemOrganizationId: jest.fn().mockResolvedValue('org-123'),
     countQueriesForDashboard: jest.fn().mockResolvedValue(0),
-  });
+    };
+    repo.findByHostInOrgs.mockImplementation(async (host: string) => {
+      const row = await repo.findByHost(host);
+      return row ? [row] : [];
+    });
+    repo.findAllInOrgs.mockImplementation(() => repo.findAll());
+    return repo;
+  };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -1448,7 +1461,20 @@ describe('DynatraceService', () => {
         const result = await service.getEntityMappings(mockUserId, mockRoles);
 
         expect(result).toEqual(mockMappings.map(m => expect.objectContaining({ ...m })));
-        expect(repository.getEntityMappings).toHaveBeenCalledWith(undefined, undefined, undefined);
+        // The shared mock is a global admin: no organization filter.
+        expect(repository.getEntityMappings).toHaveBeenCalledWith(null, undefined, undefined, undefined);
+      });
+
+      // No RLS backstop on a default deploy: the org filter is the only thing keeping
+      // another tenant's host mappings (and the config ids behind them) out.
+      it('scopes the read to the caller organizations for a non-admin', async () => {
+        authzService.isGlobalAdmin.mockReturnValue(false);
+        authzService.getAccessibleOrganizations.mockResolvedValue(['org-a']);
+        repository.getEntityMappings.mockResolvedValue([]);
+
+        await service.getEntityMappings(mockUserId, mockRoles, 'sys-123', 'production', 'load-test');
+
+        expect(repository.getEntityMappings).toHaveBeenCalledWith(['org-a'], 'sys-123', 'production', 'load-test');
       });
     });
 
@@ -1999,9 +2025,9 @@ describe('DynatraceService', () => {
     const end = new Date('2026-07-22T10:30:00.000Z');
 
     const hostMappings = [
-      { id: 'm1', entityId: 'HOST-A', entityType: 'HOST', entityDisplayName: 'web-1', dynatraceConfigId: 'config-123' },
-      { id: 'm2', entityId: 'HOST-B', entityType: 'HOST', entityDisplayName: 'web-2', dynatraceConfigId: 'config-123' },
-      { id: 'm3', entityId: 'SERVICE-X', entityType: 'SERVICE', entityDisplayName: 'svc', dynatraceConfigId: 'config-123' },
+      { id: 'm1', entityId: 'HOST-A', entityType: 'HOST', entityDisplayName: 'web-1', dynatraceConfigId: 'config-123', organizationId: 'org-123' },
+      { id: 'm2', entityId: 'HOST-B', entityType: 'HOST', entityDisplayName: 'web-2', dynatraceConfigId: 'config-123', organizationId: 'org-123' },
+      { id: 'm3', entityId: 'SERVICE-X', entityType: 'SERVICE', entityDisplayName: 'svc', dynatraceConfigId: 'config-123', organizationId: 'org-123' },
     ];
 
     const metricSeries = (hostId: string, value: number) => ({
@@ -2043,7 +2069,7 @@ describe('DynatraceService', () => {
 
     it('returns [] when there are no HOST mappings', async () => {
       repository.getEntityMappings.mockResolvedValue([
-        { id: 'm3', entityId: 'SERVICE-X', entityType: 'SERVICE', entityDisplayName: 'svc', dynatraceConfigId: 'config-123' },
+        { id: 'm3', entityId: 'SERVICE-X', entityType: 'SERVICE', entityDisplayName: 'svc', dynatraceConfigId: 'config-123', organizationId: 'org-123' },
       ] as never);
       const rows = await service.fetchHostsOverview('sys-1', 'prod', 'load', start, end, mockUserId, mockRoles);
       expect(rows).toEqual([]);
@@ -2072,8 +2098,8 @@ describe('DynatraceService', () => {
     const start = new Date('2026-07-22T10:00:00.000Z');
     const end = new Date('2026-07-22T10:30:00.000Z');
     const hostMappings = [
-      { id: 'm1', entityId: 'HOST-A', entityType: 'HOST', entityDisplayName: 'web-1', dynatraceConfigId: 'config-123', labels: ['web'] },
-      { id: 'm2', entityId: 'HOST-B', entityType: 'HOST', entityDisplayName: 'web-2', dynatraceConfigId: 'config-123', labels: [] },
+      { id: 'm1', entityId: 'HOST-A', entityType: 'HOST', entityDisplayName: 'web-1', dynatraceConfigId: 'config-123', organizationId: 'org-123', labels: ['web'] },
+      { id: 'm2', entityId: 'HOST-B', entityType: 'HOST', entityDisplayName: 'web-2', dynatraceConfigId: 'config-123', organizationId: 'org-123', labels: [] },
     ];
     const series = (hostId: string, value: number) => ({ dimensionMap: { 'dt.entity.host': hostId }, values: [value] });
 
@@ -2336,6 +2362,157 @@ describe('DynatraceService', () => {
         });
         expect(repository.createEntityMapping).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  // A Dynatrace config row carries the tenant's host and API token, and these three
+  // reads make the server call that tenant's Dynatrace on the caller's behalf. Until
+  // the config was scoped any authenticated user could name another org's config id.
+  describe('host reads refuse a Dynatrace config from another organization', () => {
+    const foreignConfig = { id: 'cfg-other', organizationId: 'org-other', host: 'https://other.live.dynatrace.com', apiToken: 'secret', useProxy: false };
+    const start = new Date('2026-01-01T00:00:00Z');
+    const end = new Date('2026-01-01T01:00:00Z');
+
+    beforeEach(() => {
+      authzService.isGlobalAdmin.mockReturnValue(false);
+      authzService.getAccessibleOrganizations.mockResolvedValue(['org-mine']);
+      repository.findById.mockResolvedValue(foreignConfig as never);
+      mockedAxios.get.mockReset();
+    });
+
+    it.each([
+      ['fetchHostMetrics', () => service.fetchHostMetrics('HOST-1', start, end, 'cfg-other', mockUserId, mockRoles)],
+      ['fetchHostProblems', () => service.fetchHostProblems('HOST-1', start, end, 'cfg-other', mockUserId, mockRoles)],
+      ['fetchHostProperties', () => service.fetchHostProperties('HOST-1', 'cfg-other', mockUserId, mockRoles)],
+    ])('%s answers 404 and never calls Dynatrace', async (_name, call) => {
+      await expect(call()).rejects.toBeInstanceOf(NotFoundException);
+      expect(mockedAxios.get).not.toHaveBeenCalled();
+    });
+
+    it('answers the same 404 as a config that does not exist', async () => {
+      const foreign = await service.fetchHostProblems('HOST-1', start, end, 'cfg-other', mockUserId, mockRoles).catch((e: Error) => e.message);
+      repository.findById.mockResolvedValue(null as never);
+      const missing = await service.fetchHostProblems('HOST-1', start, end, 'cfg-other', mockUserId, mockRoles).catch((e: Error) => e.message);
+      expect(foreign).toBe(missing);
+    });
+
+    it('still serves a config in the caller organization', async () => {
+      repository.findById.mockResolvedValue({ ...foreignConfig, organizationId: 'org-mine' } as never);
+      mockedAxios.get.mockResolvedValue({ data: { problems: [] } });
+      await expect(service.fetchHostProblems('HOST-1', start, end, 'cfg-other', mockUserId, mockRoles)).resolves.toEqual([]);
+    });
+
+    it('lets a global admin read any config', async () => {
+      authzService.isGlobalAdmin.mockReturnValue(true);
+      mockedAxios.get.mockResolvedValue({ data: { problems: [] } });
+      await expect(service.fetchHostProblems('HOST-1', start, end, 'cfg-other', mockUserId, ['perfana-admin'])).resolves.toEqual([]);
+    });
+  });
+
+  // The remaining config reads from TODOS.md (RBAC): each resolved a config — host and
+  // API token — with no organization check and then queried that tenant's Dynatrace.
+  describe('remaining config reads refuse another organization', () => {
+    const foreign = { ...mockDynatraceConfig, id: 'cfg-other', organizationId: 'org-other' };
+    const mine = { ...mockDynatraceConfig, id: 'cfg-mine', organizationId: 'org-mine' };
+
+    beforeEach(() => {
+      authzService.isGlobalAdmin.mockReturnValue(false);
+      authzService.getAccessibleOrganizations.mockResolvedValue(['org-mine']);
+      mockedAxios.get.mockReset();
+    });
+
+    it('fetchEntities answers 404 for another organization config id', async () => {
+      repository.findById.mockResolvedValue(foreign as never);
+      await expect(service.fetchEntities(mockUserId, mockRoles, 'HOST', undefined, 'cfg-other')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(mockedAxios.get).not.toHaveBeenCalled();
+    });
+
+    it('fetchEntities without an id falls back to a config in the caller organizations only', async () => {
+      repository.findAllInOrgs.mockResolvedValue([]);
+      await expect(service.fetchEntities(mockUserId, mockRoles)).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.findAllInOrgs).toHaveBeenCalledWith(['org-mine']);
+      expect(repository.findAll).not.toHaveBeenCalled();
+      expect(mockedAxios.get).not.toHaveBeenCalled();
+    });
+
+    it('fetchRequestAttributes resolves the host within the caller organizations, 404 outside them', async () => {
+      repository.findByHostInOrgs.mockResolvedValue([]);
+      await expect(
+        service.fetchRequestAttributes('https://shared.live.dynatrace.com/', mockUserId, mockRoles),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repository.findByHostInOrgs).toHaveBeenCalledWith('https://shared.live.dynatrace.com', ['org-mine']);
+      expect(mockedAxios.get).not.toHaveBeenCalled();
+    });
+
+    it('fetchRequestAttributes refuses (409) rather than picking when two configs share the host', async () => {
+      repository.findByHostInOrgs.mockResolvedValue([mine, { ...mine, id: 'cfg-mine-2' }] as never);
+      await expect(
+        service.fetchRequestAttributes('https://shared.live.dynatrace.com', mockUserId, mockRoles),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(mockedAxios.get).not.toHaveBeenCalled();
+    });
+
+    it('findByHost no longer lets another organization row hide the caller own config', async () => {
+      repository.findByHost.mockResolvedValue(foreign as never);
+      repository.findByHostInOrgs.mockResolvedValue([mine] as never);
+      const result = await service.findByHost(mine.host, mockUserId, mockRoles);
+      expect(result.id).toBe('cfg-mine');
+    });
+
+    it('getRequestAttributesForConfig answers 404 for another organization config', async () => {
+      repository.findById.mockResolvedValue(foreign as never);
+      await expect(service.getRequestAttributesForConfig('cfg-other', mockUserId, mockRoles)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(mockedAxios.get).not.toHaveBeenCalled();
+    });
+
+    it('getRequestAttributesForConfig queries with its own config, never re-resolving by host', async () => {
+      repository.findById.mockResolvedValue({ ...mine, apiToken: 'mine-token' } as never);
+      repository.findByHostInOrgs.mockResolvedValue([{ ...foreign, apiToken: 'other-token' }] as never);
+      mockedAxios.get.mockResolvedValue({ data: { values: [] } });
+
+      await service.getRequestAttributesForConfig('cfg-mine', mockUserId, mockRoles);
+
+      expect(repository.findByHostInOrgs).not.toHaveBeenCalled();
+      const [, cfg] = mockedAxios.get.mock.calls[0] as [string, { headers: { Authorization: string } }];
+      expect(cfg.headers.Authorization).toBe('Api-Token mine-token');
+    });
+
+    it('the hosts overview never queries a config whose organization differs from its mapping', async () => {
+      repository.getEntityMappings.mockResolvedValue([
+        { id: 'm1', entityId: 'HOST-A', entityType: 'HOST', entityDisplayName: 'web-1', dynatraceConfigId: 'cfg-other', organizationId: 'org-mine' },
+      ] as never);
+      repository.findById.mockResolvedValue(foreign as never);
+
+      const rows = await service.fetchHostsOverview('sut', 'env', 'wl', new Date(0), new Date(1), mockUserId, mockRoles);
+
+      expect(mockedAxios.get).not.toHaveBeenCalled();
+      expect(rows).toEqual([expect.objectContaining({ hostId: 'HOST-A', cpuAvg: null, memAvg: null })]);
+    });
+
+    it('the hosts report applies the same check', async () => {
+      repository.getEntityMappings.mockResolvedValue([
+        { id: 'm1', entityId: 'HOST-A', entityType: 'HOST', entityDisplayName: 'web-1', dynatraceConfigId: 'cfg-other', organizationId: 'org-mine', labels: [] },
+      ] as never);
+      repository.findById.mockResolvedValue(foreign as never);
+
+      await service.fetchHostsReport('sut', 'env', 'wl', new Date(0), new Date(1), { columns: ['cpu'] as never });
+
+      expect(mockedAxios.get).not.toHaveBeenCalled();
+    });
+
+    it('copyEntityMappings reads its source within the caller organizations', async () => {
+      repository.getEntityMappings.mockResolvedValue([]);
+      const result = await service.copyEntityMappings(
+        { sourceSystemUnderTestId: 'sut-other', targetSystemUnderTestId: 'sut-mine' } as never,
+        mockUserId,
+        mockRoles,
+      );
+      expect(repository.getEntityMappings.mock.calls[0][0]).toEqual(['org-mine']);
+      expect(result).toEqual({ copied: 0, skipped: 0, total: 0 });
     });
   });
 });

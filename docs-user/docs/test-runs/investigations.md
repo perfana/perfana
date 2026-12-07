@@ -21,7 +21,7 @@ Open the run's **Comments** dialog, go to **Investigations** and click **Edit** 
 - remove a step (the comment itself stays);
 - click **Suggest order** to sort the steps by tag, from **Symptom** to **Action**, and then by when each comment was written. It sorts once; you can reorder afterwards.
 
-Click **Save** to keep your changes. Steps are only added with **Add to investigation**. An investigation holds at most 50 steps, and each comment appears in it once. **Delete investigation**, at the bottom of the editor, deletes it; its comments stay.
+Click **Save** to keep your changes. Steps are only added with **Add to investigation**; two people adding to the same investigation at the same time both get their step. If someone else saved the investigation, or added a step to it, after you opened the editor, **Save** keeps nothing and says so, so you never overwrite their work: click **Reload** to see their version and make your changes again. An investigation holds at most 50 steps, and each comment appears in it once. **Delete investigation**, at the bottom of the editor, deletes it; its comments stay.
 
 ### Publish
 

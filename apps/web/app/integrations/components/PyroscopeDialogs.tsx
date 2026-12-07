@@ -23,6 +23,8 @@ interface PyroscopeFormDialogProps {
   form: UseFormReturn<CreatePyroscopeInstanceFormData>;
   testingConnection: boolean;
   proxyConfigured: boolean;
+  /** Editing an instance that has a stored password: a blank password field keeps it. */
+  hasStoredPassword?: boolean;
   onClose: () => void;
   onSubmit: (data: CreatePyroscopeInstanceFormData) => void;
   onTestConnection: (data: CreatePyroscopeInstanceFormData) => void;
@@ -34,6 +36,7 @@ export function PyroscopeFormDialog({
   form,
   testingConnection,
   proxyConfigured,
+  hasStoredPassword = false,
   onClose,
   onSubmit,
   onTestConnection,
@@ -80,7 +83,42 @@ export function PyroscopeFormDialog({
               sx={{ mb: 2 }}
               {...form.register('backendUrl')}
               error={!!form.formState.errors.backendUrl}
-              helperText={form.formState.errors.backendUrl?.message || "API URL for programmatic access (e.g., standalone Pyroscope). Leave empty to use the same URL as above."}
+              helperText={form.formState.errors.backendUrl?.message || "URL the Perfana server calls for the flame graph analysis, if it differs from the one above (e.g., an internal address). Leave empty to use the Pyroscope URL."}
+            />
+            <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+              Login (Optional)
+            </Typography>
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.5 }}>
+              Basic auth for the calls Perfana makes from the server: the flame graph analysis and
+              Test Connection. For Grafana Cloud Pyroscope, use the stack&apos;s user ID and an access
+              policy token. The flame graph itself opens in your browser, so you still need to be able
+              to log in to Pyroscope yourself.
+            </Typography>
+            <TextField
+              label="Username"
+              fullWidth
+              variant="outlined"
+              autoComplete="off"
+              sx={{ mb: 2 }}
+              {...form.register('username')}
+              error={!!form.formState.errors.username}
+              helperText={form.formState.errors.username?.message
+                || (isEdit ? 'Clear the username to stop sending a login' : undefined)}
+            />
+            <TextField
+              label="Password"
+              type="password"
+              fullWidth
+              variant="outlined"
+              autoComplete="new-password"
+              placeholder={isEdit && hasStoredPassword ? 'Leave blank to keep the stored password' : undefined}
+              sx={{ mb: 2 }}
+              {...form.register('password')}
+              error={!!form.formState.errors.password}
+              helperText={form.formState.errors.password?.message
+                || (isEdit && hasStoredPassword
+                  ? 'A password is stored. Changing the URL needs it entered again.'
+                  : 'Stored encrypted. Perfana never shows it again.')}
             />
             <FormControlLabel
               control={
@@ -115,15 +153,13 @@ export function PyroscopeFormDialog({
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>
-          {!isEdit && (
-            <Button
-              onClick={form.handleSubmit(onTestConnection)}
-              variant="outlined"
-              disabled={testingConnection}
-            >
-              {testingConnection ? 'Testing...' : 'Test Connection'}
-            </Button>
-          )}
+          <Button
+            onClick={form.handleSubmit(onTestConnection)}
+            variant="outlined"
+            disabled={testingConnection}
+          >
+            {testingConnection ? 'Testing...' : 'Test Connection'}
+          </Button>
           <Button
             type="submit"
             variant="contained"

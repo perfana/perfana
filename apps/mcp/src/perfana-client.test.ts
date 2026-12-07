@@ -527,10 +527,16 @@ describe('PerfanaClient timeout', () => {
   });
 
   it('turns a hung request into a readable error instead of hanging', async () => {
-    // A fetch that only ever settles when its signal aborts.
+    // A fetch that only ever settles when its signal aborts. AbortSignal.timeout's timer is
+    // unref'd, and this stub opens no socket, so a ref'd keep-alive stands in for the socket a
+    // real fetch holds; without it the event loop drains and the runner cancels the test.
     globalThis.fetch = ((_url: string, init: RequestInit) =>
       new Promise((_resolve, reject) => {
-        init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
+        const keepAlive = setTimeout(() => {}, 10_000);
+        init.signal!.addEventListener('abort', () => {
+          clearTimeout(keepAlive);
+          reject(init.signal!.reason);
+        });
       })) as unknown as typeof fetch;
     const slow = new PerfanaClient('http://localhost:3001/api', 'k', 20);
     await assert.rejects(slow.getTestRun('run-1'), /did not answer \/test-runs\/run-1 within 20 ms/);

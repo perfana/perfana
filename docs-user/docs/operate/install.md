@@ -33,7 +33,7 @@ The API, worker and grafana-sync can each run as more than one replica. Run one 
     |---|---|---|
     | Database password | `DB_PASSWORD` on every Perfana service | Your choice. |
     | Encryption key | `ENCRYPTION_KEY` on the API, worker and grafana-sync, identical on all three | `openssl rand -hex 32`. Back it up: losing it means re-entering every integration's credentials. |
-    | Redis password | in `REDIS_URL` and in `REDIS_PASSWORD` | Your choice, if Redis is reachable by anything but Perfana. See the [Redis limitations](configuration.md#redis). |
+    | Redis password | in `REDIS_URL`, or in `REDIS_PASSWORD` | Your choice, if Redis is reachable by anything but Perfana. See [Redis](configuration.md#redis). |
     | Keycloak admin password | Keycloak's own `KEYCLOAK_ADMIN_PASSWORD` | Your choice. |
     | Keycloak user-search secret | `KEYCLOAK_ADMIN_CLIENT_SECRET` on the API | From the client you create in Keycloak. See [Authentication](authentication.md#let-admins-search-users). |
 
@@ -53,15 +53,15 @@ With Docker Compose, express steps 3 and 4 as `depends_on` with `condition: serv
 
 ## Minimum configuration per service
 
-The [configuration reference](configuration.md) lists every setting. A working installation needs at least:
+The [configuration reference](configuration.md) lists every setting. A working installation needs at least the following. The Redis address is `REDIS_URL`, or `REDIS_HOST` and `REDIS_PORT`; use the same form on every service.
 
 | Service | Settings |
 |---|---|
 | Migration runner | `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME` |
-| API | The database settings, `REDIS_URL`, `REDIS_HOST`, `ENCRYPTION_KEY`, `KEYCLOAK_URL`, `KEYCLOAK_REALM`, `KEYCLOAK_CLIENT_ID`, `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`, `APP_URL` |
-| Worker | The database settings, `REDIS_URL`, `ENCRYPTION_KEY` |
+| API | The database settings, the Redis address, `ENCRYPTION_KEY`, `KEYCLOAK_URL`, `KEYCLOAK_REALM`, `FRONTEND_URL`, `APP_URL` |
+| Worker | The database settings, the Redis address, `ENCRYPTION_KEY` |
 | grafana-sync | The database settings, `ENCRYPTION_KEY` |
-| Report service | The database settings, `REDIS_HOST` |
+| Report service | The database settings, the Redis address |
 | Web | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_USE_KEYCLOAK_AUTH=true`, `NEXT_PUBLIC_KEYCLOAK_URL`, `NEXT_PUBLIC_KEYCLOAK_REALM`, `NEXT_PUBLIC_KEYCLOAK_CLIENT_ID` |
 
 ## After the first start

@@ -151,3 +151,27 @@ describe('createSlo surfaces a server refusal', () => {
     expect(firstArg).toMatchObject({ requirementValue: expect.any(String) });
   });
 });
+
+// The API writes these into the columns the worker evaluates with; inside `configuration`
+// they used to be stored and never applied.
+describe('createSlo sends the evaluation options as top-level fields', () => {
+  it('posts averageAll and the default-if-no-data pair outside configuration', async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 201, json: async () => ({ id: 'bm-new' }) } as unknown as Response);
+
+    const { result } = setup({
+      ...validFormData,
+      averageAll: true,
+      validateWithDefaultIfNoData: true,
+      validateWithDefaultIfNoDataValue: '0',
+    });
+    await act(async () => {
+      await result.current.createSlo();
+    });
+
+    const body = JSON.parse((mockFetch.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(body).toMatchObject({ averageAll: true, validateWithDefaultIfNoData: true });
+    expect(Number(body.validateWithDefaultIfNoDataValue)).toBe(0);
+    expect(body.configuration).not.toHaveProperty('averageAll');
+    expect(body.configuration).not.toHaveProperty('excludeRampUpTime');
+  });
+});

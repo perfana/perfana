@@ -8,9 +8,14 @@ The **Distributed Tracing** card on a test run's **Root Cause Analysis** tab sho
 
 The card appears when the system, environment or workload has a tracing service. The collapsed card shows how many service names are configured and the backend. With more than one service name, there is a tab per service.
 
+If Perfana cannot load the tracing configuration, the card still appears, with a red **Failed to load** badge. Expand it to see the error and select **Retry**.
+
 ## Filter the requests
 
 Under **Request Filtering**, choose the **Scenario**, **Transaction** and **Sampler** of the load test, and optionally a **Min Duration (ms)** and **Max Duration (ms)**.
+
+- **Tempo** and **Elastic APM** match every request that starts with what you chose, so a scenario alone shows all its transactions.
+- **Jaeger** can only match a request name exactly. It filters on the request only when you choose a scenario, transaction and sampler; with less it shows all traces of the run.
 
 **View in Distributed Traces** in the ⋮ menu of a transaction (on Performance Analysis, Top 10 lists, Anomaly Detection or an SLO) opens this card with the filters filled in.
 
@@ -23,7 +28,7 @@ The **Visualise** tab shows the traces of the run's whole time window, with your
 
 ## Traces Diff
 
-**Traces Diff** compares traces to show what changed. It works with Tempo, and needs the connection's **Backend API URL**. Choose at least a **Scenario** and **Transaction** first.
+**Traces Diff** compares traces to show what changed. It works with Grafana Tempo only, so the tab is not shown for Jaeger or Elastic APM. It needs the connection's **Backend API URL**. Choose at least a **Scenario** and **Transaction** first.
 
 1. Choose what to compare with:
     - **Another test run**: pick a **Baseline Test Run**, a completed run of the same workload. There is no default.
@@ -45,9 +50,12 @@ Perfana looks at up to 50 traces per side and analyses 20 of them, so the result
 | Symptom | Cause and fix |
 |---|---|
 | The card is missing | The system has no tracing service for this environment or workload. Add one on the system's **Distributed Tracing** tab. |
+| **Failed to load** on the card | Perfana could not read the tracing configuration. Expand the card for the error and select **Retry**. |
+| No **Traces Diff** tab | The backend is Jaeger or Elastic APM. Traces Diff works with Tempo only. |
 | **Traces Diff** is disabled | Choose a scenario and transaction. |
 | *does not have an API URL configured* | Set **Backend API URL** on the tracing connection. |
 | *No traces found* | The load test does not send the test run id header, or the traces are no longer kept by the backend. |
+| Jaeger shows traces of other requests | Jaeger matches a request name exactly, so it filters on it only when scenario, transaction and sampler are all chosen. |
 | The embedded view is blank | The tracing tool refuses to be embedded. Turn off **Allow Iframe Embedding** and use **Open in…**. |
 
 **Related**

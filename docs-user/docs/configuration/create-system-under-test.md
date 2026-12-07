@@ -38,7 +38,7 @@ The web app cannot rename a system or change its description. `PATCH /api/system
 ## Find a system and open its configuration
 
 1. Go to **Systems Under Test** in the sidebar.
-   The table lists each system with its number of **Environments** and **Total Workloads**, sorted by name.
+   The table lists each system with its **Description**, its number of **Environments** and **Total Workloads**, sorted by name. A system with no description reads *No description provided*.
    ![The Systems Under Test page listing a system with its environments, workloads and an Edit Config button](../assets/systems.png)
    *Figure: the Systems Under Test page.*
 2. On the system's row, select **Edit Config**.
@@ -70,7 +70,7 @@ Deleting a system removes it with **all** its test runs, results, collected metr
 
 Deletion runs in the background. Until it finishes, the system stays in the list marked **Queued for deletion** or **Deleting…**. If it shows **Deletion failed**, open its configuration and delete it again; the API log has the reason.
 
-Any member of the system's organization who can see the system can delete it. To keep a copy first, an administrator can [export it](../operate/sut-transfer.md).
+Only an **organization admin** of the system's organization, or a global admin, can delete a system, because it takes every test run with it. For anyone else **Delete System** is greyed out, with *Only an organization admin can delete a system* on hover, and the API answers `403`. Organization members can still delete single test runs. An API key can delete a system. To keep a copy first, an administrator can [export it](../operate/sut-transfer.md).
 
 To delete single test runs instead, use **Delete** in the run's menu or select runs in the test runs list. See [Find and filter test runs](../test-runs/find-and-filter-runs.md).
 

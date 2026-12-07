@@ -24,11 +24,11 @@ https://grafana.example.com/d/abc123/jvm?from={perfana-start-epoch-milliseconds}
 
 | Variable | Filled in with |
 |---|---|
-| `{perfana-system-under-test}` | The system's name |
+| `{perfana-system-under-test}` | The system's name, not its id |
 | `{perfana-test-environment}` | The environment |
 | `{perfana-workload}` | The workload |
 | `{perfana-test-run-id}` | The test run's id |
-| `{perfana-previous-test-run-id}` | The id of the previous completed run of the same environment and workload |
+| `{perfana-previous-test-run-id}` | The id of the run before this one: the latest completed run of the same system, environment and workload that started before this run did. Unresolved on the first run. |
 | `{perfana-build-result-url}` | The CI build address sent with the run, if any |
 | `{perfana-start-epoch-milliseconds}`, `{perfana-end-epoch-milliseconds}` | Start and end, in milliseconds since 1970 (what Grafana expects) |
 | `{perfana-start-epoch-seconds}`, `{perfana-end-epoch-seconds}` | Start and end, in seconds since 1970 |

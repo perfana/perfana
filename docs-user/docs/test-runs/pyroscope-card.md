@@ -25,7 +25,9 @@ The card appears when the system has a Pyroscope instance. There is a tab for ea
 
     Narrow it with **Symbol Filter**, for example `com.example.` for your own code.
 
-The analysis uses the Pyroscope connection's **Backend API URL**, or its Pyroscope URL. It cannot reach a Pyroscope that requires a login.
+The analysis is done by the Perfana server. It uses the Pyroscope connection's **Backend API URL**, or its Pyroscope URL, and the connection's username and password if it has them.
+
+The flame graphs themselves, and **Open in Pyroscope**, load in your browser straight from Pyroscope. If Pyroscope requires a login, you need your own login to it; the connection's password is never sent to the browser.
 
 **Troubleshooting**
 
@@ -33,6 +35,8 @@ The analysis uses the Pyroscope connection's **Backend API URL**, or its Pyrosco
 |---|---|
 | The card is missing | The system has no Pyroscope instance. Choose one on the system's **Pyroscope** tab. |
 | *No Pyroscope configuration found for this test run* | Add an application and profiler combination on the system's **Pyroscope** tab. |
+| The flame graph asks for a login, or stays blank | Pyroscope requires a login. Log in to Pyroscope in the same browser. |
+| **Flamegraph Analysis** fails with a refused login | Set or correct the username and password on the Pyroscope connection. |
 | The flame graph is empty | The application name or profiler type does not match what Pyroscope receives, or the run is older than Pyroscope keeps data. |
 
 **Related**

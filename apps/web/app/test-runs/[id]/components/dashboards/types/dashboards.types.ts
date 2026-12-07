@@ -30,6 +30,8 @@ export interface Dashboard {
   dashboard_id: number;
   grafana_instance: {
     client_url: string;
+    /** Grafana organization id of the instance (`grafana_instances.org_id`). */
+    org_id?: string;
   };
   variables?: DashboardVariable[];
   tags?: string[];

@@ -155,11 +155,13 @@ export class SystemsUnderTestController {
   @ApiOperation({ summary: 'Preview what will be deleted when removing a system under test' })
   @ApiParam({ name: 'id', description: 'System under test UUID' })
   @ApiResponse({ status: 200, description: 'Delete preview with resource counts' })
+  @ApiResponse({ status: 403, description: 'Caller may see the system but lacks sut:delete (org-admin)' })
   @ApiResponse({ status: 404, description: 'System under test not found' })
   async getDeletePreview(@Param('id') id: string, @UserCtx() ctx: UserContext) {
-    // Verify access via existing findOne (throws 404 if unauthorized)
+    // Same gate as the delete itself: the preview exists only to confirm a delete, and
+    // a caller who cannot delete has no use for the cascade's counts.
     const isAdmin = await this.resolveIsAdmin(ctx.userId, ctx.roles);
-    await this.systemsUnderTestService.findOne(id, ctx.userId, isAdmin);
+    await this.systemsUnderTestService.findOneForDelete(id, ctx.userId, ctx.roles, isAdmin);
     return this.deleteHandler.getDeletePreview(id);
   }
 
@@ -178,11 +180,17 @@ export class SystemsUnderTestController {
   @ApiParam({ name: 'id', description: 'System under test UUID' })
   @ApiResponse({ status: 202, description: 'Deletion queued' })
   @ApiResponse({ status: 202, description: 'System under test deleted synchronously (Redis unavailable, development only) — same status, different body' })
+  @ApiResponse({ status: 403, description: 'Caller may see the system but lacks sut:delete (org-admin)' })
   @ApiResponse({ status: 404, description: 'System under test not found' })
   async remove(@Param('id') id: string, @UserCtx() ctx: UserContext) {
-    // Verify access via existing findOne (throws 404 if unauthorized)
+    // Visibility (404) and then sut:delete (403), before anything is queued.
     const isAdmin = await this.resolveIsAdmin(ctx.userId, ctx.roles);
-    const system = await this.systemsUnderTestService.findOne(id, ctx.userId, isAdmin);
+    const system = await this.systemsUnderTestService.findOneForDelete(
+      id,
+      ctx.userId,
+      ctx.roles,
+      isAdmin,
+    );
 
     // Already in flight. Returning 202 again rather than an error keeps the button idempotent:
     // the job is deduplicated by jobId anyway, and a `failed` row is deliberately re-queueable.

@@ -48,6 +48,8 @@ export default function CompareCard({
     setShowGraphs: compareData.setShowGraphs,
     setGraphData: compareData.setGraphData,
     setGraphLoading: compareData.setGraphLoading,
+    setSelectedDashboard: compareData.setSelectedDashboard,
+    setSelectedMetric: compareData.setSelectedMetric,
   });
   useCardSeriesTransfer('compare', compareHandlers.handleAddSeries);
 

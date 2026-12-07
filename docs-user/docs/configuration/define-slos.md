@@ -36,8 +36,22 @@ Every option is explained in the [SLO types reference](slo-types.md).
 8. Click **Create SLO**.
    The SLO appears in the list and applies to the next runs.
 
-!!! warning "Options that currently have no effect here"
-    **Average All Values** and **Use Default If No Data** in this dialog currently have no effect on SLOs created on this tab, and unticking **Apply to analysis timerange only** is not kept. Metric SLOs always use the [analysis window](../test-runs/analysis-window.md). These options do work on SLOs that come from a [profile](create-profile.md).
+**Options in the SLO dialog**
+These apply to SLOs you add or edit on the system page, the same way as to SLOs a system inherits from a profile.
+
+- **Match Pattern** and **Exclude matching series** – a regular expression that limits which series on the panel the SLO judges, or with the box ticked, which series it skips.
+- **Average All Values** – also judges the average across every matching series against the threshold. Each series is still judged on its own as well, and any series that misses the threshold fails the SLO, even when the average passes.
+- **Use Default If No Data** – when the panel has no data for a run, judges the value you enter instead of reporting the SLO as having nothing to evaluate. A value is required when the box is ticked.
+- **Enabled** (Edit only) – a disabled SLO is kept but not evaluated, and produces no result on a run.
+
+A metric SLO is always evaluated over the run's [analysis window](../test-runs/analysis-window.md) (ramp-up and ramp-down excluded), so neither this dialog nor a profile's SLO form has a setting for it. Aggregated and Apdex SLOs keep their own **Apply to analysis timerange only** switch.
+
+An aggregated SLO opens its own dialog from the same table. Use **Disable SLO** / **Enable SLO**, or the **Enabled** switch before **Update SLO**, to switch it off and on again.
+
+**About Apdex thresholds**
+Some checks use an Apdex score, a single 0–1 rating of user satisfaction based on two thresholds you set: a target time (requests at or under it are "satisfied") and a tolerating limit (up to four times the target by convention). Requests slower than the tolerating limit count as "frustrated". A higher Apdex score means more requests felt fast to users.
+
+A transaction that ran fewer times than the SLO's minimum number of samples (50 by default) is shown as **Too few** and neither passes nor fails the SLO. The count in its tooltip includes failed executions, because that is what the minimum is measured against.
 
 **Result**
 After the next run is analysed, the SLO shows **Pass** or **Fail** on the run's **Service Level Objectives** card. See [Check SLO results](../test-runs/slo-check-results.md).

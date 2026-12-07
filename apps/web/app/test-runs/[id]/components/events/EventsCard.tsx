@@ -13,29 +13,39 @@ import {
 } from '@mui/material';
 import { ExpandMore, ExpandLess, Add } from '@mui/icons-material';
 import { TestRun } from '@/types/test-runs';
-import { useEventsData } from './hooks';
+import { PerfanaEvent } from '@/lib/events';
 import { EventsCollapsedView, EventsList, CreateEventDialog } from './components';
 
 interface EventsCardProps {
   testRun: TestRun;
-  testRunId: string;
   expanded: boolean;
   onExpand: () => void;
   showToast: (message: string) => void;
+  /**
+   * The page's events, from its one `useEventsData` call. The card used to fetch its own copy,
+   * so the page (which decides whether the card shows, and feeds the Graphs card's event
+   * markers) never saw an event added or deleted here.
+   */
+  events: PerfanaEvent[];
+  loading: boolean;
+  onRefetch: () => void;
 }
 
 export default function EventsCard({
   testRun,
-  testRunId,
   expanded,
   onExpand,
   showToast,
+  events,
+  loading,
+  onRefetch,
 }: EventsCardProps) {
-  const { events, loading, refetch } = useEventsData(testRunId);
+  const refetch = onRefetch;
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
 
   const systemUnderTest = testRun.system_under_test_id || testRun.systems_under_test?.id || '';
   const testEnvironment = testRun.test_environment || '';
+  const workload = testRun.workload || '';
 
   return (
     <>
@@ -159,6 +169,7 @@ export default function EventsCard({
         onClose={() => setCreateDialogOpen(false)}
         systemUnderTest={systemUnderTest}
         testEnvironment={testEnvironment}
+        workload={workload}
         onCreated={refetch}
         showToast={showToast}
       />

@@ -96,8 +96,11 @@ export default function DynatraceCard({
     }
   };
 
-  // Don't render if no configurations exist and not loading
-  if (!dynatraceData.loading && dynatraceData.configs.length === 0 && !dynatraceData.error) {
+  // Shown only when something (a host or a service) is mapped for this workload.
+  // GET /dynatrace lists every connection in the organization, so keying on the
+  // connection list put a "0 services / 0 hosts" card on every system without a
+  // mapping. A failed read still shows the card, with its error.
+  if (!dynatraceData.loading && !dynatraceData.error && !dynatraceData.hasAnyMapping) {
     return null;
   }
 
@@ -289,15 +292,6 @@ export default function DynatraceCard({
               <Alert severity="error" sx={{ mb: 2 }}>
                 {dynatraceData.error}
               </Alert>
-            ) : dynatraceData.entityMappings.length === 0 ? (
-              <Box textAlign="center" py={4}>
-                <Typography variant="body2" color="text.secondary">
-                  No Dynatrace entity mappings found for this test run.
-                </Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-                  Configure entity mappings to see services and hosts here.
-                </Typography>
-              </Box>
             ) : (
               <DynatraceExpandedContent
                 testRun={testRun}

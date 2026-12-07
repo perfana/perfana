@@ -11,6 +11,7 @@ import { Worker, Job, ConnectionOptions } from 'bullmq';
 import IORedis from 'ioredis';
 import { GeneratedReport } from '@perfana/shared/entities';
 import { BrowserPoolService } from './browser-pool.service';
+import { redisUrlFromConfig } from '../../config/redis.config';
 
 /**
  * Renders a report's charts for Confluence. Confluence storage format has no inline SVG, and the API
@@ -59,9 +60,8 @@ export class ConfluenceRenderProcessor
   ) {}
 
   onModuleInit(): void {
-    const host = this.configService.get('REDIS_HOST', 'localhost');
-    const port = parseInt(this.configService.get('REDIS_PORT', '6379'), 10);
-    this.redis = new IORedis(`redis://${host}:${port}`, {
+    // Same rule as the API and worker: REDIS_URL, else REDIS_HOST/PORT/PASSWORD/DB.
+    this.redis = new IORedis(redisUrlFromConfig(this.configService), {
       maxRetriesPerRequest: null,
       enableReadyCheck: false,
     });

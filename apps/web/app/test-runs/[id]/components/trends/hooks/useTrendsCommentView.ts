@@ -28,7 +28,7 @@ export function useTrendsCommentView(trends: TrendsData, showToast: (message: st
         const t = latest.current;
         if (t.addedSeries.length === 0) return null;
         // The absolute window, so a relative range ("Last week") replays what the author saw.
-        const { from, to } = resolveTimeRange(t.timeRange, t.customTimeRange);
+        const { from, to } = resolveTimeRange(t.timeRange, t.customTimeRange, t.rangeAnchor());
         // A window that cannot be read or runs backwards records no view rather than block the comment.
         if (!(from.getTime() < to.getTime())) return null;
         if (t.addedSeries.length > MAX_SERIES) showToast(`The comment records the first ${MAX_SERIES} of ${t.addedSeries.length} series`);

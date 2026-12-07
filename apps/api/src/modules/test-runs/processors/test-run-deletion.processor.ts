@@ -7,6 +7,7 @@ import IORedis from 'ioredis';
 import { DeleteTestRunHandler } from '../handlers/delete-test-run.handler';
 import { DeleteTestRunCommand } from '../commands/delete-test-run.command';
 import { CommandContext } from '../commands/types';
+import { redisConnectionFromConfig, redactRedisUrl } from '../../../config/redis.config';
 
 /**
  * Job data for test run deletion
@@ -61,10 +62,10 @@ export class TestRunDeletionProcessor implements OnModuleInit, OnModuleDestroy {
 
   private async initializeConnections(): Promise<void> {
     try {
-      const redisUrl = this.configService.get('REDIS_URL', 'redis://localhost:6379');
+      const redisUrl = redisConnectionFromConfig(this.configService).url;
       const isDevelopment = this.configService.get('NODE_ENV') === 'development';
 
-      this.logger.log(`Connecting to Redis at: ${redisUrl} for test run deletion processor`);
+      this.logger.log(`Connecting to Redis at: ${redactRedisUrl(redisUrl)} for test run deletion processor`);
 
       this.redis = new IORedis(redisUrl, {
         maxRetriesPerRequest: null,
@@ -139,7 +140,11 @@ export class TestRunDeletionProcessor implements OnModuleInit, OnModuleDestroy {
         connection: this.redis,
         defaultJobOptions: {
           removeOnComplete: 100,
-          removeOnFail: 50,
+          // Must be true, not a retention count, for the same reason as the SUT queue: jobs
+          // are keyed `delete-tr-{id}` and BullMQ's add no-ops while that key exists, so a
+          // failed job kept in the failed set would swallow the retry of a `failed` run
+          // while the row read `queued` forever. The failure is stamped on the row instead.
+          removeOnFail: true,
           attempts: 3,
           backoff: { type: 'exponential', delay: 10000 },
         },
@@ -255,9 +260,17 @@ export class TestRunDeletionProcessor implements OnModuleInit, OnModuleDestroy {
       timestamp: new Date().toISOString(),
     };
 
-    const job = await this.queue!.add('delete-test-run', jobData, {
-      jobId: `delete-tr-${id}`,
-    });
+    const jobId = `delete-tr-${id}`;
+
+    // A failed job left by a deploy that still retained them (removeOnFail: 50) holds the
+    // key, and `add` would return it without running anything. Clear it so a retry of a
+    // `failed` run actually runs. A job in any other state is a delete in flight: keep it.
+    const existing = await this.queue!.getJob(jobId);
+    if (existing && (await existing.isFailed())) {
+      await existing.remove();
+    }
+
+    const job = await this.queue!.add('delete-test-run', jobData, { jobId });
 
     this.logger.log(`Queued deletion job ${job.id} for test run ${id}`);
     return job.id!;

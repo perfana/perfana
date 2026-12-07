@@ -146,9 +146,6 @@ const nextConfig = {
   async rewrites() {
     return [];
   },
-  env: {
-    CUSTOM_KEY: process.env.CUSTOM_KEY,
-  },
   webpack: (config, { isServer }) => {
     // Externalize Node.js-only modules from the shared package for client-side builds
     if (!isServer) {

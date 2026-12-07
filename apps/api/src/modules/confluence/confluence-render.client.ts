@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, ServiceUnavailableException } from
 import { ConfigService } from '@nestjs/config';
 import { ConnectionOptions, Queue, QueueEvents } from 'bullmq';
 import IORedis from 'ioredis';
+import { redisConnectionFromConfig } from '../../config/redis.config';
 
 /**
  * Asks perfana-report to render a report's charts to PNG and waits for the answer.
@@ -29,7 +30,7 @@ export class ConfluenceRenderClient implements OnModuleDestroy {
   // never holds them.
   private connect(): { redis: IORedis; queue: Queue; events: QueueEvents } {
     if (!this.redis || !this.queue || !this.events) {
-      const url = this.config.get<string>('REDIS_URL', 'redis://localhost:6379');
+      const url = redisConnectionFromConfig(this.config).url;
       this.redis = new IORedis(url, { maxRetriesPerRequest: null, enableReadyCheck: false });
       this.redis.on('error', (err) => this.logger.error(`Redis error (Confluence render): ${err.message}`));
       this.queue = new Queue(CONFLUENCE_RENDER_QUEUE_NAME, { connection: this.redis as unknown as ConnectionOptions });

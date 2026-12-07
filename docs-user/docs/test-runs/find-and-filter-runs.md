@@ -24,9 +24,9 @@ Browse all your test runs, narrow the list to the ones you care about, share tha
 The toolbar shows how many runs are selected, and its actions are icons; hover one for its name.
 
 - **Re-evaluate** — checks the SLOs and ADAPT again against the data already stored. It does not collect data or recalculate statistics.
-- **Fetch missing data and re-evaluate** — fills gaps in the collected metrics, then re-evaluates. It cannot force a full re-collection; do that from a single run. See [Re-evaluate or re-fetch a test run](reevaluate-and-refetch.md).
+- **Fetch missing data and re-evaluate** — opens the **Re-fetch Missing Data** dialog for the selected runs: fill gaps in the sources you tick, or switch on **Force re-fetch all data** to collect everything again. See [Re-evaluate or re-fetch a test run](reevaluate-and-refetch.md).
 - **Mark as changepoint** / **Remove changepoint** — only when exactly one run is selected. Marks the run as a permanent performance shift that resets the ADAPT baseline, or removes that mark. The affected runs are re-evaluated.
-- **Delete** — permanently removes the selected runs. You're asked to confirm first.
+- **Delete** — permanently removes the selected runs. You're asked to confirm first. Deletion runs in the background, and a run disappears from the list once it is queued. If a deletion fails, the run comes back with a **Deletion failed** status; select it and delete it again to retry.
 - **Clear selection**.
 
 At most 100 runs are processed per action.

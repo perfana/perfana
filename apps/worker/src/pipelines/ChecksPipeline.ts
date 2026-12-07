@@ -747,6 +747,8 @@ export class ChecksPipeline extends BasePipelineTypeORM {
         tolerating_count: tr.tolerating_count,
         frustrated_count: tr.frustrated_count,
         total_count: tr.total_count,
+        // The count the sample floor judged; the UI's "Too few" tooltip prints it.
+        observed_count: tr.observed_count,
         avg_response_time_ms: tr.avg_response_time_ms,
       }));
     } else {
@@ -762,6 +764,7 @@ export class ChecksPipeline extends BasePipelineTypeORM {
         tolerating_count: apdexResult.apdex_result.tolerating_count,
         frustrated_count: apdexResult.apdex_result.frustrated_count,
         total_count: apdexResult.apdex_result.total_count,
+        observed_count: apdexResult.apdex_result.observed_count,
         avg_response_time_ms: apdexResult.apdex_result.avg_response_time_ms,
       }];
     }

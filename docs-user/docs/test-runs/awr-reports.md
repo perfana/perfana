@@ -5,14 +5,14 @@ An Oracle AWR (Automatic Workload Repository) report shows what an Oracle databa
 The **AWR Reports** card is always on a test run's **Root Cause Analysis** tab. No integration is needed.
 
 **Before you start**
-- Have your DBA create an AWR report in **HTML** for the test's time window, for example with `awrrpt.sql`. Make the snapshot window match the test.
+- Have your DBA create an AWR report in **HTML** for the test's time window, for example with `awrrpt.sql` and report type `html`. Make the snapshot window match the test. Text reports can't be analysed and are refused.
 
 ## Upload a report
 
 1. Open the run's **Root Cause Analysis** tab and expand **AWR Reports**.
-2. Drag the file onto **Drag & drop your AWR report here**, or click **browse files**. HTML files (`.html`, `.htm`) up to 50 MB are accepted.
+2. Drag the file onto **Drag & drop your AWR report here**, or click **browse files**. HTML files (`.html`, `.htm`) up to 50 MB are accepted. A text report (`.txt`, or a file with no HTML in it) is refused with *AWR reports must be HTML; generate the report with report type html*.
 
-    Or select **Upload from URL** and enter the report's address. Perfana fetches it.
+    Or select **Upload from URL** and enter the report's address. Perfana fetches it when it analyses the report. A URL ending in `.txt` is refused straight away; if the address returns a text report, the report shows **Parsing failed** with the same message.
 3. Wait for the report to be analysed. The card updates on its own.
 
 To add another report to the run, select **+** (**Upload AWR Report**). Choose between a run's reports in **Select Report**.
@@ -38,13 +38,13 @@ The result says **Performance Regressed**, **Performance Improved** or **Perform
 
 ## Delete a report
 
-Select the delete icon (**Delete AWR Report**) and confirm. Its analysis is deleted too.
+Select the delete icon (**Delete AWR Report**) and confirm. Its analysis is deleted too. A message confirms the delete, or says why it failed.
 
 **Troubleshooting**
 
 | Symptom | Cause and fix |
 |---|---|
-| *Parsing failed* | The file is not an Oracle AWR report in HTML, for example a text report. Create it in HTML and upload it again. |
+| *Parsing failed* | The card shows the reason under it. Select **Retry Parsing** to analyse the stored report again, for example after a Perfana upgrade or when a URL was briefly unreachable. If the reason is *AWR reports must be HTML*, the report is a text report: create it in HTML and upload it again. If Perfana did not keep the report's content, Retry says so; upload the report again. |
 | No baseline to compare with | No other run has an analysed AWR report. Upload one to an earlier run first. |
 
 **Related**

@@ -57,6 +57,10 @@ after 2 minutes without a call, the build-gate fields are snake_case, and a gate
 `NOT_CONFIGURED` / `ERROR` for the SLO checks or it hangs on a run without SLOs. Added
 `additionalSutMonitoring`, events and the report endpoints.
 
+Merged with `main` at v0.2.97.137, which fixed many of the defects below and earlier: #810,
+#811, #812, #814, #816 (17 RCA, integration and investigation defects), #817 and #818 (cross-
+tenant gaps in Dynatrace, Tempo and AWR). Those PRs updated their docs pages themselves.
+
 Defects found in Phase 5 (described as today's behaviour in the docs):
 - `GET /api/test-runs/{id}/check-results` has no organization check (cross-tenant read);
   `GET /api/data/jobs/:jobId/status` and `POST /api/events`' `organizationId` are unchecked too.
@@ -97,11 +101,10 @@ Corrections to this analysis found while writing:
 
 Product defects found and queued as separate tasks (the docs describe today's behaviour and
 say what to update once they are fixed):
-- The system SLO dialog's **Average All Values**, **Use Default If No Data** and **Apply to
-  analysis timerange only** are never saved. Also: a stub **View Details** button, aggregated
-  SLOs that cannot be re-enabled, a misleading helper text, and the Apdex "Too few" tooltip count.
-- A run with only performance-test metrics cannot be force re-fetched from the UI (the docs
-  give the API call). Also: Re-fetch dialog text, a stale sanity-check warning, untitled stage
+- ~~The system SLO dialog's options are never saved~~ Fixed in #814 (also the View Details
+  stub, re-enabling aggregated SLOs, the helper text and the Apdex "Too few" count).
+- ~~A run with only performance-test metrics cannot be force re-fetched from the UI~~ Fixed in
+  #810. Also: Re-fetch dialog text, a stale sanity-check warning, untitled stage
   ids, and a dead per-row actions menu.
 
 - Several services ignore or misread deployment settings: `DB_SSL` in grafana-sync, the report

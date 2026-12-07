@@ -17,7 +17,6 @@ import {
   Edit as EditIcon,
   Delete as DeleteIcon,
   ContentCopy as DuplicateIcon,
-  Assessment as AssessmentIcon,
 } from '@mui/icons-material';
 import { Benchmark } from './types';
 import { getUnit } from '@/lib/units';
@@ -89,7 +88,6 @@ interface SLOTableProps {
   onEdit: (benchmark: Benchmark) => void;
   onDuplicate: (benchmark: Benchmark) => void;
   onDelete: (benchmark: Benchmark) => void;
-  onView: (benchmark: Benchmark) => void;
   onClearSearch: () => void;
   onClearTags: () => void;
   onSelectAll: () => void;
@@ -155,7 +153,6 @@ export default function SLOTable({
   onEdit,
   onDuplicate,
   onDelete,
-  onView,
   onClearSearch,
   onClearTags,
   onSelectAll,
@@ -455,15 +452,6 @@ export default function SLOTable({
                   </Tooltip>
                 ) : (
                   <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
-                    <Tooltip title="View Details">
-                      <IconButton
-                        size="small"
-                        onClick={() => onView(benchmark)}
-                      >
-                        <AssessmentIcon />
-                      </IconButton>
-                    </Tooltip>
-
                     <Tooltip title="Edit SLO">
                       <IconButton
                         size="small"

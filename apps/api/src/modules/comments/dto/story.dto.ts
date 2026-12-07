@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsIn, IsString, IsUUID, Length, MaxLength, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsDateString, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength, ValidateIf, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
   STORY_MAX_STEPS,
@@ -64,6 +64,15 @@ export class UpdateStoryDto {
   @ValidateIf((o: UpdateStoryDto) => o.status !== undefined)
   @IsIn(STORY_STATUSES as readonly string[] as string[])
   status?: StoryStatus;
+
+  @ApiPropertyOptional({
+    description:
+      "The investigation's `updatedAt` as the client last read it. When sent and the stored value differs, the write is refused with 409, " +
+      'so an edit made from a stale copy cannot overwrite someone else\'s change.',
+  })
+  @IsOptional()
+  @IsDateString()
+  expectedUpdatedAt?: string;
 }
 
 export class ReplaceStoryStepsDto {
@@ -73,6 +82,23 @@ export class ReplaceStoryStepsDto {
   @ValidateNested({ each: true })
   @Type(() => StoryStepInputDto)
   steps!: StoryStepInputDto[];
+
+  @ApiPropertyOptional({
+    description:
+      "The investigation's `updatedAt` as the client last read it. When sent and the stored value differs, the write is refused with 409, " +
+      'so an edit made from a stale copy cannot overwrite someone else\'s change.',
+  })
+  @IsOptional()
+  @IsDateString()
+  expectedUpdatedAt?: string;
+}
+
+/** One step appended server-side, under the story's row lock, so concurrent appends never lose each other. */
+export class AppendStoryStepDto extends StoryStepInputDto {}
+
+export interface AppendStoryStepResponse extends StoryResponse {
+  /** False when the comment was already a step: nothing changed. */
+  added: boolean;
 }
 
 export interface StorySummaryResponse {
