@@ -85,6 +85,7 @@ nav:
   - Configuration:
       - configuration/index.md
       - Manage a system under test: configuration/create-system-under-test.md
+      - Add Grafana dashboards: configuration/grafana-dashboards.md
       - Define SLOs: configuration/define-slos.md
       - SLO types reference: configuration/slo-types.md
       - Create a profile: configuration/create-profile.md
@@ -123,7 +124,20 @@ nav:
       - Proxy settings: operate/proxy-settings.md
       - Log viewer: operate/log-viewer.md
       - System export and import: operate/sut-transfer.md
-  - API: api.md
+  - Automation:
+      - automation/index.md
+      - Run Perfana from a CI pipeline: automation/ci-recipes.md
+      - Orchestrate runs with perfana-cli: automation/perfana-cli.md
+      - Send JMeter results: automation/jmeter-listener.md
+      - Send k6 results: automation/k6-extension.md
+      - Use Perfana from an AI agent: automation/ai-agents.md
+      - API reference: api.md
   - Concepts: concepts.md
   - Troubleshooting: troubleshooting.md
   - What's new: whats-new.md
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn

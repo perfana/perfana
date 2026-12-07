@@ -44,10 +44,9 @@ On a panel with series grouping (for example pods combined into one series per d
 | **Tags** | Labels for filtering SLOs. The tags of failed SLOs are shown on the run. |
 | **Average All Values** | Also averages the judged series and fails the SLO if the average fails. A single failing series still fails the SLO. |
 | **Use Default If No Data** / **Default Value If No Data** | When the panel has no data at all for the run, judge this value instead, so the SLO passes or fails rather than showing no result. |
-| **Apply to analysis timerange only** | Metric SLOs always use the analysis window, whatever this says. |
 | **Enabled** (edit only) | A disabled SLO is kept but never evaluated, and produces no result. |
 
-**Average All Values** and **Use Default If No Data** currently take effect only on SLOs that come from a [profile](create-profile.md). On the system's SLO tab they are not yet saved.
+A metric SLO is always evaluated over the run's [analysis window](../test-runs/analysis-window.md), so it has no **Apply to analysis timerange only** option. These options work the same on the system's SLO tab and in a [profile](create-profile.md).
 
 ## Trend SLOs
 

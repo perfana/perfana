@@ -1,0 +1,30 @@
+name: User guide external links
+
+# Checks every external link in the user guide once a week. Kept out of the
+# build in docs.yml on purpose: a third-party site that is down for an hour
+# must not block a docs change or a publish. Internal links and anchors are
+# checked on every build by `mkdocs build --strict`.
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: lycheeverse/lychee-action@v2
+        with:
+          # localhost and example hosts appear in examples, not as links to follow.
+          args: >-
+            --no-progress
+            --exclude '^https?://(localhost|127\.0\.0\.1)'
+            --exclude 'example\.(com|org)'
+            --exclude '^https://docs\.perfana\.io'
+            'docs-user/docs/**/*.md'
+          fail: true
