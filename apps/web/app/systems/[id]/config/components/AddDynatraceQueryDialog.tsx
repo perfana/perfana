@@ -54,7 +54,6 @@ export default function AddDynatraceQueryDialog({
     testEnvironment: environment,
     workload: workload,
     dashboardLabel: '',
-    applicationDashboardId: '',
     panelTitle: '',
     query: '',
     matchMetricPattern: '',
@@ -143,19 +142,12 @@ export default function AddDynatraceQueryDialog({
 
 
   const handleInputChange = (field: keyof CreateDynatraceQueryDto, value: unknown) => {
-    setFormData(prev => {
-      const updated = {
-        ...prev,
-        [field]: value,
-      };
-
-      // Auto-generate UUID when dashboard label changes
-      if (field === 'dashboardLabel') {
-        updated.applicationDashboardId = crypto.randomUUID();
-      }
-
-      return updated;
-    });
+    // The artificial dashboard id is the server's to derive from the label (query/smart), so
+    // every query under one label shares one dashboard; nothing is minted here.
+    setFormData(prev => ({
+      ...prev,
+      [field]: value,
+    }));
     setError(null);
   };
 
@@ -212,7 +204,6 @@ export default function AddDynatraceQueryDialog({
       testEnvironment: environment,
       workload: workload,
       dashboardLabel: '',
-      applicationDashboardId: '',
       panelTitle: '',
       query: '',
       matchMetricPattern: '',

@@ -3,6 +3,7 @@ import { getLogger } from '../../lib/utils/logger.js';
 import { DynatraceQueryConfig } from '../../types/dynatrace/index.js';
 import { assertValidUrl, sanitizeUrl } from '@perfana/shared/security';
 import type { AxiosProxyConfig } from '../../config/proxy-resolver.js';
+import { detectDynatraceQueryFormat } from './query-format.js';
 
 /**
  * axios request options spread into every Dynatrace call. Either `{ proxy }`
@@ -218,58 +219,9 @@ export class DynatraceAPIClient {
    * @returns true if the query is a metric selector, false if it's a DQL query
    */
   private isMetricSelector(query: string): boolean {
-    const trimmedQuery = query.trim();
-
-    // Metric selector patterns - these are characteristic of Metrics API v2 selectors
-    const metricSelectorPatterns = [
-      /^builtin:/i,           // Starts with builtin: (most common)
-      /^ext:/i,               // Starts with ext: (extensions)
-      /^calc:/i,              // Starts with calc: (calculated metrics)
-      /^func:/i,              // Starts with func: (function metrics)
-      /^custom:/i,            // Starts with custom: (custom metrics)
-      /:filter\(/i,           // Contains :filter( transformation
-      /:splitBy\(/i,          // Contains :splitBy( transformation
-      /:merge\(/i,            // Contains :merge( transformation
-      /:fold\(/i,             // Contains :fold( transformation
-      /:avg$/i,               // Ends with :avg aggregation
-      /:sum$/i,               // Ends with :sum aggregation
-      /:min$/i,               // Ends with :min aggregation
-      /:max$/i,               // Ends with :max aggregation
-      /:count$/i,             // Ends with :count aggregation
-      /:percentile\(/i,       // Contains :percentile( aggregation
-    ];
-
-    // DQL query patterns - these are characteristic of DQL queries
-    const dqlPatterns = [
-      /^fetch\s/i,            // Starts with fetch (DQL fetch command)
-      /^timeseries\s/i,       // Starts with timeseries (DQL timeseries)
-      /^SELECT\s/i,           // Starts with SELECT (SQL-like DQL)
-      /\|\s*filter/i,         // Contains | filter (DQL pipe syntax)
-      /\|\s*summarize/i,      // Contains | summarize (DQL pipe syntax)
-      /\|\s*sort/i,           // Contains | sort (DQL pipe syntax)
-      /\|\s*limit/i,          // Contains | limit (DQL pipe syntax)
-    ];
-
-    // Check if it matches any DQL pattern first (higher priority)
-    for (const pattern of dqlPatterns) {
-      if (pattern.test(trimmedQuery)) {
-        logger.debug(`Query detected as DQL format (matched pattern: ${pattern})`);
-        return false;
-      }
-    }
-
-    // Check if it matches any metric selector pattern
-    for (const pattern of metricSelectorPatterns) {
-      if (pattern.test(trimmedQuery)) {
-        logger.debug(`Query detected as metric selector format (matched pattern: ${pattern})`);
-        return true;
-      }
-    }
-
-    // Default: if dynatraceType is 'managed', assume metric selector; otherwise assume DQL
-    const defaultIsMetricSelector = this.config.dynatraceType !== 'saas';
-    logger.debug(`Query format unclear, defaulting to ${defaultIsMetricSelector ? 'metric selector' : 'DQL'} based on dynatraceType=${this.config.dynatraceType}`);
-    return defaultIsMetricSelector;
+    const isMetricSelector = detectDynatraceQueryFormat(query, this.config.dynatraceType) === 'metric-selector';
+    logger.debug(`Query detected as ${isMetricSelector ? 'metric selector' : 'DQL'} format`);
+    return isMetricSelector;
   }
 
   /**

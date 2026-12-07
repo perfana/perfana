@@ -200,5 +200,21 @@ describe('useDynatraceIntegration', () => {
         apiToken: 'dt0c01.token1234',
       });
     });
+
+    it('sends useProxy and the organization when the form has the proxy ticked, as collection does', async () => {
+      const onSnackbar = jest.fn();
+      const { result } = renderHook(() => useDynatraceIntegration({ onSnackbar, organizationId: 'org-9' }));
+
+      await act(async () => {
+        await result.current.handleTestConnection(formData({ useProxy: true }));
+      });
+
+      expect(mockTestConnection).toHaveBeenCalledWith({
+        host: 'https://abc12345.live.dynatrace.com',
+        apiToken: 'dt0c01.token1234',
+        useProxy: true,
+        organizationId: 'org-9',
+      });
+    });
   });
 });

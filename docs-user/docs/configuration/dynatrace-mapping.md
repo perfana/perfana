@@ -8,7 +8,7 @@ Once a [Dynatrace connection](../integrations/connect-dynatrace.md) exists, tell
 Collected metrics are treated like any other: ADAPT can compare them, SLOs can be set on them, and they can be drawn in Graphs, Compare and Trends.
 
 **Before you start**
-- Be an **organization admin**. Organization members can see the configuration but cannot add or change it: the buttons are shown, but saving is refused.
+- Be an **organization admin**. Adding, changing and copying entities and queries needs the `integration:dynatrace:update` permission on the Dynatrace connection. Organization members can see the configuration, but **Add Entity**, **Add Query**, **Import Dashboard** and **Copy to...** are disabled for them, and hovering the button says why.
 - Open the system's configuration (**Systems Under Test** > **Edit Config**), choose the **Environment** and **Workload**, and open the **Dynatrace** tab. The tab appears once a Dynatrace connection exists.
 
 ## Map entities
@@ -55,10 +55,12 @@ Deleting the host mapping deletes its queries.
     - **Dashboard Label**: groups queries into one dashboard in Perfana, for example *Checkout services*.
     - **Panel Title**: the metric's name in Perfana, for example *Checkout response time*.
     - **Metric Unit**.
-    - **Query**: a Dynatrace metric selector such as `builtin:service.response.time:filter(eq("dt.entity.service","SERVICE-1234")):splitBy():avg`, or on SaaS a DQL query. Put filters and transformations in the query itself.
+    - **Query**: a Dynatrace metric selector such as `builtin:service.response.time:filter(eq("dt.entity.service","SERVICE-1234")):splitBy():avg`, or on SaaS a DQL query. Put filters and transformations in the query itself. A DQL query needs the connection's **Platform API Token**; a metric selector does not.
     - Variables written as `$Name` in the query get a field each, where you give their values.
     - Optional, under **Advanced Settings**: **Match Metric Pattern** keeps only matching series; **Omit Group By Variables** leaves the named variables out of series names.
 3. Select **Add Query**.
+
+All queries that share a **Dashboard Label** in this system, environment and workload appear on one dashboard. Perfana derives the dashboard from the label itself, so it stays the same however many queries you add to it, from this dialog or from an import.
 
 **Import Dashboard** creates queries from a Dynatrace dashboard exported as JSON (classic Data Explorer tiles with a metric selector, or the newer dashboard format's line and area charts). Pick the tiles to import; they share one dashboard label.
 
