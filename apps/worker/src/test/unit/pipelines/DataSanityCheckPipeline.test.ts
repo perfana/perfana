@@ -415,7 +415,7 @@ describe('DataSanityCheckPipeline', () => {
       expect(result.success).toBe(true);
       expect(result.data.warnings).toEqual(
         expect.arrayContaining([
-          expect.stringMatching(/Analysis window is zero or negative/),
+          expect.stringMatching(/Analysis offsets do not fit the run/),
         ]),
       );
     });
@@ -433,7 +433,7 @@ describe('DataSanityCheckPipeline', () => {
 
       expect(result.success).toBe(true);
       const warnings: string[] = result.data.warnings ?? [];
-      expect(warnings.some((w: string) => w.includes('Analysis window is zero or negative'))).toBe(true);
+      expect(warnings.some((w: string) => w.includes('Analysis offsets do not fit the run'))).toBe(true);
     });
 
     it('should warn on sparse metrics without ever scanning ds_metrics', async () => {
@@ -533,7 +533,7 @@ describe('DataSanityCheckPipeline', () => {
 
       expect(result.success).toBe(true);
       const warnings: string[] = result.data.warnings ?? [];
-      expect(warnings.some((w: string) => w.includes('Analysis window is zero or negative'))).toBe(false);
+      expect(warnings.some((w: string) => w.includes('Analysis offsets do not fit the run'))).toBe(false);
     });
 
     it('should NOT add zero-window warning when offsets leave a positive window', async () => {
@@ -549,7 +549,7 @@ describe('DataSanityCheckPipeline', () => {
 
       expect(result.success).toBe(true);
       const warnings: string[] = result.data.warnings ?? [];
-      expect(warnings.some((w: string) => w.includes('Analysis window is zero or negative'))).toBe(false);
+      expect(warnings.some((w: string) => w.includes('Analysis offsets do not fit the run'))).toBe(false);
     });
   });
 });

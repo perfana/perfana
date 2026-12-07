@@ -9,6 +9,15 @@ describe('getStageName', () => {
     expect(getStageName('data-sanity-check')).toBe('Data sanity check');
   });
 
+  it.each([
+    ['gap-analysis', 'Gap analysis'],
+    ['gap-filling', 'Gap filling'],
+    ['force-refetch', 'Force re-fetch'],
+    ['statistics-recalculation', 'Statistics recalculation'],
+  ])('returns a human-readable name for the re-evaluate stage %s', (id, name) => {
+    expect(getStageName(id)).toBe(name);
+  });
+
   it('falls back to the raw id for unknown stages', () => {
     expect(getStageName('unknown-stage')).toBe('unknown-stage');
   });

@@ -287,6 +287,11 @@ export const JOB_DEFAULTS = {
  * Pipeline stage definitions for progress tracking
  */
 export const PIPELINE_STAGES = [
+  // Re-evaluate only: the data-refresh stages of a re-fetch (missing-data or force)
+  { id: 'gap-analysis', name: 'Gap analysis' },
+  { id: 'gap-filling', name: 'Gap filling' },
+  { id: 'force-refetch', name: 'Force re-fetch' },
+  { id: 'statistics-recalculation', name: 'Statistics recalculation' },
   { id: 'dynatrace-collection', name: 'Dynatrace collection' },
   { id: 'panels-processing', name: 'Panels processing' },
   { id: 'performance-test-metrics', name: 'Performance test metrics' },
