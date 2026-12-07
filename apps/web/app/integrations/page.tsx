@@ -522,6 +522,7 @@ export default function IntegrationsPage() {
         form={pyroscope.form}
         testingConnection={pyroscope.testingConnection}
         proxyConfigured={proxyConfigured}
+        hasStoredPassword={pyroscope.editDialogOpen && !!pyroscope.selectedInstance?.hasPassword}
         onClose={pyroscope.closeDialogs}
         onSubmit={pyroscope.editDialogOpen ? pyroscope.handleUpdate : pyroscope.handleCreate}
         onTestConnection={pyroscope.handleTestConnection}

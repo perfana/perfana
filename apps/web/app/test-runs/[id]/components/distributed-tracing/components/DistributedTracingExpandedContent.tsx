@@ -68,6 +68,8 @@ interface DistributedTracingExpandedContentProps {
   viewModeTab: number;
   onViewModeTabChange: (event: React.SyntheticEvent, newValue: number) => void;
   isTracesDiffEnabled: boolean;
+  /** False for Jaeger and Elastic APM: Traces Diff queries Tempo's API. */
+  isTracesDiffSupported?: boolean;
   // Visualise tab
   tracingUrl: string | null;
   loading: boolean;
@@ -102,6 +104,7 @@ export function DistributedTracingExpandedContent({
   viewModeTab,
   onViewModeTabChange,
   isTracesDiffEnabled,
+  isTracesDiffSupported = true,
   tracingUrl,
   loading,
   iframeLoading,
@@ -185,25 +188,32 @@ export function DistributedTracingExpandedContent({
         sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}
       >
         <Tab label="Visualise" icon={<Timeline sx={{ fontSize: 18 }} />} iconPosition="start" />
-        <Tab
-          label={
-            <Tooltip
-              title={
-                isTracesDiffEnabled
-                  ? 'Compare traces with a baseline test run'
-                  : 'Select a Scenario and Transaction to enable trace comparison'
-              }
-              placement="top"
-            >
-              <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <CompareArrows sx={{ fontSize: 18 }} />
-                Traces Diff
-              </Box>
-            </Tooltip>
-          }
-          disabled={!isTracesDiffEnabled}
-        />
+        {isTracesDiffSupported && (
+          <Tab
+            label={
+              <Tooltip
+                title={
+                  isTracesDiffEnabled
+                    ? 'Compare traces with a baseline test run'
+                    : 'Select a Scenario and Transaction to enable trace comparison'
+                }
+                placement="top"
+              >
+                <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                  <CompareArrows sx={{ fontSize: 18 }} />
+                  Traces Diff
+                </Box>
+              </Tooltip>
+            }
+            disabled={!isTracesDiffEnabled}
+          />
+        )}
       </Tabs>
+      {!isTracesDiffSupported && (
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: -2, mb: 2 }}>
+          Traces Diff is available for Grafana Tempo only.
+        </Typography>
+      )}
 
       {/* Visualise Tab Content */}
       {viewModeTab === 0 && (
@@ -220,7 +230,7 @@ export function DistributedTracingExpandedContent({
       )}
 
       {/* Traces Diff Tab Content */}
-      {viewModeTab === 1 && currentServiceNameItem && currentService?.tracingInstance && (
+      {viewModeTab === 1 && isTracesDiffSupported && currentServiceNameItem && currentService?.tracingInstance && (
         <TracesDiffTab
           testRun={testRun}
           tracingInstanceId={currentService.tracingInstance.id}

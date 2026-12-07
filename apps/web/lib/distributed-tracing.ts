@@ -55,18 +55,66 @@ export interface TracingInstance {
 }
 
 /**
+ * The request filter picked in the card: a scenario, optionally narrowed to a transaction and a
+ * sampler. The `perfana-request-name` value on a span is `scenario|transaction|sampler`, so only a
+ * complete filter names one value; a partial one is a prefix, which each backend expresses
+ * differently (see the generators).
+ */
+export interface TracingRequestFilter {
+  scenario: string;
+  transaction?: string | null;
+  sampler?: string | null;
+}
+
+/**
  * Parameters for generating tracing URLs
  */
-interface TracingUrlParams {
+export interface TracingUrlParams {
   tracingService: TracingService;
   testRunId: string;
   startTime: string;
   endTime: string;
   serviceName?: string; // Service name for Jaeger
-  requestName?: string;
+  requestFilter?: TracingRequestFilter | null;
   minDuration?: string;
   maxDuration?: string;
   themeMode?: 'light' | 'dark';
+}
+
+/** Whether the filter names one complete request (scenario, transaction and sampler). */
+function isCompleteFilter(f: TracingRequestFilter | null | undefined): f is Required<TracingRequestFilter> {
+  return !!f?.scenario && !!f.transaction && !!f.sampler;
+}
+
+/** The literal request name a complete filter names: `scenario|transaction|sampler`. */
+export function requestNameOf(f: TracingRequestFilter): string {
+  return [f.scenario, f.transaction, f.sampler].filter(Boolean).join('|');
+}
+
+/**
+ * The Tempo dashboard's `perfanaRequestName` variable is a regex inside a TraceQL string literal,
+ * so a literal pipe is `\\|` (backslash escaped for the string, then for the regex).
+ */
+export function tempoRequestNamePattern(f: TracingRequestFilter | null | undefined): string {
+  if (!f?.scenario) return '.*';
+  const parts = [f.scenario, f.transaction, f.sampler].filter((p): p is string => !!p);
+  const sep = '\\\\|';
+  return isCompleteFilter(f) ? parts.join(sep) : `${parts.join(sep)}${sep}.*`;
+}
+
+/**
+ * KQL (Kibana Query Language) unquoted value, which is what a wildcard needs: a quoted value is an
+ * exact phrase and its `*` is literal. Escapes KQL's special characters and its keywords.
+ */
+function kqlUnquoted(value: string): string {
+  return value
+    .replace(/[\\():<>"*{}]/g, '\\$&')
+    .replace(/\b(or|and|not)\b/gi, '\\$1');
+}
+
+/** KQL quoted value: an exact match, with `\` and `"` escaped. */
+function kqlQuoted(value: string): string {
+  return `"${value.replace(/[\\"]/g, '\\$&')}"`;
 }
 
 /**
@@ -140,7 +188,7 @@ export function generateTracingUrl(params: TracingUrlParams): string {
  * @returns Tempo-formatted URL (Grafana dashboard with variables)
  */
 export function generateTempoUrl(params: TracingUrlParams): string {
-  const { tracingService, testRunId, startTime, endTime, serviceName, requestName, minDuration, maxDuration } = params;
+  const { tracingService, testRunId, startTime, endTime, serviceName, requestFilter, minDuration, maxDuration } = params;
 
   // Convert ISO timestamps to milliseconds
   const startMs = new Date(startTime).getTime();
@@ -165,7 +213,7 @@ export function generateTempoUrl(params: TracingUrlParams): string {
   queryParams.append('var-perfanaTestRunId', testRunId);
 
   // Request name variable (use ".*" regex to match all if not specified)
-  queryParams.append('var-perfanaRequestName', requestName || '.*');
+  queryParams.append('var-perfanaRequestName', tempoRequestNamePattern(requestFilter));
 
   // Duration filters
   const minDurationStr = minDuration ? `${minDuration}ms` : '1ms';
@@ -195,19 +243,21 @@ export function generateTempoUrl(params: TracingUrlParams): string {
  * @returns Jaeger-formatted URL
  */
 export function generateJaegerUrl(params: TracingUrlParams): string {
-  const { tracingService, testRunId, startTime, endTime, serviceName, requestName, minDuration, maxDuration } = params;
+  const { tracingService, testRunId, startTime, endTime, serviceName, requestFilter, minDuration, maxDuration } = params;
 
   // Convert ISO timestamps to microseconds (Jaeger uses microseconds)
   const startUs = new Date(startTime).getTime() * 1000;
   const endUs = new Date(endTime).getTime() * 1000;
 
-  // Build tags object (legacy format uses JSON encoding)
+  // Jaeger's `tags` is a JSON object of EXACT key/value matches: no regex, no prefix. So the
+  // request name is sent only when the filter names one complete request; a scenario or a
+  // transaction alone cannot be expressed and the link falls back to the whole test run.
   const tags: Record<string, string> = {
     'perfana-test-run-id': testRunId,
   };
 
-  if (requestName) {
-    tags['perfana-request-name'] = requestName;
+  if (isCompleteFilter(requestFilter)) {
+    tags['perfana-request-name'] = requestNameOf(requestFilter);
   }
 
   // Build Jaeger search parameters
@@ -237,8 +287,9 @@ export function generateJaegerUrl(params: TracingUrlParams): string {
     queryParams.append('maxDuration', `${maxDuration}ms`);
   }
 
-  // Tags as JSON string (legacy format)
-  queryParams.append('tags', encodeURIComponent(JSON.stringify(tags)));
+  // Tags as a JSON string. URLSearchParams encodes it once; encoding it here too sent
+  // `%257B...`, which Jaeger cannot parse.
+  queryParams.append('tags', JSON.stringify(tags));
 
   // Construct full URL
   const baseUrl = tracingService.tracingInstance.tracingUrl.replace(/\/$/, '');
@@ -255,7 +306,7 @@ export function generateJaegerUrl(params: TracingUrlParams): string {
  * @returns Elastic APM-formatted URL
  */
 export function generateElasticUrl(params: TracingUrlParams): string {
-  const { tracingService, testRunId, startTime, endTime, serviceName, requestName } = params;
+  const { tracingService, testRunId, startTime, endTime, serviceName, requestFilter, minDuration, maxDuration } = params;
 
   // Convert ISO timestamps to ISO strings (legacy format)
   const startIso = new Date(startTime).toISOString();
@@ -263,15 +314,30 @@ export function generateElasticUrl(params: TracingUrlParams): string {
 
   // Build query string parts
   const queryParts: string[] = [
-    `labels.http_request_header_perfana-test-run-id: "${testRunId}"`,
+    `labels.http_request_header_perfana-test-run-id: ${kqlQuoted(testRunId)}`,
   ];
 
-  if (requestName) {
-    queryParts.push(`labels.http_request_header_perfana-request-name: "${requestName}"`);
+  // A complete filter is an exact match; a scenario or transaction alone is a prefix, which KQL
+  // expresses as an unquoted value ending in `*` (a quoted `*` would be literal).
+  if (requestFilter?.scenario) {
+    const value = isCompleteFilter(requestFilter)
+      ? kqlQuoted(requestNameOf(requestFilter))
+      : `${kqlUnquoted(`${requestNameOf(requestFilter)}|`)}*`;
+    queryParts.push(`labels.http_request_header_perfana-request-name: ${value}`);
   }
 
   if (serviceName) {
-    queryParts.push(`service.name : "${serviceName}"`);
+    queryParts.push(`service.name : ${kqlQuoted(serviceName)}`);
+  }
+
+  // Elastic APM stores a transaction's duration in microseconds.
+  const minMs = Number(minDuration);
+  if (minDuration && Number.isFinite(minMs) && minMs >= 0) {
+    queryParts.push(`transaction.duration.us >= ${Math.round(minMs * 1000)}`);
+  }
+  const maxMs = Number(maxDuration);
+  if (maxDuration && Number.isFinite(maxMs) && maxMs >= 0) {
+    queryParts.push(`transaction.duration.us <= ${Math.round(maxMs * 1000)}`);
   }
 
   // Build query parameters (legacy format)
@@ -370,7 +436,7 @@ export async function deleteTracingInstance(id: string): Promise<void> {
 export async function testTracingConnectionWithParams(params: {
   tracingUrl: string;
   tracingUi: string;
-}): Promise<{ message: string }> {
+}): Promise<{ success?: boolean; message: string }> {
   const response = await authenticatedFetch('/tracing-instances/test-connection', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

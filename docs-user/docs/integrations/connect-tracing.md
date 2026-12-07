@@ -14,12 +14,12 @@ Connect a tracing backend so a test run shows the traces of its requests, on the
     - **Label**: a name for this connection.
     - **Tracing URL**: the address users open in the browser. For Tempo, the Grafana dashboard that shows the traces.
     - **Tracing UI Type**: **Grafana Tempo**, **Jaeger** or **Elastic APM**.
-    - **Backend API URL (Optional)**, Tempo only: the Tempo API address the Perfana API calls. **Traces Diff** needs it; it does not fall back to the Tracing URL.
+    - **Backend API URL (Optional)**, Tempo only: Tempo's HTTP API, usually on port 3200, which the Perfana server calls. **Traces Diff** needs it; it does not fall back to the Tracing URL, because that is a Grafana dashboard.
     - **Allow Iframe Embedding**: show traces inside the card. Leave it off when the tool refuses to be embedded; the card then offers a link.
     - **Use proxy**: send Perfana's requests through the [proxy](../operate/proxy-settings.md).
-3. Select **Test Connection**, then save.
+3. Select **Test Connection**, then save. Test Connection checks the fields only; it does not call the backend.
 
-To change it later, use **Settings** on the connection's card on the Integrations page. **Test Connection** is only available while adding.
+To change it later, use **Settings** on the connection's card on the Integrations page.
 
 ## Add a tracing service to a system
 
@@ -37,6 +37,7 @@ To change it later, use **Settings** on the connection's card on the Integration
 | No Distributed Tracing card on a run | No tracing service matches the run's system, environment or workload. |
 | The embedded view is blank | The tool refuses to be embedded. Turn off **Allow Iframe Embedding**. |
 | Traces Diff fails with *does not have an API URL configured* | Set **Backend API URL**. |
+| No **Traces Diff** tab on the card | Traces Diff works with Grafana Tempo only. |
 
 **Related**
 - [The Distributed Tracing card](../test-runs/tracing-card.md)

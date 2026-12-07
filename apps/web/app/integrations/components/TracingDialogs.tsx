@@ -97,7 +97,7 @@ export function TracingFormDialog({
                 sx={{ mb: 2 }}
                 {...form.register('tracingApiUrl')}
                 error={!!form.formState.errors.tracingApiUrl}
-                helperText={form.formState.errors.tracingApiUrl?.message || "Internal API URL for server-side Tempo queries (e.g., for trace analysis). Leave empty to use the same URL as above."}
+                helperText={form.formState.errors.tracingApiUrl?.message || "Tempo's HTTP API (usually port 3200), called by the Perfana server. Needed for Traces Diff; the Tracing URL above is not used for it."}
               />
             )}
             <FormControlLabel
@@ -133,15 +133,13 @@ export function TracingFormDialog({
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>
-          {!isEdit && (
-            <Button
-              onClick={form.handleSubmit(onTestConnection)}
-              variant="outlined"
-              disabled={testingConnection}
-            >
-              {testingConnection ? 'Testing...' : 'Test Connection'}
-            </Button>
-          )}
+          <Button
+            onClick={form.handleSubmit(onTestConnection)}
+            variant="outlined"
+            disabled={testingConnection}
+          >
+            {testingConnection ? 'Testing...' : 'Test Connection'}
+          </Button>
           <Button
             type="submit"
             variant="contained"
