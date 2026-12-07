@@ -47,7 +47,7 @@ jobs:
       # What --strict lets through: mis-indented steps rendered as code,
       # lists and bold that did not render.
       - run: python3 scripts/check_site.py site
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:
           path: docs-user/site
