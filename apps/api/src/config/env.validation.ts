@@ -67,7 +67,7 @@ const envValidationSchema = Joi.object({
   REDIS_URL: Joi.string()
     .pattern(/^rediss?:\/\//)
     .allow('')
-    .description('Redis URL, redis://[user:password@]host:port[/db]; overrides REDIS_HOST/REDIS_PORT when set'),
+    .description('Redis URL, redis://host:port[/db] with any user and password before the host; overrides REDIS_HOST/REDIS_PORT when set'),
   REDIS_DB: Joi.number()
     .integer()
     .min(0)

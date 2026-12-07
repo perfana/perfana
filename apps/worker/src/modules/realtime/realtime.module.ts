@@ -17,13 +17,16 @@ import { resolveRedisConnection } from '@perfana/shared/config/redis';
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => {
         // Same Redis as the worker's queues and the API: REDIS_URL, else REDIS_HOST/PORT/PASSWORD/DB.
-        const { url, password } = resolveRedisConnection({
-          REDIS_URL: configService.get<string>('REDIS_URL'),
-          REDIS_HOST: configService.get<string>('REDIS_HOST'),
-          REDIS_PORT: configService.get<string>('REDIS_PORT'),
-          REDIS_PASSWORD: configService.get<string>('REDIS_PASSWORD'),
-          REDIS_DB: configService.get<string>('REDIS_DB'),
-        });
+        const keys = [
+          'REDIS_URL',
+          'REDIS_HOST',
+          'REDIS_PORT',
+          'REDIS_PASSWORD',
+          'REDIS_DB',
+        ];
+        const { url, password } = resolveRedisConnection(
+          Object.fromEntries(keys.map(k => [k, configService.get<string>(k)]))
+        );
         return new RealtimePublisherService(url, password);
       },
     },
