@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { authenticatedFetch } from '@/lib/api';
 import { fetchDynatraceDashboards, DynatraceDashboard } from '@/lib/dynatrace';
 import {
@@ -22,7 +22,7 @@ import {
   buildAggregatedMetricName,
   fetchAggregatedStatistics,
 } from '@/lib/aggregated-perf-series';
-import { buildAggregatedTrendsStatistics, resolveTimeRange } from '../utils/trends-utils';
+import { buildAggregatedTrendsStatistics, rangeAnchorOf, resolveTimeRange } from '../utils/trends-utils';
 import { mapLimit, OPTION_FETCH_CONCURRENCY, type SeriesPick } from '../../shared/metric-options';
 
 interface UseTrendsDataProps {
@@ -39,12 +39,22 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
   const [selectedDashboard, setSelectedDashboard] = useState<ApplicationDashboard | null>(null);
   const [selectedMetric, setSelectedMetric] = useState<Panel | null>(null);
 
-  // Time range state
+  // Time range state. A relative range ends at the viewed run (rangeAnchorOf), so an older run
+  // is on its own chart; a run still going ends it at now, read at fetch time.
   const [timeRange, setTimeRange] = useState<typeof TIME_RANGE_OPTIONS[number]>(TIME_RANGE_OPTIONS[3]); // Default to "Last week"
+  const anchorEnd = testRun?.end_time ?? null;
+  const anchorStart = testRun?.start_time ?? null;
+  const anchorCreated = testRun?.created_at ?? null;
+  const rangeAnchor = useCallback(
+    () => rangeAnchorOf({ end_time: anchorEnd, start_time: anchorStart, created_at: anchorCreated }),
+    [anchorEnd, anchorStart, anchorCreated],
+  );
   const [customTimeRange, setCustomTimeRange] = useState<TimeRange>({
     from: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
     to: new Date()
   });
+  // Until the user edits a date, switching to Custom starts from the window on screen.
+  const customTouched = useRef(false);
   const [evaluateType, setEvaluateType] = useState<string>('avg');
 
   // Grafana data state
@@ -131,7 +141,7 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
       setMetricsLoading(true);
 
       // Calculate time range
-      const { from: fromDate, to: toDate } = resolveTimeRange(timeRange, customTimeRange);
+      const { from: fromDate, to: toDate } = resolveTimeRange(timeRange, customTimeRange, rangeAnchor());
 
       const aggregatedSeries = addedSeries.filter(s => s.isAggregated);
       const normalSeries = addedSeries.filter(s => !s.isAggregated);
@@ -255,7 +265,7 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     } finally {
       setMetricsLoading(false);
     }
-  }, [addedSeries, evaluateType, timeRange, customTimeRange, testRun, testRunId]);
+  }, [addedSeries, evaluateType, timeRange, customTimeRange, testRun, testRunId, rangeAnchor]);
 
   // Load dashboards when expanded and no data is available
   useEffect(() => {
@@ -375,12 +385,17 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
 
   // Handle time range change
   const handleTimeRangeChange = useCallback((newRange: typeof TIME_RANGE_OPTIONS[number]) => {
+    // Custom opens on the window the chart was showing, not on a week back from the clock.
+    if (newRange.value === 'custom' && timeRange.value !== 'custom' && !customTouched.current) {
+      setCustomTimeRange(resolveTimeRange(timeRange, customTimeRange, rangeAnchor()));
+    }
     setTimeRange(newRange);
-  }, []);
+  }, [timeRange, customTimeRange, rangeAnchor]);
 
   // Handle custom time range change
   const handleCustomTimeRangeChange = useCallback((field: 'from' | 'to', date: Date | null) => {
-    if (!date) return;
+    if (!date || Number.isNaN(date.getTime())) return;
+    customTouched.current = true;
     setCustomTimeRange(prev => ({ ...prev, [field]: date }));
   }, []);
 
@@ -396,6 +411,7 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     selectedMetric,
     timeRange,
     customTimeRange,
+    rangeAnchor,
     evaluateType,
     presetName,
     dashboards,

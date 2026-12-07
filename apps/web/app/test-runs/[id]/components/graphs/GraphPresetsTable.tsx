@@ -153,7 +153,7 @@ export default function GraphPresetsTable({
           maxWidth: 400,
           mx: 'auto'
         }}>
-          Create your first graph preset by adding metrics to your custom graph and clicking &quot;Save Preset&quot; to quickly reuse your graph configuration.
+          Create your first graph preset by adding metrics to your custom graph and clicking &quot;Save as preset&quot; to quickly reuse your graph configuration.
         </Typography>
       </Box>
     );

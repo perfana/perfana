@@ -1,12 +1,35 @@
-import { bandOf, rankOf, worstBand, gatedDiffPercent, DiffThresholds } from '../compare-bands';
+import { bandOf, rankOf, worstBand, gatedDiffPercent, higherIsBetterOf, DiffThresholds } from '../compare-bands';
 import { DEFAULT_DISPLAY_CONFIG, getMetricColumns, toDiffThresholds, graphKeyOf } from '../compare-utils';
 
 const T: DiffThresholds = { good: 10, warning: 50 };
 
 describe('compare-bands', () => {
-  it('treats any diff <= 0 as good (faster/lower is better)', () => {
-    expect(bandOf(-80, T)).toBe('good');
+  it('treats a decrease as good when lower is better', () => {
+    expect(bandOf(-80, T, false)).toBe('good');
+    expect(bandOf(0, T, false)).toBe('good');
+    expect(bandOf(60, T, false)).toBe('bad');
+  });
+  // Throughput and hit counts: a collapse used to read as an improvement.
+  it('treats a decrease as bad when higher is better, and an increase as good', () => {
+    expect(bandOf(-80, T, true)).toBe('bad');
+    expect(bandOf(-20, T, true)).toBe('warn');
+    expect(bandOf(-5, T, true)).toBe('good');
+    expect(bandOf(300, T, true)).toBe('good');
+  });
+  it('bands by magnitude alone when the direction is unknown', () => {
+    expect(bandOf(-80, T)).toBe('bad');
+    expect(bandOf(80, T, null)).toBe('bad');
+    expect(bandOf(-20, T)).toBe('warn');
+    expect(bandOf(-5, T)).toBe('good');
     expect(bandOf(0, T)).toBe('good');
+  });
+  it('reads the direction out of a stored compare config', () => {
+    expect(higherIsBetterOf({ metricClassification: { higherIsBetter: true } })).toBe(true);
+    expect(higherIsBetterOf({ metricClassification: { higherIsBetter: false } })).toBe(false);
+    expect(higherIsBetterOf({ metricClassification: { higherIsBetter: null } })).toBeNull();
+    expect(higherIsBetterOf({ metricClassification: { higherIsBetter: 'true' } })).toBeNull();
+    expect(higherIsBetterOf({})).toBeNull();
+    expect(higherIsBetterOf(null)).toBeNull();
   });
   it('uses inclusive band boundaries', () => {
     expect(bandOf(10, T)).toBe('good');   // <= good
@@ -38,7 +61,9 @@ describe('compare-bands', () => {
   it('worstBand picks the most severe of a row', () => {
     expect(worstBand([2, 60, -5], T)).toBe('bad');
     expect(worstBand([2, 20], T)).toBe('warn');
-    expect(worstBand([2, -30], T)).toBe('good');
+    expect(worstBand([2, -30], T, false)).toBe('good');
+    expect(worstBand([2, -30], T, true)).toBe('warn');
+    expect(worstBand([2, -30], T)).toBe('warn');
     expect(rankOf('bad')).toBe(2);
   });
 });

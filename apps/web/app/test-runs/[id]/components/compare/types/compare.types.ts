@@ -88,6 +88,11 @@ export interface MetricComparison {
   yAxesFormat?: string;
   // Normalized URL for the sampler, attached for the Request RT dimension only.
   url?: string;
+  /**
+   * The panel's direction preference from its compare config: `false` lower is better,
+   * `true` higher is better, `null`/absent unknown (banded by magnitude alone).
+   */
+  higherIsBetter?: boolean | null;
 }
 
 export interface MetricDataPoint {

@@ -151,3 +151,39 @@ it('does not flag it on a panel the aggregate endpoint has no spec for', () => {
     isAggregated: false, metricName: ALL_AGGREGATED_OPTION, panelId: 301,
   });
 });
+
+// "Open in…" from Graphs or Trends hands series straight to handleAddSeries, past the cascade
+// that otherwise reports the first dashboard/panel — and Save Preset needs both, so it stayed
+// disabled with a full comparison on screen.
+describe('preset context for series added without the cascade', () => {
+  function setupWithSelection() {
+    const setSelectedDashboard = jest.fn();
+    const setSelectedMetric = jest.fn();
+    const { result } = renderHook(() => useCompareHandlers({
+      testRun, testRunId: 'run-1', showToast: jest.fn(), addedSeries: [], selectedTestRun: null,
+      showGraphs: {}, setAddedSeries: jest.fn(), setMetricComparisons: jest.fn(),
+      setCurrentMetrics: jest.fn(), setSelectedMetrics: jest.fn(), setShowGraphs: jest.fn(),
+      setGraphData: jest.fn(), setGraphLoading: jest.fn(), setSelectedDashboard, setSelectedMetric,
+    }));
+    return { result, setSelectedDashboard, setSelectedMetric };
+  }
+
+  it('fills an empty dashboard/panel selection from the first pick', () => {
+    const { result, setSelectedDashboard, setSelectedMetric } = setupWithSelection();
+    const heap = panelOf(jvmDashboard, 5, 'Heap');
+    result.current.handleAddSeries([
+      { dashboard: jvmDashboard, panel: heap, metricName: 'used' },
+      { dashboard: perfDashboard, panel: panelOf(perfDashboard, 201, 'Request RT'), metricName: 'login' },
+    ]);
+    expect(setSelectedDashboard.mock.calls[0]![0](null)).toBe(jvmDashboard);
+    expect(setSelectedMetric.mock.calls[0]![0](null)).toBe(heap);
+  });
+
+  it('keeps a selection the cascade already made', () => {
+    const { result, setSelectedDashboard, setSelectedMetric } = setupWithSelection();
+    const picked = panelOf(perfDashboard, 201, 'Request RT');
+    result.current.handleAddSeries([{ dashboard: jvmDashboard, panel: panelOf(jvmDashboard, 5, 'Heap'), metricName: 'used' }]);
+    expect(setSelectedDashboard.mock.calls[0]![0](perfDashboard)).toBe(perfDashboard);
+    expect(setSelectedMetric.mock.calls[0]![0](picked)).toBe(picked);
+  });
+});
