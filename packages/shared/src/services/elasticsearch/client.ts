@@ -112,12 +112,14 @@ function esRegex(value: string): string {
   // Lucene's regex token knows only `\/`, not `\\` pairs, so a literal ending in a backslash is read
   // as an escaped closing slash and the rest spills into raw query syntax. validateMatchers refuses it.
   if (value.endsWith('\\')) throw new EsError('An Elasticsearch regex may not end in a backslash');
-  // Keep `\x` escape pairs as written and escape a bare `/`.
+  // Keep `\x` escape pairs as written; escape a bare `/` and Lucene's extra operators (`@` any string,
+  // `~` complement, `&` intersection, `<n-m>` range, `#` empty), which JS reads as literals. Escaped,
+  // both engines agree, so validateMatchers' empty-match check holds for what Elasticsearch runs.
   let out = '';
   for (let i = 0; i < value.length; i++) {
     const c = value[i]!;
     if (c === '\\') out += c + value[++i];
-    else out += c === '/' ? '\\/' : c;
+    else out += '/@~&<>#'.includes(c) ? `\\${c}` : c;
   }
   return `/${out}/`;
 }
@@ -602,11 +604,11 @@ async function dsQuery(conn: EsConnection, query: EsQueryModel & Record<string, 
 
 /**
  * Time buckets per request. Elasticsearch refuses a search over `search.max_buckets` (65,536 by
- * default) across every terms x histogram bucket, so long windows are split.
- * ponytail: fixed chunk; a panel with ~100 split values x 500 buckets is the ceiling, shrink the
- * chunk by the observed series count if that is ever hit.
+ * default) across every terms x histogram bucket, and the service field is always a terms layer, so
+ * long windows are split, and a chunk Elasticsearch still refuses is halved and retried.
  */
 const MAX_BUCKETS_PER_REQUEST = 500;
+const TOO_MANY_BUCKETS_RE = /too_many_buckets|too many buckets/i;
 
 /**
  * Run a query model over [from, to) with buckets of `stepSeconds`, splitting the window so no request
@@ -622,14 +624,24 @@ export async function esRangeQuery(
   opts: EsRequestOptions = {},
 ): Promise<EsSeries[]> {
   const stepMs = Math.max(1, Math.round(stepSeconds)) * 1000;
-  const chunkMs = MAX_BUCKETS_PER_REQUEST * stepMs;
+  let chunkMs = MAX_BUCKETS_PER_REQUEST * stepMs;
   const byKey = new Map<string, EsSeries>();
-  const first = Math.floor(from.getTime() / stepMs) * stepMs;
-  for (let start = first; start < to.getTime(); start += chunkMs) {
+  const termFields = termFieldsOf(model);
+  const alias = termFields.map((f) => `{{term ${f}}}`).join(ALIAS_SEP);
+  for (let start = Math.floor(from.getTime() / stepMs) * stepMs; start < to.getTime(); start += chunkMs) {
     const end = Math.min(to.getTime(), start + chunkMs);
-    const termFields = termFieldsOf(model);
-    const alias = termFields.map((f) => `{{term ${f}}}`).join(ALIAS_SEP);
-    const frames = await dsQuery(conn, { ...model, alias, intervalMs: stepMs, maxDataPoints: MAX_BUCKETS_PER_REQUEST + 1 }, new Date(Math.max(start, from.getTime())), new Date(end), opts);
+    let frames: DsQueryFrame[];
+    try {
+      frames = await dsQuery(conn, { ...model, alias, intervalMs: stepMs, maxDataPoints: MAX_BUCKETS_PER_REQUEST + 1 }, new Date(Math.max(start, from.getTime())), new Date(end), opts);
+    } catch (err) {
+      // Many terms values x time buckets: halve the chunk (on a bucket boundary) and retry this start.
+      if (chunkMs > stepMs && err instanceof EsError && TOO_MANY_BUCKETS_RE.test(err.message)) {
+        chunkMs = Math.max(stepMs, Math.floor(chunkMs / stepMs / 2) * stepMs);
+        start -= chunkMs;
+        continue;
+      }
+      throw err;
+    }
     for (const s of framesToSeries(frames, termFields)) {
       const key = JSON.stringify(Object.entries(s.labels).sort());
       const existing = byKey.get(key);

@@ -249,6 +249,30 @@ describe('elasticsearch client', () => {
     expect(new Set(times).size).toBe(times.length);
   });
 
+  it('halves a chunk Elasticsearch refuses for too many buckets and retries the same start', async () => {
+    const froms: Array<[number, number]> = [];
+    const fetchImpl = (async (_url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body);
+      const [from, to] = [Number(body.from), Number(body.to)];
+      froms.push([from, to]);
+      if (to - from > 200 * 60000) {
+        return new Response(JSON.stringify({ results: { A: { error: 'too_many_buckets_exception: Trying to create too many buckets', status: 400 } } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ results: { A: { frames: [] } } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const model = buildMetricQuery(be, { query: '$entities', aggregation: 'count', bucketSeconds: 60 });
+    await esRangeQuery({ baseUrl: 'http://g', apiKey: 'k', datasourceUid: 'es' }, model, new Date(0), new Date(500 * 60000), 60, { fetchImpl });
+    // 500 refused, 250 refused, then 125-bucket chunks cover the window with no gap.
+    const ok = froms.filter(([f, t]) => t - f <= 200 * 60000);
+    expect(ok.map(([f]) => f / 60000)).toEqual([0, 125, 250, 375]);
+    expect(ok[ok.length - 1]![1]).toBe(500 * 60000);
+  });
+
+  it("escapes Lucene's extra regex operators, so they match literally as the empty-match check assumed", () => {
+    expect(buildFilterQuery([{ field: 'ns', op: '=~', value: '@' }])).toBe('ns:/\\@/');
+    expect(buildFilterQuery([{ field: 'ns', op: '=~', value: '~(x)&<1-2>#' }])).toBe('ns:/\\~(x)\\&\\<1-2\\>\\#/');
+  });
+
   it('reads log frames and narrows to pattern text', () => {
     const lines = framesToLogLines([{
       schema: { fields: [{ name: '@timestamp', type: 'time' }, { name: 'message', type: 'string' }, { name: 'level', type: 'string' }, { name: '_source', type: 'other' }] },
