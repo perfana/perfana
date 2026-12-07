@@ -200,7 +200,7 @@ A story is hard-deleted; its steps cascade. Deleting a story never touches comme
 #### Who can do what
 
 - **Create** a story: anyone who can post a comment on the run (same org check). An API key needs `comments:write`; see MCP for what an agent may do with its stories.
-- **Edit / reorder / publish / unpublish**: the story author. The editor's writes carry the `updatedAt` it read (`expectedUpdatedAt`), and a stale one answers 409, so a save never overwrites a concurrent edit; **Add to investigation** is a server-side append (`POST /stories/:id/steps`) under the story's row lock (v0.2.97.135).
+- **Edit / reorder / publish / unpublish**: the story author. The editor's writes carry the `updatedAt` it read (`expectedUpdatedAt`), and a stale one answers 409, so a save never overwrites a concurrent edit; **Add to investigation** is a server-side append (`POST /stories/:id/steps`) under the story's row lock (v0.2.97.137).
 - **Delete**: the story author, an `OrganizationRole.ADMIN` of the story's org, or a global admin (mirrors comment moderation, v1 R13).
 - **See a draft**: the author only. **See a published story**: anyone who can see the run.
 - An **agent's** draft follows different rules (visible to all, editable and publishable by any user who may comment); see MCP.
@@ -310,7 +310,7 @@ Everywhere an author is shown, `agent` renders an **AI** chip next to the name: 
 #### Agent stories are proposals, and a human publishes them
 
 - An agent creates a story as `draft`. Unlike a user's draft (author-only), **an agent's draft is visible to everyone who can see the run**, labelled `AI draft · not reviewed`. Otherwise nobody could see it, since the author is a key.
-- Any user who may comment on the run can **edit** an agent's draft (reorder, rewrite notes, drop steps) and **publish** it. Publishing records who did it: `test_run_stories` gains `published_by_id` / `published_by_name`, and the story then reads `Proposed by <agent> · reviewed and published by <user>`. The human who publishes takes responsibility for the story, which is the point of the review. Once a person has published it the agent can never change it again, also after an unpublish (v0.2.97.135): the content is what a person reviewed, and a later republish would otherwise put a person's name under text the agent rewrote in between.
+- Any user who may comment on the run can **edit** an agent's draft (reorder, rewrite notes, drop steps) and **publish** it. Publishing records who did it: `test_run_stories` gains `published_by_id` / `published_by_name`, and the story then reads `Proposed by <agent> · reviewed and published by <user>`. The human who publishes takes responsibility for the story, which is the point of the review. Once a person has published it the agent can never change it again, also after an unpublish (v0.2.97.137): the content is what a person reviewed, and a later republish would otherwise put a person's name under text the agent rewrote in between.
 - Users can delete an agent's draft (any user who may comment, not only moderators), so a bad proposal does not have to wait for an admin.
 
 #### Anchors: the agent names the thing, the server builds the key

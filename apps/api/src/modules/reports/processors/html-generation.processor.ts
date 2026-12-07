@@ -4,6 +4,7 @@ import { Queue, Worker, Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { ReportGenerationService } from '../services/report-generation.service';
 import { PdfGenerationProcessor } from './pdf-generation.processor';
+import { redisConnectionFromConfig, redactRedisUrl } from '../../../config/redis.config';
 
 /**
  * Job data for HTML generation
@@ -71,10 +72,10 @@ export class HtmlGenerationProcessor implements OnModuleInit, OnModuleDestroy {
    */
   private async initializeConnections(): Promise<void> {
     try {
-      const redisUrl = this.configService.get('REDIS_URL', 'redis://localhost:6379');
+      const redisUrl = redisConnectionFromConfig(this.configService).url;
       const isDevelopment = this.configService.get('NODE_ENV') === 'development';
 
-      this.logger.log(`Connecting to Redis at: ${redisUrl} for HTML generation processor`);
+      this.logger.log(`Connecting to Redis at: ${redactRedisUrl(redisUrl)} for HTML generation processor`);
 
       this.redis = new IORedis(redisUrl, {
         maxRetriesPerRequest: null, // Critical for BullMQ

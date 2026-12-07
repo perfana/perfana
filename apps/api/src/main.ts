@@ -15,6 +15,7 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter'
 import { ValidationException } from './common/exceptions/business.exception';
 import { ConfigService } from '@nestjs/config';
 import { SocketIOAdapter } from './socket-io.adapter';
+import { resolveCorsOrigins } from './config/cors.config';
 import { DataSource } from 'typeorm';
 import { assertRlsBypass } from './common/db/assert-rls-bypass';
 import { assertEntityColumns } from './common/db/assert-entity-columns';
@@ -29,6 +30,8 @@ async function bootstrap() {
     warn: ['error', 'warn'],
     info: ['error', 'warn', 'log'],
     debug: ['error', 'warn', 'log', 'debug', 'verbose'],
+    // The Joi schema accepts 'verbose'; without this entry it silently ran at info.
+    verbose: ['error', 'warn', 'log', 'debug', 'verbose'],
   };
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -56,6 +59,16 @@ async function bootstrap() {
 
   // Get ConfigService for Socket.IO adapter
   const configService = app.get(ConfigService);
+
+  // The worker and grafana-sync refuse to boot without ENCRYPTION_KEY; the API boots (most of it
+  // never touches a credential) but must not do so silently. A malformed key is refused by the
+  // Joi schema, so only "unset" reaches here.
+  if (!configService.get<string>('ENCRYPTION_KEY')) {
+    logger.warn(
+      'ENCRYPTION_KEY is not set: saving or reading Grafana, Dynatrace, Splunk and proxy credentials ' +
+        'and notification webhook URLs will fail. Set the same 64-character hex key as the worker and grafana-sync.',
+    );
+  }
 
   // Configure Socket.IO adapter with CORS
   app.useWebSocketAdapter(new SocketIOAdapter(app, configService));
@@ -93,9 +106,8 @@ async function bootstrap() {
 
   // CORS configuration (for HTTP endpoints)
   // Support multiple frontend origins for development
-  const allowedOrigins = process.env.CORS_ALLOWED_ORIGINS
-    ? process.env.CORS_ALLOWED_ORIGINS.split(',').map(o => o.trim())
-    : [process.env.FRONTEND_URL || 'http://localhost:4001', 'http://localhost:4002'];
+  // CORS_ALLOWED_ORIGINS, else FRONTEND_URL — the same rule as the Socket.IO adapter.
+  const allowedOrigins = resolveCorsOrigins((key) => process.env[key]);
 
   app.enableCors({
     origin: allowedOrigins,

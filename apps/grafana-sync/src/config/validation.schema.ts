@@ -7,29 +7,23 @@ export const validationSchema = Joi.object({
   DB_USERNAME: Joi.string().required(),
   DB_PASSWORD: Joi.string().required(),
   DB_NAME: Joi.string().required(),
+  // 'true' or 'require' enable TLS; see parseSslConfig in @perfana/shared/config.
+  DB_SSL: Joi.string().valid('true', 'false', 'require').default('false'),
 
   // Grafana Sync
   GRAFANA_SYNC_INTERVAL: Joi.number().min(1000).default(30000),
-  GRAFANA_MAX_SERIES: Joi.number().min(1).default(2),
   GRAFANA_PROPAGATE_TEMPLATE_UPDATES: Joi.boolean().default(false),
-  GRAFANA_PROMETHEUS_QUERY_RANGE_DAYS: Joi.number().min(1).default(1),
 
-  // Grafana DB Access
-  GRAFANA_USE_DB_DIRECT_ACCESS: Joi.boolean().default(false),
-
-  // When direct access enabled, require credentials
-  GRAFANA_MYSQL_HOST: Joi.string().when('GRAFANA_USE_DB_DIRECT_ACCESS', {
-    is: true,
-    then: Joi.required(),
-    otherwise: Joi.optional(),
-  }),
+  // Removed (read by nothing): GRAFANA_MAX_SERIES, GRAFANA_PROMETHEUS_QUERY_RANGE_DAYS,
+  // GRAFANA_USE_DB_DIRECT_ACCESS, GRAFANA_MYSQL_*, GRAFANA_PG_*. Grafana is reached through its
+  // HTTP API only. Unknown keys are allowed, so a deploy still setting them keeps booting.
 
   // Sanity Checkers
   TESTRUN_SANITY_CHECKER_ENABLED: Joi.boolean().default(false),
   TESTRUN_SANITY_CHECKER_DELAY_MINUTES: Joi.number().min(1).default(10),
-  TESTRUN_SANITY_CHECKER_INTERVAL: Joi.number().min(10000).default(300000),
   SANITY_CHECKER_ENABLED: Joi.boolean().default(false),
-  SANITY_CHECKER_INTERVAL: Joi.number().min(10000).default(3600000),
+  // The schedules are fixed @Cron expressions (every 5 min / hourly); the old
+  // TESTRUN_SANITY_CHECKER_INTERVAL and SANITY_CHECKER_INTERVAL were never read.
 
   // Logging
   LOG_LEVEL: Joi.string().valid('error', 'warn', 'log', 'info', 'debug', 'verbose').default('info'),

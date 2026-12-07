@@ -26,6 +26,11 @@
       "development": "./src/config/index.ts",
       "default": "./dist/config/index.js"
     },
+    "./config/redis": {
+      "types": "./dist/config/redis.d.ts",
+      "development": "./src/config/redis.ts",
+      "default": "./dist/config/redis.js"
+    },
     "./repositories": {
       "types": "./dist/repositories/index.d.ts",
       "development": "./src/repositories/index.ts",

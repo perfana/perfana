@@ -6,6 +6,7 @@ import {
   HealthCheckError,
 } from '@nestjs/terminus';
 import IORedis from 'ioredis';
+import { redisUrlFromConfig } from '../../config/redis.config';
 
 @Injectable()
 export class RedisHealthIndicator extends HealthIndicator {
@@ -17,9 +18,8 @@ export class RedisHealthIndicator extends HealthIndicator {
   }
 
   private initializeRedis() {
-    const redisHost = this.configService.get('REDIS_HOST', 'localhost');
-    const redisPort = this.configService.get('REDIS_PORT', 6379);
-    const redisUrl = `redis://${redisHost}:${redisPort}`;
+    // Same rule as the PDF processors, so the health check probes the Redis they use.
+    const redisUrl = redisUrlFromConfig(this.configService);
 
     this.redis = new IORedis(redisUrl, {
       maxRetriesPerRequest: 3,
