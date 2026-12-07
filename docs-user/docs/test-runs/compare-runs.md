@@ -25,9 +25,9 @@ The percentile response-time panels are combined as **Transaction RT** and **Req
 
 - the current value;
 - *vs* the baseline value;
-- the difference in percent, coloured by size, with a bar.
+- the difference in percent, coloured against the bands below, with a bar.
 
-How the colours work:
+The default bands:
 
 | Band | Default |
 |---|---|
@@ -35,7 +35,11 @@ How the colours work:
 | Warning | 10% to 50% |
 | Regression | more than 50% |
 
-Only increases count as worse: a decrease is always shown as good, also for throughput.
+How the colours are chosen:
+
+- Where the metric has a direction in its ADAPT settings (lower is better for response times and errors, higher is better for throughput and Apdex), a change in the good direction is green however large, and only a change in the bad direction turns amber or red. A drop in throughput is a regression, not an improvement.
+- Where the metric has no direction, the colour shows the size of the change only, in either direction. The panel counts these as **large changes** and **notable changes** rather than regressions and warnings.
+- Set a metric's direction in the Anomaly Detection card's settings for that panel.
 
 Set the bands, an absolute minimum change, and the P90/P95/P99 columns under **Columns & thresholds**. **Sort Δ by** sorts on the absolute or percentage change.
 
@@ -74,7 +78,7 @@ Series with no control-group figures show the current value only. These are:
 
 ## Open the same series elsewhere
 
-**Open in…** sends the compared series to **Graphs** or **Trends**. Elsewhere, **Open in Compare** in a ⋮ menu opens this card with that series; see [Graphs](graphs.md#open-the-same-series-elsewhere).
+**Open in…** sends the compared series to **Graphs** or **Trends**. Series handed to Compare from another card can be saved as a preset straight away; you do not need to pick them again in the series picker first. Elsewhere, **Open in Compare** in a ⋮ menu opens this card with that series; see [Graphs](graphs.md#open-the-same-series-elsewhere).
 
 A comment on the card records the series and the baseline. See [Mark a chart](chart-markers.md#restore-a-chart-view).
 

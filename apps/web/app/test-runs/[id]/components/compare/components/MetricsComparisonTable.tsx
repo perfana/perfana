@@ -45,6 +45,8 @@ interface MetricRow {
   yAxesFormat?: string;
   isAggregated: boolean;
   url?: string;
+  /** The panel's direction preference; see MetricComparison.higherIsBetter. */
+  higherIsBetter?: boolean | null;
   byColumn: Record<string, MetricComparison>;
 }
 
@@ -70,7 +72,7 @@ interface MetricsComparisonTableProps {
 const fmt = (v: number | null | undefined, unit?: string): string =>
   v == null ? '—' : formatCompareNumber(v, unit);
 
-function DeltaChip({ diff, thresholds }: { diff: number | null; thresholds: DiffThresholds }) {
+function DeltaChip({ diff, thresholds, higherIsBetter }: { diff: number | null; thresholds: DiffThresholds; higherIsBetter?: boolean | null }) {
   if (diff == null || diff === 0) {
     return (
       <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', px: 1, py: 0.25,
@@ -78,7 +80,7 @@ function DeltaChip({ diff, thresholds }: { diff: number | null; thresholds: Diff
         fontSize: '0.72rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>—</Box>
     );
   }
-  const band = bandOf(diff, thresholds);
+  const band = bandOf(diff, thresholds, higherIsBetter);
   const color = BAND_COLORS[band];
   const arrow = diff > 0 ? '▲' : '▼';
   return (
@@ -145,7 +147,7 @@ export function sortValueOf(c: MetricComparison | undefined, mode: SortMode, min
 function Cell({ c, thresholds }: { c: MetricComparison | undefined; thresholds: DiffThresholds }) {
   if (!c) return <Box sx={{ px: 2, py: 1.5, textAlign: 'right', color: 'text.secondary' }}>—</Box>;
   const d = gatedDiffPercent(c.current_value, c.selected_value, c.percentage_difference, thresholds.minAbsolute, c.yAxesFormat);
-  const band = bandOf(d, thresholds);
+  const band = bandOf(d, thresholds, c.higherIsBetter);
   return (
     <Box sx={{ px: 2, py: 1.5, display: 'flex', flexDirection: 'column', gap: 0.75, alignItems: 'flex-end' }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
@@ -156,7 +158,7 @@ function Cell({ c, thresholds }: { c: MetricComparison | undefined; thresholds: 
           vs {fmt(c.selected_value, c.yAxesFormat)}
         </Typography>
       </Box>
-      <DeltaChip diff={d} thresholds={thresholds} />
+      <DeltaChip diff={d} thresholds={thresholds} higherIsBetter={c.higherIsBetter} />
       <MagnitudeBar diff={d} band={band} />
     </Box>
   );
@@ -252,6 +254,7 @@ export default function MetricsComparisonTable({
         yAxesFormat: c.yAxesFormat,
         isAggregated: c.metric_name.startsWith(`${ALL_AGGREGATED_OPTION} — `),
         url: c.url,
+        higherIsBetter: c.higherIsBetter,
         byColumn: {},
       };
       rowsByMetric.set(rowKey, row);
@@ -282,7 +285,7 @@ export default function MetricsComparisonTable({
       {/* Legend */}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2.5, mb: 3,
         color: 'text.secondary', fontSize: '0.78rem' }}>
-        <span>Each cell: <strong>current</strong> · vs {againstControlGroup ? 'control group' : 'baseline'} · Δ%. Bar shows regression magnitude.</span>
+        <span>Each cell: <strong>current</strong> · vs {againstControlGroup ? 'control group' : 'baseline'} · Δ%. Bar shows the size of the change; its colour judges it by the metric&apos;s direction (higher or lower is better, from its compare config), or by size alone when it has none.</span>
         {legendDot(BAND_COLORS.good, `≤ ${displayConfig.warningThreshold}%`)}
         {legendDot(BAND_COLORS.warn, `${displayConfig.warningThreshold}–${displayConfig.regressionThreshold}%`)}
         {legendDot(BAND_COLORS.bad, `> ${displayConfig.regressionThreshold}%`)}
@@ -304,7 +307,7 @@ export default function MetricsComparisonTable({
       {Array.from(dashboards.entries())
         .filter(([, panels]) => !bandFilter.size ||
           Array.from(panels.values()).some(rows =>
-            rows.some(row => bandFilter.has(worstBand(rowDiffs(row), thresholds)))))
+            rows.some(row => bandFilter.has(worstBand(rowDiffs(row), thresholds, row.higherIsBetter)))))
         .map(([dashLabel, panels]) => (
         <Box key={dashLabel} sx={{ mb: 4 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, pl: 1.5,
@@ -316,11 +319,13 @@ export default function MetricsComparisonTable({
           </Box>
 
           {Array.from(panels.entries()).map(([panelLabel, rows]) => {
-            const bandByRow = new Map(rows.map(row => [row, worstBand(rowDiffs(row), thresholds)]));
+            const bandByRow = new Map(rows.map(row => [row, worstBand(rowDiffs(row), thresholds, row.higherIsBetter)]));
             // The aggregate row summarises the transactions beside it, so counting it
             // alongside them double-counts: "3 regressions" could mean two transactions
             // plus their own roll-up. It is excluded from the tallies and from the
             // band-chip filter, and always rendered.
+            // With no known direction a large move is not a regression, only a large move.
+            const directionKnown = rows.some(r => r.higherIsBetter != null);
             let reg = 0, warn = 0, ok = 0;
             bandByRow.forEach((b, row) => {
               if (row.isAggregated) return;
@@ -376,8 +381,8 @@ export default function MetricsComparisonTable({
                     )}
                   </Box>
                   <Box sx={{ display: 'flex', gap: 0.75 }}>
-                    {reg > 0 && statChip('bad', reg, 'regressions')}
-                    {warn > 0 && statChip('warn', warn, 'warnings')}
+                    {reg > 0 && statChip('bad', reg, directionKnown ? 'regressions' : 'large changes')}
+                    {warn > 0 && statChip('warn', warn, directionKnown ? 'warnings' : 'notable changes')}
                     {ok > 0 && statChip('good', ok, 'within range')}
                   </Box>
                 </Box>
@@ -408,7 +413,7 @@ export default function MetricsComparisonTable({
 
                 {/* Metric rows */}
                 {sortRows(visibleRows).map((row) => {
-                  const band = worstBand(rowDiffs(row), thresholds);
+                  const band = worstBand(rowDiffs(row), thresholds, row.higherIsBetter);
                   const gKey = graphKeyOf(row.dashboardId, row.panelId, row.metricName);
                   const open = !!showGraphs[gKey];
                   const loading = !!graphLoading[gKey];

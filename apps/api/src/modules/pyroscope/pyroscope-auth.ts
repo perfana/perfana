@@ -1,5 +1,5 @@
 /**
- * Basic auth for the server-side Pyroscope calls (migration 1846).
+ * Basic auth for the server-side Pyroscope calls (migration 1847).
  *
  * Sent only when BOTH username and password are set, so an instance with a username and no
  * password (or the reverse) is called without credentials rather than with a half header.

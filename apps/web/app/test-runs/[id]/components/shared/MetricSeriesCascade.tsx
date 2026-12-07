@@ -114,6 +114,16 @@ interface MetricSeriesCascadeProps {
  */
 const LINK_WILDCARD_MAX_SERIES = 50;
 
+/**
+ * The toast for a capped wildcard link. A link names a whole dashboard (a Dynatrace host)
+ * or one panel with no series (the Loki and Splunk panel menus); "named a whole dashboard"
+ * was said for both.
+ */
+export function linkCapMessage(wholeDashboard: boolean, total: number): string {
+  const what = wholeDashboard ? 'a whole dashboard' : 'a whole panel';
+  return `That link named ${what}: added the first ${LINK_WILDCARD_MAX_SERIES} of ${total} series. Add the rest from the picker.`;
+}
+
 const plural = (n: number, word: string) => `${word}${n === 1 ? '' : 's'}`;
 
 /**
@@ -360,9 +370,7 @@ function CascadeBody({
     ).map(pickOf);
     if (want.metricName === undefined && picks.length > LINK_WILDCARD_MAX_SERIES) {
       onAddSeries(picks.slice(0, LINK_WILDCARD_MAX_SERIES));
-      showToast?.(
-        `That link named a whole dashboard: added the first ${LINK_WILDCARD_MAX_SERIES} of ${picks.length} series. Add the rest from the picker.`,
-      );
+      showToast?.(linkCapMessage(want.panelId === undefined, picks.length));
     } else if (picks.length > 0) {
       // Guarded, because an empty list is not an add: the fetch writes a fresh `[]` for a
       // dashboard whose panels recorded nothing, which lands here with the link still armed,

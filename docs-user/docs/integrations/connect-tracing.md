@@ -12,7 +12,7 @@ Connect a tracing backend so a test run shows the traces of its requests, on the
 1. Open **Integrations**, select **Add Integration**, choose **Distributed Tracing** and select **Connect**.
 2. Fill in:
     - **Label**: a name for this connection.
-    - **Tracing URL**: the address users open in the browser. For Tempo, the Grafana dashboard that shows the traces.
+    - **Tracing URL**: the address users open in the browser. For Tempo, the Grafana dashboard that shows the traces. If that Grafana uses organizations, end the URL with `?orgId=<id>`; Perfana keeps it in the links it builds, and uses organization 1 otherwise.
     - **Tracing UI Type**: **Grafana Tempo**, **Jaeger** or **Elastic APM**.
     - **Backend API URL (Optional)**, Tempo only: Tempo's HTTP API, usually on port 3200, which the Perfana server calls. **Traces Diff** needs it; it does not fall back to the Tracing URL, because that is a Grafana dashboard.
     - **Allow Iframe Embedding**: show traces inside the card. Leave it off when the tool refuses to be embedded; the card then offers a link.

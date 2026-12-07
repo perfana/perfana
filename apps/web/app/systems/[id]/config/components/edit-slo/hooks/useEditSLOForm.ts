@@ -187,7 +187,7 @@ export function useEditSLOForm({
 
       // Handle validateWithDefaultIfNoDataValue percentunit conversion
       const displayDefaultValue = convertDecimalToPercentageForDisplay(
-        benchmark.configuration?.validateWithDefaultIfNoDataValue ?? undefined,
+        benchmark.validate_with_default_if_no_data_value ?? undefined,
         effectiveUnitFormat
       );
 
@@ -236,11 +236,12 @@ export function useEditSLOForm({
         requirementOperator: benchmark.requirement_operator || 'lt',
         requirementValue: displayRequirementValue,
         tags: benchmark.tags || [],
-        excludeRampUpTime: benchmark.exclude_ramp_up_time !== false,
-        averageAll: benchmark.configuration?.averageAll || false,
+        // The columns the worker evaluates with, never the copies in `configuration`, which
+        // on rows saved before the API wrote the columns could say the opposite.
+        averageAll: benchmark.average_all === true,
         matchPattern: benchmark.configuration?.matchPattern || '',
         invertMatchPattern: benchmark.configuration?.invertMatchPattern === true,
-        validateWithDefaultIfNoData: benchmark.configuration?.validateWithDefaultIfNoData || false,
+        validateWithDefaultIfNoData: benchmark.validate_with_default_if_no_data === true,
         validateWithDefaultIfNoDataValue: displayDefaultValue,
         enabled: benchmark.enabled !== false,
         thresholdUnit,

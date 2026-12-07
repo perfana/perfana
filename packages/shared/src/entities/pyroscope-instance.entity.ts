@@ -35,7 +35,7 @@ export class PyroscopeInstance {
 
   /**
    * Optional basic auth for the server-side calls (flame graph analysis, MCP tools, Test Connection),
-   * e.g. Grafana Cloud Pyroscope. Sent only when both are set. Migration 1846.
+   * e.g. Grafana Cloud Pyroscope. Sent only when both are set. Migration 1847.
    */
   @Column({ type: 'varchar', length: 255, nullable: true })
   username?: string | null;

@@ -29,6 +29,8 @@ interface UseTrendsPlotProps {
   addedSeries: TrendsSeries[];
   /** Which run the cursor is on, so the table's cursor column can be filled. */
   cursorIndex: number | null;
+  /** The run this page is showing: its points are ringed and its position marked. */
+  currentRunId?: string;
 }
 
 interface PlotDataPoint {
@@ -56,6 +58,7 @@ export function useTrendsPlot({
   trendsExpanded,
   addedSeries,
   cursorIndex,
+  currentRunId,
 }: UseTrendsPlotProps) {
   const muiTheme = useTheme();
   const mode = muiTheme.palette.mode === 'dark' ? 'dark' : 'light';
@@ -142,6 +145,7 @@ export function useTrendsPlot({
       if (!group) continue;
       const color = catColor(series.colorSlot ?? addedSeries.indexOf(series), mode);
       const failed = points.map((p) => p.consolidated_result?.overall === false);
+      const current = points.map((p) => p.x === currentRunId);
 
       traceIndexOf.set(series.id, traces.length);
       traces.push({
@@ -153,9 +157,12 @@ export function useTrendsPlot({
         line: { color, width: SIZE.trendsLine, shape: 'linear' },
         marker: {
           // A failed run is called out in red and with a cross — the one verdict colour.
-          size: failed.map((f) => (f ? SIZE.trendsMarker * 2.4 : SIZE.trendsMarker * 2)),
+          size: failed.map((f, i) => (f ? SIZE.trendsMarker * 2.4 : SIZE.trendsMarker * 2) * (current[i] ? 1.6 : 1)),
           symbol: failed.map((f) => (f ? 'x' : 'circle')),
           color: failed.map((f) => (f ? theme.error : color)),
+          // The viewed run gets a ring in the ink colour, so "where is this run" has an answer
+          // on a 40-run trend without hovering every point.
+          line: { color: theme.text, width: current.map((c) => (c ? 2 : 0)) },
         },
         yaxis: group.axis,
         connectgaps: true,
@@ -170,8 +177,21 @@ export function useTrendsPlot({
         if (point.is_changepoint) changepoints.add(runIndex.get(point.x) ?? -1);
       }
     }
+    // The viewed run: a solid hairline behind the points, distinct from the dotted changepoints.
+    const currentIndex = currentRunId !== undefined ? runIndex.get(currentRunId) : undefined;
+    const currentRunShape = currentIndex === undefined ? [] : [{
+      type: 'line',
+      x0: currentIndex,
+      x1: currentIndex,
+      y0: 0,
+      y1: 1,
+      yref: 'paper',
+      line: { color: theme.text, width: 1 },
+      opacity: 0.3,
+      layer: 'below',
+    }];
     const changepointOverlay = {
-      shapes: Array.from(changepoints)
+      shapes: [...currentRunShape, ...Array.from(changepoints)
         .filter((i) => i >= 0)
         .map((i) => ({
           type: 'line',
@@ -183,7 +203,7 @@ export function useTrendsPlot({
           line: { color: theme.muted, width: 1, dash: 'dot' },
           opacity: 0.55,
           layer: 'below',
-        })),
+        }))],
       annotations: [] as Record<string, unknown>[],
     };
 
@@ -256,5 +276,5 @@ export function useTrendsPlot({
       plotData: traces, plotLayout, plotConfig, rows, runIds, traceIndexOf, runMeta,
       lanesNote: lanesNote(groups, axisLayoutMode),
     };
-  }, [metricsData, trendsExpanded, addedSeries, mode, cursorIndex]);
+  }, [metricsData, trendsExpanded, addedSeries, mode, cursorIndex, currentRunId]);
 }

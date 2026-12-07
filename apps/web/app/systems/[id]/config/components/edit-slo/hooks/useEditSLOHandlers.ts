@@ -141,6 +141,11 @@ export function useEditSLOHandlers({
           requirementValue: processedRequirementValue,
           tags: sloFormData.tags,
           enabled: sloFormData.enabled,
+          // Their own columns are what the worker evaluates with; inside `configuration`
+          // the API used to store them and nothing read them.
+          averageAll: sloFormData.averageAll,
+          validateWithDefaultIfNoData: sloFormData.validateWithDefaultIfNoData,
+          validateWithDefaultIfNoDataValue: sloFormData.validateWithDefaultIfNoData ? processedDefaultValue : null,
           configuration: {
             requirement: {
               operator: sloFormData.requirementOperator,
@@ -153,12 +158,8 @@ export function useEditSLOHandlers({
             // The same unit the value was converted into, a trend included: the API writes '%/h'
             // into metric_unit for a trend and keeps this, so an edit back to avg finds it.
             yAxesFormat: sloFormData.thresholdUnit || null,
-            excludeRampUpTime: sloFormData.excludeRampUpTime,
-            averageAll: sloFormData.averageAll,
             matchPattern: sloFormData.matchPattern,
             invertMatchPattern: sloFormData.invertMatchPattern,
-            validateWithDefaultIfNoData: sloFormData.validateWithDefaultIfNoData,
-            validateWithDefaultIfNoDataValue: sloFormData.validateWithDefaultIfNoData ? processedDefaultValue : null,
           },
         };
 

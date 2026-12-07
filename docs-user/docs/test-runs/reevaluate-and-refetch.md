@@ -38,18 +38,11 @@ The run's SLO results, ADAPT verdicts and **Data Quality** section are replaced 
 
 ## Several runs at once
 
-On the **Test Runs** list, tick the runs, then use the toolbar's **Re-evaluate** or **Fetch missing data and re-evaluate** icon. The toolbar's re-fetch fills gaps only; it has no force option. At most 100 runs are processed per request.
+On the **Test Runs** list, tick the runs, then use the toolbar's **Re-evaluate** or **Fetch missing data and re-evaluate** icon. The second opens the same **Re-fetch Missing Data** dialog for all the selected runs, including **Force re-fetch all data**. At most 100 runs are processed per request.
 
 ## Runs with only performance-test metrics
 
-When a run has no Grafana, Dynatrace, Splunk or Loki source, **Re-fetch** does not open the dialog: it starts a gap-filling re-fetch straight away, so there is no **Force re-fetch all data** switch. To force a re-fetch for such a run, call the API with an [API key](../administration/api-keys.md):
-
-```bash
-curl -X POST https://perfana.example.com/api/data/refresh/batch \
-  -H "Authorization: Bearer <your-api-key>" \
-  -H "Content-Type: application/json" \
-  -d '{"testRunIds": ["<test run id>"], "forceRefetch": true}'
-```
+**Re-fetch** always opens the dialog, also for a run whose only source is its load test (JMeter, k6 and the like). A finished run's performance-test metrics are never reported as missing, so a plain re-fetch does not rebuild them; **Force re-fetch all data** rebuilds its performance-test panels from the stored samples. Use it when those panels are empty or wrong on a run analysed by an older Perfana version.
 
 ## When neither is available
 

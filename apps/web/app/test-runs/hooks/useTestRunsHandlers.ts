@@ -116,7 +116,7 @@ export function useTestRunsHandlers({
     }
   }, [testRuns, selectedTestRunIds, onSnackbar, setFiltersIfSameScope, handleClearSelection]);
 
-  // Batch refresh click handler — fetches available sources, skips dialog when only perf metrics
+  // Batch refresh click handler — fetches available sources, then opens the dialog
   const handleBatchRefreshClick = useCallback(async () => {
     const selectedRuns = testRuns.filter(run => selectedTestRunIds.has(run.id));
     if (selectedRuns.length === 0) return;
@@ -124,16 +124,12 @@ export function useTestRunsHandlers({
     const scopes = selectedRuns.map(getTestRunScope);
     const sources = await fetchAvailableSources(scopes);
 
-    if (!sources.grafana && !sources.dynatrace && !sources.splunk && !sources.loki) {
-      // Only performance metrics — skip dialog, refresh immediately
-      handleBatchRefreshConfirm({ grafana: false, dynatrace: false, splunk: false, loki: false, performanceMetrics: true });
-      return;
-    }
-
+    // Always open the dialog, even when only performance-test metrics are configured:
+    // it is the only place to ask for a force re-fetch.
     setAvailableSources(sources);
     setRefreshTargetTestRunId(selectedRuns[0].test_run_id);
     setRefreshDialogOpen(true);
-  }, [testRuns, selectedTestRunIds, handleBatchRefreshConfirm]);
+  }, [testRuns, selectedTestRunIds]);
 
   // Batch delete handlers
   const handleBatchDeleteClick = useCallback(() => {

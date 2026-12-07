@@ -362,7 +362,7 @@ export default function SavePresetModal({
                         Generic Preset
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        Reusable preset that can be applied to any test run (user selects baseline each time)
+                        Reusable preset for any test run. It restores its saved baseline only when no baseline is selected; one you already picked is kept
                       </Typography>
                     </Box>
                   }

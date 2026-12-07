@@ -20,7 +20,7 @@ export interface SutResource {
 // Keep the two in sync: adding a table to the delete cascade means adding it here.
 export const SUT_RESOURCES: SutResource[] = [
   // --- shared reference rows (must exist before the SUT / dashboards) ---
-  // Its basic-auth password (migration 1846) travels encrypted, as dynatrace_configs' token does:
+  // Its basic-auth password (migration 1847) travels encrypted, as dynatrace_configs' token does:
   // readable only where the importing environment shares the exporting one's ENCRYPTION_KEY.
   { table: 'pyroscope_instances', filter: 'byReference', group: 'shared',
     customSql: `SELECT row_to_json(t) AS r FROM pyroscope_instances t

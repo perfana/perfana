@@ -46,8 +46,8 @@ const withBoundedLockWait = (label: string, ddl: string): string => `
   $pyroscope_basic_auth$;
 `;
 
-export class PyroscopeBasicAuth1846000000000 implements MigrationInterface {
-  name = 'PyroscopeBasicAuth1846000000000';
+export class PyroscopeBasicAuth1847000000000 implements MigrationInterface {
+  name = 'PyroscopeBasicAuth1847000000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(withBoundedLockWait('add pyroscope_instances.username/password', UP_DDL));

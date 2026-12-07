@@ -1,6 +1,6 @@
 // Lives OUTSIDE src/database/migrations: that directory is globbed as migrations.
 import { QueryRunner } from 'typeorm';
-import { PyroscopeBasicAuth1846000000000 as M } from '../migrations/1846000000000-PyroscopeBasicAuth';
+import { PyroscopeBasicAuth1847000000000 as M } from '../migrations/1847000000000-PyroscopeBasicAuth';
 
 const run = async (dir: 'up' | 'down'): Promise<string> => {
   const out: string[] = [];
@@ -9,7 +9,7 @@ const run = async (dir: 'up' | 'down'): Promise<string> => {
   return out.join('\n');
 };
 
-describe('PyroscopeBasicAuth (1846)', () => {
+describe('PyroscopeBasicAuth (1847)', () => {
   it('adds both columns nullable and idempotently', async () => {
     const sql = await run('up');
     expect(sql).toContain('ALTER TABLE public.pyroscope_instances ADD COLUMN IF NOT EXISTS username character varying(255);');

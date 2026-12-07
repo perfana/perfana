@@ -152,7 +152,7 @@ describe('PyroscopeInstancesService', () => {
     });
   });
 
-  describe('basic auth credentials (migration 1846)', () => {
+  describe('basic auth credentials (migration 1847)', () => {
     const basic = (u: string, p: string) => `Basic ${Buffer.from(`${u}:${p}`).toString('base64')}`;
 
     it('never returns the password, only whether one is stored', async () => {
