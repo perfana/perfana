@@ -116,7 +116,7 @@ take the run's identity fields (`systemUnderTest`, `testEnvironment`, `workload`
 |---|---|
 | `POST /api/config/key` | Add one `key` / `value` pair |
 | `POST /api/config/keys` | Add many pairs (`configItems: [{key, value}]`) |
-| `POST /api/config/json` | Add config from a JSON blob, filtered by `includes` / `excludes` regex |
+| `POST /api/config/json` | Add config from a JSON blob, filtered by `includes` / `excludes` (keys containing the given text) |
 | `GET /api/config/systems` | List systems with their environments and workloads |
 
 ## Provision a system under test

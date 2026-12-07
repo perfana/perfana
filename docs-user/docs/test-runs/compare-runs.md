@@ -1,55 +1,92 @@
 # Compare test runs
 
-This lets you see how one run stacks up against another, and how a metric moves across many runs over time. Use it to confirm a change improved (or hurt) performance, or to spot a slow drift before it becomes a regression.
+The **Compare** card on a test run's **Reporting** tab sets the run's figures next to those of another run of the same workload, or of its ADAPT control group, series by series. Use it to see exactly what changed.
+
+To follow a metric across many runs, use [Trends](trends.md) instead.
 
 **Before you start**
-- At least two test runs that share the same **system**, **environment**, and **workload**. Runs are only comparable when these three coordinates match — see [Key concepts](../concepts.md).
-- Open the run you want to start from at `/test-runs/[id]` and go to the **Reporting** tab.
+- Have at least two runs of the same system, environment and workload, or one run with an ADAPT control group.
 
-## Compare two runs
+## Compare with another run
 
-1. On the **Reporting** tab, find the **Compare** card.
-   The card shows the comparison entry point for the current run.
-   ![The Reporting tab with the Reports, Trends, and Compare cards](../assets/run-reporting.png)
-   *Figure: the Reporting tab - use the Compare card for two runs, Trends across many.*
+1. Open the run, go to the **Reporting** tab and expand **Compare**.
+2. In **Select Test Run for Comparison**, choose the baseline:
+    - **Control group**, under *Anomaly detection baseline*: the pooled figures of the runs ADAPT compared this run with. These are the control values on the Anomaly Detection card. They vary less than a single run. Offered once ADAPT has analysed the run and found a control group.
+    - A run under *Test runs*: one of the 50 most recently created runs of the workload. The list can include newer runs and runs still going.
 
-2. **Pick the run to compare against.**
-   Perfana lines up the two runs side by side, showing the metric differences between them.
+    The caption under the field names the baseline: its run id, date, release and annotations, or the runs in the control group.
+3. In the picker below, choose **Dashboards**, **Panels** and tick the **Series** to compare. Each ticked series is added at once; unticking removes it.
 
-3. Read the differences to see what changed between the two runs.
-   You can tell whether response times, throughput, or errors moved, and in which direction.
+The percentile response-time panels are combined as **Transaction RT** and **Request RT**, and the URL panels are available too.
 
-### Compare against the control group instead
+## Read the table
 
-The first option in the run picker, when it is there, is **Control group**. It compares the current run against the earlier runs anomaly detection judges it against, using their pooled figures. Those are the same "control" values the Anomaly Detection card shows, and they move less than any single run does.
+**Metrics Comparison** groups the series by dashboard and panel. For each series and statistic (**AVG**, and by default **P95** and **P99**), a cell shows:
 
-- Once you choose it, the caption under the picker names the runs in the group.
-- Opening a metric's graph shows the group's average as a flat dashed line, because a pooled group has no timeline of its own.
-- URL panels, and the "All aggregated" entry on a scenario's panels, have no control-group figures, so they show the current value only.
-- The first runs of a workload, and a run whose analysis has not finished, have no control group yet, so the option is not offered.
+- the current value;
+- *vs* the baseline value;
+- the difference in percent, coloured by size, with a bar.
 
-## See a metric trend across many runs
+How the colours work:
 
-1. On the **Reporting** tab, find the **Trends** card.
-   The card shows how a metric has changed across a series of runs.
+| Band | Default |
+|---|---|
+| Within range | change up to 10% |
+| Warning | 10% to 50% |
+| Regression | more than 50% |
 
-2. **Choose the metric** you want to follow.
-   The trend line plots that metric run over run, so a gradual climb or drop stands out.
+Only increases count as worse: a decrease is always shown as good, also for throughput.
 
-## Open the same series in another card
+Set the bands, an absolute minimum change, and the P90/P95/P99 columns under **Columns & thresholds**. **Sort Δ by** sorts on the absolute or percentage change.
 
-The **Graphs**, **Compare** and **Trends** cards each have an **Open in…** button once they show at least one series. It offers the other two cards; choosing one opens that card and adds every series you had, so you only pick your metrics once.
+To narrow the table:
 
-- The series are added to what the other card already shows. Series it already has are not added twice.
-- On **Compare**, the button appears after you pick the run to compare against.
+- **Search Series** filters by name. **.\*** switches to a regular expression.
+- On a panel header, click **N regressions**, **N warnings** or **N within range**.
 
-**Result**
-You can compare two specific runs in detail, and watch a single metric trend across the whole history of comparable runs.
+These bands belong to this card only. They do not change ADAPT's verdict; see [Tune ADAPT per metric](../configuration/tune-adapt.md).
+
+Series with no control-group figures show the current value only. These are:
+
+- URL panels;
+- **All aggregated** series;
+- series from a different metrics source than the control-group runs.
+
+## Graph one series
+
+**Show graph** on a row draws the series of both runs over each other.
+
+- The x axis is the sample number, so two runs line up from their start, whatever the time of day.
+- The baseline is dashed.
+- Against the control group, the baseline is a flat line, *Control group mean (N runs)*, because a pooled group has no timeline.
+- The shaded area is the current run's analysis window.
+
+**Copy chart to clipboard** and **Download chart as PNG** export the graph.
+
+## Presets
+
+**Save Preset** saves the series, search, columns, thresholds and baseline:
+
+- **Generic Preset**: usable on any run of the workload. When you apply it with no baseline selected, it fills in its stored baseline if that run is still in the list.
+- **Save for This Test Run Only**: locked to the current baseline run.
+
+**Apply Preset** in the preset list applies one. Only the preset's creator can delete it.
+
+## Open the same series elsewhere
+
+**Open in…** sends the compared series to **Graphs** or **Trends**. Elsewhere, **Open in Compare** in a ⋮ menu opens this card with that series; see [Graphs](graphs.md#open-the-same-series-elsewhere).
+
+A comment on the card records the series and the baseline. See [Mark a chart](chart-markers.md#restore-a-chart-view).
 
 **Troubleshooting**
-- *No runs available to compare* — the other run uses a different system, environment, or workload. Only runs sharing all three are comparable. See [Key concepts](../concepts.md).
+
+| Symptom | Cause and fix |
+|---|---|
+| *No related test runs found for comparison* | No other run has the same system, environment and workload. Runs that differ in any of these three are never comparable. |
+| **Control group** is not offered | ADAPT has not analysed the run yet, or the run is the first of its workload or a changepoint. |
+| A cell shows only the current value | The series has no baseline figure. See the list above. |
 
 **Related**
-- [Investigate root cause](root-cause-analysis.md)
-- [Generate and share a report](generate-report.md)
-- [Key concepts](../concepts.md)
+- [Graphs](graphs.md)
+- [Trends](trends.md)
+- [Understand ADAPT verdicts](understand-adapt.md)

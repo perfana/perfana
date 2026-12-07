@@ -80,9 +80,33 @@
 
     ---
 
-    Threads on cards and rows, tags, graph markers, unread badges, investigations and AI-agent comments.
+    Threads on cards and rows, tags and unread badges.
 
     [:octicons-arrow-right-24: Comment](comments.md)
+
+-   :material-book-open-page-variant:{ .lg .middle } **Write an investigation**
+
+    ---
+
+    Put comments in order so a reviewer can follow your analysis.
+
+    [:octicons-arrow-right-24: Investigations](investigations.md)
+
+-   :material-map-marker:{ .lg .middle } **Mark a chart**
+
+    ---
+
+    Pin comments to a moment on a chart, and restore a chart view.
+
+    [:octicons-arrow-right-24: Mark a chart](chart-markers.md)
+
+-   :material-robot-outline:{ .lg .middle } **Comments from AI agents**
+
+    ---
+
+    What an agent can post, and how to review its investigation.
+
+    [:octicons-arrow-right-24: AI agents](ai-agent-comments.md)
 
 -   :material-check-decagram:{ .lg .middle } **Check SLO results**
 
@@ -104,9 +128,33 @@
 
     ---
 
-    Compare two runs, or a metric across many.
+    Set a run's figures next to another run's or its control group's.
 
     [:octicons-arrow-right-24: Compare runs](compare-runs.md)
+
+-   :material-chart-line:{ .lg .middle } **Graphs**
+
+    ---
+
+    Draw any series of a run over time, and save presets.
+
+    [:octicons-arrow-right-24: Graphs](graphs.md)
+
+-   :material-chart-timeline-variant:{ .lg .middle } **Trends**
+
+    ---
+
+    Follow a metric across many runs.
+
+    [:octicons-arrow-right-24: Trends](trends.md)
+
+-   :material-card-text-outline:{ .lg .middle } **Configuration, dashboards, events, deep links**
+
+    ---
+
+    The context cards on the Results tab.
+
+    [:octicons-arrow-right-24: Results cards](results-cards.md)
 
 -   :material-magnify-scan:{ .lg .middle } **Investigate root cause**
 

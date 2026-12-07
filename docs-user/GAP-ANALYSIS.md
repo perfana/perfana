@@ -34,6 +34,18 @@ label fails a run, so a metric without a direction is informational. Product def
 along the way were queued as separate tasks (Dynatrace setup gaps, ADAPT settings form
 defaults, grouping-rule detach, deletion UI gaps).
 
+**Phase 4 is done.** New: Graphs, Trends, the Results-tab context cards (Environment
+Configuration, Grafana Dashboards, Events, Deep Links), one page each for the Dynatrace,
+Distributed Tracing and Pyroscope cards, and Upload an Oracle AWR report. *Comment on a test
+run* was split into Comment on a test run, Write an investigation, Mark a chart, and Comments
+from AI agents. Rewritten: Compare test runs, Investigate root cause (now an overview), Connect
+Pyroscope and Connect distributed tracing (both now cover the second step, setting it up per
+system, without which no card appears). Corrected along the way: an investigation's chat message
+does quote its conclusion and first steps; Trends covers the last week counted from now, not the
+whole history; the Dashboards card links to live dashboards, it captures nothing; `/config/json`
+filters match text, not regular expressions. Defects were queued as tasks, among them several
+root-cause endpoints that skip the organization check.
+
 Not documented in detail on purpose: the Helm chart at `perfana/helm-charts` (its image tags,
 missing migration job, missing `ENCRYPTION_KEY` and Keycloak defaults do not match the current
 app); the install page only points at it with a checklist.
@@ -198,7 +210,7 @@ Phases are in priority order. Effort figures are rough writer-days, assuming the
 4. Configure deep links. Map Dynatrace hosts and queries; this extends *Connect Dynatrace*.
 5. Expand *Configure ADAPT*: baselines, control groups, changepoints, baseline mode.
 
-### Phase 4: Analysis tools (4–5 days)
+### Phase 4: Analysis tools (done 2026-12-07)
 
 1. **Graphs, Trends and Compare**: one page each, covering presets, split by unit,
    export/copy, and cross-card links.
