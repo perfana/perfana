@@ -25,6 +25,7 @@ import type { AggregatedMetricSource } from '../../../compare/current-test-run-c
 import MetricConfigForm from '../../../configuration-comparison/MetricConfigForm';
 import { createTrendsPlot } from '../utils/trends-plot-utils';
 import { StatisticalDrawerContent } from './StatisticalDrawerContent';
+import { buildFormConfig } from '../utils/metric-config-prefill';
 import Plot from '@/components/ResponsivePlot';
 
 const VALID_STATS = new Set(['avg', 'p50', 'p90', 'p95', 'p99', 'max']);
@@ -69,7 +70,9 @@ interface AnomalyExpandedContentProps {
   selectedTestRunIdForRow?: string;
   onDrawerToggle: () => void;
   onConfigFormToggle: () => void;
-  onConfigSave: (rowKey: string, data: unknown, scope: ConfigScope) => Promise<void>;
+  onConfigSave: (rowKey: string, data: unknown, scope: ConfigScope) => Promise<unknown>;
+  /** Shows "Revert to template / defaults" on the settings form when given. */
+  onConfigRevert?: (rowKey: string, scope: 'metric' | 'panel') => Promise<void>;
   onSelectTestRun: (testRunId: string) => void;
   onResetSelectedTestRun: () => void;
 }
@@ -93,6 +96,7 @@ export function AnomalyExpandedContent({
   onDrawerToggle,
   onConfigFormToggle,
   onConfigSave,
+  onConfigRevert,
   onSelectTestRun,
   onResetSelectedTestRun,
 }: AnomalyExpandedContentProps) {
@@ -409,34 +413,10 @@ export function AnomalyExpandedContent({
                     dashboardUid: row.dashboard_uid,
                     organizationId: testRun?.organizationId ?? testRun?.organization_id ?? testRun?.system_under_test?.organization_id ?? null,
                     runTags: testRun?.tags,
-                    currentConfig: (() => {
-                      const drawerRecord = drawerData;
-                      type NestedConfig = Record<string, unknown>;
-                      const existingConfig = (drawerRecord?.compare_config as NestedConfig) || {} as NestedConfig;
-                      const mc = existingConfig.metricClassification as NestedConfig | undefined;
-                      const th = existingConfig.thresholds as NestedConfig | undefined;
-                      const pctThreshold = th?.percentageThreshold ?? existingConfig.percentageThreshold ?? existingConfig.percentage_threshold ?? existingConfig.threshold_percentage;
-                      return {
-                        ignore: existingConfig.ignore || false,
-                        metricClassification: {
-                          classification: mc?.classification ?? existingConfig.classification ?? row.classification ?? 'unclassified',
-                          higherIsBetter: mc?.higherIsBetter ?? existingConfig.higherIsBetter ?? existingConfig.higher_is_better ?? false
-                        },
-                        thresholds: {
-                          aggregation: th?.aggregation ?? existingConfig.aggregation ?? existingConfig.statistic ?? 'mean',
-                          percentageThreshold: pctThreshold !== undefined && pctThreshold !== null ?
-                            ((pctThreshold as number) < 1 ? (pctThreshold as number) * 100 : pctThreshold as number) : 15,
-                          iqrThreshold: th?.iqrThreshold ?? existingConfig.iqrThreshold ?? existingConfig.iqr_threshold ?? existingConfig.threshold_iqr ?? 2,
-                          absoluteThreshold: th?.absoluteThreshold ?? existingConfig.absoluteThreshold ?? existingConfig.absolute_threshold ?? existingConfig.threshold_absolute ?? null
-                        },
-                        defaultValueIfControlGroupMissing: existingConfig.defaultValueIfControlGroupMissing ?? existingConfig.default_value_if_control_group_missing ?? null,
-                        configSource: existingConfig.source ?? 'global'
-                        // Assembled field by field out of `unknown` drawer data, so this
-                        // is a construction, not a narrowing — TS needs the unknown hop.
-                      } as unknown as { ignore?: boolean; metricClassification?: { classification: string; higherIsBetter: boolean }; thresholds?: { aggregation: string; percentageThreshold: number; iqrThreshold: number; absoluteThreshold: number }; defaultValueIfControlGroupMissing?: number | null; configSource?: string };
-                    })()
+                    currentConfig: buildFormConfig(drawerData, row.classification)
                   }}
                   onSave={onConfigSave}
+                  onRevert={onConfigRevert}
                   onCancel={onConfigFormToggle}
                   onTemplateSaved={showToast ?? (() => undefined)}
                 />

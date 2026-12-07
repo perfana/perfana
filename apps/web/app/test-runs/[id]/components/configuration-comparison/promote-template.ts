@@ -21,11 +21,14 @@ export interface PromoteSource {
 export interface PromotedConfig {
   ignore: boolean;
   classification: string;
-  higherIsBetter: boolean;
+  /** null: no direction. */
+  higherIsBetter: boolean | null;
   aggregation: string;
   percentageThreshold: number | null;
   iqrThreshold: number | null;
   absoluteThreshold: number | null;
+  /** null or absent: the deployment default, so the template does not name it. */
+  minSampleCount?: number | null;
   defaultValueIfControlGroupMissing: number | null;
 }
 
@@ -79,6 +82,7 @@ export function buildPromotedDefinition(
   if (config.percentageThreshold !== null) definition.percentageThreshold = config.percentageThreshold / 100;
   if (config.iqrThreshold !== null) definition.iqrThreshold = config.iqrThreshold;
   definition.absThreshold = config.absoluteThreshold;
+  if (typeof config.minSampleCount === 'number') definition.minSampleCount = config.minSampleCount;
   if (config.ignore) definition.ignore = true;
   if (config.defaultValueIfControlGroupMissing !== null) {
     definition.defaultValueIfControlGroupMissing = config.defaultValueIfControlGroupMissing;

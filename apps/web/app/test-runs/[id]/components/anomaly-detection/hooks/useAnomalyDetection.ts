@@ -164,7 +164,14 @@ interface UseAnomalyDetectionReturn {
   handleRowToggle: (rowKey: string) => void;
   handleDrawerToggle: (rowKey: string) => void;
   handleConfigFormToggle: (rowKey: string) => void;
-  handleConfigSave: (rowKey: string, configData: ConfigFormData, scope: ConfigScope) => Promise<void>;
+  /**
+   * Writes the config and resolves with a one-line summary of what landed, which the caller folds
+   * into the single toast it shows after its own re-analysis step. Rejects when nothing was saved;
+   * it shows no toast itself.
+   */
+  handleConfigSave: (rowKey: string, configData: ConfigFormData, scope: ConfigScope) => Promise<string>;
+  /** Deletes the stored config at `scope` for the row, handing it back to a template or the defaults. */
+  handleConfigRevert: (rowKey: string, scope: 'metric' | 'panel') => Promise<void>;
   handleDeleteAnomaly: (anomaly: AnomalyData, options: { scope: 'metric' | 'panel'; range: 'current-test-run' | 'all-test-runs' }) => Promise<void>;
   handleAcceptResults: () => void;
   handleDenyResults: () => void;
@@ -582,115 +589,174 @@ export function useAnomalyDetection({
     setShowConfigForm(prev => ({ ...prev, [rowKey]: !prev[rowKey] }));
   }, []);
 
-  const handleConfigSave = useCallback(async (rowKey: string, configData: ConfigFormData, scope: ConfigScope) => {
-    try {
-      const rowIndex = parseInt(rowKey.split('_').pop() || '0');
-      const item = paginatedData[rowIndex];
+  const handleConfigSave = useCallback(async (rowKey: string, configData: ConfigFormData, scope: ConfigScope): Promise<string> => {
+    const rowIndex = parseInt(rowKey.split('_').pop() || '0');
+    const item = paginatedData[rowIndex];
 
-      if (!item) {
-        throw new Error('Could not find metric data for configuration');
-      }
+    if (!item) {
+      throw new Error('Could not find metric data for configuration');
+    }
 
-      // Stored as a panel-level config either way — `all-dashboards` only decides how
-      // many dashboards get one, not what kind of row it is.
-      const configDataPayload = {
-        source: scope === 'metric' ? 'metric' : 'panel',
-        ignore: configData.ignore,
-        metricClassification: {
-          classification: configData.metricClassification.classification,
-          higherIsBetter: configData.metricClassification.higherIsBetter
-        },
-        thresholds: {
-          aggregation: configData.thresholds.aggregation,
-          percentageThreshold: configData.thresholds.percentageThreshold / 100,
-          iqrThreshold: configData.thresholds.iqrThreshold,
-          absoluteThreshold: configData.thresholds.absoluteThreshold
-        },
-        // Only an explicit number is written. ADAPT reads the key since v0.2.97.66, so a default
-        // of 0 would judge every series with no baseline against zero.
-        ...(typeof configData.defaultValueIfControlGroupMissing === 'number' &&
-        Number.isFinite(configData.defaultValueIfControlGroupMissing)
-          ? { defaultValueIfControlGroupMissing: configData.defaultValueIfControlGroupMissing }
+    // A null or empty percentage would be stored as `null/100 = 0`: every deviation then counts.
+    // The form refuses an empty field; this guards any other caller.
+    const percentageThreshold = configData.thresholds.percentageThreshold;
+    if (typeof percentageThreshold !== 'number' || !Number.isFinite(percentageThreshold) || percentageThreshold < 0) {
+      throw new Error('A percentage threshold of 0 or more is required');
+    }
+    const minSampleCount = configData.thresholds.minSampleCount;
+
+    // Stored as a panel-level config either way — `all-dashboards` only decides how
+    // many dashboards get one, not what kind of row it is.
+    const configDataPayload = {
+      source: scope === 'metric' ? 'metric' : 'panel',
+      ignore: configData.ignore,
+      metricClassification: {
+        classification: configData.metricClassification.classification,
+        // null is "no direction"; absent from an older caller reads the same.
+        higherIsBetter: configData.metricClassification.higherIsBetter ?? null
+      },
+      thresholds: {
+        aggregation: configData.thresholds.aggregation,
+        percentageThreshold: percentageThreshold / 100,
+        iqrThreshold: configData.thresholds.iqrThreshold,
+        absoluteThreshold: configData.thresholds.absoluteThreshold,
+        // Only an explicit whole number is written; absent means the deployment default.
+        ...(typeof minSampleCount === 'number' && Number.isInteger(minSampleCount) && minSampleCount >= 1
+          ? { minSampleCount }
           : {})
+      },
+      // Only an explicit number is written. ADAPT reads the key since v0.2.97.66, so a default
+      // of 0 would judge every series with no baseline against zero.
+      ...(typeof configData.defaultValueIfControlGroupMissing === 'number' &&
+      Number.isFinite(configData.defaultValueIfControlGroupMissing)
+        ? { defaultValueIfControlGroupMissing: configData.defaultValueIfControlGroupMissing }
+        : {})
+    };
+
+    const configHash = generateConfigHash(configDataPayload);
+
+    const targets = scope === 'all-dashboards'
+      ? collectPanelTargets(anomalyData, item.panel_title)
+      : [item];
+
+    // allSettled, not all: the server writes each target independently and nothing rolls back, so
+    // a rejection partway through leaves a subset written. `all` would report that as one opaque
+    // error and hide how much landed.
+    const results = await Promise.allSettled(targets.map(async (target) => {
+      const payload = {
+        systemUnderTestId: testRun?.system_under_test_id,
+        testEnvironment: testRun?.test_environment,
+        workload: testRun?.workload,
+        applicationDashboardId: target.application_dashboard_id,
+        ...(target.metrics_source_id && { metricsSourceId: target.metrics_source_id }),
+        panelId: target.panel_id.toString(),
+        metricName: scope === 'metric' ? item.metric_name : undefined,
+        configData: {
+          ...configDataPayload,
+          config_hash: configHash
+        }
       };
 
-      const configHash = generateConfigHash(configDataPayload);
+      const response = await authenticatedFetch('/test-runs/ds-compare-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
 
-      const targets = scope === 'all-dashboards'
-        ? collectPanelTargets(anomalyData, item.panel_title)
-        : [item];
-
-      // allSettled, not all: the server writes each target independently and nothing rolls back, so
-      // a rejection partway through leaves a subset written. `all` would report that as one opaque
-      // error and hide how much landed.
-      const results = await Promise.allSettled(targets.map(async (target) => {
-        const payload = {
-          systemUnderTestId: testRun?.system_under_test_id,
-          testEnvironment: testRun?.test_environment,
-          workload: testRun?.workload,
-          applicationDashboardId: target.application_dashboard_id,
-          ...(target.metrics_source_id && { metricsSourceId: target.metrics_source_id }),
-          panelId: target.panel_id.toString(),
-          metricName: scope === 'metric' ? item.metric_name : undefined,
-          configData: {
-            ...configDataPayload,
-            config_hash: configHash
-          }
-        };
-
-        const response = await authenticatedFetch('/test-runs/ds-compare-config', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}));
-          throw new Error(errorData.message || `Failed to save configuration: ${response.status}`);
-        }
-      }));
-
-      const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
-      const saved = results.length - failed.length;
-
-      // A total failure is an error, not a partial success — and a single-target save (metric or
-      // panel scope) only ever has one result, so it reports through this same branch.
-      if (saved === 0) {
-        const reason = failed[0]?.reason;
-        throw reason instanceof Error ? reason : new Error('Failed to save configuration');
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.message || `Failed to save configuration: ${response.status}`);
       }
+    }));
 
-      setShowConfigForm(prev => ({ ...prev, [rowKey]: false }));
-      if (failed.length > 0) {
-        // Name the count that landed and the count that did not: re-saving is safe (each target is
-        // an upsert), so the user needs to know a retry is worth it rather than guessing.
-        showToast(
-          `Configuration saved on ${saved} of ${results.length} dashboards — ${failed.length} failed: ${
-            failed[0]?.reason instanceof Error ? failed[0].reason.message : 'unknown error'
-          }`
-        );
-      } else {
-        showToast(
-          scope === 'all-dashboards'
-            ? `Configuration saved for panel "${item.panel_title}" on ${targets.length} dashboard${targets.length === 1 ? '' : 's'}`
-            : `Configuration saved successfully (${scope} level)`
-        );
-      }
+    const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    const saved = results.length - failed.length;
 
-      if (drawerData[rowKey]) {
-        setTimeout(() => {
-          fetchDrawerData(rowKey, item);
-        }, 500);
-      }
-
-      setChartKey(prev => ({ ...prev, [rowKey]: (prev[rowKey] || 0) + 1 }));
-    } catch (err) {
-      const errorMessage = err && typeof err === 'object' && 'message' in err
-        ? (err as Error).message
-        : 'Failed to save configuration';
-      showToast(`Error: ${errorMessage}`);
+    // A total failure is an error, not a partial success — and a single-target save (metric or
+    // panel scope) only ever has one result, so it reports through this same branch.
+    if (saved === 0) {
+      const reason = failed[0]?.reason;
+      throw reason instanceof Error ? reason : new Error('Failed to save configuration');
     }
-  }, [paginatedData, anomalyData, testRun, showToast, drawerData, fetchDrawerData]);
+
+    setShowConfigForm(prev => ({ ...prev, [rowKey]: false }));
+    // Name the count that landed and the count that did not: re-saving is safe (each target is
+    // an upsert), so the user needs to know a retry is worth it rather than guessing.
+    const summary = failed.length > 0
+      ? `Configuration saved on ${saved} of ${results.length} dashboards — ${failed.length} failed: ${
+          failed[0]?.reason instanceof Error ? failed[0].reason.message : 'unknown error'
+        }`
+      : scope === 'all-dashboards'
+        ? `Configuration saved for panel "${item.panel_title}" on ${targets.length} dashboard${targets.length === 1 ? '' : 's'}`
+        : `Configuration saved (${scope} level)`;
+
+    if (drawerData[rowKey]) {
+      setTimeout(() => {
+        fetchDrawerData(rowKey, item);
+      }, 500);
+    }
+
+    setChartKey(prev => ({ ...prev, [rowKey]: (prev[rowKey] || 0) + 1 }));
+    return summary;
+  }, [paginatedData, anomalyData, testRun, drawerData, fetchDrawerData]);
+
+  const handleConfigRevert = useCallback(async (rowKey: string, scope: 'metric' | 'panel') => {
+    const rowIndex = parseInt(rowKey.split('_').pop() || '0');
+    const item = paginatedData[rowIndex];
+    if (!item) {
+      throw new Error('Could not find metric data for configuration');
+    }
+    if (!testRun?.system_under_test_id || !testRun.test_environment || !testRun.workload) {
+      throw new Error('Missing system, environment or workload for this test run');
+    }
+    if (scope === 'metric' && !item.metric_name) {
+      throw new Error('This row has no series name to revert');
+    }
+
+    const params = new URLSearchParams({
+      systemUnderTestId: testRun.system_under_test_id,
+      testEnvironment: testRun.test_environment,
+      workload: testRun.workload,
+      applicationDashboardId: item.application_dashboard_id,
+      panelId: String(item.panel_id),
+    });
+    if (scope === 'metric') params.set('metricName', item.metric_name);
+
+    const found = await authenticatedFetch(`/test-runs/ds-compare-config?${params.toString()}`);
+    // The lookup falls back from the metric row to the panel row; a metric revert must never
+    // delete the panel's, which every other series on the panel reads too.
+    const row = found.ok ? (await found.json()) as { id?: string; metricName?: string | null } : null;
+    const matches = row?.id && (scope === 'metric' ? row.metricName === item.metric_name : row.metricName == null);
+    if (found.status !== 404 && !found.ok) {
+      throw new Error(`Failed to look up the configuration: ${found.status}`);
+    }
+    if (!row || !matches) {
+      showToast(scope === 'metric'
+        ? 'This series has no setting of its own to revert'
+        : 'This panel has no setting of its own to revert');
+      setShowConfigForm(prev => ({ ...prev, [rowKey]: false }));
+      return;
+    }
+
+    const deleted = await authenticatedFetch(`/test-runs/ds-compare-config/${encodeURIComponent(row.id!)}`, {
+      method: 'DELETE',
+    });
+    if (!deleted.ok) {
+      const errorData = await deleted.json().catch(() => ({}));
+      throw new Error(errorData.message || `Failed to revert the configuration: ${deleted.status}`);
+    }
+
+    setShowConfigForm(prev => ({ ...prev, [rowKey]: false }));
+    showToast(
+      `Reverted the ${scope === 'metric' ? 'series' : 'panel'} setting. Results are marked outdated; ` +
+      're-evaluate to apply the template or defaults now.'
+    );
+    if (drawerData[rowKey]) {
+      setTimeout(() => {
+        fetchDrawerData(rowKey, item);
+      }, 500);
+    }
+  }, [paginatedData, testRun, showToast, drawerData, fetchDrawerData]);
 
   const handleDeleteAnomaly = useCallback(async (
     anomaly: AnomalyData,
@@ -907,6 +973,7 @@ export function useAnomalyDetection({
     handleDrawerToggle,
     handleConfigFormToggle,
     handleConfigSave,
+    handleConfigRevert,
     handleDeleteAnomaly,
     handleAcceptResults,
     handleDenyResults,

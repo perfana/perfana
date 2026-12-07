@@ -40,6 +40,7 @@ export default function AnomalyDetectionTable({
   showConfigForm = {},
   onConfigFormToggle = () => { /* noop */ },
   onConfigSave = async () => { /* noop */ },
+  onConfigRevert,
   onRefreshAnomalyData,
   onDeleteAnomaly,
   hasDistributedTracing = false,
@@ -149,6 +150,7 @@ export default function AnomalyDetectionTable({
                 onDrawerToggle={() => onDrawerToggle(rowKey)}
                 onConfigFormToggle={() => onConfigFormToggle(rowKey)}
                 onConfigSave={async (rk, data, scope) => handlers.handleConfigSave(rk, data, scope)}
+                onConfigRevert={onConfigRevert}
                 onSelectTestRun={(id) => handlers.handleSelectTestRun(rowKey, id)}
                 onResetSelectedTestRun={() => handlers.handleResetSelectedTestRun(rowKey)}
               />

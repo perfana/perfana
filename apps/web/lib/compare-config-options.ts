@@ -37,3 +37,39 @@ export const AGGREGATION_OPTIONS = [
 export function optionLabel(options: ReadonlyArray<{ value: string; label: string }>, value: string): string {
   return options.find((o) => o.value === value)?.label ?? value;
 }
+
+/**
+ * What ADAPT applies to a series with no `ds_compare_config` row: a copy of `DEFAULT_COMPARE_CONFIG`
+ * in `apps/worker/src/pipelines/helpers/adapt/compare-config-cache.ts`, held equal by
+ * `__tests__/lib/compare-config-options.test.ts`. The anomaly card's settings form opens on these
+ * values when the metric has no config, so saving it untouched stores what the worker already used.
+ * The percentage is a percent here (15), a fraction in the worker (0.15).
+ */
+export const ADAPT_DEFAULT_CONFIG = {
+  classification: 'unclassified',
+  higherIsBetter: null as boolean | null,
+  aggregation: 'median',
+  percentageThreshold: 15,
+  iqrThreshold: 2,
+  absoluteThreshold: null as number | null,
+} as const;
+
+/**
+ * Which way a change is bad. `none` is `higherIsBetter: null`: ADAPT labels the series only
+ * "increase" or "decrease", so it is informational and can never fail a run.
+ */
+export type Direction = 'lower' | 'higher' | 'none';
+
+export const DIRECTION_OPTIONS: ReadonlyArray<{ value: Direction; label: string }> = [
+  { value: 'lower', label: 'Lower is better' },
+  { value: 'higher', label: 'Higher is better' },
+  { value: 'none', label: 'No direction (informational, never fails a run)' },
+];
+
+export function directionOf(higherIsBetter: boolean | null | undefined): Direction {
+  return higherIsBetter === true ? 'higher' : higherIsBetter === false ? 'lower' : 'none';
+}
+
+export function higherIsBetterOf(direction: Direction): boolean | null {
+  return direction === 'none' ? null : direction === 'higher';
+}

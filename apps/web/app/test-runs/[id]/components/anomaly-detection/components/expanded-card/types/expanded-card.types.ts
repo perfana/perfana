@@ -87,7 +87,8 @@ export interface AnomalyTabContentProps {
   showConfigForm: Record<string, boolean>;
   configFormData: Record<string, unknown>;
   onConfigFormToggle: (rowKey: string) => void;
-  onConfigSave: (rowKey: string, data: unknown, scope: ConfigScope) => Promise<void>;
+  onConfigSave: (rowKey: string, data: unknown, scope: ConfigScope) => Promise<string | void>;
+  onConfigRevert?: (rowKey: string, scope: 'metric' | 'panel') => Promise<void>;
   onRefreshAnomalyData?: () => void;
   onDeleteAnomaly: (anomaly: AnomalyData, options: DeleteOptions) => Promise<void>;
   hasDistributedTracing?: boolean;
@@ -158,7 +159,8 @@ export interface AnomalyDetectionExpandedCardProps {
   showConfigForm: Record<string, boolean>;
   onConfigFormToggle: (rowKey: string) => void;
   configFormData: Record<string, unknown>;
-  onConfigSave: (rowKey: string, data: unknown, scope: ConfigScope) => Promise<void>;
+  onConfigSave: (rowKey: string, data: unknown, scope: ConfigScope) => Promise<string | void>;
+  onConfigRevert?: (rowKey: string, scope: 'metric' | 'panel') => Promise<void>;
 
   // Feedback state
   onAcceptResults: () => void;

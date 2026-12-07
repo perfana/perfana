@@ -60,6 +60,7 @@ export default function AnomalyDetectionExpandedCard(props: AnomalyDetectionExpa
     configFormData,
     onConfigFormToggle,
     onConfigSave,
+    onConfigRevert,
     activeTab,
     onTabChange,
     page,
@@ -179,6 +180,7 @@ export default function AnomalyDetectionExpandedCard(props: AnomalyDetectionExpa
             configFormData={configFormData}
             onConfigFormToggle={onConfigFormToggle}
             onConfigSave={onConfigSave}
+            onConfigRevert={onConfigRevert}
             onRefreshAnomalyData={onRefreshAnomalyData}
             onDeleteAnomaly={onDeleteAnomaly}
             hasDistributedTracing={hasDistributedTracing}

@@ -1446,6 +1446,34 @@ describe('TestRunsMetricsService', () => {
       );
     });
 
+    it('marks the results of the deleted config stale, scoped to its series', async () => {
+      systemRepo.createQueryBuilder.mockReturnValue(buildSystemQuery('sut-1') as any);
+      compareConfigRepo.findOne.mockResolvedValue(dsCompareConfig);
+      compareConfigRepo.delete.mockResolvedValue({ affected: 1 } as never);
+      (compareConfigRepo as any).query = jest.fn().mockResolvedValue([]);
+
+      await service.deleteDsCompareConfig('cmp-1', 'user-1', true);
+
+      const query = (compareConfigRepo as any).query as jest.Mock;
+      expect(query).toHaveBeenCalledTimes(1);
+      const [sql, params] = query.mock.calls[0];
+      expect(sql).toMatch(/UPDATE ds_adapt_results/);
+      expect(sql).toMatch(/stale_reason = 'Configuration removed'/);
+      expect(params).toEqual(['sut-1', 'production', 'loadTest', 'ad-1', 5, 'p95']);
+      expect(query.mock.invocationCallOrder[0]).toBeGreaterThan(
+        (compareConfigRepo.delete as jest.Mock).mock.invocationCallOrder[0],
+      );
+    });
+
+    it('still succeeds when marking results stale fails after the delete', async () => {
+      systemRepo.createQueryBuilder.mockReturnValue(buildSystemQuery('sut-1') as any);
+      compareConfigRepo.findOne.mockResolvedValue(dsCompareConfig);
+      compareConfigRepo.delete.mockResolvedValue({ affected: 1 } as never);
+      (compareConfigRepo as any).query = jest.fn().mockRejectedValue(new Error('boom'));
+
+      await expect(service.deleteDsCompareConfig('cmp-1', 'user-1', true)).resolves.toBeUndefined();
+    });
+
     it('logs CREATE on classifyMetric new-classification branch', async () => {
       systemRepo.createQueryBuilder.mockReturnValue(buildSystemQuery('sut-1') as any);
       const newTemplate = { id: 'tmpl-1', system_under_test_id: 'sut-1' } as ProvisionedTemplateDsCompareConfig;
