@@ -14,12 +14,15 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### Changed
 
+- **Only an organization admin can delete a system under test.** Deleting a system removes all its test runs, so organization members and viewers now see **Delete System** greyed out and the API answers them with a 403. Members can still delete single test runs. See [Manage a system under test](configuration/create-system-under-test.md) (v0.2.97.134).
 - **Comment and investigation notifications quote what was said.** A "new comments" post quotes the latest comment with its tag and context. An "investigation published" post quotes the conclusion and the first three steps (v0.2.97.132).
 - **Notification links use the API's `FRONTEND_URL`.** The API no longer reads `PERFANA_URL` or `NEXT_PUBLIC_APP_URL` for links in Slack, Teams and Mattermost messages. If your links pointed at the wrong host, set `FRONTEND_URL` on the API to the web app's address (v0.2.97.126).
 - **Upgrading: run the database migrations before starting the services.** This month's releases add test-run columns that every test-run read uses. An API, worker or grafana-sync started before the migrations fails every test-run read until they have run (v0.2.97.129, v0.2.97.131).
 
 ### Fixed
 
+- **The systems list shows each system's description** instead of "No description provided" on every row (v0.2.97.134).
+- **A failed test-run deletion can be retried.** The run shows **Deletion failed** in the test runs list; select it and delete it again. The run page's delete message now says the run is queued for deletion (v0.2.97.134).
 - **Notification links open the right run.** Links in finished-run, comment and investigation messages now name the run by its test run id together with its system, environment and workload, so they open the right run when the same id exists in another workload (v0.2.97.126).
 
 ## November 2026
