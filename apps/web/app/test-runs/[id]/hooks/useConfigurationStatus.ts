@@ -2,6 +2,10 @@ import { useState, useCallback } from 'react';
 import { authenticatedFetch } from '@/lib/api';
 import { TestRun } from '@/types/test-runs';
 import { ConfigurationStatus } from '../types';
+import {
+  fetchWorkloadDynatraceMappings,
+  hasDynatraceServiceMapping,
+} from '../components/dynatrace/utils/dynatrace-mappings';
 
 interface UseConfigurationStatusReturn {
   configurationStatus: ConfigurationStatus;
@@ -44,26 +48,15 @@ export function useConfigurationStatus(): UseConfigurationStatusReturn {
         }));
       }
 
-      // Check Dynatrace configuration
-      const dynatraceConfigResponse = await authenticatedFetch('/dynatrace');
-      if (dynatraceConfigResponse.ok) {
-        const dynatraceConfigs = await dynatraceConfigResponse.json();
-        if (dynatraceConfigs && dynatraceConfigs.length > 0) {
-          // Fetch entity mappings to confirm Dynatrace is configured for this test run
-          const mappingsResponse = await authenticatedFetch(
-            `/dynatrace/entities/mappings?systemId=${testRun.system_under_test_id}&environment=${testRun.test_environment}&workload=${testRun.workload}`
-          );
-          if (mappingsResponse.ok) {
-            const mappings = await mappingsResponse.json();
-            // SERVICE only: the drill-downs this gates all open a Dynatrace service view,
-            // so a system mapped to hosts alone would offer a menu item that lands nowhere.
-            setConfigurationStatus(prev => ({
-              ...prev,
-              hasDynatrace: Array.isArray(mappings) && mappings.some((m: { entityType?: string }) => m.entityType === 'SERVICE'),
-            }));
-          }
-        }
-      }
+      // Check Dynatrace configuration — same fetch, scoping and rule as the
+      // Dynatrace card reports through onConfigurationStatus. SERVICE only: the
+      // drill-downs this gates all open the card's Services tab, so a workload mapped
+      // to hosts alone would offer a menu item that lands nowhere.
+      const { mappings } = await fetchWorkloadDynatraceMappings(testRun);
+      setConfigurationStatus(prev => ({
+        ...prev,
+        hasDynatrace: hasDynatraceServiceMapping(mappings),
+      }));
     } catch (error) {
       console.error('Failed to check configuration status:', error);
     }

@@ -6,7 +6,7 @@ The **Dynatrace** card on a test run's **Root Cause Analysis** tab shows the Dyn
 - [Connect Dynatrace](../integrations/connect-dynatrace.md), and [map hosts and services](../configuration/dynatrace-mapping.md) to the system.
 - To filter on a load-test request in Dynatrace, the connection needs its **Request Attributes** set: the test run id and the request name. Your load test must send them as request headers.
 
-The card appears when your organization has a Dynatrace connection. Its collapsed view shows **Services / Hosts**, the number of mapped services and hosts. The settings icon opens the system's Dynatrace configuration.
+The card appears when at least one host or service is mapped to the run's workload, at the system, environment or workload level. Its collapsed view shows **Services / Hosts**, the number of mapped services and hosts. The settings icon opens the system's Dynatrace configuration.
 
 ## Hosts
 
@@ -16,9 +16,11 @@ The **Hosts** tab lists the mapped hosts with their **Labels**, average CPU and 
 - Click a host to open its details:
     - **Host Properties**: operating system, CPU cores, memory, monitoring mode, cloud type, IP addresses, with **Open in Dynatrace**;
     - **Performance Metrics**: CPU, memory, disk latency and IOPS, disk queue length and network traffic during the run;
-    - **Problems & Health Status**: the problems Dynatrace raised for the host during the test.
+    - **Problems & Health Status**: the problems Dynatrace raised for the host during the test, with a severity chip: red for **Availability** and **Error**, amber for **Performance**, **Resource contention** and **Monitoring unavailable**, blue for **Custom alert** and **Info**.
 - The host's ⋮ menu opens its metrics in **Graphs**, **Compare** or **Trends**.
 - **Back to hosts** returns to the list.
+
+The three detail sections load independently. If one cannot be loaded, it shows its own error and the other two still appear.
 
 Opening a host's details saves its properties into the run's configuration, as `host.<property>` items tagged `dynatrace`. They then show on the [Environment Configuration](results-cards.md#environment-configuration) card, so the next run shows when a host changed.
 
@@ -43,7 +45,8 @@ Every link covers the whole run, from its start to its end, including ramp-up an
 
 | Symptom | Cause and fix |
 |---|---|
-| The card shows 0 services and 0 hosts | Nothing is mapped to this workload. Map hosts and services on the system's **Dynatrace** tab. |
+| No Dynatrace card on the Root Cause Analysis tab | Nothing is mapped to this workload. Map hosts or services on the system's **Dynatrace** tab. |
+| A host's details show an error in one section | That Dynatrace call failed, for example because the API token lacks the scope it needs. The other sections are still current. |
 | The links are disabled | Choose a scenario, transaction and sampler. |
 | Dynatrace opens, but shows no requests | The connection's request attributes are not set, or the load test does not send the matching headers. |
 | No **View in Dynatrace** menu item | The workload has hosts mapped but no services. |

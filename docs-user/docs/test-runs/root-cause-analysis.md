@@ -13,7 +13,7 @@ This lets you go from "a run regressed" to "here is where it went wrong" by digg
 
    | Card | Shows | Appears when |
    |---|---|---|
-   | [Dynatrace](dynatrace-card.md) | Mapped hosts and services, with links into Dynatrace for the run's requests | Your organization has a Dynatrace connection |
+   | [Dynatrace](dynatrace-card.md) | Mapped hosts and services, with links into Dynatrace for the run's requests | A host or service is mapped to the run's workload |
    | [Distributed Tracing](tracing-card.md) | Traces of the run's requests, and a comparison of two runs' traces | The system has a tracing service |
    | [Pyroscope Profiling](pyroscope-card.md) | Flame graphs, and a comparison of two runs or two parts of a run | The system has a Pyroscope instance |
    | Splunk Logs, Loki Logs | What the run's logs did; see below | The system has a Splunk or Loki connection |
