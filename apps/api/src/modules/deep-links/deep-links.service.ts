@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { FindOptionsWhere, LessThan, Not, Repository } from 'typeorm';
 import { DeepLinksRepository } from './deep-links.repository';
 import { DeepLink } from '@perfana/shared/entities';
 import { ResolvedDeepLink } from './entities/deep-link.entity';
@@ -456,15 +456,25 @@ export class DeepLinksService {
 
   private async replaceReferenceVariables(url: string, testRun: TestRunVariableData): Promise<string> {
     try {
-      // Get previous test run
+      // The run BEFORE this one in the same scope: the newest completed run that started
+      // earlier than this run did. This used to take the newest completed run of the scope
+      // regardless of when this run started, so the newest run resolved to itself (and so
+      // stayed unresolved) while every older run pointed FORWARD to the newest one.
       if (url.includes('{perfana-previous-test-run-id}')) {
+        const where: FindOptionsWhere<TestRunEntity> = {
+          systemUnderTestId: testRun.system_under_test_id,
+          testEnvironment: testRun.test_environment,
+          workload: testRun.workload,
+          completed: true,
+        };
+        if (testRun.start_time) {
+          where.startTime = LessThan(new Date(testRun.start_time));
+        }
+        if (testRun.test_run_id) {
+          where.testRunId = Not(testRun.test_run_id);
+        }
         const previousTestRun = await withRequestEm(this.testRunRepo).findOne({
-          where: {
-            systemUnderTestId: testRun.system_under_test_id,
-            testEnvironment: testRun.test_environment,
-            workload: testRun.workload,
-            completed: true,
-          },
+          where,
           select: ['testRunId'],
           order: { startTime: 'DESC' }
         });
