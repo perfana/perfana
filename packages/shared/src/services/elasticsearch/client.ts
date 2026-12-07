@@ -109,12 +109,14 @@ export function esQuote(value: string): string {
 
 /** A Lucene regex literal (`/.../`, anchored by Elasticsearch): forward slashes escaped. */
 function esRegex(value: string): string {
-  // Keep `\x` escape pairs as written, escape a bare `/`, and escape a trailing lone `\`:
-  // either would otherwise close the literal early and spill the rest into raw Lucene.
+  // Lucene's regex token knows only `\/`, not `\\` pairs, so a literal ending in a backslash is read
+  // as an escaped closing slash and the rest spills into raw query syntax. validateMatchers refuses it.
+  if (value.endsWith('\\')) throw new EsError('An Elasticsearch regex may not end in a backslash');
+  // Keep `\x` escape pairs as written and escape a bare `/`.
   let out = '';
   for (let i = 0; i < value.length; i++) {
     const c = value[i]!;
-    if (c === '\\') out += i + 1 < value.length ? c + value[++i] : '\\\\';
+    if (c === '\\') out += c + value[++i];
     else out += c === '/' ? '\\/' : c;
   }
   return `/${out}/`;
@@ -148,6 +150,7 @@ export function validateMatchers(matchers: EsMatcher[] | null | undefined): stri
       } catch {
         return `The regex for field "${m.field}" is not valid`;
       }
+      if (m.value.endsWith('\\')) return `The regex for field "${m.field}" may not end in a backslash`;
     }
   }
   const positive = matchers.some((m) =>
