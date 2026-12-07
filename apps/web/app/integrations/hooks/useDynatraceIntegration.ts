@@ -211,6 +211,10 @@ export function useDynatraceIntegration({ onSnackbar, organizationId }: UseDynat
       const result = await testDynatraceConnection({
         host: data.host,
         apiToken: data.apiToken,
+        // Collection honours use_proxy, so the test must too, or it fails on a
+        // proxy-only network while collection works.
+        ...(data.useProxy && { useProxy: true }),
+        ...(data.useProxy && organizationId && { organizationId }),
       });
       onSnackbar({
         open: true,

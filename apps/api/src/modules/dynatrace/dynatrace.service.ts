@@ -428,7 +428,11 @@ export class DynatraceService {
 
     // Test the connection using provided API token (optional - don't fail if connection test fails)
     try {
-      await this.testConnection(normalizedHost, dto.apiToken);
+      await this.testConnection(
+        normalizedHost,
+        dto.apiToken,
+        await this.proxyOpts({ organizationId, useProxy: dto.useProxy || false }),
+      );
       this.logger.log(`Successfully tested connection to ${normalizedHost}`);
     } catch (error) {
       this.logger.warn(`Connection test failed for ${normalizedHost}, but saving configuration anyway: ${error && typeof error === 'object' && 'message' in error ? (error as Error).message : 'Unknown error'}`);
@@ -561,7 +565,39 @@ export class DynatraceService {
     this.logger.log(`Dynatrace configuration ${id} deleted successfully by user ${userId}`);
   }
 
-  async testConnection(host: string, apiToken: string) {
+  /**
+   * POST /dynatrace/test-connection. Honours `useProxy` the way collection does: a
+   * deploy that can reach Dynatrace only through the organization's proxy used to fail
+   * here while the worker collected fine. Reading the organization's proxy is gated on
+   * the same capability as creating a configuration in it, which is who uses this form.
+   */
+  async testConnectionForUser(
+    userId: string,
+    roles: string[],
+    dto: { host: string; apiToken: string; useProxy?: boolean; organizationId?: string },
+  ) {
+    if (!dto.useProxy) {
+      return this.testConnection(dto.host, dto.apiToken);
+    }
+    const organizationId =
+      dto.organizationId ?? (await this.authzService.getAccessibleOrganizations(userId))[0];
+    if (!organizationId) {
+      throw new ForbiddenException('User has no accessible organization');
+    }
+    const caps = await this.authzService.getCapabilities(userId, roles, organizationId);
+    if (!caps.includes(Capability.IntegrationDynatraceCreate) && !caps.includes(Capability.IntegrationDynatraceUpdate)) {
+      throw new ForbiddenException(
+        'You do not have permission to test a Dynatrace connection through this organization\'s proxy',
+      );
+    }
+    return this.testConnection(
+      dto.host,
+      dto.apiToken,
+      await this.proxyOpts({ organizationId, useProxy: true }),
+    );
+  }
+
+  async testConnection(host: string, apiToken: string, proxyOpts: DynatraceProxyOpts = {}) {
     try {
       // Ensure host ends without trailing slash
       const baseUrl = this.normalizeUrl(host);
@@ -578,6 +614,7 @@ export class DynatraceService {
           entitySelector: 'type("SERVICE")', // Required parameter for entities API
         },
         timeout: DynatraceService.DEFAULT_TIMEOUT_MS,
+        ...proxyOpts,
       });
 
       if (!response.data) {
@@ -977,6 +1014,19 @@ export class DynatraceService {
    */
   async createQuery(dto: CreateDynatraceQueryDto, userId: string, roles: string[]) {
     this.logger.debug(`createQuery: userId=${userId}`);
+
+    // No id from the caller: derive the deterministic one, exactly as query/smart does. A
+    // client-minted random id put queries under one label on different artificial dashboards.
+    //
+    // Neither path writes ds_compare_config rows, on purpose. createHostMetricQueries seeds
+    // them because it knows what each host metric measures; a hand-written query can be
+    // anything (throughput, an error count), and the host default (USE_utilization, lower is
+    // better) would turn an improvement into a regression. Without a row ADAPT applies
+    // DEFAULT_COMPARE_CONFIG (unclassified: changes are reported, never a regression), as for
+    // a Grafana panel; classify it on the anomaly card or with a compare-config template.
+    if (!dto.applicationDashboardId) {
+      return this.createQuerySmart(dto, userId, roles);
+    }
 
     const parentOrgId = await this.requireDynatraceMutationCapability(
       dto.dynatraceConfigId,
@@ -1440,8 +1490,8 @@ export class DynatraceService {
     });
     await this.repository.deleteEntityMapping(id);
 
-    // A HOST mapping owns the four metric queries createHostMetricQueries made for
-    // it. Leaving them behind keeps Perfana collecting metrics for a host nobody
+    // A HOST mapping owns the eight metric queries (one per HOST_METRICS entry) that
+    // createHostMetricQueries made for it. Leaving them behind keeps Perfana collecting metrics for a host nobody
     // mapped any more. The artificial dashboard itself stays — see
     // deleteHostMetricQueries for why it cannot be removed.
     if (existing.entityType === 'HOST' && existing.testEnvironment && existing.workload) {
@@ -2067,7 +2117,8 @@ export class DynatraceService {
 
   /**
    * Create Dynatrace metric queries for host monitoring
-   * Creates 4 queries: CPU Usage, Memory Usage, Disk Utilization, Network Traffic
+   * Creates one query per HOST_METRICS entry (eight): CPU Usage, Memory Usage, Disk Read/Write
+   * Latency, Disk Read/Write Operations, Disk Queue Length and Network Traffic
    * These queries are used to display host performance metrics in the Dynatrace card
    *
    * Structure:
@@ -2314,7 +2365,7 @@ export class DynatraceService {
   /**
    * Copy Dynatrace entity mappings into another system / environment / workload.
    *
-   * A HOST mapping is not useful on its own — the four metric queries created
+   * A HOST mapping is not useful on its own — the eight metric queries created
    * beside it are what actually collect anything — so a copied HOST gets them
    * too, exactly as adding the host by hand would. That is skipped when the
    * target dashboard already holds queries, so a repeated copy does not

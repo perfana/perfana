@@ -848,7 +848,6 @@ describe('Dynatrace API Client', () => {
           testEnvironment: 'production',
           workload: 'load-test',
           dashboardLabel: 'Performance Dashboard',
-          applicationDashboardId: 'dashboard-1',
           panelTitle: 'Response Time',
           panelId: 1,
           query: 'SELECT avg(duration) FROM metrics',
@@ -861,6 +860,7 @@ describe('Dynatrace API Client', () => {
         const mockCreatedQuery: DynatraceQuery = {
           id: 'new-query-id',
           ...createDto,
+          applicationDashboardId: 'dashboard-1',
           createdAt: '2025-01-10T00:00:00Z',
           updatedAt: '2025-01-10T00:00:00Z',
         };
@@ -871,13 +871,16 @@ describe('Dynatrace API Client', () => {
         const result = await createDynatraceQuery(createDto);
 
         // Assert
-        expect(mockAuthenticatedFetch).toHaveBeenCalledWith('/dynatrace/queries', {
+        // query/smart: the server derives the artificial dashboard id from the label.
+        expect(mockAuthenticatedFetch).toHaveBeenCalledWith('/dynatrace/query/smart', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(createDto),
         });
+        const sentBody = JSON.parse(mockAuthenticatedFetch.mock.calls[0][1].body);
+        expect(sentBody).not.toHaveProperty('applicationDashboardId');
         expect(result).toEqual(mockCreatedQuery);
         expect(result.id).toBe('new-query-id');
       });
@@ -890,7 +893,6 @@ describe('Dynatrace API Client', () => {
           testEnvironment: 'production',
           workload: 'load-test',
           dashboardLabel: 'Dashboard',
-          applicationDashboardId: 'dashboard-1',
           panelTitle: 'Metric',
           query: 'SELECT * FROM metrics',
         };
@@ -898,6 +900,7 @@ describe('Dynatrace API Client', () => {
         const mockCreatedQuery: DynatraceQuery = {
           id: 'new-query-id',
           ...createDto,
+          applicationDashboardId: 'dashboard-1',
           createdAt: '2025-01-10T00:00:00Z',
           updatedAt: '2025-01-10T00:00:00Z',
         };
@@ -922,7 +925,6 @@ describe('Dynatrace API Client', () => {
           testEnvironment: 'production',
           workload: 'load-test',
           dashboardLabel: 'Dashboard',
-          applicationDashboardId: 'dashboard-1',
           panelTitle: 'Metric',
           query: 'INVALID QUERY',
         };
@@ -943,7 +945,6 @@ describe('Dynatrace API Client', () => {
           testEnvironment: 'production',
           workload: 'load-test',
           dashboardLabel: 'Dashboard',
-          applicationDashboardId: 'dashboard-1',
           panelTitle: 'Metric',
           query: 'SELECT * FROM metrics',
         };
@@ -1524,7 +1525,6 @@ describe('Dynatrace API Client', () => {
         testEnvironment: 'production',
         workload: 'load-test',
         dashboardLabel: 'Dashboard',
-        applicationDashboardId: 'dashboard-1',
         panelTitle: 'Metric',
         query: 'SELECT * FROM metrics',
         templateVariables: {
@@ -1537,6 +1537,7 @@ describe('Dynatrace API Client', () => {
       const mockCreatedQuery: DynatraceQuery = {
         id: 'query-id',
         ...createDto,
+        applicationDashboardId: 'dashboard-1',
         createdAt: '2025-01-10T00:00:00Z',
         updatedAt: '2025-01-10T00:00:00Z',
       };

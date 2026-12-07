@@ -86,8 +86,8 @@ export class DynatraceController {
     status: 400,
     description: 'Connection test failed',
   })
-  async testConnection(@Body() dto: TestConnectionDto, @UserCtx() _ctx: UserContext) {
-    return this.dynatraceService.testConnection(dto.host, dto.apiToken);
+  async testConnection(@Body() dto: TestConnectionDto, @UserCtx() ctx: UserContext) {
+    return this.dynatraceService.testConnectionForUser(ctx.userId, ctx.roles, dto);
   }
 
   @Get('hosts/overview')
@@ -696,7 +696,7 @@ export class DynatraceController {
   @ApiOperation({
     summary: 'Copy Dynatrace entity mappings to another system / environment / workload',
     description:
-      'A copied HOST also gets its four metric queries in the target scope, unless that ' +
+      'A copied HOST also gets its eight metric queries (CPU, memory, five disk metrics, network) in the target scope, unless that ' +
       "target dashboard already holds queries. Each mapping keeps its own level.",
   })
   @ApiResponse({ status: 200, description: 'Copy finished; body reports copied/skipped/total' })

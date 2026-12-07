@@ -5,6 +5,7 @@ import { DynatraceRepository } from '../services/dynatrace/DynatraceRepository.j
 import { QueryConstructor } from '../services/dynatrace/QueryConstructor.js';
 import { DynatraceAPIClient } from '../services/dynatrace/DynatraceAPIClient.js';
 import { DataProcessor } from '../services/dynatrace/DataProcessor.js';
+import { requiresPlatformToken } from '../services/dynatrace/query-format.js';
 import { MetricProcessor, type FlattenedMetricRecord } from './helpers/incremental/metric-processor.js';
 import { resolveDynatraceAxiosProxy } from '../config/proxy-resolver.js';
 import {
@@ -148,8 +149,8 @@ export class DynatracePipeline extends BasePipelineTypeORM {
     // Step 4: Execute queries for each Dynatrace instance
     const allQueryResults: DynatraceQueryResult[] = [];
     // Only configs whose batch actually ran may be marked complete. The loop below has
-    // three `continue` branches (config row gone, missing api token, SaaS without a
-    // platform token) that execute ZERO queries — marking those complete tells the
+    // three `continue` branches (config row gone, missing api token, no platform token
+    // and every query is DQL) that execute ZERO queries — marking those complete tells the
     // orchestrator the run is fully collected and it skips every collection stage next
     // time, so a revoked token would silently become permanent.
     const executedConfigIds = new Set<string>();
@@ -174,10 +175,25 @@ export class DynatracePipeline extends BasePipelineTypeORM {
         continue;
       }
 
-      // Platform token is only required for SaaS instances (DQL queries)
-      if (dynatraceConfig.dynatraceType === 'saas' && !platformToken) {
-        this.logger.error(`Platform API token required for SaaS instance ${dynatraceConfig.label} but not configured, skipping queries`);
-        continue;
+      // The platform token is needed only for DQL (Grail) queries. Metric selectors go to
+      // Metrics API v2 on the API token alone, so a SaaS config without a platform token
+      // still runs those and skips only its DQL queries. `query-format.ts` is the same
+      // routing rule the API client applies, so a query run here is never sent to DQL.
+      let runnableQueries = configQueries;
+      let skippedDqlCount = 0;
+      if (!platformToken) {
+        runnableQueries = configQueries.filter(q => !requiresPlatformToken(q.query, dynatraceConfig.dynatraceType));
+        skippedDqlCount = configQueries.length - runnableQueries.length;
+        if (skippedDqlCount > 0) {
+          this.logger.error(
+            `Platform API token required for DQL queries on ${dynatraceConfig.dynatraceType} instance ${dynatraceConfig.label} ` +
+            `but not configured: skipping ${skippedDqlCount}/${configQueries.length} DQL queries ` +
+            `(metric-selector queries still run on the API token)`
+          );
+        }
+        if (runnableQueries.length === 0) {
+          continue;
+        }
       }
 
       // Mirror the API's DynatraceService: only pass an explicit proxy when
@@ -196,7 +212,7 @@ export class DynatracePipeline extends BasePipelineTypeORM {
       try {
         const configQueryResults = await this.executeQueries(
           apiClient,
-          configQueries,
+          runnableQueries,
           testRun.startTime || new Date(),
           testRun.endTime || new Date()
         );
@@ -206,11 +222,15 @@ export class DynatracePipeline extends BasePipelineTypeORM {
         // catches per query and never throws — so "everything 401'd" is indistinguishable
         // from "everything succeeded with no data" downstream. Require every query in the
         // batch to have succeeded before calling this config collected.
-        if (configQueryResults.every(r => !r.error)) {
+        // Skipped DQL queries collected nothing, so the config is not complete either:
+        // adding a platform token later must lead to them being collected.
+        if (skippedDqlCount === 0 && configQueryResults.every(r => !r.error)) {
           executedConfigIds.add(dynatraceConfigId);
         } else {
           this.logger.warn(
-            `Dynatrace config ${dynatraceConfigId}: ` +
+            skippedDqlCount > 0
+              ? `Dynatrace config ${dynatraceConfigId}: ${skippedDqlCount} DQL queries skipped without a platform token — not marking collection complete`
+              : `Dynatrace config ${dynatraceConfigId}: ` +
             `${configQueryResults.filter(r => r.error).length}/${configQueryResults.length} ` +
             `queries failed — not marking collection complete so it is retried`
           );

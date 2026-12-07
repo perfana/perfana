@@ -17,7 +17,7 @@ import { DYNATRACE_HOST_COMPARE_SOURCE } from '../../constants/ds-compare-config
 import { PROVISIONED_SLO_AUTO_DISABLED_KEY } from '@perfana/shared/constants';
 
 /**
- * The dashboard a host's four metric queries hang off. This string is the ONLY
+ * The dashboard a host's eight metric queries (one per HOST_METRICS entry) hang off. This string is the ONLY
  * carrier of host identity downstream (ds_metrics, the compare card, reports),
  * so it is built in exactly one place.
  */
