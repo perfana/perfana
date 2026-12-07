@@ -73,6 +73,18 @@ Defects found in Phase 5 (described as today's behaviour in the docs):
 - JMeter listener: numeric parameters are not trimmed.
 - `@perfana/mcp` on npm is 0.1.1, without the comment and investigation tools.
 
+**Phase 6 tooling is done.** See `docs-user/README.md`. The docs build now runs on pull
+requests too. Strict mode also validates anchors and nav coverage. `scripts/check_site.py`
+catches mis-indented steps, unrendered lists and bold, and unused images. `scripts/coverage_audit.py`
+with `coverage.yml` fails a PR that adds an app page, test-run card, configuration section or
+integration without a page. External links are checked weekly. `scripts/screenshots.mjs`
+retakes every image against the demo stack; it was written without a stack to run against, so
+its first run needs a review of every shot. The README holds the release checklist and the
+quarterly audit. The first audit found one gap, adding Grafana dashboards to a system, now
+documented. Two defects were found on the way. On an environment without dashboards the tab
+shows no **Add Dashboard** button. Collection uses only the first value of a multi-value
+variable. Also: "View in Grafana" is a stub, and Add/Edit failures are silent.
+
 Not documented in detail on purpose: the Helm chart at `perfana/helm-charts` (its image tags,
 missing migration job, missing `ENCRYPTION_KEY` and Keycloak defaults do not match the current
 app); the install page only points at it with a checklist.
@@ -268,7 +280,7 @@ Phases are in priority order. Effort figures are rough writer-days, assuming the
 4. Extend the API page with `additionalSutMonitoring` and the report endpoints, or link
    to Swagger for the full list.
 
-### Phase 6: Keep it current (ongoing)
+### Phase 6: Keep it current (tooling done 2026-12-07; the routine is ongoing)
 
 - A scripted screenshot refresh (Playwright/Vibium) against the demo stack, re-run each release.
 - A link check in `.github/workflows/docs.yml`. Strict mode does not catch mis-indented

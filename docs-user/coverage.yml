@@ -66,7 +66,7 @@ cards:
 config_sections:
   AdaptSettingsSection: configuration/adapt-settings.md
   ConfluenceSection: integrations/connect-confluence.md#publish-a-systems-reports-under-its-own-page
-  DashboardSection: "gap: adding, editing and importing a Grafana dashboard on a system has no page; only a table row in create-system-under-test.md"
+  DashboardSection: configuration/grafana-dashboards.md
   DeepLinksSection: configuration/deep-links.md
   DistributedTracingSection: integrations/connect-tracing.md
   DynatraceDeeplinkSection: configuration/dynatrace-mapping.md

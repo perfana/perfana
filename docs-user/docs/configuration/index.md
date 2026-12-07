@@ -12,6 +12,14 @@
 
     [:octicons-arrow-right-24: Manage a SUT](create-system-under-test.md)
 
+-   :material-view-dashboard:{ .lg .middle } **Add Grafana dashboards**
+
+    ---
+
+    Choose the dashboards Perfana collects server-side metrics from.
+
+    [:octicons-arrow-right-24: Add dashboards](grafana-dashboards.md)
+
 -   :material-check-decagram:{ .lg .middle } **Define SLOs**
 
     ---

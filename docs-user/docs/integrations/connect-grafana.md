@@ -57,5 +57,6 @@ Grafana is connected at the organization level. The Grafana tab now appears on e
 
 **Related**
 
+- [Add Grafana dashboards to a system](../configuration/grafana-dashboards.md)
 - [Add a system under test](../configuration/create-system-under-test.md)
 - [Connect Dynatrace](connect-dynatrace.md)
