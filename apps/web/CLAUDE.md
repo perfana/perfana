@@ -1015,7 +1015,11 @@ is the config the result was computed with, the worker default included. Five ru
 toast and does not start a re-analysis after a failed save. **Revert to template / defaults** calls
 `handleConfigRevert`, which GETs the row and checks its `metricName` matches the scope before the DELETE,
 because the GET answers a series lookup with the panel's row. The delete marks results stale in the API
-(`deleteDsCompareConfig`); an INSERT does it through `trigger_mark_stale_on_config_update` since migration 1848.
+(`deleteDsCompareConfig`); an INSERT does it through `trigger_mark_stale_on_config_update` since migration 1848. Since v0.2.97.139 it refuses a row whose
+`configData.source` is `dynatrace-host`: host mapping writes that row once and nothing writes it again. A
+hand save rebuilds `config_data` with `source` set to `metric` or `panel` (see the section above), so the
+guard stops only unedited host rows. The GET returns
+no `updatedBy` to key on instead.
 
 ### "Save as template" on the anomaly card builds a definition, it does not save the row
 

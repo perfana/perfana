@@ -113,13 +113,13 @@ For the other messages shown when ADAPT has no baseline, see [Configure ADAPT](c
 
 **Cause:** ADAPT compares a series only when it has at least 2 data points on this run and, on average, on each baseline run. Below that, a verdict would be based on noise. It also reads incomparable when no baseline run has the series, for example after its name changed.
 
-**What to do:** If the series really has few points by nature, lower **Minimum samples** in an [ADAPT template](configuration/tune-adapt.md#adapt-templates) for the panel. For a series that is new or was renamed, enter a value under **Compare against** in its [ADAPT settings](configuration/tune-adapt.md), or wait until enough new runs have it. Operators can change the default for the installation with `ADAPT_MIN_SAMPLE_COUNT`.
+**What to do:** If the series really has few points by nature, lower **Minimum samples** in the metric's [ADAPT settings](configuration/tune-adapt.md) or in an [ADAPT template](configuration/tune-adapt.md#adapt-templates) for the panel. For a series that is new or was renamed, enter a value under **Compare against** in its [ADAPT settings](configuration/tune-adapt.md), or wait until enough new runs have it. Operators can change the default for the installation with `ADAPT_MIN_SAMPLE_COUNT`.
 
 ### A change to a compare template does not reach a panel
 
 **Cause:** Perfana never overwrites a panel's compare settings that someone saved by hand. Settings created before version 0.2.97.54 are left alone too, because they may contain a hand edit.
 
-**What to do:** If the panel should follow the template again, delete its own compare settings; the template applies on the next completed run. Operators can see why a panel was left alone in the API log line that starts `Golden-path applied for SUT`.
+**What to do:** If the panel should follow the template again, open its [ADAPT settings](configuration/tune-adapt.md) with the **Entire Panel** scope (or **Single Metric** for settings saved for one series) and select **Revert to template / defaults**; the template applies on the next completed run. A mapped Dynatrace host's own settings cannot be reverted this way. Operators can see why a panel was left alone in the API log line that starts `Golden-path applied for SUT`.
 
 ### A workload Apdex SLO shows a transaction as "Too few"
 

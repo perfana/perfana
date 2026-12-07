@@ -60,6 +60,7 @@ Mapped [Dynatrace hosts](dynatrace-mapping.md), the performance-test dashboards 
 2. Expand the metric's row and select **Statistical Analysis**.
     The drawer shows the thresholds, the test and control values, and where the current settings come from: **Metric-Specific**, **Panel-Level** or **Default**.
 3. Select the gear icon (**Configure Metric**).
+    The form opens on the settings ADAPT used for this metric. A metric with no settings of its own shows the defaults.
 4. Choose the **Configuration Scope**:
     - **Single Metric**: this series only.
     - **Entire Panel**: every series on the panel.
@@ -67,20 +68,21 @@ Mapped [Dynatrace hosts](dynatrace-mapping.md), the performance-test dashboards 
 5. Set:
     - **Ignore Metric**: leave this metric out of ADAPT.
     - **Classification Category**: a label such as RED Duration or USE Saturation. It is descriptive and does not change the verdict.
-    - **Higher is Better**: on for throughput, off for response times and error counts. **Off means lower is better**, so saving here always gives the metric a direction: it can then fail a run. To keep a metric informational, use an [ADAPT template](#adapt-templates) with **No direction**.
-    - **Aggregation Method**. The form starts on **Mean**, but a metric with no settings uses the **median**. Choose **Median** to keep that behaviour.
-    - **Percentage Threshold (%)**: always fill this in. The percentage check is what a regression needs.
+    - **Direction**: **Higher is better** for throughput, **Lower is better** for response times and error counts, or **No direction (informational, never fails a run)**. Only a metric with a direction can fail a run.
+    - **Aggregation Method**.
+    - **Percentage Threshold (%)**: required, 0 or more. The percentage check is what a regression needs.
     - **IQR Threshold** and **Absolute Threshold**.
+    - **Minimum samples**: the fewest data points a series needs before ADAPT compares it. Leave it empty for the default.
     - **Compare against** (under *When the baseline has no data*): a value to compare with when no baseline run has the series, for example `0` for an error count that should stay at zero. Leave it empty to report incomparable.
 6. Select **Save Configuration**, then choose what to do with existing results:
     - **Without updating analysis**: existing results stay as they are and may show as *outdated*.
     - **Update analysis for this test run**.
     - **Update analysis for all test runs**: re-analyses this workload's finished runs since its latest changepoint.
 
-An outdated result shows a refresh icon on its conclusion. Select it to re-analyse just that metric.
+Saving marks the results computed with the old settings as outdated, also the first time a metric or panel gets settings of its own. An outdated result shows a refresh icon on its conclusion. Select it to re-analyse just that metric.
 
 !!! warning "Saving here detaches the panel from its template"
-    Settings saved by hand are never overwritten by an ADAPT template. To hand the panel back to its template, delete the settings through the API (`DELETE /api/test-runs/ds-compare-config/{id}`); the template applies again on the next completed run.
+    Settings saved by hand are never overwritten by an ADAPT template. To hand the metric or panel back, open the form with the **Single Metric** or **Entire Panel** scope and select **Revert to template / defaults**. That removes the settings saved at that scope and marks the results outdated. The metric then uses the panel's settings or the defaults, and a matching template applies again on the next completed run. Revert is refused for a mapped Dynatrace host's own settings, because only remapping the host would recreate them: edit and save those instead.
 
 ## ADAPT templates
 
@@ -123,7 +125,7 @@ On a template page, select **Add template**, or **Edit** on a row.
     - percentage threshold;
     - IQR threshold;
     - absolute threshold, or **None (clear it)**;
-    - **Minimum samples**, which is only available here;
+    - **Minimum samples**;
     - **Compare against, with no baseline**.
 
 The **Forces** column of the template list summarises what each template sets. **Copy to another scope** copies a template, for example from a profile to the organization.
@@ -155,10 +157,10 @@ Hand-saved panels are never touched. That includes settings saved before version
 
 | Symptom | Cause and fix |
 |---|---|
-| A metric that got worse shows **increase**, not **regression** | It has no direction. Set **Higher is Better** on or off, or use a template with a direction. |
-| Every small wobble is a regression | The percentage threshold is too low or empty. Set a realistic value, and add an IQR or absolute threshold. |
+| A metric that got worse shows **increase**, not **regression** | It has no direction. Set **Direction** to **Higher is better** or **Lower is better**, or use a template with a direction. |
+| Every small wobble is a regression | The percentage threshold is too low, or was left empty before version 0.2.97.138, which saved it as 0%. Set a realistic value, and add an IQR or absolute threshold. |
 | A template change does not reach a panel | The panel's settings were saved by hand. See the warning above, and [Troubleshooting](../troubleshooting.md#a-change-to-a-compare-template-does-not-reach-a-panel). |
-| A series reads **incomparable** | Too few data points, or no baseline run has it. Lower **Minimum samples** in a template, or set **Compare against**. |
+| A series reads **incomparable** | Too few data points, or no baseline run has it. Lower **Minimum samples**, or set **Compare against**. |
 
 **Related**
 - [Configure ADAPT](adapt-settings.md)

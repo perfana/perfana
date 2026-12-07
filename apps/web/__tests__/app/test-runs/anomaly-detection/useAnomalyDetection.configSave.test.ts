@@ -368,3 +368,93 @@ describe('useAnomalyDetection — handleConfigSave', () => {
     expect(posted[1]!.configData.thresholds).not.toHaveProperty('minSampleCount');
   });
 });
+
+/**
+ * Value: protects=a revert deletes only the row stored at its own scope, never the panel row a series
+ * lookup falls back to, and never a Dynatrace host row nothing recreates; fails_when=the metricName match,
+ * the host-source guard or the 404/error branches regress; why_new=no test drove handleConfigRevert;
+ * seam=none; no_claim=the server's fallback itself (mocked fetch; unit only)
+ */
+describe('useAnomalyDetection — handleConfigRevert', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  type Reply = { ok: boolean; status: number; json: () => Promise<unknown> };
+  const reply = (status: number, body: unknown = {}): Reply => ({ ok: status < 400, status, json: async () => body });
+
+  function mockRevert(lookup: Reply, del: Reply = reply(200)) {
+    const deletes: string[] = [];
+    (authenticatedFetch as jest.Mock).mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/test-runs/ds-compare-config?')) return lookup;
+      if (url.startsWith('/test-runs/ds-compare-config/') && init?.method === 'DELETE') {
+        deletes.push(url);
+        return del;
+      }
+      return reply(200);
+    });
+    return deletes;
+  }
+
+  it('metric scope: never deletes the panel row the lookup fell back to', async () => {
+    const { result, showToast } = await setupExpanded([row({})]);
+    const deletes = mockRevert(reply(200, { id: 'panel-row', metricName: null }));
+
+    await act(async () => { await result.current.handleConfigRevert('row_0', 'metric'); });
+
+    expect(deletes).toEqual([]);
+    expect(showToast).toHaveBeenCalledWith('This series has no setting of its own to revert');
+  });
+
+  it('panel scope: never deletes a series row', async () => {
+    const { result, showToast } = await setupExpanded([row({})]);
+    const deletes = mockRevert(reply(200, { id: 'metric-row', metricName: 'cpu.used' }));
+
+    await act(async () => { await result.current.handleConfigRevert('row_0', 'panel'); });
+
+    expect(deletes).toEqual([]);
+    expect(showToast).toHaveBeenCalledWith('This panel has no setting of its own to revert');
+  });
+
+  it('metric scope: deletes the series row it found, by id', async () => {
+    const { result, showToast } = await setupExpanded([row({})]);
+    const deletes = mockRevert(reply(200, { id: 'metric-row', metricName: 'cpu.used' }));
+
+    await act(async () => { await result.current.handleConfigRevert('row_0', 'metric'); });
+
+    expect(deletes).toEqual(['/test-runs/ds-compare-config/metric-row']);
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Reverted the series setting'));
+  });
+
+  it('does not delete a row the Dynatrace host mapping wrote', async () => {
+    const { result, showToast } = await setupExpanded([row({})]);
+    const deletes = mockRevert(reply(200, { id: 'host-row', metricName: null, configData: { source: 'dynatrace-host' } }));
+
+    await act(async () => { await result.current.handleConfigRevert('row_0', 'panel'); });
+
+    expect(deletes).toEqual([]);
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Dynatrace host mapping'));
+  });
+
+  it('a 404 lookup means nothing to revert, not an error', async () => {
+    const { result, showToast } = await setupExpanded([row({})]);
+    const deletes = mockRevert(reply(404));
+
+    await act(async () => { await result.current.handleConfigRevert('row_0', 'metric'); });
+
+    expect(deletes).toEqual([]);
+    expect(showToast).toHaveBeenCalledWith('This series has no setting of its own to revert');
+  });
+
+  it('a failed lookup or a failed delete rejects with the reason', async () => {
+    const { result } = await setupExpanded([row({})]);
+
+    mockRevert(reply(500));
+    await expect(act(() => result.current.handleConfigRevert('row_0', 'metric')))
+      .rejects.toThrow('Failed to look up the configuration: 500');
+
+    mockRevert(reply(200, { id: 'metric-row', metricName: 'cpu.used' }), reply(403, { message: 'forbidden' }));
+    await expect(act(() => result.current.handleConfigRevert('row_0', 'metric')))
+      .rejects.toThrow('forbidden');
+  });
+});

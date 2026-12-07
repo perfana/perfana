@@ -99,8 +99,10 @@ leftover `regression` held the run at REGRESSION indefinitely — on a metric wi
 the window at all. The API read path (`TestRunsAnomalyService.getAnomalyDetectionResults`) served
 them as well.
 
-`is_stale` is not the mechanism for this. It is set only by the `mark_results_stale_on_config_change`
-trigger, and neither the conclusion SQL nor the read path consults it.
+`is_stale` is not the mechanism for this. It is set only when a compare config changes: by the
+`mark_results_stale_on_config_change` trigger (on an edit, and since migration 1848 on a first save
+too) and by the two deletes that hand a config back, `deleteDsCompareConfig` and the golden-path
+applier. Neither the conclusion SQL nor the read path consults it.
 
 Since v0.2.94.7, `ResultsProcessor.deleteOrphanedResults()` runs from `AdaptPipeline` immediately
 after the upsert, as its own `delete-orphaned-results` substage. It deletes the results for the run
@@ -259,7 +261,7 @@ ADAPT behavior can be configured per test run via the API:
 - `POST /api/test-runs/:id/adapt-config` — Update ADAPT configuration
 - `GET /api/test-runs/adapt-results` — Retrieve analysis results
 
-A compare config's `thresholds` object also accepts `minSampleCount`, the per-dashboard/panel/metric override of the sample floor described above.
+A compare config's `thresholds` object also accepts `minSampleCount`, the per-dashboard/panel/metric override of the sample floor described above. Since v0.2.97.138 it can also be set as **Minimum samples** in a metric's settings form on the Anomaly Detection card.
 
 ## Change Point Detection
 

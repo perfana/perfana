@@ -319,6 +319,7 @@ exports[`auditableFields snapshot — every OwnedResource entity has a stable de
     "backendUrl",
     "pyroscopeStandAlone",
     "useProxy",
+    "username",
   ],
   "ReportTemplate": [
     "name",

@@ -725,7 +725,9 @@ export function useAnomalyDetection({
     const found = await authenticatedFetch(`/test-runs/ds-compare-config?${params.toString()}`);
     // The lookup falls back from the metric row to the panel row; a metric revert must never
     // delete the panel's, which every other series on the panel reads too.
-    const row = found.ok ? (await found.json()) as { id?: string; metricName?: string | null } : null;
+    const row = found.ok
+      ? (await found.json()) as { id?: string; metricName?: string | null; configData?: { source?: unknown } | null }
+      : null;
     const matches = row?.id && (scope === 'metric' ? row.metricName === item.metric_name : row.metricName == null);
     if (found.status !== 404 && !found.ok) {
       throw new Error(`Failed to look up the configuration: ${found.status}`);
@@ -735,6 +737,15 @@ export function useAnomalyDetection({
         ? 'This series has no setting of its own to revert'
         : 'This panel has no setting of its own to revert');
       setShowConfigForm(prev => ({ ...prev, [rowKey]: false }));
+      return;
+    }
+    // Mapping a Dynatrace host writes this row once and nothing writes it again, so deleting it
+    // would lose the classification for good. A hand save rebuilds config_data without `source`.
+    if (row.configData?.source === 'dynatrace-host') {
+      showToast(
+        'This setting comes from the Dynatrace host mapping and nothing would recreate it. ' +
+        'Edit and save it instead, or remap the host.'
+      );
       return;
     }
 
