@@ -604,6 +604,7 @@ export const SECTION_TYPE_LABELS: Record<ReportSectionType, string> = {
   dynatrace_hosts: 'Dynatrace Hosts',
   comments: 'Comments',
   loki_logs: 'Loki Logs',
+  elasticsearch_logs: 'Elasticsearch Logs',
 } as const;
 
 /**
@@ -644,6 +645,7 @@ export const SECTION_RENDER_TITLES: Record<ReportSectionType, string> = {
   dynatrace_hosts: 'Dynatrace Hosts',
   comments: 'Comments',
   loki_logs: 'Loki Logs',
+  elasticsearch_logs: 'Elasticsearch Logs',
 } as const;
 
 /**

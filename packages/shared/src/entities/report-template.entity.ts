@@ -27,6 +27,7 @@ export type ReportSectionType =
   | 'dynatrace_hosts'
   | 'comments'
   | 'loki_logs'
+  | 'elasticsearch_logs'
   | 'index';
 
 /**
