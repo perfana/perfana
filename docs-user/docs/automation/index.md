@@ -20,4 +20,4 @@ A run reaches Perfana along two paths that meet at the **test run id**:
 
 Metrics from the system under test, such as CPU or response times on the server side, come from [Grafana, Dynatrace and the other integrations](../integrations/index.md). Perfana collects them itself for the run's time window.
 
-Load tools other than JMeter and k6 have no Perfana listener. You can still announce their runs through the API and analyse the server-side metrics Perfana collects, but the Performance Analysis card stays empty. A JMeter result file can also be [uploaded by hand](../test-runs/upload-jtl.md).
+Load tools other than JMeter and k6 have no Perfana listener. Gatling, which used to reach Perfana through x2i, is no longer supported. You can still announce their runs through the API and analyse the server-side metrics Perfana collects, but the Performance Analysis card stays empty. A JMeter result file can also be [uploaded by hand](../test-runs/upload-jtl.md).

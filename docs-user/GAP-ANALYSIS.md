@@ -101,9 +101,10 @@ say what to update once they are fixed):
 
 Open questions for the team:
 - ~~Schema~~ Answered: the listeners write to the `public` schema of Perfana's database (their default).
-- Is `x2i` (Gatling/JMeter/k6 logs to InfluxDB) still supported? No code for it exists in the
-  repos checked; Gatling appears only as a demo container and as Grafana/InfluxDB dashboards.
-  The Automation pages do not mention Gatling until this is answered.
+- ~~x2i~~ Answered: x2i and Gatling are no longer supported. The Automation overview says so;
+  the root README and a profile example no longer name Gatling or NeoLoad. Left for the team:
+  the `perfana/maven-gatling-loadtest` demo container in `docker-compose.infra.yml` and the
+  Gatling dashboard-title parsing in the worker.
 - Should there be a dedicated least-privilege database role for listeners? The JMeter page
   proposes `INSERT` grants on the five tables, derived from the SQL, not tested.
 
