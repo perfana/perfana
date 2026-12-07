@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.136] - 2026-12-07
+
+### Changed
+- **Every service now finds Redis the same way.** `REDIS_URL` wins when it is set, and `REDIS_PASSWORD` / `REDIS_DB` fill in what the URL leaves out; otherwise `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` and `REDIS_DB` are used. Until now the API's job queues read `REDIS_URL` while its live updates read the separate settings, the worker's queues read only the separate settings, and perfana-report ignored `REDIS_PASSWORD`, so one deploy could send jobs and live updates to two different Redis servers, or fail to log in to a Redis that has a password. The worker logs which Redis it uses at start-up, with the password masked. **Check your env files when you upgrade:** an older example file shipped `REDIS_URL=redis://localhost:6379` next to `REDIS_HOST`, and that `REDIS_URL` now wins in every service, the worker's queues included.
+- **The worker connects to a `rediss://` Redis over TLS**, and sends a user name in the URL as the Redis ACL user, like the API and perfana-report.
+- **grafana-sync and perfana-report honour `DB_SSL`**, and the migration container treats `DB_SSL=require` as TLS, like the API and worker already did. If your database refuses plain connections, upgrade them together. With `DB_SSL=true` they now verify the database certificate, so give them the same `DB_SSL_CA` or `DB_SSL_REJECT_UNAUTHORIZED` the API has.
+- **`LOG_LEVEL=verbose` no longer stops the worker at boot.** The worker reads `verbose` as `debug` and `log` as `info`, so one env file works for every service, and the API now honours `verbose`.
+- **`CORS_ALLOWED_ORIGINS` falls back to `FRONTEND_URL` when unset**, for HTTP and live updates alike, as documented. A schema default made the fallback unreachable before.
+- **`JOB_PROGRESS_STALE_THRESHOLD_MS` takes effect.** A value set in the environment was ignored until now.
+- **The API refuses to start on a malformed `ENCRYPTION_KEY`**, and logs a warning when it is unset, instead of failing on the first credential it saves.
+- **New operator page: Configuration**, in the user guide, listing which variables each service reads and their known limitations.
+
+### Fixed
+- **A `REDIS_URL` with the wrong scheme or a raw `%` in its password stops boot with a message naming `REDIS_URL`**, and never prints the password.
+
+### Removed
+- **Settings nothing read**: `KEYCLOAK_CLIENT_SECRET`, `KEYCLOAK_POLICY_ENFORCEMENT` and `KEYCLOAK_TOKEN_VALIDATION` on the API (`KEYCLOAK_CLIENT_ID` is now optional), the Grafana database, interval and concurrency settings on grafana-sync and the worker, and `CUSTOM_KEY` / `NEXT_PUBLIC_APP_URL` on the web app. A deploy that still sets them boots normally.
+
 ## [0.2.97.135] - 2026-12-07
 
 ### Fixed
