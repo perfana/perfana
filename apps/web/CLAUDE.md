@@ -24,6 +24,15 @@ const response = await fetch(`${env.API_URL}/endpoint`, {
 
 **Never** import from `@/lib/keycloak-auth` directly or read tokens from `sessionStorage`/`localStorage` — always go through `lib/api.ts`.
 
+### A `Switch` takes its `aria-label` through `slotProps.input`, never `inputProps`
+
+MUI 7.3 drops `inputProps` on `<Switch>`: nothing reaches the rendered `<input role="switch">`, so
+the switch is announced with no name and nothing warns. `Checkbox` and `Radio` still apply it (both
+measured), so only switches need `slotProps={{ input: { 'aria-label': … } }}`. The four switches that
+used `inputProps` have all been moved: the system page's series grouping, Loki and Splunk
+sections, and the profile series grouping section. A test that finds a switch with
+`getByRole('switch', { name: … })` fails if this regresses; a bare `getByRole('switch')` does not.
+
 ### The transaction time-series route pads one series and deliberately not the other
 
 `GET /test-runs/:id/transactions/:name/timeseries` returns two things: `transaction_data`, one series for the whole transaction, and `sampler_data`, one series per sampler. **`transaction_data` is padded against a `generate_series` bucket grid; `sampler_data` is not, and must not be.** Padding the sampler side costs buckets x samplers rows — on a 3 h run with 19 samplers that was 41,420 rows carrying 560 rows of data, an 11.8 MB response instead of 173 KB.

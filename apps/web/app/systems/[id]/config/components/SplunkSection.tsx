@@ -230,7 +230,7 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
                       <Switch
                         size="small"
                         checked={q.enabled}
-                        inputProps={{ 'aria-label': `Collect ${q.panelTitle}` }}
+                        slotProps={{ input: { 'aria-label': `Collect ${q.panelTitle}` } }}
                         onChange={(e) => run(() => updateSplunkQuery(q.id, { enabled: e.target.checked }))}
                       />
                     </TableCell>

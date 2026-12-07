@@ -221,7 +221,7 @@ export default function LokiSection({ systemId, systemName, organizationId, sele
                       <Switch
                         size="small"
                         checked={q.enabled}
-                        inputProps={{ 'aria-label': `Collect ${q.panelTitle}` }}
+                        slotProps={{ input: { 'aria-label': `Collect ${q.panelTitle}` } }}
                         onChange={(e) => run(() => updateLokiQuery(q.id, { enabled: e.target.checked }))}
                       />
                     </TableCell>
