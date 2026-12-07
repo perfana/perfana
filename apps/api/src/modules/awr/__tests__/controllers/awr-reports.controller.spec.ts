@@ -4,7 +4,7 @@
  * The controller is built by hand with mocked collaborators; the access check is
  * stubbed per case so these cases are about the upload/reparse rules only.
  */
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AwrReportsController } from '../../controllers/awr-reports.controller';
 import { AWR_TEXT_REPORT_MESSAGE } from '../../utils/report-format';
 import type { UserContext } from '../../../../common/decorators/user-context.decorator';
@@ -144,13 +144,13 @@ describe('AwrReportsController', () => {
       expect(result.parseStatus).toBe('pending');
     });
 
-    it('checks report access before touching the report', async () => {
+    it('answers 404 for a report outside the caller access, before touching it', async () => {
       jest
         .spyOn(controller as unknown as { validateReportAccess: () => Promise<boolean> }, 'validateReportAccess')
         .mockResolvedValue(false);
 
       await expect(controller.reparseReport(REPORT_ID, ctx)).rejects.toBeInstanceOf(
-        UnauthorizedException,
+        NotFoundException,
       );
       expect(awrReportsService.resetForReparse).not.toHaveBeenCalled();
       expect(awrParserService.parseReport).not.toHaveBeenCalled();

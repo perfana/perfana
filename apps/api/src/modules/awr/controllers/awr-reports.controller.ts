@@ -24,6 +24,7 @@ import {
   UploadedFile,
   UnauthorizedException,
   BadRequestException,
+  NotFoundException,
   Logger,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -48,6 +49,7 @@ import { TestRun } from '../../../entities';
 import { withRequestEm } from '../../../common/db/request-em';
 import { OwnedResource } from '@perfana/shared';
 import { AuthorizationService } from '../../../common/services/authorization.service';
+import { withOrgFilter } from '../../../common/utils/with-org-filter';
 import { AwrReportsService, CreateAwrReportOptions } from '../services/awr-reports.service';
 import { AwrParserService } from '../services/awr-parser.service';
 import { AwrAnalysisService } from '../services/awr-analysis.service';
@@ -100,6 +102,16 @@ export class AwrReportsController {
     @InjectRepository(TestRun)
     private readonly testRunRepo: Repository<TestRun>,
   ) {}
+
+  /**
+   * The refusal for a report or run outside the caller's access. A 404, not the 401
+   * these routes used to answer: 401 means "not authenticated" and a 403 would confirm
+   * that the id exists, which is itself a cross-tenant disclosure. The same answer as
+   * a missing row, so existence is not learnable.
+   */
+  private notFound(what: 'AWR report' | 'Test run'): NotFoundException {
+    return new NotFoundException(`${what} not found`);
+  }
 
   private async validateTestRunAccess(
     testRunId: string,
@@ -188,7 +200,7 @@ export class AwrReportsController {
   })
   @ApiResponse({ status: 201, description: 'AWR report uploaded successfully', type: UploadAwrReportResponseDto })
   @ApiResponse({ status: 400, description: 'Invalid file or request, or a text (non-HTML) AWR report' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async uploadReport(
     @Param('testRunId', ParseUUIDPipe) testRunId: string,
     @UploadedFile() file: Express.Multer.File,
@@ -201,7 +213,7 @@ export class AwrReportsController {
     // Validate organization access
     const hasAccess = await this.validateTestRunAccess(testRunId, ctx);
     if (!hasAccess) {
-      throw new UnauthorizedException('Access denied to this test run');
+      throw this.notFound('Test run');
     }
 
     // Validate file
@@ -260,7 +272,7 @@ export class AwrReportsController {
       'Invalid URL or request, or a URL naming a text report (.txt/.text or fileType text). ' +
       'A body fetched later that is not HTML fails parsing with the same message.',
   })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async uploadReportByUrl(
     @Param('testRunId', ParseUUIDPipe) testRunId: string,
     @Body() dto: UploadAwrReportByUrlDto,
@@ -272,7 +284,7 @@ export class AwrReportsController {
     // Validate organization access
     const hasAccess = await this.validateTestRunAccess(testRunId, ctx);
     if (!hasAccess) {
-      throw new UnauthorizedException('Access denied to this test run');
+      throw this.notFound('Test run');
     }
 
     // The body is fetched when the report is parsed, so only what the request says can be
@@ -323,7 +335,7 @@ export class AwrReportsController {
   @ApiQuery({ name: 'sortBy', required: false, enum: ['uploadedAt', 'beginTime', 'dbName', 'parseStatus'] })
   @ApiQuery({ name: 'sortOrder', required: false, enum: ['asc', 'desc'] })
   @ApiResponse({ status: 200, description: 'AWR reports retrieved successfully', type: AwrReportListResponseDto })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async listReportsForTestRun(
     @Param('testRunId', ParseUUIDPipe) testRunId: string,
     @Query() query: ListAwrReportsQueryDto,
@@ -353,14 +365,14 @@ export class AwrReportsController {
   })
   @ApiResponse({ status: 200, description: 'AWR report retrieved successfully', type: AwrReportResponseDto })
   @ApiResponse({ status: 404, description: 'AWR report not found' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async getReport(
     @Param('reportId', ParseUUIDPipe) reportId: string,
     @UserCtx() ctx: UserContext,
   ): Promise<AwrReportResponseDto> {
     const hasAccess = await this.validateReportAccess(reportId, ctx);
     if (!hasAccess) {
-      throw new UnauthorizedException('Access denied to this report');
+      throw this.notFound('AWR report');
     }
     return this.awrReportsService.findById(reportId);
   }
@@ -380,14 +392,14 @@ export class AwrReportsController {
   })
   @ApiResponse({ status: 200, description: 'Summary retrieved successfully', type: AwrReportSummaryResponseDto })
   @ApiResponse({ status: 404, description: 'AWR report not found' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async getReportSummary(
     @Param('reportId', ParseUUIDPipe) reportId: string,
     @UserCtx() ctx: UserContext,
   ): Promise<AwrReportSummaryResponseDto> {
     const hasAccess = await this.validateReportAccess(reportId, ctx);
     if (!hasAccess) {
-      throw new UnauthorizedException('Access denied to this report');
+      throw this.notFound('AWR report');
     }
     return this.awrReportsService.getSummary(reportId);
   }
@@ -417,14 +429,14 @@ export class AwrReportsController {
     },
   })
   @ApiResponse({ status: 404, description: 'AWR report not found' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async getRawContent(
     @Param('reportId', ParseUUIDPipe) reportId: string,
     @UserCtx() ctx: UserContext,
   ): Promise<{ content?: string; url?: string }> {
     const hasAccess = await this.validateReportAccess(reportId, ctx);
     if (!hasAccess) {
-      throw new UnauthorizedException('Access denied to this report');
+      throw this.notFound('AWR report');
     }
     return this.awrReportsService.getRawContent(reportId);
   }
@@ -444,14 +456,14 @@ export class AwrReportsController {
   })
   @ApiResponse({ status: 200, description: 'AWR report deleted successfully' })
   @ApiResponse({ status: 404, description: 'AWR report not found' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async deleteReport(
     @Param('reportId', ParseUUIDPipe) reportId: string,
     @UserCtx() ctx: UserContext,
   ): Promise<{ message: string }> {
     const hasAccess = await this.validateReportAccess(reportId, ctx);
     if (!hasAccess) {
-      throw new UnauthorizedException('Access denied to this report');
+      throw this.notFound('AWR report');
     }
     await this.awrReportsService.delete(reportId);
     return { message: 'AWR report deleted successfully' };
@@ -476,14 +488,14 @@ export class AwrReportsController {
   @ApiResponse({ status: 400, description: 'The report content was not kept; upload it again' })
   @ApiResponse({ status: 404, description: 'AWR report not found' })
   @ApiResponse({ status: 409, description: 'The report is being parsed right now' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async reparseReport(
     @Param('reportId', ParseUUIDPipe) reportId: string,
     @UserCtx() ctx: UserContext,
   ): Promise<UploadAwrReportResponseDto> {
     const hasAccess = await this.validateReportAccess(reportId, ctx);
     if (!hasAccess) {
-      throw new UnauthorizedException('Access denied to this report');
+      throw this.notFound('AWR report');
     }
     const result = await this.awrReportsService.resetForReparse(reportId);
     this.parseReportAsync(reportId);
@@ -513,7 +525,7 @@ export class AwrReportsController {
   })
   @ApiResponse({ status: 200, description: 'Analysis results retrieved', type: AwrAnalysisResponseDto })
   @ApiResponse({ status: 404, description: 'AWR report not found or not parsed yet' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async getAnalysis(
     @Param('reportId', ParseUUIDPipe) reportId: string,
     @UserCtx() ctx: UserContext,
@@ -521,7 +533,7 @@ export class AwrReportsController {
   ): Promise<AwrAnalysisResponseDto> {
     const hasAccess = await this.validateReportAccess(reportId, ctx);
     if (!hasAccess) {
-      throw new UnauthorizedException('Access denied to this report');
+      throw this.notFound('AWR report');
     }
     const shouldReanalyze = reanalyze === 'true';
 
@@ -554,14 +566,14 @@ export class AwrReportsController {
   })
   @ApiResponse({ status: 200, description: 'Analysis completed', type: AwrAnalysisResponseDto })
   @ApiResponse({ status: 404, description: 'AWR report not found or not parsed yet' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async triggerAnalysis(
     @Param('reportId', ParseUUIDPipe) reportId: string,
     @UserCtx() ctx: UserContext,
   ): Promise<AwrAnalysisResponseDto> {
     const hasAccess = await this.validateReportAccess(reportId, ctx);
     if (!hasAccess) {
-      throw new UnauthorizedException('Access denied to this report');
+      throw this.notFound('AWR report');
     }
     return this.awrAnalysisService.reanalyzeReport(reportId);
   }
@@ -579,7 +591,7 @@ export class AwrReportsController {
   @ApiResponse({ status: 200, description: 'Comparison completed', type: ComparisonResponseDto })
   @ApiResponse({ status: 400, description: 'Invalid request or reports not parsed' })
   @ApiResponse({ status: 404, description: 'Report not found' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async compareReports(
     @Body() dto: CompareReportsDto,
     @UserCtx() ctx: UserContext,
@@ -588,13 +600,13 @@ export class AwrReportsController {
     if (dto.currentReportId) {
       const hasAccess = await this.validateReportAccess(dto.currentReportId, ctx);
       if (!hasAccess) {
-        throw new UnauthorizedException('Access denied to current report');
+        throw this.notFound('AWR report');
       }
     }
     if (dto.baselineReportId) {
       const hasAccess = await this.validateReportAccess(dto.baselineReportId, ctx);
       if (!hasAccess) {
-        throw new UnauthorizedException('Access denied to baseline report');
+        throw this.notFound('AWR report');
       }
     }
     return this.awrComparisonService.compareReports(dto);
@@ -610,7 +622,7 @@ export class AwrReportsController {
   })
   @ApiResponse({ status: 200, description: 'Comparison completed', type: ComparisonResponseDto })
   @ApiResponse({ status: 400, description: 'No completed reports found for test runs' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async compareTestRunReports(
     @Body() dto: CompareTestRunAwrReportsDto,
     @UserCtx() ctx: UserContext,
@@ -619,13 +631,20 @@ export class AwrReportsController {
     if (dto.currentTestRunId) {
       const hasAccess = await this.validateTestRunAccess(dto.currentTestRunId, ctx);
       if (!hasAccess) {
-        throw new UnauthorizedException('Access denied to current test run');
+        throw this.notFound('Test run');
       }
     }
     if (dto.baselineTestRunId) {
       const hasAccess = await this.validateTestRunAccess(dto.baselineTestRunId, ctx);
       if (!hasAccess) {
-        throw new UnauthorizedException('Access denied to baseline test run');
+        throw this.notFound('Test run');
+      }
+    }
+    // Explicit report ids override the runs' latest reports, so they need their own
+    // check: an accessible run id does not vouch for an arbitrary report id.
+    for (const id of [dto.currentReportId, dto.baselineReportId]) {
+      if (id && !(await this.validateReportAccess(id, ctx))) {
+        throw this.notFound('AWR report');
       }
     }
     return this.awrComparisonService.compareTestRunReports(dto);
@@ -652,15 +671,20 @@ export class AwrReportsController {
   @ApiResponse({ status: 200, description: 'Comparison summary retrieved', type: ComparisonSummaryDto })
   @ApiResponse({ status: 400, description: 'Baseline report ID required' })
   @ApiResponse({ status: 404, description: 'Report not found' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async getComparisonSummary(
     @Param('reportId', ParseUUIDPipe) reportId: string,
     @Query('baselineReportId', ParseUUIDPipe) baselineReportId: string,
     @UserCtx() ctx: UserContext,
   ): Promise<ComparisonSummaryDto> {
-    const hasAccess = await this.validateReportAccess(reportId, ctx);
-    if (!hasAccess) {
-      throw new UnauthorizedException('Access denied to this report');
+    // Both reports are read, so both must be accessible — the baseline id is as
+    // caller-supplied as the current one.
+    const [hasAccess, hasBaselineAccess] = await Promise.all([
+      this.validateReportAccess(reportId, ctx),
+      this.validateReportAccess(baselineReportId, ctx),
+    ]);
+    if (!hasAccess || !hasBaselineAccess) {
+      throw this.notFound('AWR report');
     }
     return this.awrComparisonService.getComparisonSummary(reportId, baselineReportId);
   }
@@ -686,7 +710,7 @@ export class AwrReportsController {
   })
   @ApiResponse({ status: 200, description: 'Available baselines retrieved', type: AvailableBaselinesResponseDto })
   @ApiResponse({ status: 404, description: 'AWR report not found' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async getAvailableBaselines(
     @Param('reportId', ParseUUIDPipe) reportId: string,
     @UserCtx() ctx: UserContext,
@@ -694,11 +718,12 @@ export class AwrReportsController {
   ): Promise<AvailableBaselinesResponseDto> {
     const hasAccess = await this.validateReportAccess(reportId, ctx);
     if (!hasAccess) {
-      throw new UnauthorizedException('Access denied to this report');
+      throw this.notFound('AWR report');
     }
     // Convert undefined/NaN to undefined so service default kicks in
     const effectiveLimit = limit && !isNaN(limit) ? limit : undefined;
-    return this.awrComparisonService.getAvailableBaselines(reportId, effectiveLimit);
+    const accessibleOrgIds = await withOrgFilter(ctx.userId, ctx.roles, this.authzService);
+    return this.awrComparisonService.getAvailableBaselines(reportId, accessibleOrgIds, effectiveLimit);
   }
 
   /**
@@ -721,7 +746,7 @@ export class AwrReportsController {
     description: 'Maximum baselines to return (default: 20)',
   })
   @ApiResponse({ status: 200, description: 'Available baselines retrieved', type: AvailableBaselinesResponseDto })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async getAvailableBaselinesForTestRun(
     @Param('testRunId', ParseUUIDPipe) testRunId: string,
     @UserCtx() ctx: UserContext,
@@ -729,11 +754,12 @@ export class AwrReportsController {
   ): Promise<AvailableBaselinesResponseDto> {
     const hasAccess = await this.validateTestRunAccess(testRunId, ctx);
     if (!hasAccess) {
-      throw new UnauthorizedException('Access denied to this test run');
+      throw this.notFound('Test run');
     }
     // Convert undefined/NaN to undefined so service default kicks in
     const effectiveLimit = limit && !isNaN(limit) ? limit : undefined;
-    return this.awrComparisonService.getAvailableBaselinesForTestRun(testRunId, effectiveLimit);
+    const accessibleOrgIds = await withOrgFilter(ctx.userId, ctx.roles, this.authzService);
+    return this.awrComparisonService.getAvailableBaselinesForTestRun(testRunId, accessibleOrgIds, effectiveLimit);
   }
 
   // ==================== Private Helper Methods ====================

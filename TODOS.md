@@ -5574,6 +5574,18 @@ an import into an environment without that profile. Raised by the /ship data-mig
 
 ## Completed
 
+- **More Dynatrace reads load a config by id with no organization check (P1)** — **Completed:** 2026-12-07 (unreleased).
+  `fetchEntities` (by id, and its no-id fallback, which was the oldest-host config of the whole
+  table) and `getRequestAttributesForConfig` go through `findConfigForCaller` (404 outside the
+  caller's orgs). `fetchRequestAttributes` and `findByHost` resolve the host with the caller's orgs
+  in the query (`findByHostInOrgs`, `take: 2`) — `dynatrace_configs.host` is not unique — answering
+  404 for none and 409 rather than picking for several; `getRequestAttributesForConfig` now queries
+  with its own config instead of re-resolving by host. `fetchHostsOverview` / `fetchHostsReport`
+  refuse a config whose organization differs from its host mappings' (`findConfigForMappings`), and
+  `copyEntityMappings` reads its source within the caller's orgs. Still unscoped, same shape:
+  `copyQueries`' source read (`findQueryBySystemAndEnvironment`), and `create`'s duplicate-host
+  check, which is global — one org configuring a tenant blocks another org from configuring it.
+
 - **`test-run-stories.spec.ts` races the local worker and fails its cleanup (P0)** — **Completed:** v0.2.97.100 (2026-11-25).
   `deleteSystemFixtures` (`apps/api/src/test/rls/delete-system-fixtures.ts`) locks the spec's systems,
   metrics sources and dashboards and deletes every NO ACTION child found in `pg_constraint` before

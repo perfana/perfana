@@ -12,6 +12,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Capability } from '../../constants/capabilities.constants';
 import { TestRunsConfigService } from './services/test-runs-config.service';
 import {
   TestRun as TestRunEntity,
@@ -656,6 +658,95 @@ describe('TestRunsConfigService', () => {
       await service.addTestRunConfigsByUuid('non-existent-uuid', ['tag1'], configItems);
 
       expect(mockDataSource.query).not.toHaveBeenCalled();
+    });
+  });
+
+  // POST /dynatrace/hosts/:hostId/store-properties used to call addTestRunConfigsByUuid
+  // directly, which has no access check, so any authenticated user could write
+  // host.* rows into any tenant's run. No RLS backstop on a default deploy.
+  describe('addTestRunConfigsByUuidForCaller', () => {
+    const configItems = [{ key: 'host.osType', value: 'LINUX' }];
+    const foreignRun = { id: 'run-other', organizationId: 'org-other', teamId: null };
+
+    beforeEach(() => {
+      authzServiceMock.isGlobalAdmin.mockReturnValue(false);
+      authzServiceMock.getAccessibleOrganizations.mockResolvedValue(['org-mine']);
+      mockDataSource.query!.mockResolvedValue([]);
+    });
+
+    it('answers 404 for a run in another organization and writes nothing', async () => {
+      testRunRepo.findOne.mockResolvedValue(foreignRun as any);
+
+      await expect(
+        service.addTestRunConfigsByUuidForCaller('run-other', ['dynatrace', 'web-1'], configItems, 'user-1', ['user']),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(authzServiceMock.getAccessibleOrganizations).toHaveBeenCalledWith('user-1');
+      expect(mockDataSource.query).not.toHaveBeenCalled();
+    });
+
+    it('answers the same 404 as a run that does not exist', async () => {
+      testRunRepo.findOne.mockResolvedValue(foreignRun as any);
+      const foreign = await service
+        .addTestRunConfigsByUuidForCaller('run-x', [], configItems, 'user-1', ['user'])
+        .catch((e: Error) => e.message);
+      testRunRepo.findOne.mockResolvedValue(null);
+      const missing = await service
+        .addTestRunConfigsByUuidForCaller('run-x', [], configItems, 'user-1', ['user'])
+        .catch((e: Error) => e.message);
+      expect(foreign).toBe(missing);
+    });
+
+    it('answers 404 for a run on a restricted team the caller cannot see', async () => {
+      testRunRepo.findOne.mockResolvedValue({ ...foreignRun, organizationId: 'org-mine', teamId: 'team-x' } as any);
+      authzServiceMock.canViewTeamResources.mockResolvedValue({ allowed: false, reason: 'restricted' });
+
+      await expect(
+        service.addTestRunConfigsByUuidForCaller('run-other', [], configItems, 'user-1', ['user']),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(mockDataSource.query).not.toHaveBeenCalled();
+    });
+
+    it('answers 403 to an org member without test-run:update', async () => {
+      testRunRepo.findOne.mockResolvedValue({ ...foreignRun, organizationId: 'org-mine' } as any);
+      authzServiceMock.getCapabilities.mockResolvedValue([]);
+
+      await expect(
+        service.addTestRunConfigsByUuidForCaller('run-other', [], configItems, 'user-1', ['user']),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(mockDataSource.query).not.toHaveBeenCalled();
+    });
+
+    it('writes for an org member with test-run:update', async () => {
+      testRunRepo.findOne.mockResolvedValue({ ...foreignRun, organizationId: 'org-mine' } as any);
+      authzServiceMock.getCapabilities.mockResolvedValue([Capability.TestRunUpdate]);
+
+      await service.addTestRunConfigsByUuidForCaller('run-other', ['dynatrace', 'web-1'], configItems, 'user-1', ['user']);
+      expect(mockDataSource.query).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a call with no principal (withOrgFilter resolves nothing for an empty userId)', async () => {
+      testRunRepo.findOne.mockResolvedValue({ ...foreignRun, organizationId: 'org-mine' } as any);
+      authzServiceMock.getAccessibleOrganizations.mockImplementation(async (u: string) => (u ? ['org-mine'] : []));
+
+      await expect(
+        service.addTestRunConfigsByUuidForCaller('run-other', [], configItems, '', []),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('lets a global admin write into any run', async () => {
+      testRunRepo.findOne.mockResolvedValue(foreignRun as any);
+      authzServiceMock.isGlobalAdmin.mockReturnValue(true);
+
+      await service.addTestRunConfigsByUuidForCaller('run-other', [], configItems, 'admin', ['perfana-admin']);
+      expect(mockDataSource.query).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets an API key of the owning organization write without a capability set', async () => {
+      testRunRepo.findOne.mockResolvedValue({ ...foreignRun, organizationId: 'org-mine' } as any);
+      authzServiceMock.getCapabilities.mockResolvedValue([]);
+
+      await service.addTestRunConfigsByUuidForCaller('run-other', [], configItems, 'api-key:k1', []);
+      expect(mockDataSource.query).toHaveBeenCalledTimes(1);
     });
   });
 

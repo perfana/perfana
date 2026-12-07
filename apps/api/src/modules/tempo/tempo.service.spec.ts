@@ -14,9 +14,11 @@
  */
 
 import { Test, TestingModule } from '@nestjs/testing';
-import { Logger, BadRequestException } from '@nestjs/common';
+import { Logger, BadRequestException, NotFoundException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { AuthorizationService } from '../../common/services/authorization.service';
+import { createAuthorizationServiceMock } from '../../../test/mocks/authorization-service.mock';
 import { TracingInstance } from '@perfana/shared';
 import { TempoService } from './tempo.service';
 import { SearchTracesDto } from './dto/tempo.dto';
@@ -135,11 +137,16 @@ describe('TempoService', () => {
           provide: getRepositoryToken(TracingInstance),
           useValue: {
             findOne: jest.fn(),
+            count: jest.fn(),
           },
         },
         {
           provide: ProxyResolverService,
           useValue: { resolve: jest.fn().mockResolvedValue(null) },
+        },
+        {
+          provide: AuthorizationService,
+          useValue: createAuthorizationServiceMock(),
         },
       ],
     }).compile();
@@ -1102,6 +1109,50 @@ describe('TempoService', () => {
       const qParam = decodeURIComponent(match![1]!);
       expect(qParam.trimStart()).toMatch(/^\{/);
       expect(qParam.trimEnd()).toMatch(/\}$/);
+    });
+  });
+
+  // Every TempoService method resolves a bare tracingInstanceId and queries that
+  // instance's Tempo with its stored credentials. POST /trace-analysis/compare and the
+  // /tempo routes took no user context, so any user could make the server query any
+  // organization's Tempo. No RLS backstop on a default deploy.
+  describe('assertTracingInstanceAccess', () => {
+    let authz: ReturnType<typeof createAuthorizationServiceMock>;
+    beforeEach(() => {
+      authz = (service as unknown as { authzService: ReturnType<typeof createAuthorizationServiceMock> }).authzService;
+      authz.isGlobalAdmin.mockReturnValue(false);
+      authz.getAccessibleOrganizations.mockResolvedValue(['org-mine']);
+    });
+
+    it('answers 404 for an instance in another organization, with the org predicate in the query', async () => {
+      (repo.count as jest.Mock).mockResolvedValue(0);
+
+      await expect(service.assertTracingInstanceAccess('ti-other', 'user-1', ['user'])).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      const [args] = (repo.count as jest.Mock).mock.calls[0] as [{ where: { id: string; organizationId: unknown } }];
+      expect(args.where.id).toBe('ti-other');
+      expect(args.where.organizationId).toEqual(In(['org-mine']));
+    });
+
+    it('allows an instance in the caller organization', async () => {
+      (repo.count as jest.Mock).mockResolvedValue(1);
+      await expect(service.assertTracingInstanceAccess('ti-mine', 'user-1', ['user'])).resolves.toBeUndefined();
+    });
+
+    it('refuses without querying when the caller has no organizations', async () => {
+      authz.getAccessibleOrganizations.mockResolvedValue([]);
+      await expect(service.assertTracingInstanceAccess('ti-x', 'user-1', ['user'])).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(repo.count).not.toHaveBeenCalled();
+    });
+
+    it('applies no organization predicate for a global admin', async () => {
+      authz.isGlobalAdmin.mockReturnValue(true);
+      (repo.count as jest.Mock).mockResolvedValue(1);
+      await service.assertTracingInstanceAccess('ti-any', 'admin', ['perfana-admin']);
+      expect((repo.count as jest.Mock).mock.calls[0][0]).toEqual({ where: { id: 'ti-any' } });
     });
   });
 });

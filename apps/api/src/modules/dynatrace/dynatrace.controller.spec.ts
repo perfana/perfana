@@ -94,7 +94,7 @@ describe('DynatraceController', () => {
         {
           provide: TestRunsConfigService,
           useValue: {
-            storeDynatraceHostPropertiesConfig: jest.fn(),
+            addTestRunConfigsByUuidForCaller: jest.fn(),
           },
         },
       ],
@@ -804,6 +804,37 @@ describe('DynatraceController', () => {
       const result = await controller.bulkImportQueries([], mockUserContext, undefined);
 
       expect(result).toEqual([]);
+    });
+  });
+
+  // The route used to take the user context and discard it, writing into any run by
+  // UUID. It must hand the caller to the authorizing service method and let that
+  // method's 404/403 through instead of collapsing them into a 400.
+  describe('storeHostProperties', () => {
+    const dto = { testRunId: 'run-other', hostDisplayName: 'web-1', properties: { osType: 'LINUX' } };
+
+    it('authorizes as the caller', async () => {
+      const configService = controller['testRunsConfigService'] as unknown as { addTestRunConfigsByUuidForCaller: jest.Mock };
+      configService.addTestRunConfigsByUuidForCaller.mockResolvedValue(undefined);
+
+      await controller.storeHostProperties('HOST-1', dto as never, mockUserContext);
+
+      expect(configService.addTestRunConfigsByUuidForCaller).toHaveBeenCalledWith(
+        'run-other',
+        ['dynatrace', 'web-1'],
+        [{ key: 'host.osType', value: 'LINUX' }],
+        mockUserContext.userId,
+        mockUserContext.roles,
+      );
+    });
+
+    it('answers 404 for another organization run, not a 400', async () => {
+      const configService = controller['testRunsConfigService'] as unknown as { addTestRunConfigsByUuidForCaller: jest.Mock };
+      configService.addTestRunConfigsByUuidForCaller.mockRejectedValue(new NotFoundException('Test run not found: run-other'));
+
+      await expect(controller.storeHostProperties('HOST-1', dto as never, mockUserContext)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
     });
   });
 });

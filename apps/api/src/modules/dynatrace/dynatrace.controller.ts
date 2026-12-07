@@ -11,6 +11,7 @@ import {
   HttpStatus,
   Logger,
   BadRequestException,
+  HttpException,
   Inject,
   forwardRef,
 } from '@nestjs/common';
@@ -289,10 +290,12 @@ export class DynatraceController {
     status: 400,
     description: 'Invalid request data',
   })
+  @ApiResponse({ status: 403, description: 'Caller can see the test run but may not modify it' })
+  @ApiResponse({ status: 404, description: 'Test run not found or outside the caller\'s access' })
   async storeHostProperties(
     @Param('hostId') hostId: string,
     @Body() dto: StoreHostPropertiesDto,
-    @UserCtx() _ctx: UserContext,
+    @UserCtx() ctx: UserContext,
   ) {
     this.logger.log(`Storing properties for host ${hostId}`, {
       testRunId: dto.testRunId,
@@ -323,10 +326,14 @@ export class DynatraceController {
     const tags = ['dynatrace', dto.hostDisplayName];
 
     try {
-      await this.testRunsConfigService.addTestRunConfigsByUuid(
+      // Authorizes the caller on the run (404 outside their access, 403 without
+      // test-run:update) before writing. No RLS backstop on a default deploy.
+      await this.testRunsConfigService.addTestRunConfigsByUuidForCaller(
         dto.testRunId,
         tags,
-        configItems
+        configItems,
+        ctx.userId,
+        ctx.roles,
       );
 
       this.logger.log(`Successfully stored ${configItems.length} properties for host ${dto.hostDisplayName}`);
@@ -338,6 +345,7 @@ export class DynatraceController {
         storedCount: configItems.length,
       };
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       this.logger.error(`Failed to store host properties: ${error && typeof error === 'object' && 'message' in error ? (error as Error).message : 'Unknown error'}`);
       throw new BadRequestException('Failed to store host properties');
     }
