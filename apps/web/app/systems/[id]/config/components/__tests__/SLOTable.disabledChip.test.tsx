@@ -39,7 +39,6 @@ function renderTable(benchmarks: Benchmark[]) {
       onEdit={jest.fn()}
       onDuplicate={jest.fn()}
       onDelete={jest.fn()}
-      onView={jest.fn()}
       onClearSearch={jest.fn()}
       onClearTags={jest.fn()}
       onSelectAll={jest.fn()}

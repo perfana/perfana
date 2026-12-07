@@ -253,3 +253,40 @@ describe('the save converts into and labels with thresholdUnit alone', () => {
     expect(body.configuration.yAxesFormat).toBe('percentunit');
   });
 });
+
+// The worker reads these from their own columns; inside `configuration` nothing applied them.
+describe('the evaluation options reach the server as top-level fields', () => {
+  it('sends averageAll and the default-if-no-data pair outside configuration', async () => {
+    mockFetch.mockResolvedValue(okResponse());
+
+    const { result } = setup({
+      ...formData,
+      averageAll: true,
+      validateWithDefaultIfNoData: true,
+      validateWithDefaultIfNoDataValue: '250',
+    });
+    await act(async () => {
+      result.current.handleSaveDialogConfirm('none');
+    });
+
+    const body = JSON.parse((mockFetch.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(body).toMatchObject({ averageAll: true, validateWithDefaultIfNoData: true });
+    expect(Number(body.validateWithDefaultIfNoDataValue)).toBe(250);
+    expect(body.configuration).not.toHaveProperty('averageAll');
+    expect(body.configuration).not.toHaveProperty('validateWithDefaultIfNoData');
+    // Not offered for a metric SLO: its statistics always cover the analysis window.
+    expect(body.configuration).not.toHaveProperty('excludeRampUpTime');
+  });
+
+  it('clears the default value when "use default" is off', async () => {
+    mockFetch.mockResolvedValue(okResponse());
+
+    const { result } = setup({ ...formData, validateWithDefaultIfNoData: false, validateWithDefaultIfNoDataValue: '9' });
+    await act(async () => {
+      result.current.handleSaveDialogConfirm('none');
+    });
+
+    const body = JSON.parse((mockFetch.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(body).toMatchObject({ validateWithDefaultIfNoData: false, validateWithDefaultIfNoDataValue: null });
+  });
+});

@@ -58,6 +58,7 @@ nav:
       - Upload a JMeter result file: test-runs/upload-jtl.md
       - Find and filter test runs: test-runs/find-and-filter-runs.md
       - Read a test run: test-runs/read-a-run.md
+      - Configuration, dashboards, events and deep links: test-runs/results-cards.md
       - Comment on a test run: test-runs/comments.md
       - Check SLO results: test-runs/slo-check-results.md
       - Understand ADAPT verdicts: test-runs/understand-adapt.md
@@ -70,6 +71,7 @@ nav:
       - Define SLOs: configuration/define-slos.md
       - Create a profile: configuration/create-profile.md
       - Configure ADAPT: configuration/adapt-settings.md
+      - Configure deep links: configuration/deep-links.md
       - Set up alert filters: configuration/alert-filters.md
       - Manage reporting templates: configuration/reporting-templates.md
       - Send notifications: configuration/notifications.md

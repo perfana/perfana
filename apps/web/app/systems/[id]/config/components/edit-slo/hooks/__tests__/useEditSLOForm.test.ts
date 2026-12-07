@@ -181,6 +181,16 @@ const COLUMN_PERCENTUNIT_BENCHMARK: Benchmark = {
   metric_unit: 'percentunit',
   configuration: { panelId: 1 },
 };
+// The worker evaluates the columns; the JSON copy on an old row can say the opposite.
+const OPTION_COLUMNS_BENCHMARK: Benchmark = {
+  ...GRAFANA_BENCHMARK,
+  id: 'bench-option-columns',
+  average_all: true,
+  validate_with_default_if_no_data: true,
+  validate_with_default_if_no_data_value: 250,
+  configuration: { panelId: 42, yAxesFormat: 'ms', averageAll: false, validateWithDefaultIfNoData: false },
+};
+const OPTION_COLUMNS_PROPS: UseEditSLOFormProps = { open: true, benchmark: OPTION_COLUMNS_BENCHMARK, ...BASE_CONTEXT };
 const COLUMN_PERCENTUNIT_PROPS: UseEditSLOFormProps = { open: true, benchmark: COLUMN_PERCENTUNIT_BENCHMARK, ...BASE_CONTEXT };
 const HUNDRED_PERCENT_PROPS: UseEditSLOFormProps = {
   open: true,
@@ -657,8 +667,18 @@ describe('Other form fields populated on init', () => {
     expect(result.current.sloFormData.tags).toEqual(['perf']);
   });
 
-  it('excludeRampUpTime is true by default', () => {
-    expect(result.current.sloFormData.excludeRampUpTime).toBe(true);
+  it('evaluation options default off when the columns are off', () => {
+    expect(result.current.sloFormData.averageAll).toBe(false);
+    expect(result.current.sloFormData.validateWithDefaultIfNoData).toBe(false);
+  });
+
+  it('reads the evaluation options from the columns, not from configuration', async () => {
+    const { result: r, unmount: u } = renderHook(() => useEditSLOForm(OPTION_COLUMNS_PROPS));
+    await waitFor(() => expect(r.current.sloFormData.selectedDashboard).not.toBeNull());
+    expect(r.current.sloFormData.averageAll).toBe(true);
+    expect(r.current.sloFormData.validateWithDefaultIfNoData).toBe(true);
+    expect(r.current.sloFormData.validateWithDefaultIfNoDataValue).toBe('250');
+    u();
   });
 
   it('showSaveDialog initialises as false', () => {

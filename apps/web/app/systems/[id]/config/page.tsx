@@ -279,7 +279,6 @@ export default function SystemConfigurationPage() {
                 if (clone) openSloEditor(clone, { allowMetricChange: true });
               }}
               onDeleteSLO={slo.handleDeleteSLO}
-              onViewSLO={slo.handleViewSLO}
               onBatchDelete={(ids) =>
                 slo.handleBatchDeleteSLOs(ids, systemId, selectedEnvironment, selectedWorkload)
               }

@@ -53,8 +53,11 @@ export function buildVariablesQueryString(dashboard: Dashboard, testRun: TestRun
       }
     });
   } else {
-    // Fallback to test run values if no dashboard variables configured
-    variables = `&var-system_under_test=${testRun.systems_under_test?.name || 'unknown'}&var-test_environment=${testRun.test_environment}`;
+    // Fallback to test run values if no dashboard variables configured. Encoded like the
+    // configured values above: a name with '&', '#' or a space used to break the URL.
+    const system = testRun.systems_under_test?.name || testRun.system_under_test?.name || 'unknown';
+    variables = `&var-system_under_test=${encodeURIComponent(system)}`
+      + `&var-test_environment=${encodeURIComponent(testRun.test_environment || '')}`;
   }
 
   return variables;
@@ -67,7 +70,9 @@ export function buildGrafanaIframeUrl(dashboard: Dashboard, testRun: TestRun, gr
   if (!testRun || !dashboard.grafana_instance) return '';
 
   const grafanaUrl = dashboard.grafana_instance.client_url || 'http://localhost:3000';
-  const orgId = '1'; // Default org ID, could be made configurable
+  // The instance's own Grafana organization. A hardcoded 1 opened the dashboard in the wrong
+  // organization (or "dashboard not found") on any instance configured for another one.
+  const orgId = encodeURIComponent(dashboard.grafana_instance.org_id?.trim() || '1');
 
   // Create slug from dashboard name
   const slug = createDashboardSlug(dashboard.dashboard_name);
