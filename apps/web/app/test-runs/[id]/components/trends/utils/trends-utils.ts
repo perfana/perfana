@@ -51,17 +51,38 @@ export function buildAggregatedTrendsStatistics(
 }
 
 /**
- * The absolute window a Trends time range covers right now: the custom dates, or `now` minus the
- * option's days or months. One definition for the fetch and for a comment's recorded view.
+ * Where a relative Trends range ("Last week") ends: the viewed run, not the clock. Counted back
+ * from now, a run older than the range was missing from its own Trends chart. The latest of the
+ * run's end, start and creation times, so the run's own point always falls inside — the
+ * statistics endpoint filters on `start_time`, the aggregated path on `created_at`. A run that
+ * has not ended (or a clock-skewed one in the future) ends the range at `now`.
+ */
+export function rangeAnchorOf(
+  run: { end_time?: string | null; start_time?: string | null; created_at?: string | null } | null | undefined,
+  now: Date = new Date(),
+): Date {
+  if (!run?.end_time) return now;
+  const times = [run.end_time, run.start_time, run.created_at]
+    .map((t) => (t ? new Date(t).getTime() : NaN))
+    .filter((t) => Number.isFinite(t));
+  if (times.length === 0) return now;
+  const latest = Math.max(...times);
+  return latest > now.getTime() ? now : new Date(latest);
+}
+
+/**
+ * The absolute window a Trends time range covers: the custom dates, or `anchor` minus the
+ * option's days or months. `anchor` is the viewed run's end (`rangeAnchorOf`). One definition
+ * for the fetch and for a comment's recorded view.
  */
 export function resolveTimeRange(
   timeRange: (typeof TIME_RANGE_OPTIONS)[number],
   custom: TimeRange,
-  now: Date = new Date(),
+  anchor: Date = new Date(),
 ): TimeRange {
   if (timeRange.value === 'custom') return custom;
-  const from = new Date(now);
+  const from = new Date(anchor);
   if (timeRange.type === 'months') from.setMonth(from.getMonth() - timeRange.value);
-  else from.setTime(now.getTime() - timeRange.value * 24 * 60 * 60 * 1000);
-  return { from, to: now };
+  else from.setTime(anchor.getTime() - timeRange.value * 24 * 60 * 60 * 1000);
+  return { from, to: new Date(anchor) };
 }

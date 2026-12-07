@@ -19,6 +19,14 @@ This lets you see how one run stacks up against another, and how a metric moves 
 3. Read the differences to see what changed between the two runs.
    You can tell whether response times, throughput, or errors moved, and in which direction.
 
+### How the colours are chosen
+
+Each cell shows the change in percent, and its colour says how far it moved against the warning and regression thresholds under **Columns & thresholds**.
+
+- Where the metric has a direction in its ADAPT settings (lower is better for response times and errors, higher is better for throughput and Apdex), a change in the good direction is green however large, and only a change in the bad direction turns amber or red. A drop in throughput is a regression, not an improvement.
+- Where the metric has no direction, the colour shows the size of the change only, in either direction. The panel counts these as **large changes** and **notable changes** rather than regressions and warnings.
+- Set a metric's direction in the Anomaly Detection card's settings for that panel.
+
 ### Compare against the control group instead
 
 The first option in the run picker, when it is there, is **Control group**. It compares the current run against the earlier runs anomaly detection judges it against, using their pooled figures. Those are the same "control" values the Anomaly Detection card shows, and they move less than any single run does.
@@ -36,12 +44,19 @@ The first option in the run picker, when it is there, is **Control group**. It c
 2. **Choose the metric** you want to follow.
    The trend line plots that metric run over run, so a gradual climb or drop stands out.
 
+- A preset range such as **Last week** is counted back from the end of the run you are viewing, not from today, so an older run always appears on its own trend. The caption under the range says where it ends. While a run is still going, the range ends now.
+- The run you are viewing is marked on the chart with a ringed point and a thin vertical line.
+- **Custom** starts from the range the chart was showing. The From and To fields are in your local time.
+- **Clear all** removes every series after a second click, as on the Graphs card.
+- You can delete only the presets you saved yourself. A preset someone else shared can be applied but not deleted.
+
 ## Open the same series in another card
 
 The **Graphs**, **Compare** and **Trends** cards each have an **Open in…** button once they show at least one series. It offers the other two cards; choosing one opens that card and adds every series you had, so you only pick your metrics once.
 
 - The series are added to what the other card already shows. Series it already has are not added twice.
 - On **Compare**, the button appears after you pick the run to compare against.
+- Series handed to **Compare** this way can be saved as a preset straight away; you do not need to pick them again in the series picker first.
 
 **Result**
 You can compare two specific runs in detail, and watch a single metric trend across the whole history of comparable runs.

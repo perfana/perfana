@@ -4,6 +4,7 @@ import { FC, useState } from 'react';
 import { TimePeriod, CustomTimeRange } from '@/hooks/useDashboardData';
 import { Autocomplete, TextField, Box, Typography, Button, Alert } from '@mui/material';
 import { Check } from '@mui/icons-material';
+import { toDatetimeLocalValue, fromDatetimeLocalValue } from '@/lib/datetime-local';
 
 interface TimePeriodSelectorProps {
   value: TimePeriod;
@@ -90,8 +91,8 @@ export const TimePeriodSelector: FC<TimePeriodSelectorProps> = ({
             <TextField
               label="From"
               type="datetime-local"
-              value={customTimeRange.from.toISOString().slice(0, 16)}
-              onChange={(e) => handleCustomTimeRangeChange('from', new Date(e.target.value))}
+              value={toDatetimeLocalValue(customTimeRange.from)}
+              onChange={(e) => handleCustomTimeRangeChange('from', fromDatetimeLocalValue(e.target.value))}
               variant="outlined"
               size="small"
               fullWidth
@@ -102,8 +103,8 @@ export const TimePeriodSelector: FC<TimePeriodSelectorProps> = ({
             <TextField
               label="To"
               type="datetime-local"
-              value={customTimeRange.to.toISOString().slice(0, 16)}
-              onChange={(e) => handleCustomTimeRangeChange('to', new Date(e.target.value))}
+              value={toDatetimeLocalValue(customTimeRange.to)}
+              onChange={(e) => handleCustomTimeRangeChange('to', fromDatetimeLocalValue(e.target.value))}
               variant="outlined"
               size="small"
               fullWidth
