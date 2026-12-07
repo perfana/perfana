@@ -984,7 +984,8 @@ describe('BenchmarkFormDialog', () => {
   });
 
   describe('Advanced Options', () => {
-    it('should render apply to analysis timerange only checkbox', async () => {
+    // A metric SLO is always evaluated over the analysis window, so the form offers no switch for it.
+    it('does not offer an apply to analysis timerange only checkbox', async () => {
       render(
         <BenchmarkFormDialog
           open={true}
@@ -997,9 +998,8 @@ describe('BenchmarkFormDialog', () => {
         />
       );
 
-      await waitFor(() => {
-        expect(screen.getByLabelText(/apply to analysis timerange only/i)).toBeInTheDocument();
-      });
+      await waitFor(() => screen.getByLabelText(/average all values/i));
+      expect(screen.queryByLabelText(/apply to analysis timerange only/i)).not.toBeInTheDocument();
     });
 
     it('should render average all values checkbox', async () => {
@@ -1398,6 +1398,8 @@ describe('BenchmarkFormDialog', () => {
           })
         );
       });
+      // Omitted, so the API keeps the stored column rather than the form overwriting it.
+      expect(mockOnSubmit.mock.calls[0][0]).not.toHaveProperty('excludeRampUpTime');
     });
   });
 

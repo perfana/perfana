@@ -29,7 +29,7 @@ These apply to SLOs you add or edit on the system page, the same way as to SLOs 
 - **Use Default If No Data** – when the panel has no data for a run, judges the value you enter instead of reporting the SLO as having nothing to evaluate. A value is required when the box is ticked.
 - **Enabled** (Edit only) – a disabled SLO is kept but not evaluated, and produces no result on a run.
 
-A metric SLO is always evaluated over the run's analysis time range (ramp-up and ramp-down excluded), so the dialog has no setting for it. Aggregated and Apdex SLOs keep their own **Apply to analysis timerange only** switch.
+A metric SLO is always evaluated over the run's analysis time range (ramp-up and ramp-down excluded), so neither this dialog nor a profile's SLO form has a setting for it. Aggregated and Apdex SLOs keep their own **Apply to analysis timerange only** switch.
 
 An aggregated SLO opens its own dialog from the same table. Use **Disable SLO** / **Enable SLO**, or the **Enabled** switch before **Update SLO**, to switch it off and on again.
 

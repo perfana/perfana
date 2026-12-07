@@ -15,14 +15,12 @@ import { GrafanaPanel } from '../types';
 import { parseValueWithUnit } from '../utils';
 
 interface AdvancedOptionsFieldsProps {
-  excludeRampUpTime: boolean;
   averageAll: boolean;
   matchPattern: string;
   validateWithDefaultIfNoData: boolean;
   validateWithDefaultIfNoDataValue: string;
   selectedPanel: GrafanaPanel | null;
   validationErrors: Record<string, string>;
-  onExcludeRampUpTimeChange: (value: boolean) => void;
   onAverageAllChange: (value: boolean) => void;
   onMatchPatternChange: (value: string) => void;
   onValidateWithDefaultChange: (value: boolean) => void;
@@ -30,14 +28,12 @@ interface AdvancedOptionsFieldsProps {
 }
 
 export function AdvancedOptionsFields({
-  excludeRampUpTime,
   averageAll,
   matchPattern,
   validateWithDefaultIfNoData,
   validateWithDefaultIfNoDataValue,
   selectedPanel,
   validationErrors,
-  onExcludeRampUpTimeChange,
   onAverageAllChange,
   onMatchPatternChange,
   onValidateWithDefaultChange,
@@ -49,23 +45,6 @@ export function AdvancedOptionsFields({
 
   return (
     <>
-      {/* Apply to analysis timerange only */}
-      <Grid size={{ xs: 12, md: 6 }}>
-        <FormControlLabel
-          control={
-            <Checkbox
-              checked={excludeRampUpTime}
-              onChange={(e) => onExcludeRampUpTimeChange(e.target.checked)}
-              color="primary"
-            />
-          }
-          label="Apply to analysis timerange only"
-        />
-        <FormHelperText sx={{ ml: 0, mt: 0.5 }}>
-          Only data within the configured analysis timerange is used for SLO evaluation
-        </FormHelperText>
-      </Grid>
-
       {/* Average All Values */}
       <Grid size={{ xs: 12, md: 6 }}>
         <FormControlLabel

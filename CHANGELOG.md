@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **The Apdex "Too few" tooltip prints the number the minimum is checked against.** It showed the scored executions, while the minimum counts every execution, failed ones included. Results stored before this version still show the old number until the run is re-evaluated.
 
 ### Removed
-- **The "Apply to analysis timerange only" checkbox in the system page's metric SLO dialogs.** A metric SLO is always evaluated over the analysis time range, so the box never did anything. Aggregated and Apdex SLOs keep their switch.
+- **The "Apply to analysis timerange only" checkbox in the system page's metric SLO dialogs and in a profile's SLO form.** A metric SLO is always evaluated over the analysis time range, so the box never did anything. The profile form now leaves the field out of its save, so a stored profile SLO keeps its value. Aggregated and Apdex SLOs keep their switch.
 - **The View Details button in the SLO table.** It only opened a "not yet implemented" alert; Edit shows the same SLO.
 
 ### Changed
