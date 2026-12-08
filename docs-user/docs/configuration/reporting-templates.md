@@ -1,30 +1,96 @@
 # Manage reporting templates
 
-A reporting template defines what a generated report contains and how it is laid out. Manage templates per system so your reports follow a consistent structure every time.
+A reporting template is a saved list of report sections with their settings. When you
+[generate a report](../test-runs/generate-report.md), you start from a template and get the same
+structure every time, and a CI pipeline can generate reports from one by id.
+
+Templates belong to a system, a test environment and a workload: a report for a run lists only the
+templates of that run's system, environment and workload. Use **Copy to...** to reuse them
+elsewhere.
 
 **Before you start**
 
-- You have a [system under test](create-system-under-test.md).
-- The Reporting integration is connected (the **Reporting Templates** tab appears only when it is).
+- You have a [system under test](create-system-under-test.md) with at least one test environment
+  and workload.
 
-**Steps**
+## Open the templates of a system
 
-1. Open the system from **Systems Under Test** (`/systems`) using its **Edit Config** button.
-    You see the system's configuration page.
+Either:
 
-2. Open the **Reporting Templates** tab.
-    You see the templates already defined for this system.
-    ![The Reporting Templates tab in system configuration](../assets/sut-reporting-templates.png)
-    *Figure: the Reporting Templates tab.*
+- open the system from **Systems Under Test** with its **Edit Config** button and choose the
+  **Reporting Templates** tab, then pick the environment and workload at the top of the page; or
+- on a test run's **Reporting** tab, expand the **Reports** card and click the gear button
+  (**Manage Reporting Templates**). This opens the same tab for that run's environment and workload.
 
-3. Create a template and configure how it shapes the report.
-    The template appears in the list and can be used when generating reports.
+![The Reporting Templates tab in system configuration](../assets/sut-reporting-templates.png)
+*Figure: the Reporting Templates tab.*
 
-4. To remove a template, delete it and confirm in the dialog.
-    The template is removed from the list once you confirm.
+The list can be searched by name, description or creator.
 
-**Result**
-The system has one or more reporting templates. When you generate a report for a run, you can apply a template so the output follows the structure you defined — see [Generate a report](../test-runs/generate-report.md).
+## Create a template
+
+1. Click **Create Template**. The **Create Template** dialog opens.
+2. Click **Configure Sections**. The section builder opens; it works the same as the
+    [Generate Report dialog](../test-runs/generate-report.md#generate-a-report): add sections from
+    the list on the left by click or drag, reorder them, expand each to set it up, and use
+    **Preview Section** to check one against a test run. Click **Save Configuration** to return.
+3. Enter a **Template Name** and optionally a **Description**.
+4. Turn on **Set as default template** to mark it as this workload's default. The default is listed
+    first with a star and a **Default** chip when someone generates a report.
+5. Click **Create**.
+
+You can also create a template while generating a report: turn on **Save as template** in the
+Generate Report dialog and give it a name.
+
+## Change, copy or delete templates
+
+Each row has these actions:
+
+| Action | What it does |
+|---|---|
+| **Copy template ID** | Copies the id a pipeline passes to generate a report from this template. |
+| **Set as default** | Makes this the workload's default template. |
+| **Duplicate** | Makes a copy under a new name in the same workload. |
+| **Edit** | Opens the template to change its sections, name, description or default flag. |
+| **Delete** | Deletes the template after you confirm. |
+
+- **Copy to...** copies the selected templates (or all of them, with none selected) to other
+  workloads or environments of the system.
+- Select several templates to delete them together with the bin icon in the selection bar.
+- A report generated from a template can also update it: when you change the sections of a report
+  that started from a template, Perfana asks on **Generate Report** whether to save the changes
+  to the template.
+- Deleting a template keeps the reports made from it; they stay readable and shared. Only
+  regenerating such a report needs the template.
+
+## Section settings
+
+Most sections have a **Section Title** (blank uses the default heading) and a **Text** field for
+the words that go with it. The list of section types is in
+[Generate and share a report](../test-runs/generate-report.md#section-types); the sections with
+settings worth explaining are below.
+
+### Text
+
+Text blocks and section texts accept a subset of Markdown: headings, bold, italic, inline code,
+links and bullet and numbered lists. Use the toolbar if you do not know Markdown; the preview
+beside it shows the result. Use `*` for italic: `_underscores_` are left as they are, because metric
+names are full of them. Turn off **Enable Markdown** on a text block to print text exactly as
+typed. **Alignment** sets left, center, right or justify.
+
+### Test Comparisons
+
+A comparison section needs a baseline. Besides a specific run you can pick one that is resolved
+each time a report is generated, which is what you want in a template:
+
+- **Previous run**: the most recent completed run before this one, in the same system,
+  environment and workload.
+- **Previous SLO-passing run**: the same, limited to runs whose SLOs passed.
+- **Control group**: the runs anomaly detection compared this run against, with their pooled
+  values, so the section matches the Anomaly Detection card.
+
+When there is no such run, the section says why instead of comparing the run with itself.
+Values are printed without units; the unit is shown once in the heading above each table.
 
 ## Events in report graphs
 

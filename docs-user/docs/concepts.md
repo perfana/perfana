@@ -53,8 +53,10 @@ just what each word means.
 
 **Metrics source**
 : An external system Perfana pulls data from: **Grafana** (and through it InfluxDB and
-  Prometheus), **Dynatrace**, **Pyroscope** (profiling), and **Tempo / Jaeger / Elastic**
-  (distributed traces) — plus the raw results from your load-test tool.
+  Prometheus), **Dynatrace**, **Splunk**, **Loki** and **Elasticsearch** (log metrics),
+  **Pyroscope** (profiling), and **Tempo / Jaeger / Elastic** (distributed traces) — plus
+  the raw results from your load-test tool. Metrics and log metrics are all checked by
+  SLOs and compared by ADAPT.
 
 **Profile**
 : A reusable bundle of "what to monitor" — a named set of Grafana dashboards plus SLOs.
