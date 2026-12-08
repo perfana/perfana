@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.141] - 2026-12-08
+
+### Changed
+- **Hovering a legend row in a report chart tints the row.** The row under the pointer takes the same tint as a hovered row in the Graphs card's series table, alongside the existing dimming of the other lines. It works in the series table, the transactions table that keys Response times over time, and the inline legend. Reports generated earlier keep their stored HTML; regenerate one to get it.
+
 ## [0.2.97.140] - 2026-12-07
 
 ### Changed
