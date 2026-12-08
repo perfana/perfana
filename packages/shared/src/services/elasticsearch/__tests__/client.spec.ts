@@ -46,6 +46,10 @@ describe('elasticsearch client', () => {
     }
     expect(validateEsQuery('$entities x:[a TO "b c]"] AND y:z')).toBeNull();
     expect(validateEsQuery('$entities x:[a TO $foo]')).toMatch(/placeholders/);
+    expect(validateEsQuery('$entities x:[a$testRunId TO z]')).toMatch(/start a term/);
+    expect(validateEsQuery('$entities x:/a$testRunId/')).toMatch(/outside a \/regex\//);
+    expect(validateEsQuery('$entities x:[$testRunId TO z]')).toBeNull();
+    expect(validateEsQuery('$entities x:{a TO $testRunId}')).toBeNull();
   });
 
   it('maps aggregations onto Grafana metrics', () => {

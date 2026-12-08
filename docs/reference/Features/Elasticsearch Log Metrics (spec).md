@@ -61,7 +61,11 @@ matchers all accept the empty string.
 A panel's `query` is `$entities` (or `$entities[tag]`) followed by an optional Lucene query. Perfana
 sends `(<mapping filter>) AND (<panel query>)`. `validateEsQuery` is the boundary: quotes, `/regex/`
 literals, parentheses and range brackets must balance, so the panel query cannot close the group it
-sits in, and `$` may appear only as `$testRunId` (substituted as a quoted literal). Unlike LogQL,
+sits in, and `$` may appear only as `$testRunId` (substituted as a quoted literal, so it is refused
+inside a quoted string or a `/regex/`, and inside a range anywhere but the start of a term, where the
+id's own `"`, `/` or `]` would end the token early). The range scan follows Lucene's range lexer: a
+bare term ends only at a literal space, `]` or `}`, and a `"` opens a quoted term only at its start.
+Unlike LogQL,
 Lucene can OR two filters, but each mapping is still queried on its own so a series is attributed to
 the mapping it came from (the Loki naming rules); Explore links do OR them (`mergedFilter`).
 

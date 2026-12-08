@@ -268,7 +268,14 @@ export function validateEsQuery(query: string): string | null {
           for (i++; i < rest.length && rest[i] !== '"'; i++) {if (rest[i] === '\\') {i++;}}
           continue;
         }
-        if (c === '$' && !/^\$testRunId\b/.test(rest.slice(i))) return 'Only $entities (at the start) and $testRunId are placeholders';
+        if (c === '$') {
+          if (!/^\$testRunId\b/.test(rest.slice(i))) return 'Only $entities (at the start) and $testRunId are placeholders';
+          // It becomes a quoted literal, which Lucene reads as one quoted term only at the start of a term;
+          // glued mid-term the id would be bare range text, and a `]` in it would close the range.
+          if (!/[[{ ]/.test(rest[i - 1]!)) return 'Inside a range, $testRunId must start a term';
+          i += '$testRunId'.length - 1;
+          continue;
+        }
         if (c === ']' || c === '}') { closed = true; break; }
       }
       if (!closed) return 'Unbalanced parentheses or brackets';
@@ -280,6 +287,8 @@ export function validateEsQuery(query: string): string | null {
       for (i++; i < rest.length; i++) {
         const c = rest[i]!;
         if (c === '\\') { i++; continue; }
+        // Substituted, the id's own `/` would end the regex early.
+        if (c === '$' && /^\$(entities|testRunId)\b/.test(rest.slice(i))) return 'Use $entities and $testRunId outside a /regex/';
         if (c === '/') { closed = true; break; }
       }
       if (!closed) return 'Unbalanced regex (/.../)';
