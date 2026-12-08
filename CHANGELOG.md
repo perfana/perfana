@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **User guide: reporting rewritten against the UI.** *Generate and share a report* sent readers to a "Report card" with a "Generate Report" button; it now walks the real flow (expand the **Reports** card, **+**), the report builder, report options, the viewer, the share menu, every section type, pipelines and troubleshooting. *Manage reporting templates* lost a false "Reporting integration" prerequisite and gained real create/edit/copy/default steps and section settings.
 - **User guide: *How a test run is analysed* covers Splunk, Loki and Elasticsearch.** Their analysis stages are in the stage table: a whole-run re-read for late-indexed events, the Loki/Elasticsearch pattern and error-line snapshot, the 24-hour rule and that a failing log source does not stop the analysis.
 - **User guide: *Understand ADAPT verdicts* shows the collapsed Anomaly Detection card,** which is what its text describes.
+- **User guide: ADAPT and log metrics.** *Understand ADAPT verdicts* says Splunk, Loki and Elasticsearch log metrics are compared like any other metric, which starter panels can fail a run out of the box, and that other log panels need a **Direction** first. *Concepts* lists the three log sources under metrics sources.
 
 ## [0.2.97.144] - 2026-12-08
 

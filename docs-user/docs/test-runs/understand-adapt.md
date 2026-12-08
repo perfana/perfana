@@ -2,6 +2,8 @@
 
 ADAPT, Perfana's automated regression detection, compares each metric of a test run with a control group of earlier runs of the same system, environment and workload. It then decides whether the run regressed.
 
+Every metric series counts: the load-test results, Grafana and Dynatrace metrics, and the log metrics collected from [Splunk](../integrations/connect-splunk.md), [Loki](../integrations/connect-loki.md) and [Elasticsearch](../integrations/connect-elasticsearch.md), such as error lines or error rate per service. Out of the box, more error lines and a higher error rate on the Loki and Elasticsearch starter panels count as a regression. Other log panels are reported but cannot fail a run until you give them a **Direction**; see [Tune ADAPT per metric](../configuration/tune-adapt.md).
+
 **Before you start**
 
 - Open a test run that has finished and been analysed. See [Read a test run](read-a-run.md).
