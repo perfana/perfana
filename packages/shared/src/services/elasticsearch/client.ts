@@ -237,6 +237,9 @@ export function validateEsQuery(query: string): string | null {
   const head = /^\s*\$entities(?:\[([^\]\s"'`{}$\\|]+)\])?/.exec(query);
   if (!head) return 'An Elasticsearch query must start with $entities (or $entities[tag]): Perfana puts the mapped filter there';
   const rest = query.slice(head[0].length);
+  // expandQuery substitutes every `$testRunId` textually; the scan below skips an escaped character, so an
+  // escaped `\$testRunId` would pass here yet still become `\"<id>"`, shifting the quote pairing.
+  if (rest.includes('\\$')) return 'Use $testRunId unescaped (no backslash before $)';
   const stack: string[] = [];
   const pairs: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
   for (let i = 0; i < rest.length; i++) {
@@ -271,12 +274,18 @@ export function validateEsQuery(query: string): string | null {
       if (!closed) return 'Unbalanced parentheses or brackets';
       continue;
     }
-    // A regex literal starts a term: after whitespace, `(`, `:` or at the very start.
-    if (ch === '/' && (i === 0 || /[\s(:]/.test(rest[i - 1]!))) {
+    // A regex: `/` is never part of a Lucene term, so any unescaped `/` here starts one. Lucene's REGEXPTERM
+    // honours only `\/` and takes the longest match, so a `\\` would let it run past the `/` this scan stops
+    // at; with every backslash followed by `/`, skipping the `\/` pair reads it exactly as Lucene does.
+    if (ch === '/') {
       let closed = false;
       for (i++; i < rest.length; i++) {
         const c = rest[i]!;
-        if (c === '\\') { i++; continue; }
+        if (c === '\\') {
+          if (rest[i + 1] !== '/') return 'Inside a /regex/, a backslash may only escape /';
+          i++;
+          continue;
+        }
         // Substituted, the id's own `/` would end the regex early.
         if (c === '$' && /^\$(entities|testRunId)\b/.test(rest.slice(i))) return 'Use $entities and $testRunId outside a /regex/';
         if (c === '/') { closed = true; break; }

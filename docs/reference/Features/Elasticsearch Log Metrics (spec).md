@@ -65,7 +65,10 @@ sits in, and `$` may appear only as `$testRunId` (substituted as a quoted litera
 inside a quoted string, a `/regex/` or a range, where the id's own `"`, `/`, `]` or `\` would end or
 stretch the token). A range may not contain a `"`: without quotes Lucene's range is exactly the text up
 to the first `]` or `}`, which the validator reads, while quoted range terms follow longest-match lexer
-rules (`\"` continues one, a mid-term `"` is plain text) that a validator cannot mirror safely.
+rules (`\"` continues one, a mid-term `"` is plain text) that a validator cannot mirror safely. The
+same reasoning governs `/regex/`: `/` is never part of a Lucene term, so every unescaped `/` opens one,
+and inside it a backslash may only escape `/` (`REGEXPTERM` honours `\/` alone, longest match). A
+backslash directly before `$` is refused too, because the substitution is textual.
 Unlike LogQL,
 Lucene can OR two filters, but each mapping is still queried on its own so a series is attributed to
 the mapping it came from (the Loki naming rules); Explore links do OR them (`mergedFilter`).
