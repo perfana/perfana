@@ -85,6 +85,7 @@ The icon at the end of the menu item, or Ctrl/Cmd-click, opens it in a new tab.
 Such a link has the form `/test-runs/<id>?card=graphs&dashboard=…&panel=…&metric=…`. A link without a series adds the first 50 series of the panel or dashboard.
 
 **Related**
+
 - [Trends](trends.md)
 - [Compare test runs](compare-runs.md)
 - [Mark a chart](chart-markers.md)

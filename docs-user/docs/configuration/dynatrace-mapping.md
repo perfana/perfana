@@ -8,6 +8,7 @@ Once a [Dynatrace connection](../integrations/connect-dynatrace.md) exists, tell
 Collected metrics are treated like any other: ADAPT can compare them, SLOs can be set on them, and they can be drawn in Graphs, Compare and Trends.
 
 **Before you start**
+
 - Be an **organization admin**. Adding, changing and copying entities and queries needs the `integration:dynatrace:update` permission on the Dynatrace connection. Organization members can see the configuration, but **Add Entity**, **Add Query**, **Import Dashboard** and **Copy to...** are disabled for them, and hovering the button says why.
 - Open the system's configuration (**Systems Under Test** > **Edit Config**), choose the **Environment** and **Workload**, and open the **Dynatrace** tab. The tab appears once a Dynatrace connection exists.
 
@@ -85,6 +86,7 @@ Copying to a system of another organization is refused.
 During the test, Perfana collects every minute. Each round also asks again for the previous two minutes, because Dynatrace publishes some hosts' data late. After the test ends, it collects the whole run once more. A connection whose queries fail, for example because of an expired token, is retried at the next analysis rather than marked done.
 
 **Related**
+
 - [Connect Dynatrace](../integrations/connect-dynatrace.md)
 - [Investigate root cause](../test-runs/root-cause-analysis.md)
 - [Define SLOs](define-slos.md)

@@ -76,6 +76,7 @@ A transaction with fewer than 50 successful requests is rated **Too few**: its s
 The default *T* is 500 ms. Change it for the workload with **Set Apdex Threshold**, or for one transaction with **Configure Apdex** in its row menu.
 
 **Related**
+
 - [Read a test run](read-a-run.md)
 - [Set the analysis window](analysis-window.md)
 - [SLO types](../configuration/slo-types.md)

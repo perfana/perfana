@@ -70,6 +70,7 @@ Rolling back the services without the database is only safe within the same vers
 To see whether a long-running installation has every constraint and column a fresh one has, compare it with a database freshly migrated to the same version. The repository's `npm run check:schema-constraints` script does this read-only and prints the `ALTER TABLE` statement for each difference. Pass the two connection strings in `TARGET_DATABASE_URL` and `REFERENCE_DATABASE_URL`.
 
 **Related**
+
 - [Install Perfana](install.md)
 - [Database](database.md)
 - [Configuration reference](configuration.md)

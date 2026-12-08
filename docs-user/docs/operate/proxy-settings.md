@@ -36,5 +36,6 @@ Saving a proxy changes nothing on its own. Each connection has its own switch, a
 Without a proxy in Perfana, or with **Use proxy** off, the worker's Grafana and Dynatrace calls follow the standard `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` environment variables on the container, if you set them. A proxy configured in Perfana takes priority and has no exception list: every call of an integration with **Use proxy** on goes through it.
 
 **Related**
+
 - [Configuration reference](configuration.md#outbound-proxy)
 - [Reverse proxy, TLS and OpenShift](network.md)
