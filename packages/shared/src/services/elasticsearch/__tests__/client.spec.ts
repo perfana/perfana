@@ -40,6 +40,7 @@ describe('elasticsearch client', () => {
     expect(validateEsQuery('$entities x:[a TO /b] ) OR (*:* /]')).toMatch(/Unbalanced/);
     expect(validateEsQuery('$entities x:[a TO b\\] ) OR (*:* ]')).toMatch(/Unbalanced/);
     expect(validateEsQuery('$entities x:{a TO "b]"} AND y:z')).toBeNull();
+    expect(validateEsQuery('$entities x:[a"b TO c] ) OR (*:* "]')).toMatch(/Unbalanced/);
     expect(validateEsQuery('$entities x:[a TO $foo]')).toMatch(/placeholders/);
   });
 
