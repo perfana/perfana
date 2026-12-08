@@ -41,6 +41,10 @@ describe('elasticsearch client', () => {
     expect(validateEsQuery('$entities x:[a TO b\\] ) OR (*:* ]')).toMatch(/Unbalanced/);
     expect(validateEsQuery('$entities x:{a TO "b]"} AND y:z')).toBeNull();
     expect(validateEsQuery('$entities x:[a"b TO c] ) OR (*:* "]')).toMatch(/Unbalanced/);
+    for (const ws of ['\t', '\n', '\u00a0', '\u3000']) {
+      expect(validateEsQuery(`$entities x:[a${ws}"b TO c] ) OR (*:* "]`)).toMatch(/Unbalanced/);
+    }
+    expect(validateEsQuery('$entities x:[a TO "b c]"] AND y:z')).toBeNull();
     expect(validateEsQuery('$entities x:[a TO $foo]')).toMatch(/placeholders/);
   });
 

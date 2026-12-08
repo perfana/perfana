@@ -262,8 +262,9 @@ export function validateEsQuery(query: string): string | null {
         const c = rest[i]!;
         // No backslash escape here: Lucene's bare range term ends at the first `]` or `}` regardless.
         // A quote opens a quoted term only at the start of a term; mid-term Lucene reads it as plain
-        // text, and that bare term still ends at the first `]` or `}`.
-        if (c === '"' && /[[{\s]/.test(rest[i - 1]!)) {
+        // text, and that bare term still ends at the first `]` or `}`. A bare range term ends only at a
+        // literal space (Lucene's RANGE_GOOP), so a tab, newline or other whitespace stays inside it.
+        if (c === '"' && /[[{ ]/.test(rest[i - 1]!)) {
           for (i++; i < rest.length && rest[i] !== '"'; i++) {if (rest[i] === '\\') {i++;}}
           continue;
         }
