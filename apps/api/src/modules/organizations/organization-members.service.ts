@@ -445,6 +445,22 @@ export class OrganizationMembersService {
   }
 
   /**
+   * Member counts for many organizations in one query. Organizations with no
+   * members are absent from the map.
+   */
+  async countByOrganizationIds(organizationIds: string[]): Promise<Map<string, number>> {
+    if (organizationIds.length === 0) return new Map();
+    const rows: { organization_id: string; count: string }[] = await this.memberRepository
+      .createQueryBuilder('m')
+      .select('m.organization_id', 'organization_id')
+      .addSelect('COUNT(*)', 'count')
+      .where('m.organization_id IN (:...organizationIds)', { organizationIds })
+      .groupBy('m.organization_id')
+      .getRawMany();
+    return new Map(rows.map((r) => [r.organization_id, Number(r.count)]));
+  }
+
+  /**
    * Count members in an organization
    */
   async countMembers(organizationId: string): Promise<number> {

@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.146] - 2026-12-08
+
+### Fixed
+- **Organization and team cards show their real member and team counts.** The Settings organization card always read *0 members, 0 teams* and the team card *0 members*, because neither page passed the counts down. The list endpoints now return `member_count` (one grouped count per list, `OrganizationsService.findAll`, `TeamsService.findAll` / `findByOrganization`), and the organization card's team count comes from the teams the list already returns.
+- **API keys show their creation and expiry dates.** The list and single-key reads returned the camelCase entity (`validUntil`, `createdAt`, `lastUsed`) while the client reads snake_case, so *Create* and *Expires* both showed *N/A*. Every key read and the create response now go through one mapper (`toApiKeyResponse`, `api-keys.controller.ts`).
+- **API key list no longer returns the bcrypt hash of each key.** `GET /api-keys` and `GET /api-keys/:id` serialized the whole entity, including `apiKey`, to any caller with `ApiKeyRead` in the organization. The hash is no longer in any response. The Swagger `ApiKeyDto` now documents the wire field names.
+
 ## [0.2.97.145] - 2026-12-08
 
 ### Fixed
