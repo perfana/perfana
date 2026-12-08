@@ -45,11 +45,11 @@ describe('elasticsearch client', () => {
       expect(validateEsQuery(`$entities x:[a${ws}"b TO c] ) OR (*:* "]`)).toMatch(/Unbalanced/);
     }
     expect(validateEsQuery('$entities x:[a TO "b c]"] AND y:z')).toBeNull();
-    expect(validateEsQuery('$entities x:[a TO $foo]')).toMatch(/placeholders/);
-    expect(validateEsQuery('$entities x:[a$testRunId TO z]')).toMatch(/start a term/);
+    expect(validateEsQuery('$entities x:[a TO $foo]')).toMatch(/outside a range/);
+    expect(validateEsQuery('$entities x:[a$testRunId TO z]')).toMatch(/outside a range/);
+    expect(validateEsQuery('$entities x:["a\\\\" ] AND ( y:" TO z"[w] ) OR (*:* AND x2:["a\\\\" ] ) " TO z"[w]')).toMatch(/backslash/);
     expect(validateEsQuery('$entities x:/a$testRunId/')).toMatch(/outside a \/regex\//);
-    expect(validateEsQuery('$entities x:[$testRunId TO z]')).toBeNull();
-    expect(validateEsQuery('$entities x:{a TO $testRunId}')).toBeNull();
+    expect(validateEsQuery('$entities x:[$testRunId TO z]')).toMatch(/outside a range/);
   });
 
   it('maps aggregations onto Grafana metrics', () => {

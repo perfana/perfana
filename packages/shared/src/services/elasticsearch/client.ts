@@ -265,17 +265,14 @@ export function validateEsQuery(query: string): string | null {
         // text, and that bare term still ends at the first `]` or `}`. A bare range term ends only at a
         // literal space (Lucene's RANGE_GOOP), so a tab, newline or other whitespace stays inside it.
         if (c === '"' && /[[{ ]/.test(rest[i - 1]!)) {
-          for (i++; i < rest.length && rest[i] !== '"'; i++) {if (rest[i] === '\\') {i++;}}
+          // Lucene's RANGE_QUOTED lets `\"` continue the term but does not let `\\` escape a backslash, so with
+          // longest-match a backslash can stretch the term past the quote this scan would stop at. Refuse it.
+          for (i++; i < rest.length && rest[i] !== '"'; i++) {if (rest[i] === '\\') return 'A quoted range term cannot contain a backslash';}
           continue;
         }
-        if (c === '$') {
-          if (!/^\$testRunId\b/.test(rest.slice(i))) return 'Only $entities (at the start) and $testRunId are placeholders';
-          // It becomes a quoted literal, which Lucene reads as one quoted term only at the start of a term;
-          // glued mid-term the id would be bare range text, and a `]` in it would close the range.
-          if (!/[[{ ]/.test(rest[i - 1]!)) return 'Inside a range, $testRunId must start a term';
-          i += '$testRunId'.length - 1;
-          continue;
-        }
+        // The substituted id is free text: mid-term it is bare range text a `]` in it closes, and quoted
+        // a backslash in it stretches the term (above). A run id is no range bound anyway.
+        if (c === '$') return 'Use $testRunId outside a range';
         if (c === ']' || c === '}') { closed = true; break; }
       }
       if (!closed) return 'Unbalanced parentheses or brackets';
