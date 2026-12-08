@@ -253,25 +253,18 @@ export function validateEsQuery(query: string): string | null {
       if (!closed) return 'Unbalanced double quote';
       continue;
     }
-    // A range: Lucene reads everything up to the first `]` or `}` as range text, quoted terms
-    // included, and acts on nothing inside it (no regex, no parentheses). Scan it the same way, or a
-    // `/` in a range would hide a `)` that closes the mapping filter's group early.
+    // A range: Lucene acts on nothing inside it (no regex, no parentheses), so a `/` in a range must not
+    // be read as a regex that hides a `)` closing the mapping filter's group early.
     if (ch === '[' || ch === '{') {
       let closed = false;
       for (i++; i < rest.length; i++) {
         const c = rest[i]!;
-        // No backslash escape here: Lucene's bare range term ends at the first `]` or `}` regardless.
-        // A quote opens a quoted term only at the start of a term; mid-term Lucene reads it as plain
-        // text, and that bare term still ends at the first `]` or `}`. A bare range term ends only at a
-        // literal space (Lucene's RANGE_GOOP), so a tab, newline or other whitespace stays inside it.
-        if (c === '"' && /[[{ ]/.test(rest[i - 1]!)) {
-          // Lucene's RANGE_QUOTED lets `\"` continue the term but does not let `\\` escape a backslash, so with
-          // longest-match a backslash can stretch the term past the quote this scan would stop at. Refuse it.
-          for (i++; i < rest.length && rest[i] !== '"'; i++) {if (rest[i] === '\\') return 'A quoted range term cannot contain a backslash';}
-          continue;
-        }
-        // The substituted id is free text: mid-term it is bare range text a `]` in it closes, and quoted
-        // a backslash in it stretches the term (above). A run id is no range bound anyway.
+        // No quotes: without them Lucene's range is exactly the text up to the first `]` or `}` (no
+        // escapes, no regex, no parentheses), which is what this scan reads. A quoted range term follows
+        // longest-match rules (`\"` continues it, a mid-term `"` is plain text) that a validator cannot
+        // mirror safely, so it is refused rather than modelled.
+        if (c === '"') return 'Quotes are not supported inside a range';
+        // The substituted id is a quoted literal, refused here like any quote. A run id is no range bound anyway.
         if (c === '$') return 'Use $testRunId outside a range';
         if (c === ']' || c === '}') { closed = true; break; }
       }

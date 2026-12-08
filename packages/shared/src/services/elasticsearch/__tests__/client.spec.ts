@@ -39,15 +39,16 @@ describe('elasticsearch client', () => {
     // one must not hide a `)` that would close the mapping filter's group early.
     expect(validateEsQuery('$entities x:[a TO /b] ) OR (*:* /]')).toMatch(/Unbalanced/);
     expect(validateEsQuery('$entities x:[a TO b\\] ) OR (*:* ]')).toMatch(/Unbalanced/);
-    expect(validateEsQuery('$entities x:{a TO "b]"} AND y:z')).toBeNull();
-    expect(validateEsQuery('$entities x:[a"b TO c] ) OR (*:* "]')).toMatch(/Unbalanced/);
+    expect(validateEsQuery('$entities x:{a TO "b]"} AND y:z')).toMatch(/Quotes/);
+    expect(validateEsQuery('$entities x:[a"b TO c] ) OR (*:* "]')).toMatch(/Quotes/);
     for (const ws of ['\t', '\n', '\u00a0', '\u3000']) {
-      expect(validateEsQuery(`$entities x:[a${ws}"b TO c] ) OR (*:* "]`)).toMatch(/Unbalanced/);
+      expect(validateEsQuery(`$entities x:[a${ws}"b TO c] ) OR (*:* "]`)).toMatch(/Quotes/);
     }
-    expect(validateEsQuery('$entities x:[a TO "b c]"] AND y:z')).toBeNull();
+    expect(validateEsQuery('$entities x:[a TO "b c]"] AND y:z')).toMatch(/Quotes/);
+    expect(validateEsQuery('$entities @timestamp:[2024-01-01 TO now] AND y:z')).toBeNull();
     expect(validateEsQuery('$entities x:[a TO $foo]')).toMatch(/outside a range/);
     expect(validateEsQuery('$entities x:[a$testRunId TO z]')).toMatch(/outside a range/);
-    expect(validateEsQuery('$entities x:["a\\\\" ] AND ( y:" TO z"[w] ) OR (*:* AND x2:["a\\\\" ] ) " TO z"[w]')).toMatch(/backslash/);
+    expect(validateEsQuery('$entities x:["a\\\\" ] AND ( y:" TO z"[w] ) OR (*:* AND x2:["a\\\\" ] ) " TO z"[w]')).toMatch(/Quotes/);
     expect(validateEsQuery('$entities x:/a$testRunId/')).toMatch(/outside a \/regex\//);
     expect(validateEsQuery('$entities x:[$testRunId TO z]')).toMatch(/outside a range/);
   });
