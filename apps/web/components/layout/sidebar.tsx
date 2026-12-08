@@ -281,39 +281,6 @@ export function Sidebar() {
 
       </Box>
 
-      {/* Link to the user documentation: an external site, so it opens in its own tab */}
-      <Box sx={{ px: 1, pb: 1 }}>
-        <ListItemButton
-          component="a"
-          href="https://docs.perfana.io/"
-          target="_blank"
-          rel="noopener noreferrer"
-          sx={{
-            minHeight: 48,
-            justifyContent: isOpen ? 'initial' : 'center',
-            px: 2.5,
-            borderRadius: 1,
-          }}
-        >
-          <ListItemIcon
-            sx={{
-              minWidth: 0,
-              mr: isOpen ? 2 : 'auto',
-              justifyContent: 'center',
-            }}
-          >
-            <MenuBook />
-          </ListItemIcon>
-          <ListItemText
-            primary="Documentation"
-            sx={{
-              opacity: isOpen ? 1 : 0,
-              '& .MuiListItemText-primary': { fontSize: '0.875rem' },
-            }}
-          />
-        </ListItemButton>
-      </Box>
-
       {/* Theme Toggle */}
       <Box sx={{ px: isOpen ? 2 : 0, py: 1 }}>
         <Divider sx={{ mb: 1 }} />
@@ -402,6 +369,39 @@ export function Sidebar() {
             </Tooltip>
           </Box>
         )}
+      </Box>
+
+      {/* Link to the user documentation: an external site, so it opens in its own tab */}
+      <Box sx={{ px: 1, pb: 1 }}>
+        <ListItemButton
+          component="a"
+          href="https://docs.perfana.io/"
+          target="_blank"
+          rel="noopener noreferrer"
+          sx={{
+            minHeight: 48,
+            justifyContent: isOpen ? 'initial' : 'center',
+            px: 2.5,
+            borderRadius: 1,
+          }}
+        >
+          <ListItemIcon
+            sx={{
+              minWidth: 0,
+              mr: isOpen ? 2 : 'auto',
+              justifyContent: 'center',
+            }}
+          >
+            <MenuBook />
+          </ListItemIcon>
+          <ListItemText
+            primary="Documentation"
+            sx={{
+              opacity: isOpen ? 1 : 0,
+              '& .MuiListItemText-primary': { fontSize: '0.875rem' },
+            }}
+          />
+        </ListItemButton>
       </Box>
 
       {/* Footer */}
