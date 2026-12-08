@@ -13,7 +13,9 @@ import {
   DialogContent,
   DialogContentText,
   DialogActions,
+  MenuItem,
 } from '@mui/material';
+import { REPORT_LANGUAGES, REPORT_LANGUAGE_LABELS, type ReportLanguage } from '@perfana/shared/types';
 import { Save, Delete } from '@mui/icons-material';
 import { Organization } from '@/lib/api/organizations';
 import {
@@ -32,6 +34,7 @@ export function OrganizationSettingsTab({
 }: OrganizationSettingsTabProps) {
   const [name, setName] = useState(organization.name);
   const [description, setDescription] = useState(organization.description || '');
+  const [reportLanguage, setReportLanguage] = useState<ReportLanguage>(organization.report_language ?? 'en');
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -43,6 +46,7 @@ export function OrganizationSettingsTab({
   useEffect(() => {
     setName(organization.name);
     setDescription(organization.description || '');
+    setReportLanguage(organization.report_language ?? 'en');
   }, [organization]);
 
   const handleSave = async () => {
@@ -60,6 +64,7 @@ export function OrganizationSettingsTab({
         dto: {
           name: name.trim(),
           description: description.trim() || undefined,
+          report_language: reportLanguage,
         },
       });
       setSuccess('Organization updated successfully');
@@ -89,7 +94,8 @@ export function OrganizationSettingsTab({
 
   const hasChanges =
     name !== organization.name ||
-    description !== (organization.description || '');
+    description !== (organization.description || '') ||
+    reportLanguage !== (organization.report_language ?? 'en');
 
   return (
     <Box>
@@ -131,6 +137,20 @@ export function OrganizationSettingsTab({
           multiline
           rows={3}
         />
+        <TextField
+          select
+          label="Default report language"
+          value={reportLanguage}
+          onChange={(e) => setReportLanguage(e.target.value as ReportLanguage)}
+          helperText="Language of generated reports. Can be overridden per report."
+          fullWidth
+        >
+          {REPORT_LANGUAGES.map((lang) => (
+            <MenuItem key={lang} value={lang}>
+              {REPORT_LANGUAGE_LABELS[lang]}
+            </MenuItem>
+          ))}
+        </TextField>
         <Box>
           <Button
             variant="contained"

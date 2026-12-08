@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { ReportUtilsService } from '../services/report-utils.service';
 import { CHART_INK, CHART_SIZE, HOVER_SERIES_SLOTS, chartColor } from './chart-tokens';
 import { ChartSvgService, NO_WINDOW, ChartSeries } from './chart-svg.service';
+import { withReportLanguage } from './i18n';
 
 /**
  * The report's server-rendered SVG chart, tested directly.
@@ -830,5 +831,19 @@ describe('ChartSvgService', () => {
     it('draws none when no events are passed', () => {
       expect(lines(render([series()]))).toBe(0);
     });
+  });
+
+  it('words the empty state in Dutch inside a Dutch render', () => {
+    const html = withReportLanguage('nl', () => render([]));
+    expect(html).toContain('Geen datapunten beschikbaar.');
+    expect(html).not.toContain('No data points available.');
+  });
+
+  it('words the multi-series caption in Dutch inside a Dutch render', () => {
+    const html = withReportLanguage('nl', () =>
+      render([series({ metricName: 'a', dataPoints: points([1, 2]) }), series({ metricName: 'b', dataPoints: points([3, 4]) })]));
+    expect(html).toContain('2 reeksen');
+    expect(html).toContain('4 datapunten');
+    expect(html).not.toMatch(/\b2 series\b/);
   });
 });

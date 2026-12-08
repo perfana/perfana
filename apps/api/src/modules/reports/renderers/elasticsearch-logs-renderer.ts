@@ -18,6 +18,7 @@ import {
   warningState,
   type PillKind,
 } from './report-style';
+import { t } from './i18n';
 
 type Summary = Awaited<ReturnType<ElasticsearchService['reportSummary']>>;
 type Configured = Extract<Summary, { configured: true }>;
@@ -104,20 +105,20 @@ export class ElasticsearchLogsRenderer {
   constructor(private readonly es: ElasticsearchService) {}
 
   async renderElasticsearchLogsSection(section: ReportSectionConfig, testRun: TestRun | null, userId = '', roles: string[] = []): Promise<string> {
-    const title = section.title || 'Elasticsearch Logs';
+    const title = section.title || t('Elasticsearch Logs');
     const text = getSectionText(section);
     const s = esSettings(section.config);
-    if (!testRun) return this.wrap(title, text, [], emptyState('No test run data available for the Elasticsearch logs.'));
+    if (!testRun) return this.wrap(title, text, [], emptyState(t('No test run data available for the Elasticsearch logs.')));
 
     let summary: Summary;
     try {
       summary = await this.es.reportSummary(testRun.testRunId, userId, roles);
     } catch (error) {
       this.logger.warn(`Elasticsearch logs section failed for ${testRun.testRunId}`, error);
-      return this.wrap(title, text, [], warningState('Elasticsearch log data could not be loaded.'));
+      return this.wrap(title, text, [], warningState(t('Elasticsearch log data could not be loaded.')));
     }
     if (!summary.configured) {
-      return this.wrap(title, text, [], emptyState('No Elasticsearch panels are configured for this workload.'));
+      return this.wrap(title, text, [], emptyState(t('No Elasticsearch panels are configured for this workload.')));
     }
     return this.wrap(title, text, this.baselineChips(summary), renderBody(summary, s));
   }
@@ -125,10 +126,10 @@ export class ElasticsearchLogsRenderer {
   private baselineChips(summary: Configured): string[] {
     const n = summary.baseline.testRunIds.length;
     const label =
-      summary.baseline.kind === 'control-group' ? `vs control group (${n} run${n === 1 ? '' : 's'})`
-        : summary.baseline.kind === 'previous-runs' ? `vs ${n} previous run${n === 1 ? '' : 's'}`
-          : summary.baseline.kind === 'run' ? 'vs 1 baseline run'
-            : 'no baseline';
+      summary.baseline.kind === 'control-group' ? t(n === 1 ? 'vs control group ({count} run)' : 'vs control group ({count} runs)', { count: n })
+        : summary.baseline.kind === 'previous-runs' ? t(n === 1 ? 'vs {count} previous run' : 'vs {count} previous runs', { count: n })
+          : summary.baseline.kind === 'run' ? t('vs 1 baseline run')
+            : t('no baseline');
     return [chip(label, 'neutral')];
   }
 
@@ -163,7 +164,7 @@ export function renderBody(summary: Configured, s: ReturnType<typeof esSettings>
   }
 
   if (summary.levelLabelMissing) {
-    parts.push(warningState(`No log line of this run carries the level field "${summary.connection?.levelField ?? ''}", so there is no error rate. Check the Elasticsearch connection's level field (Test connection detects it) and re-analyse the run.`));
+    parts.push(warningState(t('No log line of this run carries the level field "{field}", so there is no error rate. Check the Elasticsearch connection\'s level field (Test connection detects it) and re-analyse the run.', { field: summary.connection?.levelField ?? '' })));
   }
 
   const trend = rate ? errorRateTrend(rate.pct, rate.baseline?.errorRatePct) : null;
@@ -171,10 +172,10 @@ export function renderBody(summary: Configured, s: ReturnType<typeof esSettings>
     ? sumNullable(services.map((x) => x.newPatterns))
     : summary.newPatterns;
   const tiles = [
-    statCard('Error rate', pct(rate?.pct), trend ? `${pill(TREND_PILL[trend][0], TREND_PILL[trend][1])} <span style="color:${REPORT_COLORS.mutedInk}; font-size:12px;">baseline ${pct(rate?.baseline?.errorRatePct)}</span>` : ''),
-    statCard('Log lines', formatInt(rate?.lines ?? (services.length ? services.reduce((a, x) => a + x.totalLines, 0) : null))),
-    statCard('Error lines', formatInt(rate?.errors ?? null)),
-    statCard('New patterns', newPatterns === null ? '—' : formatInt(newPatterns)),
+    statCard(t('Error rate'), pct(rate?.pct), trend ? `${pill(t(TREND_PILL[trend][0]), TREND_PILL[trend][1])} <span style="color:${REPORT_COLORS.mutedInk}; font-size:12px;">${t('baseline {rate}', { rate: pct(rate?.baseline?.errorRatePct) })}</span>` : ''),
+    statCard(t('Log lines'), formatInt(rate?.lines ?? (services.length ? services.reduce((a, x) => a + x.totalLines, 0) : null))),
+    statCard(t('Error lines'), formatInt(rate?.errors ?? null)),
+    statCard(t('New patterns'), newPatterns === null ? '—' : formatInt(newPatterns)),
   ];
   parts.push(`<div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; margin:8px 0 20px;">${tiles.join('')}</div>`);
 
@@ -182,7 +183,7 @@ export function renderBody(summary: Configured, s: ReturnType<typeof esSettings>
   if (s.patterns) parts.push(patternsTable(summary, s, only));
   if (s.samples) parts.push(samplesTable(summary, s, only));
   if (s.panels) parts.push(panelsTable(summary, s.maxRows));
-  if (summary.exploreUrl) parts.push(`<p style="margin-top:12px; font-size:12px;">${link(summary.exploreUrl, 'Open all mapped documents of this run in Grafana Explore')}</p>`);
+  if (summary.exploreUrl) parts.push(`<p style="margin-top:12px; font-size:12px;">${link(summary.exploreUrl, t('Open all mapped documents of this run in Grafana Explore'))}</p>`);
   return parts.join('');
 }
 
@@ -202,13 +203,13 @@ function table(head: string, rows: string[], caption: string): string {
 }
 
 function applicationsTable(rows: Configured['services'], total: number, label: string, noLevel: boolean): string {
-  const head = `<th style="${TH_TEXT}">Application (${escapeHtml(label)})</th><th style="${TH_NUM}">Lines</th><th style="${TH_NUM}">Errors</th><th style="${TH_NUM}">Warnings</th><th style="${TH_NUM}">Error rate</th><th style="${TH_NUM}">Baseline</th><th style="${TH_TEXT}">Status</th>`;
+  const head = `<th style="${TH_TEXT}">${escapeHtml(t('Application ({label})', { label }))}</th><th style="${TH_NUM}">${t('Lines')}</th><th style="${TH_NUM}">${t('Errors')}</th><th style="${TH_NUM}">${t('Warnings')}</th><th style="${TH_NUM}">${t('Error rate')}</th><th style="${TH_NUM}">${t('Baseline')}</th><th style="${TH_TEXT}">${t('Status')}</th>`;
   const body = rows.map((x) => {
-    const t = noLevel ? null : errorRateTrend(x.errorRatePct, x.baseline?.errorRatePct);
+    const trend = noLevel ? null : errorRateTrend(x.errorRatePct, x.baseline?.errorRatePct);
     const status = [
-      x.isNew ? pill('New', 'warn') : '',
-      t === 'worse' ? pill('Higher', 'bad') : t === 'better' ? pill('Lower', 'good') : '',
-      x.newPatterns ? chip(`${formatInt(x.newPatterns)} new pattern${x.newPatterns === 1 ? '' : 's'}`, 'warn') : '',
+      x.isNew ? pill(t('New'), 'warn') : '',
+      trend === 'worse' ? pill(t('Higher'), 'bad') : trend === 'better' ? pill(t('Lower'), 'good') : '',
+      x.newPatterns ? chip(t(x.newPatterns === 1 ? '{count} new pattern' : '{count} new patterns', { count: formatInt(x.newPatterns) }), 'warn') : '',
     ].filter(Boolean).join(' ');
     return `<tr>
       <td style="${TD} font-weight:600;">${link(x.exploreUrl, x.service) || escapeHtml(x.service)}</td>
@@ -220,7 +221,7 @@ function applicationsTable(rows: Configured['services'], total: number, label: s
       <td style="${TD}">${status}</td>
     </tr>`;
   });
-  const caption = total > rows.length ? `Applications (top ${rows.length} of ${total} by errors)` : 'Applications';
+  const caption = total > rows.length ? t('Applications (top {shown} of {total} by errors)', { shown: rows.length, total }) : t('Applications');
   return table(head, body, caption);
 }
 
@@ -233,22 +234,24 @@ function patternsTable(summary: Configured, s: ReturnType<typeof esSettings>, on
     .filter((p) => wanted(p.level))
     .filter((p) => !s.onlyNew || p.isNew === true)
     .sort((a, b) => b.count - a.count);
-  const caption = `${s.onlyNew ? 'New log patterns' : 'Top log patterns'}${s.levels === 'all' ? '' : s.levels === 'error' ? ' (errors)' : ' (errors and warnings)'}`;
+  const caption = t(s.onlyNew
+    ? (s.levels === 'all' ? 'New log patterns' : s.levels === 'error' ? 'New log patterns (errors)' : 'New log patterns (errors and warnings)')
+    : (s.levels === 'all' ? 'Top log patterns' : s.levels === 'error' ? 'Top log patterns (errors)' : 'Top log patterns (errors and warnings)'));
   if (all.length === 0) {
-    const why = summary.patterns.length === 0 ? 'No pattern snapshot for this run.' : 'No pattern matches these settings.';
+    const why = t(summary.patterns.length === 0 ? 'No pattern snapshot for this run.' : 'No pattern matches these settings.');
     return `<h3 style="margin:24px 0 8px; font-size:14px; color:${REPORT_COLORS.ink};">${escapeHtml(caption)}</h3>${emptyState(why)}`;
   }
   const rows = all.slice(0, s.maxRows);
-  const head = `<th style="${TH_TEXT}">Pattern</th><th style="${TH_TEXT}">Level</th>${only ? `<th style="${TH_TEXT}">Application</th>` : ''}<th style="${TH_NUM}">Count</th><th style="${TH_TEXT}">vs baseline</th><th style="${TH_TEXT}"></th>`;
+  const head = `<th style="${TH_TEXT}">${t('Pattern')}</th><th style="${TH_TEXT}">${t('Level')}</th>${only ? `<th style="${TH_TEXT}">${t('Application')}</th>` : ''}<th style="${TH_NUM}">${t('Count')}</th><th style="${TH_TEXT}">${t('vs baseline')}</th><th style="${TH_TEXT}"></th>`;
   const body = rows.map((p) => `<tr>
       <td style="${TD}"><code style="${CODE}">${escapeHtml(clip(p.pattern, PATTERN_CHARS))}</code></td>
       <td style="${TD}">${p.level ? pill(p.level, levelKind(p.level)) : '—'}</td>
       ${only ? `<td style="${TD}">${escapeHtml(p.service ?? '')}</td>` : ''}
       <td style="${TD_NUM}">${formatInt(p.count)}</td>
-      <td style="${TD}">${p.isNew === true ? pill('New', 'warn') : p.isNew === false ? 'seen before' : '—'}</td>
-      <td style="${TD}">${link(p.exploreUrl, 'Explore')}</td>
+      <td style="${TD}">${p.isNew === true ? pill(t('New'), 'warn') : p.isNew === false ? t('seen before') : '—'}</td>
+      <td style="${TD}">${link(p.exploreUrl, t('Explore'))}</td>
     </tr>`);
-  return table(head, body, all.length > rows.length ? `${caption}, top ${rows.length} of ${all.length}` : caption);
+  return table(head, body, all.length > rows.length ? t('{caption}, top {shown} of {total}', { caption, shown: rows.length, total: all.length }) : caption);
 }
 
 function samplesTable(summary: Configured, s: ReturnType<typeof esSettings>, only: Set<string> | null): string {
@@ -258,12 +261,12 @@ function samplesTable(summary: Configured, s: ReturnType<typeof esSettings>, onl
     .filter((l) => (only ? l.service !== null && only.has(l.service) : l.service === null))
     .filter((l) => l.level === 'error' || (s.levels !== 'error' && l.level === 'warn') || s.levels === 'all')
     .slice(0, s.maxRows);
-  const caption = s.levels === 'error' ? 'Latest error lines' : s.levels === 'warn' ? 'Latest error and warning lines' : 'Latest sampled lines';
+  const caption = t(s.levels === 'error' ? 'Latest error lines' : s.levels === 'warn' ? 'Latest error and warning lines' : 'Latest sampled lines');
   if (lines.length === 0) {
-    const why = summary.samples.length === 0 ? 'No log lines were sampled for this run.' : 'No sampled line matches these settings.';
+    const why = t(summary.samples.length === 0 ? 'No log lines were sampled for this run.' : 'No sampled line matches these settings.');
     return `<h3 style="margin:24px 0 8px; font-size:14px; color:${REPORT_COLORS.ink};">${caption}</h3>${emptyState(why)}`;
   }
-  const head = `<th style="${TH_TEXT}">Time (UTC)</th><th style="${TH_TEXT}">Level</th><th style="${TH_TEXT}">Application</th><th style="${TH_TEXT}">Line</th>`;
+  const head = `<th style="${TH_TEXT}">${t('Time (UTC)')}</th><th style="${TH_TEXT}">${t('Level')}</th><th style="${TH_TEXT}">${t('Application')}</th><th style="${TH_TEXT}">${t('Line')}</th>`;
   const body = lines.map((l) => `<tr>
       <td style="${TD} white-space:nowrap;">${escapeHtml(l.time.replace('T', ' ').replace(/\.\d+Z$|Z$/, ''))}</td>
       <td style="${TD}">${l.level ? pill(l.level, levelKind(l.level)) : '—'}</td>
@@ -280,7 +283,7 @@ function panelsTable(summary: Configured, maxRows: number): string {
   for (const p of summary.panels.slice(0, maxRows)) {
     const series = p.series.slice(0, SERIES_PER_PANEL);
     if (series.length === 0) {
-      rows.push(`<tr><td style="${TD} font-weight:600;">${link(p.link, p.title) || escapeHtml(p.title)}</td><td style="${TD}" colspan="4">no data</td></tr>`);
+      rows.push(`<tr><td style="${TD} font-weight:600;">${link(p.link, p.title) || escapeHtml(p.title)}</td><td style="${TD}" colspan="4">${t('no data')}</td></tr>`);
       continue;
     }
     series.forEach((x, i) => rows.push(`<tr>
@@ -292,6 +295,6 @@ function panelsTable(summary: Configured, maxRows: number): string {
     </tr>`));
   }
   if (rows.length === 0) return '';
-  const head = `<th style="${TH_TEXT}">Panel</th><th style="${TH_TEXT}">Series</th><th style="${TH_NUM}">Total</th><th style="${TH_NUM}">Mean</th><th style="${TH_NUM}">Peak</th>`;
-  return table(head, rows, `Elasticsearch panels (whole run, top ${SERIES_PER_PANEL} series each)`);
+  const head = `<th style="${TH_TEXT}">${t('Panel')}</th><th style="${TH_TEXT}">${t('Series')}</th><th style="${TH_NUM}">${t('Total')}</th><th style="${TH_NUM}">${t('Mean')}</th><th style="${TH_NUM}">${t('Peak')}</th>`;
+  return table(head, rows, t('Elasticsearch panels (whole run, top {count} series each)', { count: SERIES_PER_PANEL }));
 }

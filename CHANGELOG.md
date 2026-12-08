@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.144] - 2026-12-08
+
+### Added
+- **Reports in Dutch.** A report can be generated in English or Dutch (Nederlands). An organization sets its **Default report language** on its Settings tab, and the generate dialog's **Report language** field overrides it per report (its section previews follow the choice). Pipelines pass `"language": "en" | "nl"` to `POST /api/reports/generate`, `/generate/ad-hoc` and `/preview-section`; without it the organization's default applies, and a retry keeps the language the report was generated in. Everything Perfana writes is translated: headings, table headers, status pills, empty states, captions, the cover, the footer, the table filter and dates. What users and systems wrote stays as it is (template titles and text, metric, transaction and dashboard names, comments), numbers keep the English format, and section anchors stay English so prose links work in either language. Migration 1851 adds `organizations.report_language` (default `en`) and `generated_reports.language` (NULL = the organization's default). Renderers call `t('English text')` (`apps/api/src/modules/reports/renderers/i18n/`), with the Dutch in `i18n/nl/*.ts`; a string without an entry falls back to English.
+
 ## [0.2.97.143] - 2026-12-08
 
 ### Added

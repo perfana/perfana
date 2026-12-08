@@ -23,9 +23,12 @@ import {
   Chip,
   Collapse,
   TextField,
+  MenuItem,
   useMediaQuery,
   Tooltip,
 } from '@mui/material';
+import { REPORT_LANGUAGES, REPORT_LANGUAGE_LABELS, type ReportLanguage } from '@perfana/shared/types';
+import { ReportLanguageContext } from './preview/report-language-context';
 import {
   DndContext,
   DragOverlay,
@@ -250,6 +253,9 @@ export function GenerateReportDialog({
   const [pendingExit, setPendingExit] = useState<TemplateChangesExit | null>(null);
   const [savingTemplateChanges, setSavingTemplateChanges] = useState(false);
   const [templateSaveError, setTemplateSaveError] = useState<string | null>(null);
+  // '' = the organization's default report language, resolved by the API at generation time.
+  // Reset on every open below, so one report's pick never silently carries over to the next.
+  const [reportLanguage, setReportLanguage] = useState<ReportLanguage | ''>('');
   // Reset while rendering, not in an effect: this dialog stays mounted while closed on the test-run
   // page, and one commit with the old value mounts the last report's whole builder, with every
   // card's form firing its fetches, only for the starting point to replace it.
@@ -260,6 +266,7 @@ export function GenerateReportDialog({
     if (open) {
       setPendingExit(null);
       setTemplateSaveError(null);
+      setReportLanguage('');
     }
   }
 
@@ -647,6 +654,7 @@ export function GenerateReportDialog({
         styling: {},
         save_as_template: saveAsTemplate,
         template_name: saveAsTemplate ? templateName.trim() : undefined,
+        language: reportLanguage || undefined,
       });
 
       // Report generation started - parent component will handle polling
@@ -715,6 +723,8 @@ export function GenerateReportDialog({
 
   return (
     <ReportVariablesProvider testRunId={testRunId} enabled={open}>
+    {/* Template mode has no language field, so its previews keep the organization default. */}
+    <ReportLanguageContext.Provider value={isTemplateBuilder ? undefined : reportLanguage || undefined}>
     <Dialog
       open={open}
       onClose={handleDialogClose}
@@ -807,6 +817,21 @@ export function GenerateReportDialog({
               section list that is the actual work surface. */}
           {!isTemplateBuilder && (
             <Box sx={{ mx: 3, mt: 1.5, display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: 2 }}>
+              <TextField
+                select
+                size="small"
+                label="Report language"
+                value={reportLanguage}
+                onChange={(e) => setReportLanguage(e.target.value as ReportLanguage | '')}
+                sx={{ minWidth: 200 }}
+              >
+                <MenuItem value="">Organization default</MenuItem>
+                {REPORT_LANGUAGES.map((lang) => (
+                  <MenuItem key={lang} value={lang}>
+                    {REPORT_LANGUAGE_LABELS[lang]}
+                  </MenuItem>
+                ))}
+              </TextField>
               <FormControlLabel
                 sx={{ mr: 0, flexShrink: 0, height: 40 }}
                 control={
@@ -1192,6 +1217,7 @@ export function GenerateReportDialog({
         setTemplateSaveError(null);
       }}
     />
+    </ReportLanguageContext.Provider>
     </ReportVariablesProvider>
   );
 }

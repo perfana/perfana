@@ -10,6 +10,7 @@ import {
   TrendsPresetSeries,
 } from '../services/report-data-fetcher.service';
 import { CHANGE_POINT_WINDOW } from '../services/trend-window';
+import { t, reportLocale } from './i18n';
 import {
   sectionHeader,
   sectionText,
@@ -74,7 +75,7 @@ export class GraphsRenderer {
     roles: string[] = [],
   ): Promise<string> {
     const config = section.config || {};
-    const title = section.title || 'Custom Graphs';
+    const title = section.title || t('Custom Graphs');
     const text = getSectionText(section);
     // The whole run is charted and the analysis time range is shaded on top of
     // it, the way the Graphs card does it. Trimming the data here would leave
@@ -89,7 +90,7 @@ export class GraphsRenderer {
     const showLegend = config.showLegends !== false;
 
     if (!testRun) {
-      return this.renderNoDataSection(title, text, 'No test run data available for graph rendering.');
+      return this.renderNoDataSection(title, text, t('No test run data available for graph rendering.'));
     }
 
     // Off by default: the whole run with the excluded bands dimmed is the view
@@ -139,12 +140,12 @@ export class GraphsRenderer {
       const graphCharts = await this.renderPresetCharts(presets, testRun, excludeRampUp, chartWidth, chartHeight, window, showLegend, userId, roles, await loadEventStyle());
       const trendCharts = await this.renderTrendPresetCharts(trends.presets, presets.length, testRun, chartWidth, chartHeight, showLegend, userId, roles);
       if (graphCharts.seriesCount + trendCharts.seriesCount === 0) {
-        return this.renderNoDataSection(title, text, 'No metrics data found for the selected presets.');
+        return this.renderNoDataSection(title, text, t('No metrics data found for the selected presets.'));
       }
       const count = presets.length + trends.presets.length;
       return `
         <section class="graphs-section">
-          ${sectionHeader(title, { kicker: `${formatInt(count)} preset${count !== 1 ? 's' : ''}` })}
+          ${sectionHeader(title, { kicker: count === 1 ? t('{count} preset', { count: formatInt(count) }) : t('{count} presets', { count: formatInt(count) }) })}
 
           ${sectionText(text)}
 
@@ -182,12 +183,12 @@ export class GraphsRenderer {
 
     if (timeSeriesData.length === 0 && trends.presets.length === 0) {
       if (includeAggregated) {
-        return this.renderNoDataSection(title, text, 'No aggregated performance-test data found for this test run.');
+        return this.renderNoDataSection(title, text, t('No aggregated performance-test data found for this test run.'));
       }
       if (panels.length === 0) {
-        return this.renderNoDataSection(title, text, 'No metric panels configured or discovered for this test run.');
+        return this.renderNoDataSection(title, text, t('No metric panels configured or discovered for this test run.'));
       }
-      return this.renderNoDataSection(title, text, 'No metrics data found for the selected panels.');
+      return this.renderNoDataSection(title, text, t('No metrics data found for the selected panels.'));
     }
 
     const hostLabels = await this.dataFetcher.getDynatraceHostLabels(testRun);
@@ -199,12 +200,21 @@ export class GraphsRenderer {
     // Trends presets that no longer exist are named beside the listed panels rather than
     // replacing them: on this path the panels are the section's primary content.
     const missingTrends = trendsPresetIds.length > 0 && trends.foundIds.length === 0
-      ? warningState(`The ${trendsPresetIds.length === 1 ? 'trends preset' : `${trendsPresetIds.length} trends presets`} this section selects no longer exist. Re-select presets in the section configuration.`)
+      ? warningState(trendsPresetIds.length === 1
+        ? t('The trends preset this section selects no longer exists. Re-select presets in the section configuration.')
+        : t('The {count} trends presets this section selects no longer exist. Re-select presets in the section configuration.', { count: trendsPresetIds.length }))
       : '';
     const kicker = [
       timeSeriesData.length > 0 || trends.presets.length === 0
-        ? `${formatInt(timeSeriesData.length)} panel${timeSeriesData.length !== 1 ? 's' : ''}` : '',
-      trends.presets.length > 0 ? `${formatInt(trends.presets.length)} trend preset${trends.presets.length !== 1 ? 's' : ''}` : '',
+        ? (timeSeriesData.length === 1
+          ? t('{count} panel', { count: formatInt(timeSeriesData.length) })
+          : t('{count} panels', { count: formatInt(timeSeriesData.length) }))
+        : '',
+      trends.presets.length > 0
+        ? (trends.presets.length === 1
+          ? t('{count} trend preset', { count: formatInt(trends.presets.length) })
+          : t('{count} trend presets', { count: formatInt(trends.presets.length) }))
+        : '',
     ].filter(Boolean).join(', ');
 
     return `
@@ -232,7 +242,8 @@ export class GraphsRenderer {
       );
       if (series.length === 0) continue;
       out.push({
-        panelTitle: spec.title,
+        // Translated at use: a module-load t() would always be English.
+        panelTitle: t(spec.title),
         dashboardLabel: 'Performance Test Metrics',
         metricName: spec.metric,
         unit: spec.unit,
@@ -322,7 +333,7 @@ export class GraphsRenderer {
         charts.push(`
           <div style="margin: 16px 0;">
             ${groupHeader(preset.name)}
-            ${emptyState('No metrics data found for this preset in this test run.')}
+            ${emptyState(t('No metrics data found for this preset in this test run.'))}
           </div>
         `);
         continue;
@@ -360,7 +371,7 @@ export class GraphsRenderer {
     // the run list to render its start time. Real timestamps would cluster ad-hoc runs.
     const labelOf = (dp: MetricsDataPoint) => {
       const run = runs[dp.time.getTime()];
-      return run ? run.startTime.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+      return run ? run.startTime.toLocaleString(reportLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
     };
     const toPoints = (valuesByRun: Record<string, number | null>) =>
       runIds.map((id, i) => ({ time: new Date(i), value: valuesByRun[id] ?? null }));
@@ -393,12 +404,12 @@ export class GraphsRenderer {
         });
       }
       const series: MetricsTimeSeriesPanel[] = [
-        ...trends.map((t) => ({
-          panelTitle: t.panelTitle,
-          dashboardLabel: t.dashboardLabel,
-          metricName: t.metricName,
-          unit: t.unit ?? '',
-          dataPoints: toPoints(t.valuesByRun),
+        ...trends.map((tr) => ({
+          panelTitle: tr.panelTitle,
+          dashboardLabel: tr.dashboardLabel,
+          metricName: tr.metricName,
+          unit: tr.unit ?? '',
+          dataPoints: toPoints(tr.valuesByRun),
         })),
         ...aggregated,
       ]
@@ -409,14 +420,14 @@ export class GraphsRenderer {
         charts.push(`
           <div style="margin: 16px 0;">
             ${groupHeader(title)}
-            ${emptyState('No trend data found for this preset in the run window.')}
+            ${emptyState(t('No trend data found for this preset in the run window.'))}
           </div>
         `);
         continue;
       }
       seriesCount += series.length;
       charts.push(this.chartSvg.renderTimeSeriesChart(title, series, colorOffset + idx, width, height, NO_WINDOW, showLegend, {
-        xLabelOf: labelOf, markers: true, categorical: { pointNoun: 'runs' },
+        xLabelOf: labelOf, markers: true, categorical: { pointNoun: t('runs') },
       }));
     }
 
@@ -494,7 +505,9 @@ export class GraphsRenderer {
       <section class="graphs-section">
         ${sectionHeader(title)}
         ${sectionText(text)}
-        ${warningState(`The ${count === 1 ? 'preset' : `${count} presets`} this section selects no longer exist. Re-select presets in the section configuration.`)}
+        ${warningState(count === 1
+          ? t('The preset this section selects no longer exists. Re-select presets in the section configuration.')
+          : t('The {count} presets this section selects no longer exist. Re-select presets in the section configuration.', { count }))}
       </section>
     `;
   }

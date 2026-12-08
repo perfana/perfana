@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, CircularProgress, Alert, Typography } from '@mui/material';
 import { previewSection, type ReportSectionType } from '@/lib/api/reports';
+import { useReportLanguage } from './report-language-context';
 
 interface HtmlSectionPreviewProps {
   testRunId?: string;
@@ -39,6 +40,7 @@ export default function HtmlSectionPreview({ testRunId, sectionType, config, tex
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [htmlContent, setHtmlContent] = useState<string>('');
+  const language = useReportLanguage();
 
   // Key the fetch on the config's CONTENT, not its object identity — callers
   // may pass a structurally identical but freshly created object on every
@@ -66,7 +68,8 @@ export default function HtmlSectionPreview({ testRunId, sectionType, config, tex
           },
           testRunId,
           undefined,
-          controller.signal
+          controller.signal,
+          language
         );
 
         if (!controller.signal.aborted) {
@@ -96,7 +99,7 @@ export default function HtmlSectionPreview({ testRunId, sectionType, config, tex
     return () => {
       controller.abort();
     };
-  }, [testRunId, sectionType, configKey, text, title]);
+  }, [testRunId, sectionType, configKey, text, title, language]);
 
   if (loading) {
     return (

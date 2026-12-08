@@ -4,6 +4,7 @@ import { ReportUtilsService } from '../services/report-utils.service';
 import { ReportDataFetcherService, TrendsData, TrendRunSummary } from '../services/report-data-fetcher.service';
 import { ReportSectionConfig, TestRun } from '@perfana/shared';
 import { REPORT_COLORS } from './report-style';
+import { withReportLanguage } from './i18n';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -117,6 +118,13 @@ describe('TrendsRenderer', () => {
 
       expect(html).toContain('Performance Trends');
       expect(html).toContain('3 runs compared'); // natural case — the kicker CSS uppercases
+    });
+
+    it('renders its chrome in Dutch inside a Dutch render', async () => {
+      const html = await withReportLanguage('nl', () => renderer.renderTrendsSection(makeSection(), makeTestRun()));
+
+      expect(html).toContain('Rungeschiedenis');
+      expect(html).not.toContain('Run History');
     });
 
     it('should use custom title', async () => {

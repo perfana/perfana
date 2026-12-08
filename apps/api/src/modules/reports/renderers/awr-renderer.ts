@@ -16,6 +16,7 @@ import {
   formatNum,
   pill,
 } from './report-style';
+import { t, reportLocale } from './i18n';
 
 /**
  * Renderer for AWR section
@@ -45,7 +46,7 @@ export class AwrRenderer {
     const maxInsights = typeof config.maxInsights === 'number' ? config.maxInsights : 30;
     const categories = Array.isArray(config.categories) ? config.categories as string[] : null;
     const showTopSql = config.showTopSql !== false;
-    const title = section.title || 'AWR Analysis';
+    const title = section.title || t('AWR Analysis');
     const text = getSectionText(section);
 
     const data = testRun
@@ -58,7 +59,7 @@ export class AwrRenderer {
           ${sectionHeader(title)}
           ${sectionText(text)}
           <div class="awr-results">
-            <p class="placeholder-message">No AWR report data available for this test run.</p>
+            <p class="placeholder-message">${t('No AWR report data available for this test run.')}</p>
           </div>
         </section>
       `;
@@ -73,15 +74,15 @@ export class AwrRenderer {
     // matching how other sections surface their counts.
     const s = data.severitySummary;
     const severityChips = [
-      s.critical > 0 ? chip(`${formatInt(s.critical)} critical`, 'bad') : '',
-      s.warning > 0 ? chip(`${formatInt(s.warning)} warning`, 'warn') : '',
-      s.info > 0 ? chip(`${formatInt(s.info)} info`, 'info') : '',
+      s.critical > 0 ? chip(t('{count} critical', { count: formatInt(s.critical) }), 'bad') : '',
+      s.warning > 0 ? chip(t('{count} warning', { count: formatInt(s.warning) }), 'warn') : '',
+      s.info > 0 ? chip(t('{count} info', { count: formatInt(s.info) }), 'info') : '',
     ];
 
     return `
       <section class="awr-section">
         ${sectionHeader(title, {
-          kicker: `${data.reports.length} AWR report${data.reports.length > 1 ? 's' : ''} analyzed`,
+          kicker: t(data.reports.length > 1 ? '{count} AWR reports analyzed' : '{count} AWR report analyzed', { count: data.reports.length }),
           chipsHtml: severityChips,
         })}
 
@@ -100,42 +101,42 @@ export class AwrRenderer {
   }
 
   private renderReportSummary(report: AwrReportSummary): string {
-    const dbLabel = [report.dbName, report.instanceName].filter(Boolean).join(' / ') || 'Unknown Database';
-    const hostLabel = [report.hostName, report.platform].filter(Boolean).join(' — ') || 'Unknown Host';
+    const dbLabel = [report.dbName, report.instanceName].filter(Boolean).join(' / ') || t('Unknown Database');
+    const hostLabel = [report.hostName, report.platform].filter(Boolean).join(' — ') || t('Unknown Host');
     const hwLabel = [
-      report.cpus ? `${report.cpus} CPUs` : null,
-      report.cores ? `${report.cores} cores` : null,
-      report.memoryGb ? `${report.memoryGb} GB RAM` : null,
+      report.cpus ? t('{count} CPUs', { count: report.cpus }) : null,
+      report.cores ? t('{count} cores', { count: report.cores }) : null,
+      report.memoryGb ? t('{count} GB RAM', { count: report.memoryGb }) : null,
     ].filter(Boolean).join(', ');
 
-    const beginStr = report.beginTime ? new Date(report.beginTime).toLocaleString() : '—';
-    const endStr = report.endTime ? new Date(report.endTime).toLocaleString() : '—';
+    const beginStr = report.beginTime ? new Date(report.beginTime).toLocaleString(reportLocale()) : '—';
+    const endStr = report.endTime ? new Date(report.endTime).toLocaleString(reportLocale()) : '—';
 
     return `
       <div style="margin-bottom: 24px;">
         ${groupHeader(dbLabel)}
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px;">
           <div style="background: #f5f5f5; border-radius: 6px; padding: 14px; border: 1px solid #e0e0e0;">
-            <div style="font-size: 9pt; color: #666; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-bottom: 4px;">Host</div>
+            <div style="font-size: 9pt; color: #666; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-bottom: 4px;">${t('Host')}</div>
             <div style="font-size: 11pt; font-weight: 600; color: #333;">${this.utils.escapeHtml(hostLabel)}</div>
             ${hwLabel ? `<div style="font-size: 9pt; color: #888; margin-top: 2px;">${this.utils.escapeHtml(hwLabel)}</div>` : ''}
           </div>
           <div style="background: #f5f5f5; border-radius: 6px; padding: 14px; border: 1px solid #e0e0e0;">
-            <div style="font-size: 9pt; color: #666; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-bottom: 4px;">Database</div>
+            <div style="font-size: 9pt; color: #666; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-bottom: 4px;">${t('Database')}</div>
             <div style="font-size: 11pt; font-weight: 600; color: #333;">${this.utils.escapeHtml(report.dbEdition || '—')} ${this.utils.escapeHtml(report.dbRelease || '')}</div>
           </div>
           <div style="background: #f5f5f5; border-radius: 6px; padding: 14px; border: 1px solid #e0e0e0;">
-            <div style="font-size: 9pt; color: #666; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-bottom: 4px;">Snapshot Window</div>
+            <div style="font-size: 9pt; color: #666; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-bottom: 4px;">${t('Snapshot Window')}</div>
             <div style="font-size: 10pt; font-weight: 600; color: #333; font-variant-numeric: tabular-nums;">${beginStr}</div>
-            <div style="font-size: 9pt; color: #888;">to ${endStr}</div>
+            <div style="font-size: 9pt; color: #888;">${t('to {end}', { end: endStr })}</div>
           </div>
           <div style="background: #f5f5f5; border-radius: 6px; padding: 14px; border: 1px solid #e0e0e0;">
-            <div style="font-size: 9pt; color: #666; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-bottom: 4px;">Timing</div>
+            <div style="font-size: 9pt; color: #666; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-bottom: 4px;">${t('Timing')}</div>
             <div style="font-size: 11pt; font-weight: 600; color: #333; font-variant-numeric: tabular-nums;">
-              ${report.elapsedMinutes != null ? `${formatNum(report.elapsedMinutes)} min elapsed` : '—'}
+              ${report.elapsedMinutes != null ? t('{minutes} min elapsed', { minutes: formatNum(report.elapsedMinutes) }) : '—'}
             </div>
             <div style="font-size: 9pt; color: #888; font-variant-numeric: tabular-nums;">
-              ${report.dbTimeMinutes != null ? `${formatNum(report.dbTimeMinutes)} min DB time` : ''}
+              ${report.dbTimeMinutes != null ? t('{minutes} min DB time', { minutes: formatNum(report.dbTimeMinutes) }) : ''}
             </div>
           </div>
         </div>
@@ -150,7 +151,7 @@ export class AwrRenderer {
       return `
         <tr style="background: white;">
           <td style="padding: 10px 12px; border-bottom: 1px solid #e0e0e0; text-align: center;">
-            ${pill(i.severity, this.severityPillKind(i.severity))}
+            ${pill(t(i.severity), this.severityPillKind(i.severity))}
           </td>
           <td style="padding: 10px 12px; border-bottom: 1px solid #e0e0e0; font-size: 9pt; color: #555; text-transform: capitalize;">${this.utils.escapeHtml(categoryLabel)}</td>
           <td style="padding: 10px 12px; border-bottom: 1px solid #e0e0e0; font-size: 9pt; font-weight: 600;">${this.utils.escapeHtml(i.title)}</td>
@@ -162,16 +163,16 @@ export class AwrRenderer {
 
     return `
       <div style="margin-top: 24px;">
-        ${groupHeader('Insights', [chip(`${formatInt(insights.length)} insights`, 'neutral')])}
+        ${groupHeader(t('Insights'), [chip(t('{count} insights', { count: formatInt(insights.length) }), 'neutral')])}
         <div class="table-scroll">
           <table style="width: 100%; border-collapse: collapse;">
           <thead>
             <tr style="${THEAD_ROW}">
-              <th style="${TH_CENTER} width: 80px;">Severity</th>
-              <th style="${TH_TEXT} width: 120px;">Category</th>
-              <th style="${TH_TEXT}">Finding</th>
-              <th style="${TH_TEXT}">Description</th>
-              <th style="${TH_TEXT}">Recommendation</th>
+              <th style="${TH_CENTER} width: 80px;">${t('Severity')}</th>
+              <th style="${TH_TEXT} width: 120px;">${t('Category')}</th>
+              <th style="${TH_TEXT}">${t('Finding')}</th>
+              <th style="${TH_TEXT}">${t('Description')}</th>
+              <th style="${TH_TEXT}">${t('Recommendation')}</th>
             </tr>
           </thead>
           <tbody>
@@ -220,15 +221,15 @@ export class AwrRenderer {
 
     return `
       <div style="margin-top: 24px;">
-        ${groupHeader('Top SQL by Elapsed Time', [chip(`${formatInt(topSqlEntries.length)} statements`, 'neutral')])}
+        ${groupHeader(t('Top SQL by Elapsed Time'), [chip(t('{count} statements', { count: formatInt(topSqlEntries.length) }), 'neutral')])}
         <div class="table-scroll">
           <table style="width: 100%; border-collapse: collapse;">
           <thead>
             <tr style="${THEAD_ROW}">
               <th style="${TH_TEXT}">SQL ID</th>
-              <th style="${TH_NUM}">Elapsed Time</th>
-              <th style="${TH_NUM}">Executions</th>
-              <th style="${TH_NUM}">Elapsed/Exec</th>
+              <th style="${TH_NUM}">${t('Elapsed Time')}</th>
+              <th style="${TH_NUM}">${t('Executions')}</th>
+              <th style="${TH_NUM}">${t('Elapsed/Exec')}</th>
             </tr>
           </thead>
           <tbody>

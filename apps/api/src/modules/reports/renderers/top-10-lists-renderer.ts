@@ -15,6 +15,7 @@ import {
   formatNum,
   formatPercent,
 } from './report-style';
+import { t } from './i18n';
 
 type Scope = 'transactions' | 'requests' | 'urls';
 type ListKey = 'slowest' | 'throughput' | 'impact' | 'error_rate';
@@ -117,7 +118,7 @@ export class Top10ListsRenderer {
     const enabledDefs = requestedLists.length > 0
       ? LIST_DEFS.filter((d) => requestedLists.includes(d.key))
       : LIST_DEFS;
-    const title = section.title || 'Top 10 Lists';
+    const title = section.title || t('Top 10 Lists');
     const text = getSectionText(section);
 
     const header = `${sectionHeader(title)}${sectionText(text)}`;
@@ -141,8 +142,8 @@ export class Top10ListsRenderer {
     // that has no data while a sibling does gets its own note, so "we looked and
     // there was nothing" is not confused with "we never looked".
     if (withRows.length === 0) {
-      const missing = scopes.map((s) => SCOPE_LABELS[s]).join(', ');
-      return `<section class="top-10-lists-section">${header}${emptyState(`No ${missing} data available for this test run.`)}</section>`;
+      const missing = scopes.map((s) => t(SCOPE_LABELS[s])).join(', ');
+      return `<section class="top-10-lists-section">${header}${emptyState(t('No {scopes} data available for this test run.', { scopes: missing }))}</section>`;
     }
 
     // Heading names the scope only when there is more than one, so a single-scope
@@ -153,7 +154,7 @@ export class Top10ListsRenderer {
     const body = perScope
       .map(({ scope, rows }) => {
         if (rows.length === 0) {
-          return `<div style="margin-top: 24px;">${groupHeader(SCOPE_HEADINGS[scope])}${emptyState(`No ${SCOPE_LABELS[scope]} data available for this test run.`)}</div>`;
+          return `<div style="margin-top: 24px;">${groupHeader(t(SCOPE_HEADINGS[scope]))}${emptyState(t('No {scopes} data available for this test run.', { scopes: t(SCOPE_LABELS[scope]) }))}</div>`;
         }
         const includeUrl = scope === 'requests' && config.includeUrl === true;
         return enabledDefs
@@ -186,7 +187,7 @@ export class Top10ListsRenderer {
     includeUrl: boolean,
     labelScope = false,
   ): string {
-    const nameHeader = scope === 'urls' ? 'URL' : scope === 'requests' ? 'Request' : 'Transaction';
+    const nameHeader = scope === 'urls' ? 'URL' : scope === 'requests' ? t('Request') : t('Transaction');
     const top = [...rows].sort((a, b) => def.valueOf(b) - def.valueOf(a)).slice(0, 10);
     // Over every row, not the top ten: the score answers "share of this run",
     // and a denominator of the ten biggest would inflate every one of them.
@@ -215,19 +216,19 @@ export class Top10ListsRenderer {
       })
       .join('');
 
-    const errorHeader = def.showErrorCount ? `<th style="${TH_NUM}">Errors</th>` : '';
+    const errorHeader = def.showErrorCount ? `<th style="${TH_NUM}">${t('Errors')}</th>` : '';
 
     return `
       <div style="margin-top: 24px;">
-        ${groupHeader(labelScope ? `${SCOPE_HEADINGS[scope]} · ${def.title}` : def.title)}
+        ${groupHeader(labelScope ? `${t(SCOPE_HEADINGS[scope])} · ${t(def.title)}` : t(def.title))}
         <div class="table-scroll">
           <table style="width: 100%; border-collapse: collapse;">
           <thead>
             <tr style="${THEAD_ROW}">
               <th style="${TH_TEXT}">${nameHeader}</th>
-              <th style="${TH_TEXT}">Scenario</th>
-              <th style="${TH_NUM}">${def.valueHeader}</th>
-              <th style="${TH_NUM}">Count</th>
+              <th style="${TH_TEXT}">${t('Scenario')}</th>
+              <th style="${TH_NUM}">${t(def.valueHeader)}</th>
+              <th style="${TH_NUM}">${t('Count')}</th>
               ${errorHeader}
             </tr>
           </thead>

@@ -9,6 +9,7 @@ import { percentDiffScaled } from './comparison-bands';
 import { ChartSvgService } from './chart-svg.service';
 import { JSDOM } from 'jsdom';
 import { REPORT_GROUP_FILTER_CSS } from './report-style';
+import { withReportLanguage } from './i18n';
 
 /**
  * What the shipped filter CSS hides in a rendered section, read off the CSS itself.
@@ -115,6 +116,13 @@ describe('ComparisonsRenderer', () => {
     expect(html).toContain('comparisons-section');
     expect(html).toContain('without a test run');
     expect(dataFetcher.getBaselineRunComparison).not.toHaveBeenCalled();
+  });
+
+  it('words its empty state in Dutch inside a Dutch render', async () => {
+    const html = await withReportLanguage('nl', () => renderer.renderComparisonsSection(makeSection(), null));
+
+    expect(html).toContain('deze sectie is zonder testrun gegenereerd.');
+    expect(html).not.toContain('without a test run');
   });
 
   it('renders the comparison without a comparisonMode in the config (the mode switch is gone)', async () => {

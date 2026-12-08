@@ -17,6 +17,9 @@
  *   the PDF is what it always was.
  */
 
+import { REPORT_LANGUAGES } from '@perfana/shared';
+import { t, withReportLanguage } from './i18n';
+
 /**
  * Styles for the injected controls. Interpolated into the report's single
  * <style> block *before* a template's customCss, so custom CSS still wins.
@@ -89,15 +92,35 @@ export const REPORT_INTERACTIVITY_CSS = `
 `;
 
 /**
+ * The script's visible strings, per report language. The script is one constant built at
+ * module load, where `t()` only knows English, so every language's labels are resolved here
+ * and the script picks one from `<html lang>` (set by the compiler) at run time.
+ */
+const SCRIPT_LABELS: Record<string, Record<string, string>> = Object.fromEntries(
+  REPORT_LANGUAGES.map((language) => [
+    language,
+    withReportLanguage(language, () => ({
+      filter: t('Filter rows...'),
+      filterAria: t('Filter table rows'),
+      rows: t('{count} rows'),
+      showing: t('showing {shown} of {total}'),
+    })),
+  ]),
+);
+
+/**
  * The inline <script>. Plain DOM code, no build step and no dependencies —
  * it is emitted verbatim into the document just before </body>.
  *
  * Deliberately contains no backticks and no `$\{` so it survives being a
- * template literal here.
+ * template literal here — apart from the one interpolation of SCRIPT_LABELS.
  */
 export const REPORT_INTERACTIVITY_SCRIPT = `<script>
 (function () {
   'use strict';
+
+  var ALL_LABELS = ${JSON.stringify(SCRIPT_LABELS).replace(/</g, '\\u003c')};
+  var LABELS = ALL_LABELS[document.documentElement.lang] || ALL_LABELS.en;
 
   // A cell sorts as a number only when it *starts* with one, after any leading
   // glyph (the delta arrows). "api-v2" and "/checkout" must NOT parse as -2 and
@@ -176,8 +199,8 @@ export const REPORT_INTERACTIVITY_SCRIPT = `<script>
       tools.className = 'report-table-tools';
       input = document.createElement('input');
       input.type = 'search';
-      input.placeholder = 'Filter rows...';
-      input.setAttribute('aria-label', 'Filter table rows');
+      input.placeholder = LABELS.filter;
+      input.setAttribute('aria-label', LABELS.filterAria);
       count = document.createElement('span');
       count.className = 'report-table-count';
       tools.appendChild(input);
@@ -208,8 +231,8 @@ export const REPORT_INTERACTIVITY_SCRIPT = `<script>
       }
       if (!count) return;
       count.textContent = shown === units.length
-        ? units.length + ' rows'
-        : 'showing ' + shown + ' of ' + units.length;
+        ? LABELS.rows.replace('{count}', units.length)
+        : LABELS.showing.replace('{shown}', shown).replace('{total}', units.length);
     }
 
     function applyOrder() {

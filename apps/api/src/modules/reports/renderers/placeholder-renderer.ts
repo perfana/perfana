@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ReportSectionConfig } from '@perfana/shared';
 import { ReportUtilsService } from '../services/report-utils.service';
 import { sectionHeader } from './report-style';
+import { t } from './i18n';
 
 /**
  * Renderer for placeholder and error sections
@@ -20,7 +21,7 @@ export class PlaceholderRenderer {
     return `
       <section class="placeholder-section">
         ${sectionHeader(title)}
-        <p class="placeholder-message">Section type '${this.utils.escapeHtml(type)}' is not yet implemented.</p>
+        <p class="placeholder-message">${t("Section type '{type}' is not yet implemented.", { type: this.utils.escapeHtml(type) })}</p>
       </section>
     `;
   }
@@ -33,7 +34,7 @@ export class PlaceholderRenderer {
       <section class="error-section">
         ${sectionHeader(section.title || section.type)}
         <div class="error-message">
-          <p>Failed to render section: ${this.utils.escapeHtml(errorMessage)}</p>
+          <p>${t('Failed to render section: {error}', { error: this.utils.escapeHtml(errorMessage) })}</p>
         </div>
       </section>
     `;

@@ -5,6 +5,7 @@
  * Uses authenticatedFetch for automatic auth header injection and token refresh.
  */
 
+import type { ReportLanguage } from '@perfana/shared/types';
 import { authenticatedFetch } from '../api';
 
 // ==================== Type Definitions ====================
@@ -28,6 +29,8 @@ export interface Organization {
   id: string;
   name: string;
   description?: string;
+  /** Default language of generated reports */
+  report_language?: ReportLanguage;
   created_at: string;
   updated_at: string;
   teams?: TeamSummary[];
@@ -47,6 +50,7 @@ export interface CreateOrganizationDto {
 export interface UpdateOrganizationDto {
   name?: string;
   description?: string;
+  report_language?: ReportLanguage;
 }
 
 // ==================== API Functions ====================

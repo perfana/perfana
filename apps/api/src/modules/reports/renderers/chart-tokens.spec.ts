@@ -10,6 +10,7 @@ import {
   chartSeriesTable,
   safeChartColor,
 } from './chart-tokens';
+import { withReportLanguage } from './i18n';
 
 /**
  * The drift guard.
@@ -248,5 +249,16 @@ describe('chart-tokens', () => {
       const html = chartSeriesTable([row()], escape);
       expect(html).toContain(CHART_MONO);
     });
+  });
+
+  it('names the series table columns in Dutch inside a Dutch render', () => {
+    const html = withReportLanguage('nl', () => chartSeriesTable(
+      [{ name: 'a', color: '#2563eb', unit: '%', min: '1', mean: '2', max: '3' }],
+      (text) => text,
+    ));
+    expect(html).toContain('>Reeks<');
+    expect(html).toContain('>Gemiddelde<');
+    expect(html).not.toContain('>Series<');
+    expect(html).not.toContain('>Mean<');
   });
 });

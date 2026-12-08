@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AwrRenderer } from './awr-renderer';
+import { withReportLanguage } from './i18n';
 import { ReportUtilsService } from '../services/report-utils.service';
 import { ReportDataFetcherService } from '../services/report-data-fetcher.service';
 import { ReportSectionConfig, TestRun } from '@perfana/shared';
@@ -98,6 +99,15 @@ describe('AwrRenderer', () => {
     const html = await renderer.renderAwrSection(makeSection(), makeTestRun());
 
     expect(html).toContain('No AWR report data available');
+  });
+
+  it('renders Dutch chips inside a Dutch render', async () => {
+    dataFetcher.getAwrData.mockResolvedValue(makeAwrData() as any);
+
+    const html = await withReportLanguage('nl', () => renderer.renderAwrSection(makeSection(), makeTestRun()));
+
+    expect(html).toContain('1 kritiek');
+    expect(html).not.toContain('1 critical');
   });
 
   it('should render severity counts as chips on the section header', async () => {

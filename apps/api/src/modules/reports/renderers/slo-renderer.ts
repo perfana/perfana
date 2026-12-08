@@ -20,6 +20,7 @@ import {
   sectionHeader,
   statCard,
 } from './report-style';
+import { t } from './i18n';
 
 /**
  * Source labels for the per-source tables. Apdex is its own source: the checker stores it
@@ -56,7 +57,7 @@ export class SloRenderer {
     userId: string = '',
     roles: string[] = [],
   ): Promise<string> {
-    const title = section.title || 'SLO Results';
+    const title = section.title || t('SLO Results');
     const text = getSectionText(section);
     const config = section.config || {};
     const filterType = config.filterType as string | undefined; // 'metric' | 'apdex' | undefined (show all)
@@ -71,7 +72,7 @@ export class SloRenderer {
         <section class="slo-section">
           ${sectionHeader(title, { kicker: 'Service Level Objectives' })}
           ${sectionText(text)}
-          ${emptyState('No test run data available for SLO analysis.')}
+          ${emptyState(t('No test run data available for SLO analysis.'))}
         </section>
       `;
     }
@@ -85,7 +86,7 @@ export class SloRenderer {
         <section class="slo-section">
           ${sectionHeader(title, { kicker: 'Service Level Objectives' })}
           ${sectionText(text)}
-          ${warningState('SLO results could not be loaded for this test run. This section is incomplete — it does not mean the SLOs passed. See the API log for the query error.')}
+          ${warningState(t('SLO results could not be loaded for this test run. This section is incomplete — it does not mean the SLOs passed. See the API log for the query error.'))}
         </section>
       `;
     }
@@ -100,7 +101,7 @@ export class SloRenderer {
         <section class="slo-section">
           ${sectionHeader(title, { kicker: 'Service Level Objectives' })}
           ${sectionText(text)}
-          ${emptyState('No SLO check results available for this test run.')}
+          ${emptyState(t('No SLO check results available for this test run.'))}
         </section>
       `;
     }
@@ -111,8 +112,8 @@ export class SloRenderer {
     const allPassed = failed === 0;
 
     const headerChips = [
-      chip(`${passed}/${total} passed`, !allPassed ? 'bad' : passed > 0 ? 'good' : 'neutral'),
-      failed > 0 ? chip(`${failed} failed`, 'bad') : '',
+      chip(t('{passed}/{total} passed', { passed, total }), !allPassed ? 'bad' : passed > 0 ? 'good' : 'neutral'),
+      failed > 0 ? chip(t('{count} failed', { count: failed }), 'bad') : '',
     ];
 
     return `
@@ -122,9 +123,9 @@ export class SloRenderer {
 
         <!-- Summary Cards -->
         <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px;">
-          ${statCard('Total Checks', formatInt(total))}
-          ${statCard('Passed', `<span style="color: ${REPORT_COLORS.dot.good};">${formatInt(passed)}</span>`)}
-          ${statCard('Failed', `<span style="color: ${failed > 0 ? REPORT_COLORS.dot.bad : REPORT_COLORS.dot.good};">${formatInt(failed)}</span>`)}
+          ${statCard(t('Total Checks'), formatInt(total))}
+          ${statCard(t('Passed'), `<span style="color: ${REPORT_COLORS.dot.good};">${formatInt(passed)}</span>`)}
+          ${statCard(t('Failed'), `<span style="color: ${failed > 0 ? REPORT_COLORS.dot.bad : REPORT_COLORS.dot.good};">${formatInt(failed)}</span>`)}
         </div>
 
         <!-- One table per source: the Source column was the same value on every row -->
@@ -163,9 +164,9 @@ export class SloRenderer {
       const failed = rows.filter((r) => r.meets_requirement === false).length;
       return `<div style="margin-top: 28px;">
         ${groupHeader(
-          SOURCE_LABELS[source] ?? source,
-          [chip(`${formatInt(rows.length)} checks`, 'neutral')],
-          [failed > 0 ? chip(`${formatInt(failed)} failed`, 'bad') : chip('all passed', 'good')],
+          SOURCE_LABELS[source] ? t(SOURCE_LABELS[source]) : source,
+          [chip(t('{count} checks', { count: formatInt(rows.length) }), 'neutral')],
+          [failed > 0 ? chip(t('{count} failed', { count: formatInt(failed) }), 'bad') : chip(t('all passed'), 'good')],
         )}
         ${this.renderCheckResultsTable(rows, source === 'apdex', showFailureDetails)}
       </div>`;
@@ -196,15 +197,15 @@ export class SloRenderer {
         const isFailed = result.meets_requirement === false;
         const rowBg = isFailed ? '#fff7f6' : (idx % 2 === 1 ? '#fbfcfd' : '#ffffff');
         const statusBadge = isPassed
-          ? pill('PASS', 'good')
+          ? pill(t('PASS'), 'good')
           : isFailed
-            ? pill('FAIL', 'bad')
+            ? pill(t('FAIL'), 'bad')
             : result.status === 'ERROR'
-              ? pill('ERROR', 'warn')
-              : pill('N/A', 'neutral');
+              ? pill(t('ERROR'), 'warn')
+              : pill(t('N/A'), 'neutral');
         const cell = `padding: 12px 16px; border-bottom: 1px solid #f0f2f5;`;
         const pattern = result.match_pattern
-          ? `<div style="font-size:10.5px; color:${REPORT_COLORS.mutedInk}; margin-top:4px;">For series ${result.requirement?.invert_match_pattern ? 'not matching' : 'matching'} pattern: ${this.utils.escapeHtml(result.match_pattern)}</div>`
+          ? `<div style="font-size:10.5px; color:${REPORT_COLORS.mutedInk}; margin-top:4px;">${t(result.requirement?.invert_match_pattern ? 'For series not matching pattern: {pattern}' : 'For series matching pattern: {pattern}', { pattern: this.utils.escapeHtml(result.match_pattern) })}</div>`
           : '';
 
         return `
@@ -225,11 +226,11 @@ export class SloRenderer {
         <table style="width: 100%; border-collapse: collapse;">
         <thead>
           <tr style="${THEAD_ROW}">
-            <th style="${TH_TEXT}">Dashboard</th>
-            <th style="${TH_TEXT}">Metric Name</th>
-            <th style="${TH_TEXT}">Requirement</th>
-            ${isApdexTable ? '' : `<th style="${TH_NUM}">Actual</th>`}
-            <th style="${TH_CENTER}">Status</th>
+            <th style="${TH_TEXT}">${t('Dashboard')}</th>
+            <th style="${TH_TEXT}">${t('Metric Name')}</th>
+            <th style="${TH_TEXT}">${t('Requirement')}</th>
+            ${isApdexTable ? '' : `<th style="${TH_NUM}">${t('Actual')}</th>`}
+            <th style="${TH_CENTER}">${t('Status')}</th>
           </tr>
         </thead>
         <tbody style="background: white;">
@@ -248,17 +249,20 @@ export class SloRenderer {
 
   /** Metric Name column, worded as the SLO card words it. */
   private metricName(result: SloCheckResult): string {
-    if (this.isApdex(result)) return 'Apdex Score';
+    if (this.isApdex(result)) return t('Apdex Score');
     const req = result.requirement ?? {};
     if (req.type === 'aggregated' || result.evaluate_type === 'aggregated') {
       const metric = typeof req.aggregate_metric === 'string' ? req.aggregate_metric : '';
-      if (metric === 'error_percentage') return 'Error Percentage';
+      if (metric === 'error_percentage') return t('Error Percentage');
       const stat = typeof req.aggregate_stat === 'string' ? req.aggregate_stat : '';
       const statLabel = stat ? stat.charAt(0).toUpperCase() + stat.slice(1) : '';
-      const metricLabel = metric === 'transaction_response_time'
-        ? 'Transaction Response Times'
-        : 'Request Response Times';
-      return statLabel ? `${statLabel} ${metricLabel}` : metricLabel;
+      const isTransaction = metric === 'transaction_response_time';
+      if (statLabel) {
+        return isTransaction
+          ? t('{stat} Transaction Response Times', { stat: statLabel })
+          : t('{stat} Request Response Times', { stat: statLabel });
+      }
+      return isTransaction ? t('Transaction Response Times') : t('Request Response Times');
     }
     return result.panel_title || result.metric_name || result.benchmark_id;
   }
@@ -306,9 +310,11 @@ export class SloRenderer {
     const total = allTargets.filter((t) => this.wasJudged(t)).length;
 
     const head = isApdex
-      ? ['Transaction', 'Scenario', 'Apdex', 'Threshold', 'Avg', 'Satisfied', 'Tolerating', 'Frustrated', 'Status']
-      : ['Target', 'Value', 'Status'];
+      ? [t('Transaction'), t('Scenario'), 'Apdex', t('Threshold'), t('Avg'), t('Satisfied'), t('Tolerating'), t('Frustrated'), t('Status')]
+      : [t('Target'), t('Value'), t('Status')];
 
+    // Resolved here: inside the map below, `t` is the target, not the translator.
+    const failLabel = t('FAIL');
     const rows = shown.map((t) => {
       const cells = isApdex
         ? [
@@ -320,13 +326,13 @@ export class SloRenderer {
             this.formatCount(t.satisfied_count),
             this.formatCount(t.tolerating_count),
             this.formatCount(t.frustrated_count),
-            markerChip('FAIL', 'bad'),
+            markerChip(failLabel, 'bad'),
           ]
         : [
             // String(): `target` comes out of jsonb, and escapeHtml calls .replace on it.
             this.utils.escapeHtml(String(t.target ?? '')),
             this.utils.escapeHtml(this.formatActualValue(t.value, result.metric_unit)),
-            markerChip('FAIL', 'bad'),
+            markerChip(failLabel, 'bad'),
           ];
       return `<tr>${cells.map((c, i) => {
         const align = i === 0 ? '' : i === cells.length - 1 ? 'text-align:center;' : 'text-align:right; font-variant-numeric:tabular-nums;';
@@ -340,7 +346,7 @@ export class SloRenderer {
     // Count what is actually shown instead.
     const caption = isApdex && result.message
       ? this.utils.escapeHtml(result.message)
-      : `${formatInt(failing.length)} of ${formatInt(total)} ${isApdex ? 'transactions' : 'targets'} failed`;
+      : t(isApdex ? '{failed} of {total} transactions failed' : '{failed} of {total} targets failed', { failed: formatInt(failing.length), total: formatInt(total) });
 
     return `
       <tr style="background:#fff7f6;">
@@ -355,7 +361,7 @@ export class SloRenderer {
             <tbody>${rows}</tbody>
           </table>
           </div>
-          ${rest > 0 ? `<div style="font-size:11px; color:${REPORT_COLORS.mutedInk}; margin-top:6px;">and ${formatInt(rest)} more</div>` : ''}
+          ${rest > 0 ? `<div style="font-size:11px; color:${REPORT_COLORS.mutedInk}; margin-top:6px;">${t('and {count} more', { count: formatInt(rest) })}</div>` : ''}
         </td>
       </tr>
     `;
@@ -532,7 +538,7 @@ export class SloRenderer {
       if (min != null) {
         // The per-transaction thresholds are in the rows below, and they can differ per
         // transaction — naming one of them up here would be a half-truth.
-        return `≥ ${min} Apdex for all transactions`;
+        return t('≥ {min} Apdex for all transactions', { min });
       }
     }
     return this.formatRequirement(
@@ -563,18 +569,28 @@ export class SloRenderer {
     unit: string | null,
     subject: string,
   ): string {
-    if (!operator || value == null) return 'No requirement';
+    if (!operator || value == null) return t('No requirement');
 
-    const operatorLabels: Record<string, string> = {
-      lt: 'should be less than', '<': 'should be less than',
-      le: 'should be less than or equal to', lte: 'should be less than or equal to', '<=': 'should be less than or equal to',
-      gt: 'should be greater than', '>': 'should be greater than',
-      ge: 'should be greater than or equal to', gte: 'should be greater than or equal to', '>=': 'should be greater than or equal to',
-      eq: 'should equal', '=': 'should equal', '==': 'should equal',
-      ne: 'should not equal', '!=': 'should not equal',
+    // Whole sentences per operator, so a translation can reorder subject, verb and value.
+    const lt = '{subject} should be less than {value}';
+    const le = '{subject} should be less than or equal to {value}';
+    const gt = '{subject} should be greater than {value}';
+    const ge = '{subject} should be greater than or equal to {value}';
+    const eq = '{subject} should equal {value}';
+    const ne = '{subject} should not equal {value}';
+    const operatorSentences: Record<string, string> = {
+      lt, '<': lt,
+      le, lte: le, '<=': le,
+      gt, '>': gt,
+      ge, gte: ge, '>=': ge,
+      eq, '=': eq, '==': eq,
+      ne, '!=': ne,
     };
-    const comparison = operatorLabels[operator] ?? `should ${operator}`;
-    return `${subject} ${comparison} ${formatValueWithUnit(value, unit ?? undefined)}`;
+    const formatted = formatValueWithUnit(value, unit ?? undefined);
+    const sentence = operatorSentences[operator];
+    return sentence
+      ? t(sentence, { subject, value: formatted })
+      : t('{subject} should {operator} {value}', { subject, operator, value: formatted });
   }
 
   /**
@@ -602,6 +618,6 @@ export class SloRenderer {
       q95: '95th percentile',
       q99: '99th percentile',
     };
-    return statLabels[result.evaluate_type] ?? 'Value';
+    return t(statLabels[result.evaluate_type] ?? 'Value');
   }
 }

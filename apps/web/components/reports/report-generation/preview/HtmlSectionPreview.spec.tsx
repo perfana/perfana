@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import HtmlSectionPreview from './HtmlSectionPreview';
 import { previewSection } from '@/lib/api/reports';
+import { ReportLanguageContext } from './report-language-context';
 
 jest.mock('@/lib/api/reports', () => ({
   previewSection: jest.fn(),
@@ -11,6 +12,24 @@ const mockPreviewSection = previewSection as jest.Mock;
 describe('HtmlSectionPreview', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('sends the language picked in the dialog, and none outside one', async () => {
+    mockPreviewSection.mockResolvedValue('<p>x</p>');
+
+    const { unmount } = render(
+      <ReportLanguageContext.Provider value="nl">
+        <HtmlSectionPreview testRunId="run-1" sectionType="slo" config={{}} />
+      </ReportLanguageContext.Provider>,
+    );
+    await waitFor(() => expect(mockPreviewSection).toHaveBeenCalled());
+    expect(mockPreviewSection.mock.calls[0][4]).toBe('nl');
+    unmount();
+
+    mockPreviewSection.mockClear();
+    render(<HtmlSectionPreview testRunId="run-1" sectionType="slo" config={{}} />);
+    await waitFor(() => expect(mockPreviewSection).toHaveBeenCalled());
+    expect(mockPreviewSection.mock.calls[0][4]).toBeUndefined();
   });
 
   it('shows the loading state while the preview is being fetched', () => {
@@ -48,6 +67,7 @@ describe('HtmlSectionPreview', () => {
       'run-1',
       undefined,
       expect.anything(),
+      undefined, // language: none outside the generate dialog
     );
 
     const iframe = document.querySelector('iframe');
@@ -130,6 +150,7 @@ describe('HtmlSectionPreview', () => {
       'run-1',
       undefined,
       expect.anything(),
+      undefined, // language: none outside the generate dialog
     );
   });
 });

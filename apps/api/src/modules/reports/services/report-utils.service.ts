@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ReportSectionType, ReportStyling, SECTION_RENDER_TITLES } from '@perfana/shared';
+import { t } from '../renderers/i18n';
 
 /**
  * Service for report utility functions
@@ -78,6 +79,14 @@ export class ReportUtilsService {
    */
   getSectionTitle(type: ReportSectionType): string {
     return SECTION_RENDER_TITLES[type] || type;
+  }
+
+  /**
+   * The default title as SHOWN, in the report's language. Never use it for anchors: those come
+   * from getSectionTitle so a prose link resolves in every language.
+   */
+  displaySectionTitle(type: ReportSectionType): string {
+    return t(this.getSectionTitle(type));
   }
 
   /**

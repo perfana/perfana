@@ -11,6 +11,7 @@ import {
 } from '../services/report-data-fetcher.service';
 import { ReportSectionConfig, TestRun } from '@perfana/shared';
 import { CHART_INK, CHART_SIZE } from './chart-tokens';
+import { withReportLanguage } from './i18n';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -105,6 +106,13 @@ describe('GraphsRenderer', () => {
 
       expect(html).toContain('Custom Graphs');
       expect(html).toContain('1 panel'); // natural case in source — the kicker CSS uppercases
+    });
+
+    it('renders its chrome in Dutch inside a Dutch render', async () => {
+      const html = await withReportLanguage('nl', () => renderer.renderGraphsSection(makeSection(), null));
+
+      expect(html).toContain('Geen testrungegevens beschikbaar om grafieken te tekenen.');
+      expect(html).not.toContain('No test run data available');
     });
 
     it('should use custom title', async () => {

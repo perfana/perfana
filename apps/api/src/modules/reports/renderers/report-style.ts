@@ -13,6 +13,7 @@
 import { renderMarkdown } from '@perfana/shared';
 import type { DiffThresholds } from './comparison-bands';
 import { formatValueWithUnit } from './unit-format';
+import { t } from './i18n';
 
 // ---------------------------------------------------------------------------
 // Palette (rule: one palette for the whole report)
@@ -327,6 +328,7 @@ const toFiniteNumber = (value: number | string | null | undefined): number | nul
 
 export type ReportStatus = 'ok' | 'warning' | 'regression' | 'improvement' | 'na';
 
+/** English keys; translated with t() at use time (a module-level t() would always be English). */
 const STATUS_LABEL: Record<ReportStatus, string> = {
   ok: 'OK',
   warning: 'WARNING',
@@ -382,7 +384,7 @@ export function pill(label: string, kind: PillKind): string {
 
 /** Status pill for the five-state scale (rule 01 + 06). */
 export function statusPill(status: ReportStatus): string {
-  return pill(STATUS_LABEL[status], STATUS_PILL_KIND[status]);
+  return pill(t(STATUS_LABEL[status]), STATUS_PILL_KIND[status]);
 }
 
 function chipHtml(label: string, kind: PillKind, attrs: string, tag = 'span', lead = ''): string {
@@ -624,7 +626,7 @@ export function emptyState(message: string): string {
  */
 export function warningState(message: string): string {
   const { bg, fg } = PILL_FILLS.warn;
-  return `<div style="padding:20px; background:${bg}; border:1px solid ${fg}33; border-left:4px solid ${fg}; border-radius:4px; color:${fg}; font-size:13px;"><strong>Section incomplete.</strong> ${escapeHtml(message)}</div>`;
+  return `<div style="padding:20px; background:${bg}; border:1px solid ${fg}33; border-left:4px solid ${fg}; border-radius:4px; color:${fg}; font-size:13px;"><strong>${t('Section incomplete.')}</strong> ${escapeHtml(message)}</div>`;
 }
 
 /** Summary stat card (label + big value + optional sub-line). valueHtml is raw HTML. */
