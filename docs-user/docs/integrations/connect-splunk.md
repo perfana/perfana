@@ -63,7 +63,17 @@ To change the connection later, open the Splunk card and click **Settings**.
 
 ## Result
 
-New test runs of that workload collect the Splunk panels while the test runs and again at analysis. A **Splunk Logs** card appears in the run's Root Cause Analysis tab, with an **Open in Splunk** link per panel for the run's time window, and a **⋮** menu on each panel with data that opens all of its series in Graphs, Compare or Trends. The series are available in Graphs, Trends and Compare, can be used in SLOs (for example `ERROR count < 10`), and are compared against the baseline by ADAPT.
+New test runs of that workload collect the Splunk panels while the test runs and again at analysis. A **Splunk Logs** card appears in the run's Root Cause Analysis tab. It shows:
+
+- the **error rate** for the run against a **Baseline**. The picker offers the run's control group (the earlier runs anomaly detection compares it with; the default when it has one) or any run of the same workload. Without a control group and with nothing picked, the card compares with the five previous runs and says so;
+- an **Applications** table: per application its events, errors, error rate against the same application in the baseline runs, and new patterns. Each application also has a tab. A row or a tab narrows the rest of the card to that application. Applications are read from the events' application field, `service` by default;
+- the **top log patterns** of the run, with the ones not seen in the baseline runs marked **NEW**. Splunk has no pattern API, so Perfana groups up to 2,000 sampled error and warning events by shape, and the counts are over that sample. A pattern has no Splunk Web link;
+- the **latest error and warning lines**;
+- each **panel** with its series totals, an **Open in Splunk** link for the run's time window, and a **⋮** menu on each panel with data that opens all of its series in Graphs, Compare or Trends.
+
+The patterns and lines are stored with the run when it is analysed, so the card keeps them after Splunk's retention has dropped the events. The series are available in Graphs, Trends and Compare, and can be used in SLOs (for example `ERROR count < 10`). ADAPT compares them with the baseline, but it fails a run on a panel only once that panel is classified on the Anomaly Detection card or by an ADAPT template. Until then it reports the panel's changes and never fails the run on them.
+
+A profile can add an SLO on a Splunk panel to every workload through **Splunk — all panels**.
 
 Runs that finished before you set this up are not collected automatically. Re-evaluate such a run with **force refetch** to collect its Splunk data, as long as Splunk still holds the logs for that window.
 
@@ -75,6 +85,7 @@ Runs that finished before you set this up are not collected automatically. Re-ev
 - *A panel shows no data for a run* — Check that a source is mapped at a level that covers the run's environment and workload, and that the panel is enabled.
 - *A panel's search returns rows in Splunk, but the run collected nothing* — Fixed in Perfana 0.2.97.85. Runs collected before that could drop every row when the Splunk user's time format was not one Perfana could read. Re-evaluate the run with **force refetch** while Splunk still holds the logs for that window. If the panel preview or the worker log says Perfana cannot read `_time`, your Splunk is ignoring the requested time format; send that message to your Perfana administrator.
 - *The last minutes of a run are missing* — Splunk can take minutes to index events under load. Perfana re-reads recent minutes on each collection and again at analysis, so these usually fill in once the run is analysed.
+- *The card says no event of the run carries the level field* — The level panels split by a field your events do not have, so Perfana cannot tell errors apart and shows no error rate. Open the panel preview to see the fields your events carry. Delete the **Log events by level** and **Errors by host** starter panels, add the starter panels again with the right field, then re-analyse the run while Splunk still holds its events.
 
 ## Related
 
