@@ -46,6 +46,7 @@ Perfana's images run under OpenShift's default **restricted-v2** security contex
 - The API, worker, grafana-sync and migration images write nothing to their file system.
 
 **Related**
+
 - [Install Perfana](install.md)
 - [Configuration reference](configuration.md)
 - [Authentication and users](authentication.md)

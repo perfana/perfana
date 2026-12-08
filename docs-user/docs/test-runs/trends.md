@@ -50,5 +50,6 @@ Your presets and shared presets are listed in the card. You can delete only the 
 - A comment on the card records the series, the time range (as dates) and the aggregation. See [Mark a chart](chart-markers.md#restore-a-chart-view).
 
 **Related**
+
 - [Graphs](graphs.md)
 - [Compare test runs](compare-runs.md)

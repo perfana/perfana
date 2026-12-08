@@ -5,6 +5,7 @@ The **Compare** card on a test run's **Reporting** tab sets the run's figures ne
 To follow a metric across many runs, use [Trends](trends.md) instead.
 
 **Before you start**
+
 - Have at least two runs of the same system, environment and workload, or one run with an ADAPT control group.
 
 ## Compare with another run
@@ -15,6 +16,7 @@ To follow a metric across many runs, use [Trends](trends.md) instead.
     - A run under *Test runs*: one of the 50 most recently created runs of the workload. The list can include newer runs and runs still going.
 
     The caption under the field names the baseline: its run id, date, release and annotations, or the runs in the control group.
+
 3. In the picker below, choose **Dashboards**, **Panels** and tick the **Series** to compare. Each ticked series is added at once; unticking removes it.
 
 The percentile response-time panels are combined as **Transaction RT** and **Request RT**, and the URL panels are available too.
@@ -91,6 +93,7 @@ A comment on the card records the series and the baseline. See [Mark a chart](ch
 | A cell shows only the current value | The series has no baseline figure. See the list above. |
 
 **Related**
+
 - [Graphs](graphs.md)
 - [Trends](trends.md)
 - [Understand ADAPT verdicts](understand-adapt.md)

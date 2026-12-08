@@ -19,6 +19,7 @@ Perfana keeps everything in one PostgreSQL database with the TimescaleDB extensi
     ```
 
     If your login role has another name, grant the internal roles to it yourself after the first migration: `GRANT perfana_app, perfana_system TO <role>;`. Otherwise the worker cannot switch roles and fails.
+
 - **Keycloak can share the server**, in a database of its own (`keycloak`).
 
 ## Settings Perfana needs
@@ -73,6 +74,7 @@ The worker runs the analysis. Its heavy stages run one at a time across the inst
 - **Lock waits**: turn on `log_lock_waits` to see which statement holds a lock that an analysis waits for.
 
 **Related**
+
 - [Install Perfana](install.md)
 - [Upgrade Perfana](upgrade.md)
 - [Configuration reference](configuration.md)

@@ -12,26 +12,26 @@ Connect a Grafana instance so Perfana can pull dashboards, panels, and metrics f
 **Steps**
 
 1. In the sidebar, open **Integrations**.
-   The Integrations page lists your connected tools under "Connect your performance testing tools and observability platforms".
-   ![The Integrations page with connected instances and the Add Integration button](../assets/integrations.png)
-   *Figure: the Integrations page.*
+    The Integrations page lists your connected tools under "Connect your performance testing tools and observability platforms".
+    ![The Integrations page with connected instances and the Add Integration button](../assets/integrations.png)
+    *Figure: the Integrations page.*
 2. Click **Add Integration**.
-   A picker dialog opens listing the available integration types.
+    A picker dialog opens listing the available integration types.
 3. Choose **Grafana**, then click **Connect**.
-   The Grafana connection dialog opens.
+    The Grafana connection dialog opens.
 4. Enter the Grafana **base URL** (for example `https://grafana.example.com`) and your **API token/key**.
-   If your Grafana uses organizations, set the **org id**. Enable snapshot support here if you use snapshot instances.
-   Instead of a token you can fill in **Username** and **Password**, which Perfana sends as HTTP basic auth — the token wins whenever one is set, so fill in one or the other.
-   Prefer the token where you can: basic auth sends a reusable account password on every request, while a token is scoped and can be revoked on its own, so only use it over `https`.
-   Editing an instance later, a blank credential field means "keep what is stored", so there is no way to clear one here.
-   ![The Add Integration dialog with Grafana, Dynatrace, Pyroscope, and Distributed Tracing options](../assets/integration-picker.png)
-   *Figure: choose Grafana in the Add Integration dialog.*
+    If your Grafana uses organizations, set the **org id**. Enable snapshot support here if you use snapshot instances.
+    Instead of a token you can fill in **Username** and **Password**, which Perfana sends as HTTP basic auth — the token wins whenever one is set, so fill in one or the other.
+    Prefer the token where you can: basic auth sends a reusable account password on every request, while a token is scoped and can be revoked on its own, so only use it over `https`.
+    Editing an instance later, a blank credential field means "keep what is stored", so there is no way to clear one here.
+    ![The Add Integration dialog with Grafana, Dynatrace, Pyroscope, and Distributed Tracing options](../assets/integration-picker.png)
+    *Figure: choose Grafana in the Add Integration dialog.*
 5. Click **Test Connection**.
-   This checks that the base URL, the org id and one credential are filled in. It does not
-   contact Grafana, so it cannot tell you whether the credentials are accepted — the first
-   test run that collects metrics is what proves that.
+    This checks that the base URL, the org id and one credential are filled in. It does not
+    contact Grafana, so it cannot tell you whether the credentials are accepted — the first
+    test run that collects metrics is what proves that.
 6. Save the integration.
-   A Grafana card appears on the Integrations page with **Settings** and **Delete** actions.
+    A Grafana card appears on the Integrations page with **Settings** and **Delete** actions.
 
 **Dashboard requirements**
 

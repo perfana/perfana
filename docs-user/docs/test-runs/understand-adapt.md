@@ -3,6 +3,7 @@
 ADAPT, Perfana's automated regression detection, compares each metric of a test run with a control group of earlier runs of the same system, environment and workload. It then decides whether the run regressed.
 
 **Before you start**
+
 - Open a test run that has finished and been analysed. See [Read a test run](read-a-run.md).
 
 ## Read the card
@@ -75,6 +76,7 @@ For what each choice does to later runs, see [Configure ADAPT](../configuration/
 | A known, intended change keeps failing runs | Mark the first run after the change as a changepoint. |
 
 **Related**
+
 - [Configure ADAPT](../configuration/adapt-settings.md)
 - [Tune ADAPT per metric](../configuration/tune-adapt.md)
 - [Check SLO results](slo-check-results.md)

@@ -163,6 +163,7 @@ Hand-saved panels are never touched. That includes settings saved before version
 | A series reads **incomparable** | Too few data points, or no baseline run has it. Lower **Minimum samples**, or set **Compare against**. |
 
 **Related**
+
 - [Configure ADAPT](adapt-settings.md)
 - [Understand ADAPT verdicts](../test-runs/understand-adapt.md)
 - [Group series](series-grouping.md)

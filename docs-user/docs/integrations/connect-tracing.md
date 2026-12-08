@@ -3,6 +3,7 @@
 Connect a tracing backend so a test run shows the traces of its requests, on the [Distributed Tracing card](../test-runs/tracing-card.md). There are two steps: connect the backend for the organization, then tell each system which services to show.
 
 **Before you start**
+
 - Select your active organization in the sidebar.
 - Know which backend you use, **Grafana Tempo**, **Jaeger** or **Elastic APM**, and its URL. Perfana sends no credentials to it.
 - Make your load test send the test run id and the request name as request headers, and make your services record them on their spans. The card filters traces on them: Tempo through the Grafana dashboard variables `perfanaTestRunId` and `perfanaRequestName`, Jaeger on the tags `perfana-test-run-id` and `perfana-request-name`, Elastic APM on the matching request-header labels.
@@ -40,5 +41,6 @@ To change it later, use **Settings** on the connection's card on the Integration
 | No **Traces Diff** tab on the card | Traces Diff works with Grafana Tempo only. |
 
 **Related**
+
 - [The Distributed Tracing card](../test-runs/tracing-card.md)
 - [Investigate root cause](../test-runs/root-cause-analysis.md)

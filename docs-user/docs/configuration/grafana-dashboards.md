@@ -14,15 +14,15 @@ Dashboards Perfana creates itself, for Dynatrace hosts, performance-test metrics
 ## Add a dashboard
 
 1. Open the system's configuration (**Systems Under Test** > **Edit Config**) and, under **Configuration Scope**, choose the **Environment**.
-   The **Grafana dashboards** tab opens first. The **Workload** choice does not affect this tab.
-   ![A system's configuration page with the Configuration Scope selectors and the Grafana Dashboards tab open](../assets/sut-config.png)
-   *Figure: the Grafana dashboards tab.*
+    The **Grafana dashboards** tab opens first. The **Workload** choice does not affect this tab.
+    ![A system's configuration page with the Configuration Scope selectors and the Grafana Dashboards tab open](../assets/sut-config.png)
+    *Figure: the Grafana dashboards tab.*
 2. Select **Add Dashboard**. It is above the table, or in the notice when the environment has no dashboards yet.
-   The **Add Dashboard Configuration** dialog opens.
+    The **Add Dashboard Configuration** dialog opens.
 3. In **Select Grafana Dashboard**, pick the dashboard. The list holds the dashboards of every Grafana connection in your organization; each shows its folder path and data source type.
-   If the list is empty, the dialog says why: the organization has no Grafana connection yet, a connection did not answer (it is named), or the connections hold no dashboards Perfana has synchronised.
+    If the list is empty, the dialog says why: the organization has no Grafana connection yet, a connection did not answer (it is named), or the connections hold no dashboards Perfana has synchronised.
 4. Check the **Dashboard Label**. It defaults to `<dashboard name> - <environment>`.
-   The label is how the dashboard is named everywhere in Perfana: on charts, in SLOs, in ADAPT results and in reports. Choose it with care: renaming later does not rename the series already collected.
+    The label is how the dashboard is named everywhere in Perfana: on charts, in SLOs, in ADAPT results and in reports. Choose it with care: renaming later does not rename the series already collected.
 5. Under **Configure Variables**, set a value for each of the dashboard's template variables.
     - Perfana fills in `system_under_test` with the system name and `test_environment` with the environment, and picks a variable's value when it has only one.
     - Pick a value from the list, or type one. Values are looked up in Grafana for custom, constant and interval variables, and for query variables on InfluxDB and Prometheus data sources. For other variables, type the value.

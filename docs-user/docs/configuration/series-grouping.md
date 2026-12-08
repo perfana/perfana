@@ -132,6 +132,7 @@ Pointing a profile dashboard at a different Grafana dashboard removes the rules 
 - **SLOs** on a grouped panel still judge each individual series, not the groups. An SLO whose match pattern names only a group judges nothing; the preview warns about it.
 
 **Related**
+
 - [Configure ADAPT](adapt-settings.md)
 - [Understand ADAPT verdicts](../test-runs/understand-adapt.md)
 - [Create a profile](create-profile.md)

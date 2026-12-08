@@ -38,14 +38,14 @@ The web app cannot rename a system or change its description. `PATCH /api/system
 ## Find a system and open its configuration
 
 1. Go to **Systems Under Test** in the sidebar.
-   The table lists each system with its **Description**, its number of **Environments** and **Total Workloads**, sorted by name. A system with no description reads *No description provided*.
-   ![The Systems Under Test page listing a system with its environments, workloads and an Edit Config button](../assets/systems.png)
-   *Figure: the Systems Under Test page.*
+    The table lists each system with its **Description**, its number of **Environments** and **Total Workloads**, sorted by name. A system with no description reads *No description provided*.
+    ![The Systems Under Test page listing a system with its environments, workloads and an Edit Config button](../assets/systems.png)
+    *Figure: the Systems Under Test page.*
 2. On the system's row, select **Edit Config**.
 3. At the top of the configuration page, under **Configuration Scope**, choose the **Environment** and **Workload** to configure.
-   Each tab then shows the settings for that combination. When you open the page from a test run, it is preset to that run's environment and workload.
-   ![A system's configuration page with the Configuration Scope selectors and the Grafana Dashboards tab open](../assets/sut-config.png)
-   *Figure: a system's configuration page.*
+    Each tab then shows the settings for that combination. When you open the page from a test run, it is preset to that run's environment and workload.
+    ![A system's configuration page with the Configuration Scope selectors and the Grafana Dashboards tab open](../assets/sut-config.png)
+    *Figure: a system's configuration page.*
 
 The tabs, in order:
 
@@ -75,6 +75,7 @@ Only an **organization admin** of the system's organization, or a global admin, 
 To delete single test runs instead, use **Delete** in the run's menu or select runs in the test runs list. See [Find and filter test runs](../test-runs/find-and-filter-runs.md).
 
 **Related**
+
 - [Send your first test run](../test-runs/send-first-run.md)
 - [Define SLOs](define-slos.md)
 - [Configure ADAPT](adapt-settings.md)

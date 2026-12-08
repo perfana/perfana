@@ -99,6 +99,7 @@ This card holds the workload's [deep links](../configuration/deep-links.md), wit
 - The gear icon opens the system's deep-link configuration.
 
 **Related**
+
 - [Read a test run](read-a-run.md)
 - [Configure deep links](../configuration/deep-links.md)
 - [Connect Grafana](../integrations/connect-grafana.md)
