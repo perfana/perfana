@@ -34,6 +34,8 @@ export interface Organization {
   created_at: string;
   updated_at: string;
   teams?: TeamSummary[];
+  /** Members in the organization, counted by the API on list reads */
+  member_count?: number;
 }
 
 /**

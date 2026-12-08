@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.146] - 2026-12-08
+
+### Fixed
+- **Organization and team cards show their real member and team counts.** The Settings organization card always read *0 members, 0 teams* and the team card *0 members*, because neither page passed the counts down. The list endpoints now return `member_count` (one grouped count per list, `OrganizationsService.findAll`, `TeamsService.findAll` / `findByOrganization`), and the organization card's team count comes from the teams the list already returns.
+- **API keys show their creation and expiry dates.** The list read returned the camelCase entity (`validUntil`, `createdAt`, `lastUsed`) while the client reads snake_case, so *Create* and *Expires* both showed *N/A*. The client now maps the list and create responses to one shape (`lib/api-keys.ts`).
+
 ## [0.2.97.145] - 2026-12-08
 
 ### Fixed

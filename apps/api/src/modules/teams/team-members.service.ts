@@ -419,6 +419,22 @@ export class TeamMembersService {
   }
 
   /**
+   * Member counts for many teams in one query. Teams with no members are
+   * absent from the map.
+   */
+  async countByTeamIds(teamIds: string[]): Promise<Map<string, number>> {
+    if (teamIds.length === 0) return new Map();
+    const rows: { team_id: string; count: string }[] = await this.memberRepository
+      .createQueryBuilder('m')
+      .select('m.team_id', 'team_id')
+      .addSelect('COUNT(*)', 'count')
+      .where('m.team_id IN (:...teamIds)', { teamIds })
+      .groupBy('m.team_id')
+      .getRawMany();
+    return new Map(rows.map((r) => [r.team_id, Number(r.count)]));
+  }
+
+  /**
    * Count members in a team
    */
   async countMembers(teamId: string): Promise<number> {

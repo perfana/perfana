@@ -106,6 +106,8 @@ export default function OrganizationsPage() {
             <Grid size={{ xs: 12, sm: 6, md: 4 }} key={org.id}>
               <OrganizationCard
                 organization={org}
+                memberCount={org.member_count}
+                teamCount={org.teams?.length}
                 isSelected={org.id === currentOrganizationId}
                 onSelect={() => selectOrganization(org.id)}
                 onViewDetails={() =>
