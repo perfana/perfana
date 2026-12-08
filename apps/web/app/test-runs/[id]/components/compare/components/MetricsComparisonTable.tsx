@@ -1,5 +1,6 @@
 'use client';
 
+import type { PerfanaEvent } from '@/lib/events';
 import React from 'react';
 import { Box, Typography, Chip, Collapse, CircularProgress, IconButton, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { ExpandMore, ExpandLess, ArrowUpward, ArrowDownward, UnfoldMore } from '@mui/icons-material';
@@ -66,6 +67,7 @@ interface MetricsComparisonTableProps {
   testRun: TestRun | null;
   relatedTestRuns: RelatedTestRun[];
   showToast: (message: string) => void;
+  events?: PerfanaEvent[];
   addedSeries: CompareSeries[];
 }
 
@@ -178,6 +180,7 @@ export default function MetricsComparisonTable({
   testRun,
   relatedTestRuns,
   showToast,
+  events,
   addedSeries,
 }: MetricsComparisonTableProps) {
   // The comparison rows carry only the dashboard label, so take the host's labels
@@ -203,6 +206,9 @@ export default function MetricsComparisonTable({
   const [sortKey, setSortKey] = React.useState<string | null>(null);
   const [sortDir, setSortDir] = React.useState<SortDir>('desc');
   const [sortMode, setSortMode] = React.useState<SortMode>('percentage');
+  // One events switch for every row's graph, kept here so collapsing a row does not reset it.
+  const [showEvents, setShowEvents] = React.useState(true);
+  const toggleEvents = React.useCallback(() => setShowEvents((on) => !on), []);
 
   // Band filter driven by the panel status chips. Empty = show all.
   const [bandFilter, setBandFilter] = React.useState<Set<Band>>(new Set());
@@ -467,6 +473,9 @@ export default function MetricsComparisonTable({
                             testRun={testRun}
                             relatedTestRuns={relatedTestRuns}
                             showToast={showToast}
+                            events={events}
+                            showEvents={showEvents}
+                            onToggleEvents={toggleEvents}
                             // The group's pooled mean is the `avg` cell's baseline; it is
                             // the only level a pooled distribution can draw as a line.
                             controlGroup={againstControlGroup

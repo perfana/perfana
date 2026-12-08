@@ -38,6 +38,7 @@ Below the chart, the **series table** is the legend. It shows each series' unit,
 - Drag across the chart to zoom in. Perfana fetches that window again at a finer resolution, and the y-axis follows the data.
 - **reset zoom**, or double-clicking the chart, shows the whole run again.
 - **analysis range only** draws only the run's [analysis window](analysis-window.md). It appears when the run has ramp-up or ramp-down offsets.
+- **events** shows or hides the run's [events](results-cards.md#events) as vertical lines. It appears when the run has events, and starts on.
 
 ## Title, presets and clearing
 

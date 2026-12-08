@@ -199,6 +199,41 @@ export class ReportDataFetcherService {
   ) {}
 
   /**
+   * The run's events (manual, CI and alert annotations), for the event lines on the report's
+   * time-series charts. Same selection as `EventsService.findByTestRun` — system, environment,
+   * the run's workload or none, the run's window padded 120 s each side, minus the automatic
+   * start/end markers — scoped to the RUN's organization rather than the caller's: the run was
+   * authorized before any renderer was handed it, and a report renders in a system context.
+   * A failed read draws no lines rather than failing the section.
+   */
+  async getRunEvents(testRun: TestRun): Promise<Array<{ time: number; title: string }>> {
+    if (!testRun.startTime) return [];
+    const from = new Date(new Date(testRun.startTime).getTime() - 120_000);
+    const to = testRun.endTime ? new Date(new Date(testRun.endTime).getTime() + 120_000) : new Date();
+    try {
+      const rows: Array<{ timestamp: Date | string; title: string }> = await withRequestEm(this.testRunRepo).query(
+        `SELECT e.timestamp, e.title
+           FROM events e
+          WHERE e.system_under_test_id = $1
+            AND e.test_environment = $2
+            AND ($3::text IS NULL OR e.workload IS NULL OR e.workload = $3)
+            AND e.organization_id = $4
+            AND e.timestamp BETWEEN $5 AND $6
+            AND e.title NOT IN ('Test start', 'Test end')
+          ORDER BY e.timestamp`,
+        [testRun.systemUnderTestId, testRun.testEnvironment, testRun.workload || null, testRun.organizationId, from, to],
+      );
+      return rows
+        .map((r) => ({ time: new Date(r.timestamp).getTime(), title: r.title }))
+        .filter((e) => Number.isFinite(e.time));
+    } catch (err) {
+      const msg = err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'Unknown error';
+      this.logger.warn(`Could not read events for ${testRun.testRunId}; charts drawn without them: ${msg}`);
+      return [];
+    }
+  }
+
+  /**
    * Build organization filter SQL clause for test_runs table queries.
    * Uses tr.organization_id directly (not via systems_under_test → teams join).
    * Includes backward compatibility: legacy data (NULL organization_id) is always accessible.

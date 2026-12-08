@@ -1298,6 +1298,8 @@ export interface GraphsConfig {
    * dimmed, which is what the Graphs card shows.
    */
   analysisRangeOnly?: boolean;
+  /** Draw the run's events on each time-series chart, like the Graphs card. Unset = on. */
+  showEvents?: boolean;
   /**
    * No longer offered by the form. Kept on the type so a template saved before
    * the toggle was removed still type-checks and keeps rendering as it did.
@@ -1459,6 +1461,16 @@ export function GraphsConfigForm({ config, onChange, text, onTextChange, testRun
           />
         }
         label="Show analysis time range only"
+      />
+      <FormControlLabel
+        control={
+          <Switch
+            checked={config.showEvents ?? true}
+            onChange={(e) => onChange({ ...config, showEvents: e.target.checked })}
+            slotProps={{ input: { 'aria-label': 'Show events' } }}
+          />
+        }
+        label="Show events"
       />
       {/* No offsets here: the chart shades the run's own analysis time range,
           the way the Graphs card does. */}
@@ -1685,6 +1697,8 @@ export interface ComparisonsConfig {
    * is stored, shared and printed.
    */
   showRowGraphs?: boolean;
+  /** Draw the current run's events on the row graphs. Unset = on. */
+  showEvents?: boolean;
 }
 
 interface ComparisonsConfigFormProps {
@@ -1863,6 +1877,18 @@ export function ComparisonsConfigForm({ config, onChange, text, onTextChange, te
         }
         label="Show a graph per changed row"
       />
+      {config.showRowGraphs && (
+        <FormControlLabel
+          control={
+            <Switch
+              checked={config.showEvents ?? true}
+              onChange={(e) => onChange({ ...config, showEvents: e.target.checked })}
+              slotProps={{ input: { 'aria-label': 'Show events on the row graphs' } }}
+            />
+          }
+          label="Show events on the row graphs"
+        />
+      )}
       <Typography variant="caption" color="text.secondary" sx={{ mt: -1 }}>
         {config.showRowGraphs
           ? againstControlGroup

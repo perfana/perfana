@@ -1,5 +1,6 @@
 'use client';
 
+import type { PerfanaEvent } from '@/lib/events';
 import React from 'react';
 import {
   Box,
@@ -80,6 +81,7 @@ interface CompareExpandedContentProps {
   testRun: TestRun | null;
   testRunId: string;
   showToast: (message: string) => void;
+  events?: PerfanaEvent[];
 }
 
 export function CompareExpandedContent({
@@ -116,6 +118,7 @@ export function CompareExpandedContent({
   testRun,
   testRunId,
   showToast,
+  events,
 }: CompareExpandedContentProps) {
   if (loading) {
     return (
@@ -196,6 +199,7 @@ export function CompareExpandedContent({
                 selectedTestRun={selectedTestRun}
                 relatedTestRuns={relatedTestRuns}
                 showToast={showToast}
+                events={events}
               />
             </Box>
           )}

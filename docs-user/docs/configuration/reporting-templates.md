@@ -26,6 +26,15 @@ A reporting template defines what a generated report contains and how it is laid
 **Result**
 The system has one or more reporting templates. When you generate a report for a run, you can apply a template so the output follows the structure you defined — see [Generate a report](../test-runs/generate-report.md).
 
+## Events in report graphs
+
+The **Graphs** and **Comparisons** sections draw the run's [events](../test-runs/results-cards.md#events) as orange dotted vertical lines, labelled with the event title. Labels that would overlap step down, up to three rows; past that, an event keeps its line and shows its title on hover only. Trend presets, which plot one point per run, never show events.
+
+- In a **Graphs** section, turn off **Show events** to leave them out.
+- In a **Comparisons** section, **Show events on the row graphs** appears when **Show a graph per changed row** is on. The events are the current run's, placed at their time since the run's start.
+
+Both switches are on for new and existing sections. A report keeps what it was generated with, so regenerate an older report to add the events.
+
 ## The Comments section
 
 Add a **Comments** section to a template to put the team's [discussion of a run](../test-runs/comments.md) in its report.

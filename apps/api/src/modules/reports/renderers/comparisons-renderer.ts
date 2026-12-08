@@ -131,6 +131,7 @@ export class ComparisonsRenderer {
     dashboardMap: { current: string; baseline: string }[] | undefined,
     userId: string,
     roles: string[],
+    showEvents: boolean = true,
   ): Promise<Map<string, string>> {
     const charts = new Map<string, string>();
     const chartable = rows.filter((r) => r.dashboardLabel && r.panelId != null && r.label);
@@ -168,6 +169,10 @@ export class ComparisonsRenderer {
     // MAX_ROW_CHARTS, which is what keeps that number small.
     // A control group has no series to fetch — its baseline line is drawn from the row's own
     // pooled mean below — so it costs one round trip, not two.
+    // The CURRENT run's events, rebased onto its own elapsed-time axis below. The baseline
+    // ran at another time, so its events would land on the wrong moments.
+    const events = showEvents ? await this.dataFetcher.getRunEvents(testRun) : [];
+
     const [current, baseline] = await Promise.all([
       this.dataFetcher.getMetricsTimeSeries(
         testRun.testRunId,
@@ -256,7 +261,12 @@ export class ComparisonsRenderer {
         // of them over both would label the other run's data with a window it never had.
         NO_WINDOW,
         true,
-        { xLabelOf: (dp) => `${Math.round(dp.time.getTime() / 60000)}m` },
+        {
+          xLabelOf: (dp) => `${Math.round(dp.time.getTime() / 60000)}m`,
+          events: cur?.dataPoints[0]
+            ? events.map((e) => ({ time: e.time - cur.dataPoints[0]!.time.getTime(), label: e.title }))
+            : [],
+        },
       );
       // The summary is the whole row's width and says what the graph is; the row above
       // already names the metric, so this only has to say "graph" and flag a missing
@@ -577,6 +587,7 @@ export class ComparisonsRenderer {
           dashboardMap,
           userId,
           roles,
+          config.showEvents !== false,
         )
       : new Map<string, string>();
 
