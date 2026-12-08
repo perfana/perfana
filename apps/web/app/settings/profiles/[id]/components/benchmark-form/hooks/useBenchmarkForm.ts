@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { fetchGrafanaDashboardByUid } from '@/lib/grafana-dashboards';
 import { fetchSplunkPanelTitles } from '@/lib/splunk';
 import { fetchLokiPanelTitles } from '@/lib/loki';
+import { fetchEsPanelTitles } from '@/lib/elasticsearch';
 import { getUnit } from '@/lib/units';
 import {
   CreateProfileBenchmarkData,
@@ -13,10 +14,12 @@ import {
   DYNATRACE_HOSTS_PROFILE_DASHBOARD,
   SPLUNK_PROFILE_DASHBOARD,
   LOKI_PROFILE_DASHBOARD,
+  ELASTICSEARCH_PROFILE_DASHBOARD,
   isPerfTestProfileDashboard,
   isDynatraceHostsProfileDashboard,
   isSplunkProfileDashboard,
   isLokiProfileDashboard,
+  isEsProfileDashboard,
 } from '@/lib/profile-benchmarks';
 import {
   PERF_TEST_PROFILE_SOURCE,
@@ -28,6 +31,8 @@ import {
   SPLUNK_BENCHMARK_SOURCE,
   LOKI_PROFILE_SOURCE,
   LOKI_BENCHMARK_SOURCE,
+  ELASTICSEARCH_PROFILE_SOURCE,
+  ELASTICSEARCH_BENCHMARK_SOURCE,
 } from '@perfana/shared/constants';
 import { ProfileDashboard } from '@/lib/profiles';
 import {
@@ -101,13 +106,14 @@ export function useBenchmarkForm({
     }
     // Splunk panels are user-authored per workload, so the list is every panel title in use (plus
     // the starter panels). The SLO is matched on the title; these ids only key the picker.
-    // Loki panels are the same.
-    if (isSplunkProfileDashboard(dashboard) || isLokiProfileDashboard(dashboard)) {
+    // Loki and Elasticsearch panels are the same.
+    if (isSplunkProfileDashboard(dashboard) || isLokiProfileDashboard(dashboard) || isEsProfileDashboard(dashboard)) {
       const loki = isLokiProfileDashboard(dashboard);
+      const es = isEsProfileDashboard(dashboard);
       try {
         setPanelsLoading(true);
-        const titles = loki ? await fetchLokiPanelTitles() : await fetchSplunkPanelTitles();
-        const type = loki ? LOKI_BENCHMARK_SOURCE : SPLUNK_BENCHMARK_SOURCE;
+        const titles = es ? await fetchEsPanelTitles() : loki ? await fetchLokiPanelTitles() : await fetchSplunkPanelTitles();
+        const type = es ? ELASTICSEARCH_BENCHMARK_SOURCE : loki ? LOKI_BENCHMARK_SOURCE : SPLUNK_BENCHMARK_SOURCE;
         setAvailablePanels(
           titles.map((t, i) => ({ id: i + 1, title: t.panelTitle, type, yAxesFormat: t.metricUnit })),
         );
@@ -192,9 +198,12 @@ export function useBenchmarkForm({
             ? { ...SPLUNK_PROFILE_DASHBOARD, dashboardUid: benchmark.dashboardUid || SPLUNK_PROFILE_DASHBOARD.dashboardUid }
             : benchmark.source === LOKI_PROFILE_SOURCE
               ? { ...LOKI_PROFILE_DASHBOARD, dashboardUid: benchmark.dashboardUid || LOKI_PROFILE_DASHBOARD.dashboardUid }
-              : profileDashboards.find(d => d.id === benchmark.profileDashboardId);
+              : benchmark.source === ELASTICSEARCH_PROFILE_SOURCE
+                ? { ...ELASTICSEARCH_PROFILE_DASHBOARD, dashboardUid: benchmark.dashboardUid || ELASTICSEARCH_PROFILE_DASHBOARD.dashboardUid }
+                : profileDashboards.find(d => d.id === benchmark.profileDashboardId);
       const isLoki = benchmark.source === LOKI_PROFILE_SOURCE;
-      const isSplunk = benchmark.source === SPLUNK_PROFILE_SOURCE || isLoki;
+      const isEs = benchmark.source === ELASTICSEARCH_PROFILE_SOURCE;
+      const isSplunk = benchmark.source === SPLUNK_PROFILE_SOURCE || isLoki || isEs;
 
       setFormData({
         selectedDashboard: dashboard || null,
@@ -202,7 +211,7 @@ export function useBenchmarkForm({
         selectedPanel: isSplunk && benchmark.panelTitle ? {
           id: 0,
           title: benchmark.panelTitle,
-          type: isLoki ? LOKI_BENCHMARK_SOURCE : SPLUNK_BENCHMARK_SOURCE,
+          type: isEs ? ELASTICSEARCH_BENCHMARK_SOURCE : isLoki ? LOKI_BENCHMARK_SOURCE : SPLUNK_BENCHMARK_SOURCE,
           yAxesFormat: benchmark.metricUnit || null,
         } : benchmark.panelId ? {
           id: benchmark.panelId,
@@ -320,8 +329,9 @@ export function useBenchmarkForm({
       const isPerfTest = isPerfTestProfileDashboard(formData.selectedDashboard);
       const isDynatraceHosts = isDynatraceHostsProfileDashboard(formData.selectedDashboard);
       const isLoki = isLokiProfileDashboard(formData.selectedDashboard);
-      // Splunk and Loki both key their SLO on the panel title.
-      const isSplunk = isSplunkProfileDashboard(formData.selectedDashboard) || isLoki;
+      const isEs = isEsProfileDashboard(formData.selectedDashboard);
+      // Splunk, Loki and Elasticsearch all key their SLO on the panel title.
+      const isSplunk = isSplunkProfileDashboard(formData.selectedDashboard) || isLoki || isEs;
       const isPattern = isPerfTest || isDynatraceHosts || isSplunk;
       const payload: CreateProfileBenchmarkData | UpdateProfileBenchmarkData = {
         profileDashboardId: isPattern ? undefined : formData.selectedDashboard!.id,
@@ -332,7 +342,9 @@ export function useBenchmarkForm({
             ? DYNATRACE_HOSTS_PROFILE_SOURCE
             : isLoki
               ? LOKI_PROFILE_SOURCE
-              : isSplunk
+              : isEs
+                ? ELASTICSEARCH_PROFILE_SOURCE
+                : isSplunk
                 ? SPLUNK_PROFILE_SOURCE
                 : 'grafana',
         grafanaInstance: isPattern ? undefined : formData.selectedDashboard!.grafanaLabel,

@@ -21,6 +21,8 @@ import {
   SPLUNK_DASHBOARD_UID_PATTERN_DEFAULT,
   LOKI_PROFILE_SOURCE,
   LOKI_DASHBOARD_UID_PATTERN_DEFAULT,
+  ELASTICSEARCH_PROFILE_SOURCE,
+  ELASTICSEARCH_DASHBOARD_UID_PATTERN_DEFAULT,
   PROVISIONED_SLO_AUTO_DISABLED_KEY,
 } from '@perfana/shared/constants';
 
@@ -89,6 +91,7 @@ export class BenchmarkProcessorService {
           DYNATRACE_HOSTS_PROFILE_SOURCE,
           SPLUNK_PROFILE_SOURCE,
           LOKI_PROFILE_SOURCE,
+          ELASTICSEARCH_PROFILE_SOURCE,
         ].includes(profileBenchmark.source)
       ) {
         return;
@@ -104,7 +107,8 @@ export class BenchmarkProcessorService {
       if (
         profileBenchmark.source === DYNATRACE_HOSTS_PROFILE_SOURCE ||
         profileBenchmark.source === SPLUNK_PROFILE_SOURCE ||
-        profileBenchmark.source === LOKI_PROFILE_SOURCE
+        profileBenchmark.source === LOKI_PROFILE_SOURCE ||
+        profileBenchmark.source === ELASTICSEARCH_PROFILE_SOURCE
       ) {
         await this.processQueryPanelBenchmark(testRun, profileBenchmark, systemUnderTestName);
         return;
@@ -184,15 +188,24 @@ export class BenchmarkProcessorService {
   ): Promise<void> {
     const isSplunk = profileBenchmark.source === SPLUNK_PROFILE_SOURCE;
     const isLoki = profileBenchmark.source === LOKI_PROFILE_SOURCE;
-    const isTitleKeyed = isSplunk || isLoki;
-    const kind = isSplunk ? 'Splunk' : isLoki ? 'Loki' : 'Dynatrace host';
+    const isElasticsearch = profileBenchmark.source === ELASTICSEARCH_PROFILE_SOURCE;
+    const isTitleKeyed = isSplunk || isLoki || isElasticsearch;
+    const kind = isSplunk
+      ? 'Splunk'
+      : isLoki
+        ? 'Loki'
+        : isElasticsearch
+          ? 'Elasticsearch'
+          : 'Dynatrace host';
     const lookup =
       profileBenchmark.dashboard_uid ||
       (isSplunk
         ? SPLUNK_DASHBOARD_UID_PATTERN_DEFAULT
         : isLoki
           ? LOKI_DASHBOARD_UID_PATTERN_DEFAULT
-          : DYNATRACE_HOST_DASHBOARD_UID_PATTERN_DEFAULT);
+          : isElasticsearch
+            ? ELASTICSEARCH_DASHBOARD_UID_PATTERN_DEFAULT
+            : DYNATRACE_HOST_DASHBOARD_UID_PATTERN_DEFAULT);
     // The API validates on write; rows written before it did (or by SQL) reach Postgres `~` here.
     const check = validateRegexPattern(lookup, { maxLength: 255 });
     if (!check.safe) {
@@ -201,7 +214,7 @@ export class BenchmarkProcessorService {
       );
       return;
     }
-    // A Splunk / Loki panel SLO is keyed on its title alone: their panel ids are assigned per workload.
+    // A Splunk / Loki / Elasticsearch panel SLO is keyed on its title alone: their panel ids are assigned per workload.
     const panelTitle = isTitleKeyed
       ? profileBenchmark.panel_title
       : (dynatraceHostPanelTitle(profileBenchmark.panel_id) ?? profileBenchmark.panel_title);
@@ -224,7 +237,9 @@ export class BenchmarkProcessorService {
       ? await this.dashboardFinderService.findSplunkPanelsByUidPattern(...finderArgs)
       : isLoki
         ? await this.dashboardFinderService.findLokiPanelsByUidPattern(...finderArgs)
-        : await this.dashboardFinderService.findDynatraceHostPanelsByUidPattern(...finderArgs);
+        : isElasticsearch
+          ? await this.dashboardFinderService.findElasticsearchPanelsByUidPattern(...finderArgs)
+          : await this.dashboardFinderService.findDynatraceHostPanelsByUidPattern(...finderArgs);
     this.logger.log(
       `Found ${panels.length} ${kind} dashboards with panel '${panelTitle}' for uid pattern ${lookup}`,
     );

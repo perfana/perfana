@@ -34,6 +34,8 @@ With `source: splunk-panels` the same shape targets the Splunk dashboards the AP
 
 With `source: loki-panels` the same title-keyed shape targets the Loki dashboards the API writes for a workload's Loki panels: `dashboard_uid` is a regex over the `perfana-loki-<label>` uids (default `^perfana-loki-`), the dialog entry is **Loki — all panels** (offered only when a Loki connection exists), its titles come from `GET /loki/queries/panel-titles`, grafana-sync reads each workload's panel id from `loki_queries`, and the provisioned SLO is written with `source = 'loki'` and `grafana_instance = 'Loki'`. See [[Loki Log Metrics (spec)]].
 
+With `source: elasticsearch-panels` (`ELASTICSEARCH_PROFILE_SOURCE`) the same shape targets the Elasticsearch dashboards: `dashboard_uid` is a regex over the `perfana-elasticsearch-<label>` uids (default `^perfana-elasticsearch-`), the dialog entry is **Elasticsearch — all panels** (offered only when an Elasticsearch connection exists), its titles come from `GET /elasticsearch/queries/panel-titles`, grafana-sync reads each workload's panel id from `elasticsearch_queries`, and the provisioned SLO is written with `source = 'elasticsearch'` and `grafana_instance = 'Elasticsearch'`. See [[Elasticsearch Log Metrics (spec)]].
+
 ### Dashboard Templates
 
 Grafana dashboard templates that can be propagated across multiple systems:

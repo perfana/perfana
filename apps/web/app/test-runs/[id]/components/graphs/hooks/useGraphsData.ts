@@ -20,7 +20,7 @@ import {
   aggregatedYAxisFormat,
   fetchAggregatedSeriesData,
 } from '../utils/aggregated-series';
-import { isGrafana, isPerformanceTest, isSplunk, isLoki } from '@/lib/metrics-source-utils';
+import { isGrafana, isPerformanceTest, isSplunk, isLoki, isElasticsearch } from '@/lib/metrics-source-utils';
 import { nextFreeSlot } from '@/lib/charts';
 import type { AxisDisplayMode } from '@/components/charts';
 import { TestRun } from '@/types/test-runs';
@@ -519,6 +519,7 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
     const perfTestOnly = dashboards.filter(d => isPerformanceTest(d));
     const splunkOnly = dashboards.filter(d => isSplunk(d));
     const lokiOnly = dashboards.filter(d => isLoki(d));
+    const esOnly = dashboards.filter(d => isElasticsearch(d));
 
     // Dynatrace dashboards come from a separate API — convert to ApplicationDashboard shape
     const dynatraceAsDashboards: ApplicationDashboard[] = dynatraceDashboards.map((d, index) => ({
@@ -529,7 +530,7 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
       source_type: 'dynatrace',
     } as ApplicationDashboard));
 
-    return [...grafanaOnly, ...perfTestOnly, ...splunkOnly, ...lokiOnly, ...dynatraceAsDashboards];
+    return [...grafanaOnly, ...perfTestOnly, ...splunkOnly, ...lokiOnly, ...esOnly, ...dynatraceAsDashboards];
   }, [dashboards, dynatraceDashboards]);
 
   return {

@@ -86,6 +86,11 @@
       "development": "./src/services/loki/client.ts",
       "default": "./dist/services/loki/client.js"
     },
+    "./services/elasticsearch/client": {
+      "types": "./dist/services/elasticsearch/client.d.ts",
+      "development": "./src/services/elasticsearch/client.ts",
+      "default": "./dist/services/elasticsearch/client.js"
+    },
     "./services/splunk/client": {
       "types": "./dist/services/splunk/client.d.ts",
       "development": "./src/services/splunk/client.ts",

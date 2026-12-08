@@ -44,6 +44,14 @@
 
     [:octicons-arrow-right-24: Connect Loki](connect-loki.md)
 
+-   :material-database-search-outline:{ .lg .middle } **Connect Elasticsearch**
+
+    ---
+
+    Logs as metrics through Grafana's Elasticsearch datasource, plus log patterns and error lines per run.
+
+    [:octicons-arrow-right-24: Connect Elasticsearch](connect-elasticsearch.md)
+
 -   :material-book-open-variant:{ .lg .middle } **Connect Confluence**
 
     ---

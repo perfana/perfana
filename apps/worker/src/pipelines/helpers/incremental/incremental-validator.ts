@@ -56,6 +56,8 @@ export class IncrementalValidator {
       splunkConfigId,
       collectLokiMetrics,
       lokiConfigId,
+      collectElasticsearchMetrics,
+      elasticsearchConfigId,
     } = input as Record<string, unknown>;
 
     // Validate required fields
@@ -125,6 +127,8 @@ export class IncrementalValidator {
         splunkConfigId: splunkConfigId as string | undefined,
         collectLokiMetrics: collectLokiMetrics as boolean | undefined,
         lokiConfigId: lokiConfigId as string | undefined,
+        collectElasticsearchMetrics: collectElasticsearchMetrics as boolean | undefined,
+        elasticsearchConfigId: elasticsearchConfigId as string | undefined,
       },
     };
   }

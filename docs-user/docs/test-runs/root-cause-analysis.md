@@ -17,7 +17,7 @@ This lets you go from "a run regressed" to "here is where it went wrong" by digg
     | [Dynatrace](dynatrace-card.md) | Mapped hosts and services, with links into Dynatrace for the run's requests | A host or service is mapped to the run's workload |
     | [Distributed Tracing](tracing-card.md) | Traces of the run's requests, and a comparison of two runs' traces | The system has a tracing service |
     | [Pyroscope Profiling](pyroscope-card.md) | Flame graphs, and a comparison of two runs or two parts of a run | The system has a Pyroscope instance |
-    | Splunk Logs, Loki Logs | What the run's logs did; see below | The system has a Splunk or Loki connection |
+    | Splunk Logs, Loki Logs, Elasticsearch Logs | What the run's logs did; see below | The system has a Splunk, Loki or Elasticsearch connection |
     | [AWR Reports](awr-reports.md) | Analysis of an Oracle AWR report you upload | Always |
 
     ![The Root Cause Analysis tab with Distributed Tracing, Pyroscope Profiling and AWR Reports cards](../assets/run-rca.png)
@@ -30,6 +30,8 @@ This lets you go from "a run regressed" to "here is where it went wrong" by digg
 
 4. Use the **Loki Logs** card to see what the run's logs did: the error rate against the baseline you pick in its **Baseline** picker (the run's control group when it has one), a tab per application and an **Applications** table (applications are named by the connection's Application label, `service_name` by default; click one to narrow the card to that application), the top log patterns with the ones new since the baseline marked **NEW**, the latest error and warning lines, and each panel's series.
     Everything on the card covers the whole run, ramp-up and ramp-down included. Each panel and pattern links to Grafana Explore for the run's time window; on an application's tab the panel links and the **Log lines by level** panel cover that application only. A panel with data has a **⋮** menu with **Open in Graphs**, **Open in Compare** and **Open in Trends**. Appears only when Loki is configured for the system — see [Connect Loki](../integrations/connect-loki.md).
+
+5. Use the **Elasticsearch Logs** card the same way as the Loki Logs card. Applications are named by the connection's Application field, `service` by default, and the log patterns are grouped from up to 2,000 sampled error and warning lines. Appears only when Elasticsearch is configured for the system — see [Connect Elasticsearch](../integrations/connect-elasticsearch.md).
 
 **Result**
 You have pinpointed where the regression comes from — application, a downstream service, code hot spots, or the database — instead of just knowing that the run was slow.

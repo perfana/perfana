@@ -80,3 +80,7 @@ export * from './generated-report.entity';
 export * from './workload-apdex-threshold.entity';
 export * from './workload-transaction-apdex-threshold.entity';
 export * from './proxy-server.entity';
+export * from './elasticsearch-config.entity';
+export * from './elasticsearch-mapping.entity';
+export * from './elasticsearch-query.entity';
+export * from './elasticsearch-run-insight.entity';

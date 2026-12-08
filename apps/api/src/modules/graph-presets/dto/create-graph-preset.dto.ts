@@ -8,6 +8,7 @@ export enum DataSource {
   PERFORMANCE_METRICS = 'performance-metrics',
   SPLUNK = 'splunk',
   LOKI = 'loki',
+  ELASTICSEARCH = 'elasticsearch',
 }
 
 export class SeriesConfigDto {

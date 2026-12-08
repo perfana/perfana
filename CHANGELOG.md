@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.143] - 2026-12-08
+
+### Added
+- **Elasticsearch logs, the same way as Loki.** A new **Elasticsearch** integration reads log documents through a Grafana Elasticsearch datasource (no direct connection to the cluster, so the Grafana service account's Viewer role is enough). Map a system's environments and workloads to the services that write its logs, pick the starter panels (log volume, errors, error rate, top messages), and Perfana collects them per run, live and at analysis, into series that ADAPT, SLOs, Graphs, Trends and Compare treat like any other. The test run page gets an Elasticsearch logs card and reports get an **Elasticsearch logs** section. Profiles can provision the connection and its panels. Migration 1850 adds six tables (the connection, its mappings and panel queries, and three per-run insight tables), with row-level security and foreign-key indexes. Operator guide: `docs-user/docs/integrations/connect-elasticsearch.md`.
+
+### Security
+- **A panel query cannot leave its service filter.** Each panel query is sent as `(<mapping filter>) AND (<panel query>)` in Lucene `query_string` syntax, and the API refuses a query that could close that bracket early: an unbalanced quote, regex, range or parenthesis, a quote or `$testRunId` inside a range, `$entities` or `$testRunId` inside a `/regex/`, a backslash in a regex other than `\/`, and a backslash before `$`. Every `/` starts a regex, as it does in Lucene. Mapping values are escaped before they reach the query.
+
 ## [0.2.97.142] - 2026-12-08
 
 ### Changed

@@ -53,7 +53,7 @@ export type TabIndex = (typeof TAB)[keyof typeof TAB];
  */
 export const TAB_CARDS: Record<TabIndex, (keyof ExpansionState)[]> = {
   [TAB.results]: ['expanded', 'configExpanded', 'dashboardsExpanded', 'anomalyExpanded', 'performanceExpanded', 'sloExpanded', 'deepLinksExpanded', 'eventsExpanded'],
-  [TAB.rca]: ['dynatraceExpanded', 'distributedTracingExpanded', 'pyroscopeExpanded', 'splunkExpanded', 'lokiExpanded', 'awrExpanded'],
+  [TAB.rca]: ['dynatraceExpanded', 'distributedTracingExpanded', 'pyroscopeExpanded', 'splunkExpanded', 'lokiExpanded', 'elasticsearchExpanded', 'awrExpanded'],
   [TAB.reporting]: ['reportExpanded', 'trendsExpanded', 'compareExpanded', 'graphsExpanded'],
 };
 
@@ -74,6 +74,7 @@ const ALL_COLLAPSED: ExpansionState = {
   pyroscopeExpanded: false,
   splunkExpanded: false,
   lokiExpanded: false,
+  elasticsearchExpanded: false,
   compareExpanded: false,
   performanceExpanded: false,
   graphsExpanded: false,

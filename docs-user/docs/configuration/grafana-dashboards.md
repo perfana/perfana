@@ -4,7 +4,7 @@ The Grafana dashboards of a system decide which server-side metrics Perfana coll
 
 Dashboards are set per **system and environment**. All workloads of that environment use the same dashboards.
 
-Dashboards Perfana creates itself, for Dynatrace hosts, performance-test metrics, Splunk and Loki, are not listed on this tab and are not counted or copied by it: they are configured in their own tabs.
+Dashboards Perfana creates itself, for Dynatrace hosts, performance-test metrics, Splunk, Loki and Elasticsearch, are not listed on this tab and are not counted or copied by it: they are configured in their own tabs.
 
 **Before you start**
 

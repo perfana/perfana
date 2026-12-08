@@ -55,7 +55,7 @@ The tabs, in order:
 | **Service Level Objectives** | See [Define SLOs](define-slos.md) | Always |
 | **Deep Links** | See [Configure deep links](deep-links.md) | Always |
 | **Dynatrace** | See [Map Dynatrace hosts and queries](dynatrace-mapping.md) | Once a Dynatrace connection exists |
-| **Distributed Tracing**, **Pyroscope**, **Splunk**, **Loki**, **Confluence** | The matching integration for this system | Once a connection of that kind exists |
+| **Distributed Tracing**, **Pyroscope**, **Splunk**, **Loki**, **Elasticsearch**, **Confluence** | The matching integration for this system | Once a connection of that kind exists |
 | **Notifications** | See [Send notifications](notifications.md) | Always |
 | **Reporting Templates** | See [Manage reporting templates](reporting-templates.md) | Always |
 | **ADAPT Settings** | See [Configure ADAPT](adapt-settings.md) | Always |

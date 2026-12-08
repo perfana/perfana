@@ -212,6 +212,66 @@ exports[`RLS policy coverage snapshot every owned-resource and policy-bearing ta
     ],
     "rls": true,
   },
+  "elasticsearch_configs": {
+    "force": true,
+    "policies": [
+      "DELETE:rls_elasticsearch_configs_delete",
+      "INSERT:rls_elasticsearch_configs_insert",
+      "SELECT:rls_elasticsearch_configs_select",
+      "UPDATE:rls_elasticsearch_configs_update",
+    ],
+    "rls": true,
+  },
+  "elasticsearch_mappings": {
+    "force": true,
+    "policies": [
+      "DELETE:rls_elasticsearch_mappings_delete",
+      "INSERT:rls_elasticsearch_mappings_insert",
+      "SELECT:rls_elasticsearch_mappings_select",
+      "UPDATE:rls_elasticsearch_mappings_update",
+    ],
+    "rls": true,
+  },
+  "elasticsearch_queries": {
+    "force": true,
+    "policies": [
+      "DELETE:rls_elasticsearch_queries_delete",
+      "INSERT:rls_elasticsearch_queries_insert",
+      "SELECT:rls_elasticsearch_queries_select",
+      "UPDATE:rls_elasticsearch_queries_update",
+    ],
+    "rls": true,
+  },
+  "elasticsearch_run_patterns": {
+    "force": true,
+    "policies": [
+      "DELETE:rls_elasticsearch_run_patterns_delete",
+      "INSERT:rls_elasticsearch_run_patterns_insert",
+      "SELECT:rls_elasticsearch_run_patterns_select",
+      "UPDATE:rls_elasticsearch_run_patterns_update",
+    ],
+    "rls": true,
+  },
+  "elasticsearch_run_samples": {
+    "force": true,
+    "policies": [
+      "DELETE:rls_elasticsearch_run_samples_delete",
+      "INSERT:rls_elasticsearch_run_samples_insert",
+      "SELECT:rls_elasticsearch_run_samples_select",
+      "UPDATE:rls_elasticsearch_run_samples_update",
+    ],
+    "rls": true,
+  },
+  "elasticsearch_run_services": {
+    "force": true,
+    "policies": [
+      "DELETE:rls_elasticsearch_run_services_delete",
+      "INSERT:rls_elasticsearch_run_services_insert",
+      "SELECT:rls_elasticsearch_run_services_select",
+      "UPDATE:rls_elasticsearch_run_services_update",
+    ],
+    "rls": true,
+  },
   "events": {
     "force": true,
     "policies": [

@@ -117,7 +117,7 @@ export interface GraphData {
   metricName: string | null;
 }
 
-export type DataSource = 'grafana' | 'dynatrace' | 'performance-metrics' | 'splunk' | 'loki';
+export type DataSource = 'grafana' | 'dynatrace' | 'performance-metrics' | 'splunk' | 'loki' | 'elasticsearch';
 
 /**
  * Represents a series added for comparison (matching TrendsCard pattern)

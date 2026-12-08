@@ -38,6 +38,7 @@ export const REPORT_SECTION_TYPES = [
   'dynatrace_hosts',
   'comments',
   'loki_logs',
+  'elasticsearch_logs',
 ] as const;
 
 export type ReportSectionType = (typeof REPORT_SECTION_TYPES)[number];
@@ -1063,6 +1064,7 @@ export function getSectionTypeLabel(type: ReportSectionType): string {
     dynatrace_hosts: 'Dynatrace Hosts',
     comments: 'Comments',
     loki_logs: 'Loki Logs',
+    elasticsearch_logs: 'Elasticsearch Logs',
     index: 'Index',
   };
   return labels[type] || type;

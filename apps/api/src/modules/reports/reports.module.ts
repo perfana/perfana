@@ -37,6 +37,8 @@ import { DynatraceHostsRenderer } from './renderers/dynatrace-hosts-renderer';
 import { CommentsRenderer } from './renderers/comments-renderer';
 import { LokiLogsRenderer } from './renderers/loki-logs-renderer';
 import { LokiModule } from '../loki/loki.module';
+import { ElasticsearchLogsRenderer } from './renderers/elasticsearch-logs-renderer';
+import { ElasticsearchModule } from '../elasticsearch/elasticsearch.module';
 import { DynatraceModule } from '../dynatrace/dynatrace.module';
 import { PlaceholderRenderer } from './renderers/placeholder-renderer';
 import { IndexRenderer } from './renderers/index-renderer';
@@ -49,6 +51,7 @@ import { SeriesGroupResolver } from '../metrics/series-group-resolver';
     AuditModule, // Phase 5a — provides AuditService + AuditResourceRegistry
     DynatraceModule, // DynatraceService for the Dynatrace Hosts section
     LokiModule, // LokiService for the Loki Logs section
+    ElasticsearchModule, // ElasticsearchService for the Elasticsearch Logs section
   ],
   controllers: [ReportGenerationController, ReportTemplateController, ReportShareController],
   providers: [
@@ -87,6 +90,7 @@ import { SeriesGroupResolver } from '../metrics/series-group-resolver';
     DynatraceHostsRenderer,
     CommentsRenderer,
     LokiLogsRenderer,
+    ElasticsearchLogsRenderer,
     PlaceholderRenderer,
     IndexRenderer,
   ],

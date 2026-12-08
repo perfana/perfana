@@ -11,7 +11,7 @@ export interface TrendsSeriesConfig {
   panelId: number;
   panelTitle: string;
   metricName: string;
-  source: 'grafana' | 'dynatrace' | 'performance-metrics' | 'splunk' | 'loki';
+  source: 'grafana' | 'dynatrace' | 'performance-metrics' | 'splunk' | 'loki' | 'elasticsearch';
   yAxisFormat?: string;
   metricsSourceId?: string;
   /** True when the series is the run-wide "All aggregated" pseudo-metric. */

@@ -19,7 +19,7 @@ export interface CompareSeriesConfig {
   panelId: number;
   panelTitle: string;
   metricName: string;
-  source: 'grafana' | 'dynatrace' | 'performance-metrics' | 'splunk' | 'loki';
+  source: 'grafana' | 'dynatrace' | 'performance-metrics' | 'splunk' | 'loki' | 'elasticsearch';
   metricsSourceId?: string;
   isAggregated?: boolean;
   yAxesFormat?: string;

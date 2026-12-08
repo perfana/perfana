@@ -23,9 +23,9 @@ Comments are plain text, up to 10,000 characters.
 
 ## Comment on a row
 
-Some cards take comments on a single row or section as well as on the whole card: a transaction in **Performance analysis** (on the Overview tab, in each Top 10 list, and an error group on the Error Analysis tab), a row in **Anomaly detection**, an SLO, a Splunk panel, a Loki panel or log pattern, a Dynatrace service or host, a tracing service, a Pyroscope profiler, a configuration item on **Configuration** or a dashboard tile on **Dashboards**.
+Some cards take comments on a single row or section as well as on the whole card: a transaction in **Performance analysis** (on the Overview tab, in each Top 10 list, and an error group on the Error Analysis tab), a row in **Anomaly detection**, an SLO, a Splunk panel, a Loki or Elasticsearch panel or log pattern, a Dynatrace service or host, a tracing service, a Pyroscope profiler, a configuration item on **Configuration** or a dashboard tile on **Dashboards**.
 
-1. Find the row's comment icon. In a table it appears at the end of the row when you hover over it. On a dashboard tile, a Dynatrace service, a tracing service, a Pyroscope profiler and a Splunk or Loki panel it is always shown, at the right of the header.
+1. Find the row's comment icon. In a table it appears at the end of the row when you hover over it. On a dashboard tile, a Dynatrace service, a tracing service, a Pyroscope profiler and a Splunk, Loki or Elasticsearch panel it is always shown, at the right of the header.
 2. Click it.
     The card's comments panel opens. Above the composer it shows **On:** and the row's name, and the composer reads **Comment on *row name*…**.
 3. Write the comment and click **Comment**.

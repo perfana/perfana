@@ -97,6 +97,7 @@ import {
   DynatraceHostsConfigForm,
   CommentsConfigForm,
   LokiLogsConfigForm,
+  ElasticsearchLogsConfigForm,
   Top10ListsConfigForm,
   ErrorAnalysisConfigForm,
   findSectionAnchorWarnings,
@@ -1318,6 +1319,8 @@ function LayoutSectionCard({ id, section, index, onDelete, onConfigChange, onTex
         return <CommentsConfigForm config={sectionConfig} onChange={handleChange} text={text} onTextChange={onTextChange} testRunId={testRunId} allSections={allSections} />;
       case 'loki_logs':
         return <LokiLogsConfigForm config={sectionConfig} onChange={handleChange} text={text} onTextChange={onTextChange} testRunId={testRunId} allSections={allSections} />;
+      case 'elasticsearch_logs':
+        return <ElasticsearchLogsConfigForm config={sectionConfig} onChange={handleChange} text={text} onTextChange={onTextChange} testRunId={testRunId} allSections={allSections} />;
       default:
         return null;
     }

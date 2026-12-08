@@ -225,6 +225,50 @@ export async function getCollectableLokiConfigIds(
   }
 }
 
+/**
+ * Elasticsearch connections that can collect for a run's scope: the Loki rule, over
+ * elasticsearch_queries / elasticsearch_mappings. Params: system, environment, workload.
+ */
+export const COLLECTABLE_ELASTICSEARCH_CONFIGS_SQL = `
+  SELECT DISTINCT q.elasticsearch_config_id
+    FROM elasticsearch_queries q
+   WHERE q.system_under_test_id = $1 AND q.test_environment = $2 AND q.workload = $3
+     AND q.enabled
+     AND EXISTS (
+       SELECT 1 FROM elasticsearch_mappings m
+        WHERE m.elasticsearch_config_id = q.elasticsearch_config_id
+          AND m.system_under_test_id = q.system_under_test_id
+          AND (m.level = 'sut'
+               OR (m.level = 'environment' AND m.test_environment = $2)
+               OR (m.level = 'workload' AND m.test_environment = $2 AND m.workload = $3)))`;
+
+/** As loadCollectableLokiConfigIds: [] only when the tables are missing (before migration 1850); throws otherwise. */
+export async function loadCollectableElasticsearchConfigIds(
+  db: { dataSource: { query: (sql: string, params?: unknown[]) => Promise<unknown> } },
+  testRun: { systemUnderTestId: string; testEnvironment: string; workload: string },
+): Promise<string[]> {
+  const present = (await db.dataSource.query(
+    `SELECT to_regclass('public.elasticsearch_queries') IS NOT NULL AS present`,
+  )) as Array<{ present: boolean }>;
+  if (!present[0]?.present) {return [];}
+  const rows = (await db.dataSource.query(COLLECTABLE_ELASTICSEARCH_CONFIGS_SQL, [
+    testRun.systemUnderTestId, testRun.testEnvironment, testRun.workload,
+  ])) as Array<{ elasticsearch_config_id: string }>;
+  return rows.map((r) => r.elasticsearch_config_id);
+}
+
+/** Never throws, like getCollectableLokiConfigIds. */
+export async function getCollectableElasticsearchConfigIds(
+  db: { dataSource: { query: (sql: string, params?: unknown[]) => Promise<unknown> } },
+  testRun: { systemUnderTestId: string; testEnvironment: string; workload: string },
+): Promise<string[]> {
+  try {
+    return await loadCollectableElasticsearchConfigIds(db, testRun);
+  } catch {
+    return [];
+  }
+}
+
 export function collectionSourceKey(sourceType: string, sourceId: string | null | undefined): string {
   return `${sourceType}::${sourceId ?? ''}`;
 }
@@ -278,6 +322,10 @@ export async function getConfiguredSourceKeys(
 
   for (const id of await loadCollectableLokiConfigIds(db, testRun)) {
     configured.add(collectionSourceKey('loki', id));
+  }
+
+  for (const id of await loadCollectableElasticsearchConfigIds(db, testRun)) {
+    configured.add(collectionSourceKey('elasticsearch', id));
   }
 
   return configured;

@@ -16,8 +16,9 @@ import { redisTarget } from '../config/environment.js';
 import { getDatabaseService } from '../common/database-accessor.js';
 import { getRedisPool } from '../config/redis-pool.js';
 import { JobLockService } from '../services/JobLockService.js';
-import { getCollectableLokiConfigIds, getCollectableSplunkConfigIds } from '../services/collectable-sources.js';
+import { getCollectableElasticsearchConfigIds, getCollectableLokiConfigIds, getCollectableSplunkConfigIds } from '../services/collectable-sources.js';
 import { snapshotLokiInsights } from '../pipelines/helpers/loki-insights.js';
+import { snapshotElasticsearchInsights } from '../pipelines/helpers/elasticsearch-insights.js';
 import { ProgressReporter } from '../services/ProgressReporter.js';
 import { HEAVY_STAGE_MAX_WAIT_MS } from '../services/HeavyStageMutex.js';
 import { MetricCollectionGapService } from '../services/MetricCollectionGapService.js';
@@ -540,6 +541,7 @@ export function simpleOrchestrateReevaluateBatchWorker() {
         if (!sources || sources.dynatrace !== false) { enabledSourceTypes.add('dynatrace'); }
         if (!sources || sources.splunk !== false) { enabledSourceTypes.add('splunk'); }
         if (!sources || sources.loki !== false) { enabledSourceTypes.add('loki'); }
+        if (!sources || sources.elasticsearch !== false) { enabledSourceTypes.add('elasticsearch'); }
         if (!sources || sources.performanceMetrics !== false) { enabledSourceTypes.add('performance_test'); }
 
         const forceRefetchStart = Date.now();
@@ -659,6 +661,22 @@ export function simpleOrchestrateReevaluateBatchWorker() {
                 if (added.length > 0) {
                   logger.info(`  ${testRunId}: discovered ${added.length} Loki connection(s) with no collection status: ${added.join(', ')}`);
                   sourcesToRefetch = [...sourcesToRefetch, ...added.map((id) => ({ source_type: 'loki', source_id: id }))];
+                }
+              }
+            }
+
+            // Elasticsearch likewise.
+            if (enabledSourceTypes.has('elasticsearch')) {
+              const scope = await db.testRunRepo.findOne({
+                where: { testRunId },
+                select: ['testRunId', 'systemUnderTestId', 'testEnvironment', 'workload'],
+              });
+              if (scope) {
+                const known = new Set(sourcesToRefetch.filter((s) => s.source_type === 'elasticsearch').map((s) => s.source_id));
+                const added = (await getCollectableElasticsearchConfigIds(db, scope)).filter((id) => !known.has(id));
+                if (added.length > 0) {
+                  logger.info(`  ${testRunId}: discovered ${added.length} Elasticsearch connection(s) with no collection status: ${added.join(', ')}`);
+                  sourcesToRefetch = [...sourcesToRefetch, ...added.map((id) => ({ source_type: 'elasticsearch', source_id: id }))];
                 }
               }
             }
@@ -806,6 +824,37 @@ export function simpleOrchestrateReevaluateBatchWorker() {
                     await snapshotLokiInsights(db, logger, run).catch((snapErr: unknown) =>
                       logger.warn(`    Loki snapshot for ${testRunId} failed: ${snapErr instanceof Error ? snapErr.message : snapErr}`));
                   }
+                } else if (status.source_type === 'elasticsearch') {
+                  // The Loki branch with the nouns changed.
+                  const result = await incrementalPipeline.execute({
+                    testRunId,
+                    fromTime,
+                    toTime,
+                    collectGrafanaMetrics: false,
+                    collectDynatraceMetrics: false,
+                    collectSplunkMetrics: false,
+                    collectLokiMetrics: false,
+                    collectElasticsearchMetrics: true,
+                    collectPerformanceTestMetrics: false,
+                    ...(status.source_id ? { elasticsearchConfigId: status.source_id } : {}),
+                  });
+                  if (!result.success) {
+                    throw new Error(result.error?.message ?? 'Elasticsearch re-fetch failed');
+                  }
+                  const elasticsearchErrors = ((result.data as { elasticsearch?: { errors?: string[] } })?.elasticsearch?.errors) ?? [];
+                  if (elasticsearchErrors.length > 0) {
+                    throw new Error(`Elasticsearch re-fetch had panel errors: ${elasticsearchErrors.join(' | ')}`);
+                  }
+                  dataPoints = ((result.data as Record<string, unknown>)?.totalDataPoints as number) || 0;
+                  if (status.source_id && statuses.length > 0) {
+                    await db.updateCollectedRanges(testRunId, 'elasticsearch', status.source_id, { from: fromTime, to: toTime });
+                  }
+                  // A re-fetch re-reads the window, so it re-takes the card's snapshot too. Best-effort.
+                  const run = await db.getTestRunByTestRunId(testRunId);
+                  if (run) {
+                    await snapshotElasticsearchInsights(db, logger, run).catch((snapErr: unknown) =>
+                      logger.warn(`    Elasticsearch snapshot for ${testRunId} failed: ${snapErr instanceof Error ? snapErr.message : snapErr}`));
+                  }
                 } else {
                   // Grafana and performance_test use incremental pipeline with full time range
                   const result = await incrementalPipeline.execute({
@@ -931,6 +980,9 @@ export function simpleOrchestrateReevaluateBatchWorker() {
           if (sources.loki !== false) {
             enabledSourceTypes.add('loki');
           }
+          if (sources.elasticsearch !== false) {
+            enabledSourceTypes.add('elasticsearch');
+          }
           if (sources.performanceMetrics !== false) {
             enabledSourceTypes.add('performance_test');
           }
@@ -991,11 +1043,13 @@ export function simpleOrchestrateReevaluateBatchWorker() {
                     collectDynatraceMetrics: g.sourceType === 'dynatrace',
                     collectSplunkMetrics: g.sourceType === 'splunk',
                     collectLokiMetrics: g.sourceType === 'loki',
+                    collectElasticsearchMetrics: g.sourceType === 'elasticsearch',
                     collectPerformanceTestMetrics: g.sourceType === 'performance_test',
                     ...(g.sourceType === 'grafana' && g.sourceId ? { grafanaInstanceId: g.sourceId } : {}),
                     ...(g.sourceType === 'dynatrace' && g.sourceId ? { dynatraceConfigId: g.sourceId } : {}),
                     ...(g.sourceType === 'splunk' && g.sourceId ? { splunkConfigId: g.sourceId } : {}),
                     ...(g.sourceType === 'loki' && g.sourceId ? { lokiConfigId: g.sourceId } : {}),
+                    ...(g.sourceType === 'elasticsearch' && g.sourceId ? { elasticsearchConfigId: g.sourceId } : {}),
                   });
 
                   const dataPoints = ((result.data as Record<string, unknown>)?.totalDataPoints as number) || 0;

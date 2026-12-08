@@ -30,6 +30,7 @@ import { DynatraceConfig } from '@/lib/dynatrace';
 import { PyroscopeInstance } from '@/lib/pyroscope';
 import { SplunkConfig } from '@/lib/splunk';
 import { LokiConfig } from '@/lib/loki';
+import { EsConfig } from '@/lib/elasticsearch';
 import { ConfluenceConfig } from '@/lib/confluence';
 import { TracingInstance } from '@/lib/distributed-tracing';
 
@@ -68,6 +69,9 @@ import {
   useLokiIntegration,
   LokiFormDialog,
   LokiDeleteDialog,
+  useEsIntegration,
+  EsFormDialog,
+  EsDeleteDialog,
   useConfluenceIntegration,
   ConfluenceFormDialog,
   ConfluenceDeleteDialog,
@@ -94,6 +98,7 @@ export default function IntegrationsPage() {
   const tracing = useTracingIntegration({ onSnackbar: handleSnackbar, organizationId: currentOrganizationId });
   const splunk = useSplunkIntegration({ onSnackbar: handleSnackbar, organizationId: currentOrganizationId });
   const loki = useLokiIntegration({ onSnackbar: handleSnackbar, organizationId: currentOrganizationId });
+  const elasticsearch = useEsIntegration({ onSnackbar: handleSnackbar, organizationId: currentOrganizationId });
   const confluence = useConfluenceIntegration({ onSnackbar: handleSnackbar, organizationId: currentOrganizationId });
 
   // Load all data on mount and when organization changes
@@ -108,6 +113,7 @@ export default function IntegrationsPage() {
         tracing.loadInstances(),
         splunk.loadConfigs(),
         loki.loadConfigs(),
+        elasticsearch.loadConfigs(),
         confluence.loadConfigs(),
         authenticatedFetch('/proxy').then(r => r.ok ? r.json() : null).then(data => {
           setProxyConfigured(data != null);
@@ -266,6 +272,21 @@ export default function IntegrationsPage() {
       });
     });
 
+    // Elasticsearch connections (an Elasticsearch datasource on a Grafana instance)
+    elasticsearch.configs.forEach((config) => {
+      cards.push({
+        id: `elasticsearch-${config.id}`,
+        integrationType: 'elasticsearch',
+        name: config.label,
+        tldr: `via ${config.grafanaInstanceLabel ?? 'Grafana'} • ${config.datasourceName ?? config.datasourceUid}`,
+        category: INTEGRATION_CATEGORIES.elasticsearch,
+        status: 'connected',
+        icon: <Article />,
+        color: INTEGRATION_COLORS.elasticsearch,
+        instanceData: config,
+      });
+    });
+
     // Confluence connections
     confluence.configs.forEach((config) => {
       const hostname = (() => {
@@ -328,6 +349,8 @@ export default function IntegrationsPage() {
       splunk.openEdit(card.instanceData as SplunkConfig);
     } else if (card.integrationType === 'loki' && card.instanceData) {
       loki.openEdit(card.instanceData as LokiConfig);
+    } else if (card.integrationType === 'elasticsearch' && card.instanceData) {
+      elasticsearch.openEdit(card.instanceData as EsConfig);
     } else if (card.integrationType === 'confluence' && card.instanceData) {
       confluence.openEdit(card.instanceData as ConfluenceConfig);
     }
@@ -346,6 +369,8 @@ export default function IntegrationsPage() {
       splunk.openDelete(card.instanceData as SplunkConfig);
     } else if (card.integrationType === 'loki' && card.instanceData) {
       loki.openDelete(card.instanceData as LokiConfig);
+    } else if (card.integrationType === 'elasticsearch' && card.instanceData) {
+      elasticsearch.openDelete(card.instanceData as EsConfig);
     } else if (card.integrationType === 'confluence' && card.instanceData) {
       confluence.openDelete(card.instanceData as ConfluenceConfig);
     }
@@ -364,6 +389,8 @@ export default function IntegrationsPage() {
       splunk.openCreate();
     } else if (integrationType === 'loki') {
       loki.openCreate();
+    } else if (integrationType === 'elasticsearch') {
+      elasticsearch.openCreate();
     } else if (integrationType === 'confluence') {
       confluence.openCreate();
     }
@@ -572,6 +599,16 @@ export default function IntegrationsPage() {
         onSave={loki.save}
       />
       <LokiDeleteDialog config={loki.deleting} onClose={loki.closeDelete} onConfirm={loki.confirmDelete} />
+
+      {/* Elasticsearch Dialogs */}
+      <EsFormDialog
+        open={elasticsearch.dialogOpen}
+        editing={elasticsearch.editing}
+        grafanaInstances={grafana.instances}
+        onClose={elasticsearch.closeDialog}
+        onSave={elasticsearch.save}
+      />
+      <EsDeleteDialog config={elasticsearch.deleting} onClose={elasticsearch.closeDelete} onConfirm={elasticsearch.confirmDelete} />
 
       {/* Confluence Dialogs */}
       <ConfluenceFormDialog

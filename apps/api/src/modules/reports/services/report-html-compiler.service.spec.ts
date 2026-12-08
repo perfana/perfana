@@ -27,6 +27,7 @@ import { ErrorAnalysisRenderer } from '../renderers/error-analysis-renderer';
 import { DynatraceHostsRenderer } from '../renderers/dynatrace-hosts-renderer';
 import { CommentsRenderer } from '../renderers/comments-renderer';
 import { LokiLogsRenderer } from '../renderers/loki-logs-renderer';
+import { ElasticsearchLogsRenderer } from '../renderers/elasticsearch-logs-renderer';
 import { ReportsModule } from '../reports.module';
 import { PlaceholderRenderer } from '../renderers/placeholder-renderer';
 import { IndexRenderer } from '../renderers/index-renderer';
@@ -195,6 +196,12 @@ describe('ReportHtmlCompilerService', () => {
           provide: LokiLogsRenderer,
           useValue: {
             renderLokiLogsSection: jest.fn().mockResolvedValue('<div>loki_logs</div>'),
+          },
+        },
+        {
+          provide: ElasticsearchLogsRenderer,
+          useValue: {
+            renderElasticsearchLogsSection: jest.fn().mockResolvedValue('<div>elasticsearch_logs</div>'),
           },
         },
         {
@@ -394,6 +401,20 @@ describe('ReportHtmlCompilerService', () => {
         expect(result).toContain('<div>loki_logs</div>');
         expect(placeholderRenderer.renderPlaceholderSection).not.toHaveBeenCalled();
         expect(Reflect.getMetadata('providers', ReportsModule)).toContain(LokiLogsRenderer);
+      });
+
+      // Value: protects=an elasticsearch_logs section reaches its renderer and the renderer is wired into
+      // ReportsModule; fails_when=the case is dropped or the @Optional provider is not registered.
+      it('should render an elasticsearch_logs section through ElasticsearchLogsRenderer and wire it into ReportsModule', async () => {
+        const testRun = makeTestRun();
+        const sections = [makeSection('elasticsearch_logs', 0)];
+        const result = await service.renderSections(sections, testRun, null, 'user-1', ['user']);
+        const es = (service as unknown as { elasticsearchLogsRenderer: jest.Mocked<ElasticsearchLogsRenderer> }).elasticsearchLogsRenderer;
+
+        expect(es.renderElasticsearchLogsSection).toHaveBeenCalledWith(sections[0], testRun, 'user-1', ['user']);
+        expect(result).toContain('<div>elasticsearch_logs</div>');
+        expect(placeholderRenderer.renderPlaceholderSection).not.toHaveBeenCalled();
+        expect(Reflect.getMetadata('providers', ReportsModule)).toContain(ElasticsearchLogsRenderer);
       });
 
       it('should delegate unknown section types to placeholderRenderer', async () => {

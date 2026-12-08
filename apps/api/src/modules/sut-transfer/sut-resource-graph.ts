@@ -54,6 +54,14 @@ export const SUT_RESOURCES: SutResource[] = [
                     UNION
                     SELECT loki_config_id FROM loki_queries WHERE system_under_test_id = $1
                   )
+                  UNION
+                  -- Same for an Elasticsearch connection.
+                  SELECT ec.grafana_instance_id FROM elasticsearch_configs ec
+                  WHERE ec.id IN (
+                    SELECT elasticsearch_config_id FROM elasticsearch_mappings WHERE system_under_test_id = $1
+                    UNION
+                    SELECT elasticsearch_config_id FROM elasticsearch_queries WHERE system_under_test_id = $1
+                  )
                 )` },
   { table: 'grafana_dashboards', filter: 'byReference', group: 'shared',
     customSql: `SELECT row_to_json(t) AS r FROM (
@@ -88,6 +96,14 @@ export const SUT_RESOURCES: SutResource[] = [
                   SELECT loki_config_id FROM loki_stream_mappings WHERE system_under_test_id = $1
                   UNION
                   SELECT loki_config_id FROM loki_queries WHERE system_under_test_id = $1
+                )` },
+  // Elasticsearch: the same shape as Loki, no credentials of its own.
+  { table: 'elasticsearch_configs', filter: 'byReference', group: 'shared',
+    customSql: `SELECT row_to_json(t) AS r FROM elasticsearch_configs t
+                WHERE t.id IN (
+                  SELECT elasticsearch_config_id FROM elasticsearch_mappings WHERE system_under_test_id = $1
+                  UNION
+                  SELECT elasticsearch_config_id FROM elasticsearch_queries WHERE system_under_test_id = $1
                 )` },
   // tracing_services.tracing_instance_id is a NOT NULL FK here (ON DELETE CASCADE). Without the
   // instance in the bundle a SUT with a tracing service FK-violates the whole import. Shared, like
@@ -138,6 +154,8 @@ export const SUT_RESOURCES: SutResource[] = [
   { table: 'splunk_queries', filter: 'bySut', group: 'optional' },
   { table: 'loki_stream_mappings', filter: 'bySut', group: 'optional' },
   { table: 'loki_queries', filter: 'bySut', group: 'optional' },
+  { table: 'elasticsearch_mappings', filter: 'bySut', group: 'optional' },
+  { table: 'elasticsearch_queries', filter: 'bySut', group: 'optional' },
   { table: 'workload_apdex_thresholds', filter: 'bySut', group: 'optional' },
   { table: 'workload_transaction_apdex_thresholds', filter: 'bySut', group: 'optional' },
   { table: 'system_under_test_test_environments', filter: 'bySut', group: 'optional' },
@@ -207,6 +225,10 @@ export const SUT_RESOURCES: SutResource[] = [
   { table: 'loki_run_patterns', filter: 'byTestRunVarchar', group: 'core' },
   { table: 'loki_run_samples', filter: 'byTestRunVarchar', group: 'core' },
   { table: 'loki_run_services', filter: 'byTestRunVarchar', group: 'core' },
+  // Elasticsearch snapshots (migration 1850), same.
+  { table: 'elasticsearch_run_patterns', filter: 'byTestRunVarchar', group: 'core' },
+  { table: 'elasticsearch_run_samples', filter: 'byTestRunVarchar', group: 'core' },
+  { table: 'elasticsearch_run_services', filter: 'byTestRunVarchar', group: 'core' },
   { table: 'ds_metric_statistics', filter: 'byTestRunVarchar', group: 'core' },
   // Derived raw -> group membership the statistics above were computed with (migration 1819).
   // Keyed on the varchar test_run_id with no FK to test_runs, so it travels with the selected

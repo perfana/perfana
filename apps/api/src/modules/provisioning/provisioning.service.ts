@@ -22,6 +22,8 @@ import {
   SPLUNK_DASHBOARD_UID_PATTERN_DEFAULT,
   LOKI_PROFILE_SOURCE,
   LOKI_DASHBOARD_UID_PATTERN_DEFAULT,
+  ELASTICSEARCH_PROFILE_SOURCE,
+  ELASTICSEARCH_DASHBOARD_UID_PATTERN_DEFAULT,
   DYNATRACE_HOST_PROFILE_PANELS,
 } from '@perfana/shared/constants';
 import { validateRegexPattern } from '@perfana/shared/utils';
@@ -86,9 +88,10 @@ interface DashboardYaml {
 interface BenchmarkYaml {
   profile: string;
   /**
-   * `performance-metrics` / `dynatrace-hosts` / `splunk-panels` / `loki-panels`: no profile dashboard;
-   * `dashboardUid` is a regex over the perf-test scenario / Dynatrace host / Splunk / Loki dashboard uids
-   * (default when omitted). A `splunk-panels` or `loki-panels` benchmark is matched on `panel.title`;
+   * `performance-metrics` / `dynatrace-hosts` / `splunk-panels` / `loki-panels` / `elasticsearch-panels`:
+   * no profile dashboard; `dashboardUid` is a regex over the perf-test scenario / Dynatrace host / Splunk /
+   * Loki / Elasticsearch dashboard uids (default when omitted). A `splunk-panels`, `loki-panels` or
+   * `elasticsearch-panels` benchmark is matched on `panel.title`;
    * its `panel.id` is ignored.
    */
   source?: string;
@@ -96,7 +99,7 @@ interface BenchmarkYaml {
   dashboardUid?: string;
   addForWorkloadsMatchingRegex?: string;
   panel: {
-    /** Ignored for `splunk-panels` and `loki-panels` (keyed on `title`). */
+    /** Ignored for `splunk-panels`, `loki-panels` and `elasticsearch-panels` (keyed on `title`). */
     id?: number;
     title?: string;
     type?: string;
@@ -489,10 +492,11 @@ export class ProvisioningService implements OnApplicationBootstrap {
         // template: `dashboardUid` is a regex and there is no profile dashboard.
         const isDynatraceHosts = source === DYNATRACE_HOSTS_PROFILE_SOURCE;
         // A Splunk panel SLO is keyed on its panel title: Splunk panel ids are assigned per workload.
-        // Loki panels are keyed the same way.
+        // Loki and Elasticsearch panels are keyed the same way.
         const isSplunk = source === SPLUNK_PROFILE_SOURCE;
         const isLoki = source === LOKI_PROFILE_SOURCE;
-        const isTitleKeyed = isSplunk || isLoki;
+        const isElasticsearch = source === ELASTICSEARCH_PROFILE_SOURCE;
+        const isTitleKeyed = isSplunk || isLoki || isElasticsearch;
         const isPatternSource = source === PERF_TEST_PROFILE_SOURCE || isDynatraceHosts || isTitleKeyed;
         const splunkPanelTitle = isTitleKeyed ? item.panel?.title?.trim() : undefined;
         if (isTitleKeyed && !splunkPanelTitle) {
@@ -538,6 +542,8 @@ export class ProvisioningService implements OnApplicationBootstrap {
             ? item.dashboardUid ?? SPLUNK_DASHBOARD_UID_PATTERN_DEFAULT
             : isLoki
               ? item.dashboardUid ?? LOKI_DASHBOARD_UID_PATTERN_DEFAULT
+            : isElasticsearch
+              ? item.dashboardUid ?? ELASTICSEARCH_DASHBOARD_UID_PATTERN_DEFAULT
             : isPatternSource
               ? item.dashboardUid ?? PERF_TEST_DASHBOARD_UID_PATTERN_DEFAULT
               : item.dashboardUid;
