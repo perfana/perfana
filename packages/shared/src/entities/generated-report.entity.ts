@@ -87,6 +87,11 @@ export class GeneratedReport {
   @Column({ type: 'varchar', length: 255 })
   generated_by!: string;
 
+  // Language the report is rendered in ('en' | 'nl'). NULL = the organization's
+  // report_language at generation time. Migration 1851.
+  @Column({ type: 'varchar', length: 8, nullable: true })
+  language!: string | null;
+
   // ========================================
   // HTML Content Fields
   // ========================================

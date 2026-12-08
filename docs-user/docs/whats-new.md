@@ -6,6 +6,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### New
 
+- **Reports in Dutch.** Generate a report in English or Dutch (Nederlands) from the **Report language** field of the generate dialog, and set an organization's default on its **Settings** tab. See [Generate and share a report](test-runs/generate-report.md) (v0.2.97.144).
 - **Revert a metric's ADAPT settings.** The settings form on an Anomaly Detection row has **Revert to template / defaults**, which removes the settings saved for that series or panel, so the panel's settings, the defaults or a matching ADAPT template apply again. See [Tune ADAPT per metric](configuration/tune-adapt.md) (v0.2.97.138). Since v0.2.97.139 a mapped Dynatrace host's own settings are refused, because only remapping the host would recreate them.
 - **Direction and minimum samples on the ADAPT settings form.** **Direction** offers Lower is better, Higher is better and No direction (informational, never fails a run), and **Minimum samples** sets how many data points a series needs before ADAPT compares it (v0.2.97.138).
 - **Open a card's series in another card.** The Graphs, Compare and Trends cards on the Reporting tab have an **Open in…** button that hands every series on the chart to one of the other two cards and opens it there. Build a set of metrics once in Graphs, then see it against a baseline or as a trend across runs (v0.2.97.133).

@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { PlaceholderRenderer } from './placeholder-renderer';
 import { ReportUtilsService } from '../services/report-utils.service';
 import { ReportSectionConfig } from '@perfana/shared';
+import { withReportLanguage } from './i18n';
 
 describe('PlaceholderRenderer', () => {
   let renderer: PlaceholderRenderer;
@@ -73,5 +74,11 @@ describe('PlaceholderRenderer', () => {
       expect(html).not.toContain('<img');
       expect(html).toContain('&lt;img');
     });
+  });
+
+  it('words the placeholder in Dutch inside a Dutch render', () => {
+    const html = withReportLanguage('nl', () => renderer.renderPlaceholderSection('X', 'custom_widget'));
+    expect(html).toContain("Sectietype 'custom_widget' is nog niet geïmplementeerd.");
+    expect(html).not.toContain('not yet implemented');
   });
 });

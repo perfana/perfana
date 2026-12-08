@@ -6,6 +6,7 @@ import { buildSelections } from './section-selections';
 import { bandColor, percentDiff } from './comparison-bands';
 import { formatValueWithUnit } from './unit-format';
 import { CHANGE_POINT_WINDOW } from '../services/trend-window';
+import { t, reportLocale } from './i18n';
 import {
   DEFAULT_THRESHOLDS,
   REPORT_COLORS,
@@ -51,7 +52,7 @@ export class TrendsRenderer {
     roles: string[] = [],
   ): Promise<string> {
     const config = section.config || {};
-    const title = section.title || 'Performance Trends';
+    const title = section.title || t('Performance Trends');
     const text = getSectionText(section);
     // timeRange.runCount is the older key; the form now picks where the window starts.
     const runCount = (config.timeRange as { runCount?: unknown } | undefined)?.runCount ?? config.maxRuns;
@@ -67,13 +68,13 @@ export class TrendsRenderer {
       : CHANGE_POINT_WINDOW;
 
     if (!testRun) {
-      return this.renderNoDataSection(title, text, 'No test run data available for trends analysis.');
+      return this.renderNoDataSection(title, text, t('No test run data available for trends analysis.'));
     }
 
     const trendsData = await this.dataFetcher.getTrendsData(testRun, maxRuns, userId, roles, oldestTestRunId);
 
     if (!trendsData || trendsData.previousRuns.length === 0) {
-      return this.renderNoDataSection(title, text, 'No previous runs found for trend comparison. Trends require at least two completed runs with the same system, environment, and workload.');
+      return this.renderNoDataSection(title, text, t('No previous runs found for trend comparison. Trends require at least two completed runs with the same system, environment, and workload.'));
     }
 
     // All runs in chronological order (oldest first)
@@ -93,15 +94,15 @@ export class TrendsRenderer {
 
     return `
       <section class="trends-section">
-        ${sectionHeader(title, { kicker: `${formatInt(allRuns.length)} runs compared` })}
+        ${sectionHeader(title, { kicker: t('{count} runs compared', { count: formatInt(allRuns.length) }) })}
 
         ${sectionText(text)}
 
-        <h3 style="margin: 24px 0 16px 0; font-size: 10pt; font-weight: 700; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em;">Aggregated Performance Trends</h3>
+        <h3 style="margin: 24px 0 16px 0; font-size: 10pt; font-weight: 700; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em;">${t('Aggregated Performance Trends')}</h3>
         ${this.renderTrendSummaryCards(currentRun, previousRun)}
 
         <!-- Historical Runs Table -->
-        <h3 style="margin: 32px 0 16px 0; font-size: 10pt; font-weight: 700; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em;">Run History</h3>
+        <h3 style="margin: 32px 0 16px 0; font-size: 10pt; font-weight: 700; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em;">${t('Run History')}</h3>
         ${this.renderRunHistoryTable([...allRuns].reverse(), currentRun.testRunId)}
 
         ${this.renderDashboardTrends(series, allRuns, hostLabels)}
@@ -141,9 +142,9 @@ export class TrendsRenderer {
         : s.metricName;
     for (const s of series) {
       const panels = byDashboard.get(s.dashboardLabel) ?? new Map<string, MetricTrendSeries[]>();
-      const arr = panels.get(s.panelTitle || 'Other') ?? [];
+      const arr = panels.get(s.panelTitle || t('Other')) ?? [];
       arr.push(s);
-      panels.set(s.panelTitle || 'Other', arr);
+      panels.set(s.panelTitle || t('Other'), arr);
       byDashboard.set(s.dashboardLabel, panels);
     }
 
@@ -155,7 +156,7 @@ export class TrendsRenderer {
     // table marks its row — otherwise the reader has to count columns to find it.
     const currentTestRunId = runs[runs.length - 1]?.testRunId;
     const runHeaders = runs.map((r, i) => `<th style="${TH_NUM}">${this.utils.escapeHtml(shortLabel(r.testRunId, i))}${
-      r.testRunId === currentTestRunId ? ` ${markerChip('Current', 'info')}` : ''
+      r.testRunId === currentTestRunId ? ` ${markerChip(t('Current'), 'info')}` : ''
     }</th>`).join('');
 
     return [...byDashboard.entries()].map(([dashboard, panels]) => {
@@ -190,7 +191,7 @@ export class TrendsRenderer {
             // to the hover. Invisible in the PDF, which is why the colour and
             // the arrow carry the meaning on their own.
             const title = moved
-              ? ` title="${change > 0 ? '+' : ''}${formatPercent(change)} vs previous run"`
+              ? ` title="${t('{change} vs previous run', { change: `${change > 0 ? '+' : ''}${formatPercent(change)}` })}"`
               : '';
             const value = `<span${drift ? ` style="color:${band}; font-weight:700;"` : ''}>${this.utils.escapeHtml(formatted === '-' ? '—' : formatted)}</span>`;
             return `<td${title} style="padding:8px 10px; text-align:right; font-size:11px; font-variant-numeric:tabular-nums; border-bottom:1px solid ${REPORT_COLORS.rowBorder};">${arrow}${value}</td>`;
@@ -204,28 +205,28 @@ export class TrendsRenderer {
         return `<div style="margin-top:18px;">
           <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
             <h4 style="margin:0; font-size:13px; font-weight:700; color:${REPORT_COLORS.mutedInk}; text-transform:uppercase; letter-spacing:0.05em;">${this.utils.escapeHtml(panel)}</h4>
-            ${chip(`${formatInt(rows.length)} series`, 'neutral')}
+            ${chip(t('{count} series', { count: formatInt(rows.length) }), 'neutral')}
           </div>
           <div class="table-scroll">
             <table style="width:100%; border-collapse:collapse;">
             <thead><tr style="${THEAD_ROW}">
-              <th style="${TH_TEXT}">Series</th>
+              <th style="${TH_TEXT}">${t('Series')}</th>
               ${runHeaders}
             </tr></thead>
             <tbody>${body}</tbody>
           </table>
           </div>
-          ${rest > 0 ? `<div style="font-size:11px; color:${REPORT_COLORS.mutedInk}; margin-top:6px;">and ${formatInt(rest)} more series</div>` : ''}
+          ${rest > 0 ? `<div style="font-size:11px; color:${REPORT_COLORS.mutedInk}; margin-top:6px;">${t('and {count} more series', { count: formatInt(rest) })}</div>` : ''}
         </div>`;
       }).join('\n');
 
       return `<div style="margin-top:32px;">
         ${groupHeader(dashboard, [
           ...(hostLabels[dashboard] ?? []).map((l) => chip(l, 'info')),
-          chip(`${formatInt(panels.size)} panels`, 'neutral'),
-          chip(`${formatInt(dashboardSeries)} series`, 'neutral'),
+          chip(t('{count} panels', { count: formatInt(panels.size) }), 'neutral'),
+          chip(t('{count} series', { count: formatInt(dashboardSeries) }), 'neutral'),
         ])}
-        <div style="font-size:11.5px; color:${REPORT_COLORS.mutedInk}; margin:-6px 0 4px;">One column per run, oldest first. Each value is marked against the run before it: ▲ up, ▼ down — amber past 10%, red past 50%. A decrease reads as good.</div>
+        <div style="font-size:11.5px; color:${REPORT_COLORS.mutedInk}; margin:-6px 0 4px;">${t('One column per run, oldest first. Each value is marked against the run before it: ▲ up, ▼ down — amber past 10%, red past 50%. A decrease reads as good.')}</div>
         ${panelBlocks}
       </div>`;
     }).join('\n');
@@ -242,10 +243,10 @@ export class TrendsRenderer {
 
     return `
       <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 24px 0;">
-        ${this.renderTrendCard('Avg Response Time', `${formatNum(current.avgMs)} ms`, avgDelta, true)}
-        ${this.renderTrendCard('P95 Response Time', `${formatNum(current.p95Ms)} ms`, p95Delta, true)}
-        ${this.renderTrendCard('Error Rate', formatPercent(current.errorRate), errorDelta, true)}
-        ${this.renderTrendCard('Total Transactions', formatInt(current.totalTransactions), txnDelta, false)}
+        ${this.renderTrendCard(t('Avg Response Time'), `${formatNum(current.avgMs)} ms`, avgDelta, true)}
+        ${this.renderTrendCard(t('P95 Response Time'), `${formatNum(current.p95Ms)} ms`, p95Delta, true)}
+        ${this.renderTrendCard(t('Error Rate'), formatPercent(current.errorRate), errorDelta, true)}
+        ${this.renderTrendCard(t('Total Transactions'), formatInt(current.totalTransactions), txnDelta, false)}
       </div>
     `;
   }
@@ -261,7 +262,7 @@ export class TrendsRenderer {
         <div style="font-size: 9pt; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px; font-weight: 600;">${label}</div>
         <div style="font-size: 24pt; font-weight: 700; color: ${REPORT_COLORS.ink}; font-variant-numeric: tabular-nums;">${value}</div>
         <div style="font-size: 10pt; color: ${REPORT_COLORS.mutedInk}; margin-top: 8px; font-weight: 600;">
-          ${deltaChip(delta.percent, undefined, lowerIsBetter)} vs previous
+          ${t('{delta} vs previous', { delta: deltaChip(delta.percent, undefined, lowerIsBetter) })}
         </div>
       </div>
     `;
@@ -276,7 +277,7 @@ export class TrendsRenderer {
     const rows = runs.map((run) => {
       const isCurrent = run.testRunId === currentTestRunId;
       const rowStyle = isCurrent ? 'background-color: #e3f2fd;' : '';
-      const dateStr = run.startTime.toLocaleString('en-US', {
+      const dateStr = run.startTime.toLocaleString(reportLocale(), {
         month: 'short',
         day: 'numeric',
         year: 'numeric',
@@ -292,7 +293,7 @@ export class TrendsRenderer {
         <tr style="${rowStyle}">
           <td style="font-size: 9pt; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap;">${this.utils.escapeHtml(run.testRunId)}</td>
           <td style="font-size: 9pt; white-space: nowrap; font-variant-numeric: tabular-nums;">
-            ${dateStr}${isCurrent ? ` ${markerChip('Current', 'info')}` : ''}
+            ${dateStr}${isCurrent ? ` ${markerChip(t('Current'), 'info')}` : ''}
           </td>
           <td style="font-size: 9pt;">${release}</td>
           <td style="text-align: right; font-variant-numeric: tabular-nums;">${durationStr}</td>
@@ -315,16 +316,16 @@ export class TrendsRenderer {
         <table class="data-table">
         <thead>
           <tr>
-            <th style="white-space: nowrap;">Test Run</th>
-            <th>Run Date</th>
-            <th>Release</th>
-            <th style="text-align: right;">Duration</th>
-            <th style="text-align: right;">Average transaction response times</th>
-            <th style="text-align: right;">Errors</th>
-            <th style="text-align: right;">Transactions</th>
+            <th style="white-space: nowrap;">${t('Test Run')}</th>
+            <th>${t('Run Date')}</th>
+            <th>${t('Release')}</th>
+            <th style="text-align: right;">${t('Duration')}</th>
+            <th style="text-align: right;">${t('Average transaction response times')}</th>
+            <th style="text-align: right;">${t('Errors')}</th>
+            <th style="text-align: right;">${t('Transactions')}</th>
             <th style="text-align: center;">SLO</th>
-            <th style="text-align: center;">Anomalies</th>
-            <th>Annotations</th>
+            <th style="text-align: center;">${t('Anomalies')}</th>
+            <th>${t('Annotations')}</th>
           </tr>
         </thead>
         <tbody>
@@ -348,11 +349,11 @@ export class TrendsRenderer {
     const verdict = (value: unknown, okLabel: string, badLabel: string): string => {
       if (value === true) return pill(okLabel, 'good');
       if (value === false) return pill(badLabel, 'bad');
-      return pill('N/A', 'neutral');
+      return pill(t('N/A'), 'neutral');
     };
     return {
-      slo: verdict(result.meetsRequirement, 'PASS', 'FAIL'),
-      adapt: verdict(result.adaptTestRunOK, 'OK', 'ANOMALIES'),
+      slo: verdict(result.meetsRequirement, t('PASS'), t('FAIL')),
+      adapt: verdict(result.adaptTestRunOK, t('OK'), t('ANOMALIES')),
     };
   }
 

@@ -5,6 +5,7 @@
  * Uses authenticatedFetch for automatic auth header injection and token refresh.
  */
 
+import type { ReportLanguage } from '@perfana/shared/types';
 import { authenticatedFetch } from '../api';
 import { env } from '../env';
 
@@ -312,6 +313,8 @@ export interface GenerateReportFromTemplateRequest {
   test_run_id: string;
   template_id: string;
   name?: string;
+  /** Omit for the organization's default report language */
+  language?: ReportLanguage;
 }
 
 /**
@@ -325,6 +328,8 @@ export interface GenerateAdHocReportRequest {
   save_as_template?: boolean;
   template_name?: string;
   template_description?: string;
+  /** Omit for the organization's default report language */
+  language?: ReportLanguage;
 }
 
 /**
@@ -462,7 +467,9 @@ export async function previewSection(
   section: ReportSectionConfig,
   testRunId?: string,
   styling?: ReportStyling,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Omit for the organization's default report language */
+  language?: ReportLanguage
 ): Promise<string> {
   const response = await authenticatedFetch('reports/preview-section', {
     method: 'POST',
@@ -471,6 +478,7 @@ export async function previewSection(
       test_run_id: testRunId,
       section,
       styling,
+      language,
     }),
     signal,
   });

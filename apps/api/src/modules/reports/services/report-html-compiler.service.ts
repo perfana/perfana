@@ -40,6 +40,7 @@ import { PlaceholderRenderer } from '../renderers/placeholder-renderer';
 import { IndexRenderer } from '../renderers/index-renderer';
 import { REPORT_DETAILS_CSS, REPORT_GROUP_FILTER_CSS } from '../renderers/report-style';
 import { CHART_HOVER_CSS } from '../renderers/chart-tokens';
+import { t, reportLanguage, reportLocale } from '../renderers/i18n';
 import {
   REPORT_INTERACTIVITY_CSS,
   REPORT_INTERACTIVITY_SCRIPT,
@@ -563,7 +564,7 @@ export class ReportHtmlCompilerService {
     // `section` here is the resolved copy and would never match.
     authored: ReportSectionConfig = section,
   ): Promise<string> {
-    const sectionTitle = section.title || this.utils.getSectionTitle(section.type);
+    const sectionTitle = section.title || this.utils.displaySectionTitle(section.type);
 
     switch (section.type) {
       case 'header':
@@ -610,7 +611,7 @@ export class ReportHtmlCompilerService {
           [...anchors.entries()]
             .filter(([target]) => target !== authored)
             .map(([target, anchor]) => ({
-              title: target.title || this.utils.getSectionTitle(target.type),
+              title: target.title || this.utils.displaySectionTitle(target.type),
               anchor,
             })),
         );
@@ -639,11 +640,11 @@ export class ReportHtmlCompilerService {
     const customCss = styling.customCss || '';
 
     return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${reportLanguage()}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Section Preview: ${this.utils.getSectionTitle(section.type)}</title>
+  <title>${this.utils.escapeHtml(t('Section Preview: {title}', { title: this.utils.displaySectionTitle(section.type) }))}</title>
   <style>
     :root {
       --primary-color: ${primaryColor};
@@ -810,7 +811,7 @@ export class ReportHtmlCompilerService {
       'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
     const customCss = styling.customCss || '';
 
-    const currentDate = new Date().toLocaleString('en-US', {
+    const currentDate = new Date().toLocaleString(reportLocale(), {
       month: 'short',
       day: 'numeric',
       year: 'numeric',
@@ -820,11 +821,11 @@ export class ReportHtmlCompilerService {
     });
 
     return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${reportLanguage()}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${this.utils.escapeHtml(reportName)} - Perfana Performance Report</title>
+  <title>${this.utils.escapeHtml(reportName)} - ${t('Perfana Performance Report')}</title>
   <style>
     :root {
       --primary-color: ${primaryColor};
@@ -1264,10 +1265,10 @@ export class ReportHtmlCompilerService {
 
   <!-- Footer -->
   <footer>
-    <div class="footer-brand">Perfana Performance Analysis Platform</div>
-    <div class="footer-tagline">Continuous Performance Testing & Analysis</div>
+    <div class="footer-brand">${t('Perfana Performance Analysis Platform')}</div>
+    <div class="footer-tagline">${t('Continuous Performance Testing & Analysis')}</div>
     <div class="footer-meta">
-      Generated: ${currentDate}
+      ${t('Generated: {date}', { date: currentDate })}
     </div>
   </footer>
 

@@ -628,6 +628,11 @@ export const REPORT_SECTION_TYPES: readonly ReportSectionType[] =
  * `apps/api/src/modules/reports/services/report-utils.service.ts`, which is
  * the canonical source and now reads from this map instead of its own copy.
  */
+/** Languages a report can be generated in. Keep in step with the CHECKs of migration 1851. */
+export const REPORT_LANGUAGES = ['en', 'nl'] as const;
+export type ReportLanguage = (typeof REPORT_LANGUAGES)[number];
+export const REPORT_LANGUAGE_LABELS: Record<ReportLanguage, string> = { en: 'English', nl: 'Nederlands' };
+
 export const SECTION_RENDER_TITLES: Record<ReportSectionType, string> = {
   header: 'Report Header',
   index: 'Index',

@@ -36,6 +36,7 @@ import { ReportGenerationValidatorService } from '../services/report-generation-
 import { ReportDataFetcherService } from '../services/report-data-fetcher.service';
 import { ReportUtilsService } from '../services/report-utils.service';
 import { ReportHtmlCompilerService } from '../services/report-html-compiler.service';
+import { reportLanguage } from '../renderers/i18n';
 import { AuthorizationService } from '../../../common/services/authorization.service';
 import { AuditService } from '../../audit/audit.service';
 
@@ -1417,6 +1418,41 @@ describe('ReportGenerationService', () => {
       expect(result.html).toContain('<!DOCTYPE html>');
       expect(result.sectionCount).toBe(1);
       expect(result.generationTimeMs).toBeGreaterThanOrEqual(0);
+    });
+
+    describe('report language', () => {
+      const renderLanguage = async (reportLang: string | null, orgLang: string | undefined) => {
+        const mockTestRun = { ...createMockTestRun(), organizationId: 'org-1' } as any;
+        const mockReport = createMockReport({
+          status: 'pending',
+          template: createMockTemplate({ sections: [] }),
+          test_run: mockTestRun,
+          language: reportLang,
+        } as any);
+        reportRepo.findOne.mockResolvedValue(mockReport);
+        reportRepo.save.mockResolvedValue(mockReport);
+        reportRepo.update.mockResolvedValue({ affected: 1 } as any);
+        const orgFindOne = jest.fn().mockResolvedValue(orgLang ? { report_language: orgLang } : null);
+        (reportRepo as any).manager = { getRepository: () => ({ findOne: orgFindOne }) };
+        const compiler = (service as any).htmlCompiler;
+        compiler.compileHtml.mockImplementationOnce(() => `lang=${reportLanguage()}`);
+        const { html } = await service.generateHtml(mockReport.id, 'test-user', ['admin']);
+        return { html, orgFindOne };
+      };
+
+      it("uses the organization's default when the report has none", async () => {
+        expect((await renderLanguage(null, 'nl')).html).toBe('lang=nl');
+      });
+
+      it("prefers the report's own language over the organization's", async () => {
+        const { html, orgFindOne } = await renderLanguage('en', 'nl');
+        expect(html).toBe('lang=en');
+        expect(orgFindOne).not.toHaveBeenCalled();
+      });
+
+      it('falls back to English when the organization cannot be read', async () => {
+        expect((await renderLanguage(null, undefined)).html).toBe('lang=en');
+      });
     });
 
     it("warns on anchor problems using only the linkable sections' effective titles", async () => {

@@ -6,6 +6,7 @@ import { LokiLogsRenderer, errorRateTrend, lokiSettings } from './loki-logs-rend
 import { htmlToStorage } from '../../confluence/storage-format';
 import type { LokiService } from '../../loki/loki.service';
 import { ReportSectionConfig, TestRun } from '@perfana/shared';
+import { withReportLanguage } from './i18n';
 
 const testRun = { testRunId: 'App-acc-load-00001' } as TestRun;
 const section = (config: Record<string, unknown> = {}): ReportSectionConfig => ({ type: 'loki_logs', order: 1, config });
@@ -46,6 +47,14 @@ function setup(result: unknown = summary()) {
 }
 
 describe('LokiLogsRenderer', () => {
+  it('renders its labels in Dutch for a Dutch report', async () => {
+    const { renderer } = setup();
+    const html = await withReportLanguage('nl', () => renderer.renderLokiLogsSection(section(), testRun));
+    expect(html).toContain('t.o.v. controlegroep (3 runs)');
+    expect(html).not.toContain('vs control group (3 runs)');
+    expect(html).toContain('Foutpercentage');
+  });
+
   it('reads the summary with the report caller passed through, including the empty system userId', async () => {
     const { loki, renderer } = setup();
     await renderer.renderLokiLogsSection(section(), testRun);

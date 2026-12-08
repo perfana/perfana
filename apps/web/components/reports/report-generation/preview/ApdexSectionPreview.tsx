@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Box, CircularProgress, Alert, Typography } from '@mui/material';
 import { ApdexConfig } from '../SectionConfigs';
 import { previewSection } from '@/lib/api/reports';
+import { useReportLanguage } from './report-language-context';
 
 interface ApdexSectionPreviewProps {
   testRunId?: string;
@@ -20,6 +21,7 @@ export default function ApdexSectionPreview({ testRunId, config, text }: ApdexSe
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [htmlContent, setHtmlContent] = useState<string>('');
+  const language = useReportLanguage();
 
   useEffect(() => {
     let cancelled = false;
@@ -43,7 +45,10 @@ export default function ApdexSectionPreview({ testRunId, config, text }: ApdexSe
               excludeRampUp: config.excludeRampUp,
             },
           },
-          testRunId
+          testRunId,
+          undefined,
+          undefined,
+          language
         );
 
         if (!cancelled) {
@@ -67,7 +72,7 @@ export default function ApdexSectionPreview({ testRunId, config, text }: ApdexSe
     return () => {
       cancelled = true;
     };
-  }, [testRunId, config, text]);
+  }, [testRunId, config, text, language]);
 
   if (loading) {
     return (

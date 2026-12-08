@@ -6,6 +6,7 @@ import { ElasticsearchLogsRenderer, errorRateTrend, esSettings } from './elastic
 import { htmlToStorage } from '../../confluence/storage-format';
 import type { ElasticsearchService } from '../../elasticsearch/elasticsearch.service';
 import { ReportSectionConfig, TestRun } from '@perfana/shared';
+import { withReportLanguage } from './i18n';
 
 const testRun = { testRunId: 'App-acc-load-00001' } as TestRun;
 const section = (config: Record<string, unknown> = {}): ReportSectionConfig => ({ type: 'elasticsearch_logs', order: 1, config });
@@ -46,6 +47,14 @@ function setup(result: unknown = summary()) {
 }
 
 describe('ElasticsearchLogsRenderer', () => {
+  it('renders its labels in Dutch for a Dutch report', async () => {
+    const { renderer } = setup();
+    const html = await withReportLanguage('nl', () => renderer.renderElasticsearchLogsSection(section(), testRun));
+    expect(html).toContain('t.o.v. controlegroep (3 runs)');
+    expect(html).not.toContain('vs control group (3 runs)');
+    expect(html).toContain('Foutpercentage');
+  });
+
   it('reads the summary with the report caller passed through, including the empty system userId', async () => {
     const { es, renderer } = setup();
     await renderer.renderElasticsearchLogsSection(section(), testRun);

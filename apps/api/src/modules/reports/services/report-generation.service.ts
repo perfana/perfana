@@ -10,6 +10,8 @@ import {
   ReportStyling,
   OwnedResource,
   SystemUnderTest,
+  Organization,
+  type ReportLanguage,
 } from '@perfana/shared';
 import { MAX_REPORT_SECTIONS, isLinkableSection } from '@perfana/shared/types';
 import { withRequestEm } from '../../../common/db/request-em';
@@ -28,6 +30,7 @@ import { ReportGenerationValidatorService } from './report-generation-validator.
 import { ReportUtilsService } from './report-utils.service';
 import { ReportHtmlCompilerService } from './report-html-compiler.service';
 import { assertNotPurged } from '../../test-runs/purge-guard';
+import { withReportLanguage } from '../renderers/i18n';
 
 
 // ==================== Interfaces ====================
@@ -43,6 +46,8 @@ export interface CreateReportFromTemplateOptions {
   /** Template name within the test run's system/environment/workload scope */
   templateName?: string;
   name?: string;
+  /** Report language; omitted = the organization's default at generation time */
+  language?: ReportLanguage;
   generatedBy: string;
   userId?: string;
   roles?: string[];
@@ -61,6 +66,8 @@ export interface CreateAdHocReportOptions {
   saveAsTemplate?: boolean; // Whether to save configuration as a reusable template
   templateName?: string; // Name for the saved template (required if saveAsTemplate is true)
   templateDescription?: string; // Description for the saved template
+  /** Report language; omitted = the organization's default at generation time */
+  language?: ReportLanguage;
   userId?: string;
   roles?: string[];
 }
@@ -398,6 +405,7 @@ export class ReportGenerationService {
         template_id: template.id,
         name: reportName,
         generated_by: options.generatedBy,
+        language: options.language ?? null,
         status: 'pending' as ReportStatus,
         share_enabled: false, // public only once someone asks: see assertCanChangeSharing
         retry_count: 0,
@@ -532,6 +540,7 @@ export class ReportGenerationService {
         template_id: templateId,
         name: options.name,
         generated_by: options.generatedBy,
+        language: options.language ?? null,
         status: 'pending' as ReportStatus,
         share_enabled: false, // public only once someone asks: see assertCanChangeSharing
         retry_count: 0,
@@ -1118,7 +1127,10 @@ export class ReportGenerationService {
       const sections = report.template.sections || [];
       const styling = report.template.styling || this.utils.getDefaultStyling();
 
-      const sectionsHtml = await this.htmlCompiler.renderSections(sections, testRun, report, userId, roles, onProgress);
+      const language = report.language ?? (await this.orgReportLanguage(testRun.organizationId));
+      const sectionsHtml = await withReportLanguage(language, () =>
+        this.htmlCompiler.renderSections(sections, testRun, report, userId, roles, onProgress),
+      );
 
       this.validator.warnOnAnchorProblems(
         sectionsHtml,
@@ -1130,7 +1142,9 @@ export class ReportGenerationService {
           .map(s => ({ title: s.title || this.utils.getSectionTitle(s.type), type: s.type })),
       );
 
-      const html = this.htmlCompiler.compileHtml(report.name, sectionsHtml, styling);
+      const html = withReportLanguage(language, () =>
+        this.htmlCompiler.compileHtml(report.name, sectionsHtml, styling),
+      );
 
       await this.storeHtmlContent(reportId, html, userId, roles);
 
@@ -1182,6 +1196,7 @@ export class ReportGenerationService {
     styling?: ReportStyling,
     userId: string = '',
     roles: string[] = [],
+    language?: ReportLanguage,
   ): Promise<string> {
     try {
       let testRun: TestRun | null = null;
@@ -1201,18 +1216,41 @@ export class ReportGenerationService {
         }
       }
 
-      const sectionHtml = await this.htmlCompiler.renderSections([section], testRun, null, userId, roles);
-
       const finalStyling = { ...this.utils.getDefaultStyling(), ...styling };
-      const previewHtml = this.htmlCompiler.compilePreviewHtml(sectionHtml, section, finalStyling);
-
-      return previewHtml;
+      const lang = language ?? (testRun ? await this.orgReportLanguage(testRun.organizationId) : 'en');
+      return await withReportLanguage(lang, async () => {
+        const sectionHtml = await this.htmlCompiler.renderSections([section], testRun, null, userId, roles);
+        return this.htmlCompiler.compilePreviewHtml(sectionHtml, section, finalStyling);
+      });
     } catch (error) {
       if (error instanceof ConflictException) throw error;
       this.logger.error(`Failed to preview section: ${(error as Error).message}`);
       throw new ValidationException(
         `Failed to preview section: ${(error as Error).message}`,
       );
+    }
+  }
+
+  /**
+   * The organization's default report language; 'en' when it cannot be read.
+   *
+   * Read on the plain repository, deliberately NOT through withRequestEm: on the preview path
+   * that is the request's RLS transaction, and a failed statement there (the column missing on
+   * an API rolled out before migration 1851) would abort it, so every later query in the
+   * request fails with "current transaction is aborted" and the English fallback never helps.
+   * The caller has already authorized the test run this organization id came from.
+   */
+  private async orgReportLanguage(organizationId: string | null | undefined): Promise<string> {
+    if (!organizationId) return 'en';
+    try {
+      const org = await this.reportRepo.manager
+        .getRepository(Organization)
+        .findOne({ where: { id: organizationId }, select: ['id', 'report_language'] });
+      return org?.report_language ?? 'en';
+    } catch (err) {
+      // ponytail: a report in English beats a failed report; the column arrives with migration 1851.
+      this.logger.warn(`Could not read report language of organization ${organizationId}: ${(err as Error).message}`);
+      return 'en';
     }
   }
 }

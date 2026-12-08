@@ -3,6 +3,7 @@ import { HeaderRenderer } from './header-renderer';
 import { ReportUtilsService } from '../services/report-utils.service';
 import { ReportDataFetcherService } from '../services/report-data-fetcher.service';
 import { ReportSectionConfig, TestRun } from '@perfana/shared';
+import { withReportLanguage } from './i18n';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -358,5 +359,15 @@ describe('HeaderRenderer', () => {
       expect(html).not.toContain('<script>xss</script>');
       expect(html).toContain('&lt;script&gt;');
     });
+  });
+
+  it('labels the cover page and summary in Dutch inside a Dutch render', async () => {
+    const html = await withReportLanguage('nl', () =>
+      renderer.renderHeaderSection(makeSection(), makeTestRun()));
+    expect(html).toContain('Systeem onder test');
+    expect(html).toContain('5/5 GESLAAGD');
+    expect(html).toContain('Samenvatting testrun');
+    expect(html).not.toContain('System Under Test');
+    expect(html).not.toContain('PASSED');
   });
 });

@@ -18,6 +18,7 @@ import {
   type ChartLegendRow,
 } from './chart-tokens';
 import { formatValueWithUnit } from './unit-format';
+import { reportLocale, t } from './i18n';
 
 /**
  * The report's time-series chart, as a server-rendered inline SVG.
@@ -88,9 +89,18 @@ const EVENT_COLOR = '#ea580c';
  * a formatter per call (~36us measured) and this now runs once per hover band, not once
  * per axis tick.
  */
-const CLOCK = new Intl.DateTimeFormat('en-US', {
-  hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-});
+const CLOCKS = new Map<string, Intl.DateTimeFormat>();
+/** Cached per locale: the report language is only known at render time. */
+const clockFor = (locale: string): Intl.DateTimeFormat => {
+  let clock = CLOCKS.get(locale);
+  if (!clock) {
+    clock = new Intl.DateTimeFormat(locale, {
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+    });
+    CLOCKS.set(locale, clock);
+  }
+  return clock;
+};
 
 const CURSOR = {
   maxSeries: 10,
@@ -188,7 +198,7 @@ export class ChartSvgService {
       return `
         <div style="margin: 16px 0;">
           ${groupHeader(chartTitle)}
-          ${emptyState('No data points available.')}
+          ${emptyState(t('No data points available.'))}
         </div>
       `;
     }
@@ -408,9 +418,10 @@ export class ChartSvgService {
     // How a point is named on this chart: the caller's labeller (a trend's run label), or
     // its time of day. ONE definition — the axis ticks and the cursor readouts have to
     // agree, and two copies of the same option bag drift silently.
+    const clock = clockFor(reportLocale());
     const xLabelFor = (dp: MetricsDataPoint): string => style.xLabelOf
       ? style.xLabelOf(dp)
-      : CLOCK.format(dp.time);
+      : clock.format(dp.time);
 
     // X-axis labels (up to 6 evenly spaced). Drawn from the points inside the
     // domain, or every label past the boundary would sit outside the plot.
@@ -440,10 +451,10 @@ export class ChartSvgService {
     // The legend follows the toggle, single series included.
     const pointCount = style.categorical
       ? `${formatInt(labelSource.length)} ${this.utils.escapeHtml(style.categorical.pointNoun)}`
-      : `${formatInt(allPoints.length)} data points`;
+      : t('{count} data points', { count: formatInt(allPoints.length) });
     const subtitle = drawn.length === 1
       ? `${this.utils.escapeHtml(drawn[0]!.metricName)}${unitLabel} &middot; ${pointCount}`
-      : `${formatInt(drawn.length)} series${unitLabel} &middot; ${pointCount}`;
+      : `${t('{count} series', { count: formatInt(drawn.length) })}${unitLabel} &middot; ${pointCount}`;
     // The legend is the app's series table: a swatch, the name, the unit and the
     // min/mean/max of what is drawn. Computed over the points the line actually shows —
     // under "analysis range only" that is the window, not the whole run, which is the
@@ -570,7 +581,7 @@ export class ChartSvgService {
       const cells: Array<{ text: string; fill: string }> = [
         { text: head, fill: CHART_INK.text },
         ...readings.map((r) => ({ text: r.text, fill: r.color })),
-        ...(hidden > 0 ? [{ text: `+${hidden} more`, fill: CHART_INK.faint }] : []),
+        ...(hidden > 0 ? [{ text: t('+{count} more', { count: hidden }), fill: CHART_INK.faint }] : []),
       ];
       let boxWidth = 2 * CURSOR.padding;
       for (const cell of cells) {

@@ -19,6 +19,8 @@ Create and manage organizations, their members, and their teams. An organization
     ![An organization's detail page with Settings, Members, and Teams tabs](../assets/org-detail.png)
     *Figure: an organization's Settings, Members, and Teams tabs.*
 4. On the **Settings** tab, edit the organization's details.
+    **Default report language** sets the language of reports generated for this organization's
+    systems (English or Nederlands). Someone generating a report can still choose another one.
     Your changes are saved to the organization.
 5. On the **Members** tab, add or remove members and set each member's role.
     Members gain access to the organization at the role you assign (org-admin, org-member, or org-viewer).

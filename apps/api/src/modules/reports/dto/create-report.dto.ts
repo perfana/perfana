@@ -14,12 +14,13 @@ import {
   Max,
   IsObject,
   Matches,
+  IsIn,
 } from 'class-validator';
 import { MAX_REPORT_SECTIONS, REPORT_SECTION_TYPES } from '@perfana/shared/types';
 import type { ReportSectionType } from '@perfana/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { REPORT_DEFAULTS } from '@perfana/shared';
+import { REPORT_DEFAULTS, REPORT_LANGUAGES, type ReportLanguage } from '@perfana/shared';
 
 // The section-type registry lives in @perfana/shared (derived from
 // SECTION_TYPE_LABELS). Re-exported here only so the existing DTO importers keep
@@ -216,6 +217,15 @@ export class GenerateReportFromTemplateDto {
   @IsString()
   @Length(1, 255, { message: 'Name must be between 1 and 255 characters' })
   name?: string;
+
+  @ApiPropertyOptional({
+    description: 'Report language. Omit to use the organization\'s default report language.',
+    enum: REPORT_LANGUAGES,
+    example: 'nl',
+  })
+  @IsOptional()
+  @IsIn(REPORT_LANGUAGES)
+  language?: ReportLanguage;
 }
 
 /**
@@ -307,6 +317,15 @@ export class GenerateAdHocReportDto {
   @IsString()
   @Length(0, 1000, { message: 'Template description must not exceed 1000 characters' })
   template_description?: string;
+
+  @ApiPropertyOptional({
+    description: 'Report language. Omit to use the organization\'s default report language.',
+    enum: REPORT_LANGUAGES,
+    example: 'nl',
+  })
+  @IsOptional()
+  @IsIn(REPORT_LANGUAGES)
+  language?: ReportLanguage;
 }
 
 /**
@@ -513,4 +532,13 @@ export class PreviewSectionDto {
   @ValidateNested()
   @Type(() => ReportStylingDto)
   styling?: ReportStylingDto;
+
+  @ApiPropertyOptional({
+    description: 'Report language. Omit to use the organization\'s default report language.',
+    enum: REPORT_LANGUAGES,
+    example: 'nl',
+  })
+  @IsOptional()
+  @IsIn(REPORT_LANGUAGES)
+  language?: ReportLanguage;
 }

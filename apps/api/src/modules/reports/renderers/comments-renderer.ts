@@ -31,6 +31,7 @@ import {
   sectionHeader,
   sectionText,
 } from './report-style';
+import { t } from './i18n';
 
 /** A marker chart's size: the Custom Graphs section's `standard` quality. */
 const CHART_WIDTH = 1000;
@@ -96,11 +97,11 @@ export class CommentsRenderer {
     roles: string[] = [],
   ): Promise<string> {
     // A stories-layout section reads as "Investigations", the name the app uses (PR7).
-    const title = section.title || (commentsSectionLayout(section.config) === 'stories' ? 'Investigations' : 'Comments');
+    const title = section.title || t(commentsSectionLayout(section.config) === 'stories' ? 'Investigations' : 'Comments');
     const text = getSectionText(section);
     const cards = selectedCards(section.config);
 
-    if (!testRun) return this.wrap(title, text, emptyState('No test run data available for comments.'));
+    if (!testRun) return this.wrap(title, text, emptyState(t('No test run data available for comments.')));
     if (commentsSectionLayout(section.config) === 'stories') {
       return this.renderStories(title, text, testRun, userId, roles);
     }
@@ -108,16 +109,16 @@ export class CommentsRenderer {
     const rows = await this.dataFetcher.getTestRunComments(testRun, cards, userId, roles);
     const threads = this.buildThreads(rows);
     if (threads.length === 0) {
-      return this.wrap(title, text, emptyState(cards
+      return this.wrap(title, text, emptyState(t(cards
         ? 'No comments on the selected cards of this test run.'
-        : 'No comments on this test run.'));
+        : 'No comments on this test run.')));
     }
 
     const byCard = new Map<string, Thread[]>();
-    for (const t of threads) {
-      const list = byCard.get(t.root.cardKey) ?? [];
-      list.push(t);
-      byCard.set(t.root.cardKey, list);
+    for (const thread of threads) {
+      const list = byCard.get(thread.root.cardKey) ?? [];
+      list.push(thread);
+      byCard.set(thread.root.cardKey, list);
     }
     // Page order of the cards, then any key this build does not know (kept, not dropped).
     const order = [...COMMENT_CARD_KEYS, ...[...byCard.keys()].filter((k) => !(COMMENT_CARD_KEYS as readonly string[]).includes(k))];
@@ -132,10 +133,11 @@ export class CommentsRenderer {
         rendered.push(await this.renderThread(thread, testRun, chartIdx, userId, roles));
         if (this.isGraphsMarker(thread.root)) chartIdx++;
       }
-      const label = (COMMENT_CARD_LABELS as Record<string, string>)[card] ?? card;
+      const known = (COMMENT_CARD_LABELS as Record<string, string>)[card];
+      const label = known ? t(known) : card;
       groups.push(`
         <div class="comments-card" style="margin: 24px 0;">
-          ${groupHeader(label, [chip(`${formatInt(list.length)} thread${list.length !== 1 ? 's' : ''}`, 'neutral')])}
+          ${groupHeader(label, [chip(t(list.length === 1 ? '{count} thread' : '{count} threads', { count: formatInt(list.length) }), 'neutral')])}
           ${rendered.join('\n')}
         </div>
       `);
@@ -144,7 +146,7 @@ export class CommentsRenderer {
     const count = threads.length;
     return `
       <section class="comments-section">
-        ${sectionHeader(title, { kicker: `${formatInt(count)} thread${count !== 1 ? 's' : ''}` })}
+        ${sectionHeader(title, { kicker: t(count === 1 ? '{count} thread' : '{count} threads', { count: formatInt(count) }) })}
         ${sectionText(text)}
         ${groups.join('\n')}
       </section>
@@ -157,9 +159,9 @@ export class CommentsRenderer {
     const byId = new Map<string, Thread>();
     for (const r of rows) {
       if (r.parentId) continue;
-      const t = { root: r, replies: [] };
-      threads.push(t);
-      byId.set(r.id, t);
+      const thread = { root: r, replies: [] };
+      threads.push(thread);
+      byId.set(r.id, thread);
     }
     for (const r of rows) {
       if (r.parentId) byId.get(r.parentId)?.replies.push(r);
@@ -203,21 +205,21 @@ export class CommentsRenderer {
   private renderComment(c: ReportCommentRow): string {
     const meta: string[] = [];
     // A root's tag leads (kept on a deleted root); a key this build does not know prints as stored.
-    if (c.tag && !c.parentId) meta.push(chip((COMMENT_TAG_LABELS as Record<string, string>)[c.tag] ?? c.tag, 'neutral'));
+    if (c.tag && !c.parentId) meta.push(chip(this.tagLabel(c.tag), 'neutral'));
     if (c.markerSeq !== null) {
-      meta.push(`<span style="font-weight:700; color:${REPORT_COLORS.ink};">Marker ${escapeHtml(markerGlyph(c.markerSeq))}</span>`);
+      meta.push(`<span style="font-weight:700; color:${REPORT_COLORS.ink};">${escapeHtml(t('Marker {glyph}', { glyph: markerGlyph(c.markerSeq) }))}</span>`);
     }
-    meta.push(`<strong style="color:${REPORT_COLORS.ink};">${escapeHtml(c.authorName || 'Unknown')}</strong>`);
+    meta.push(`<strong style="color:${REPORT_COLORS.ink};">${escapeHtml(c.authorName || t('Unknown'))}</strong>`);
     // A reader must never mistake an agent's claim for a colleague's (design: "Marking agent content").
     if (c.authorKind === 'agent') meta.push(chip('AI', 'info'));
     meta.push(`<span>${escapeHtml(formatTimestamp(c.createdAt))}</span>`);
-    if (c.editedAt && c.deletedAt === null) meta.push('<span>(edited)</span>');
-    if (c.itemLabel) meta.push(`<span style="color:${REPORT_COLORS.secondaryInk};">on ${escapeHtml(c.itemLabel)}</span>`);
+    if (c.editedAt && c.deletedAt === null) meta.push(`<span>${t('(edited)')}</span>`);
+    if (c.itemLabel) meta.push(`<span style="color:${REPORT_COLORS.secondaryInk};">${escapeHtml(t('on {item}', { item: c.itemLabel }))}</span>`);
 
     // A deleted root keeps its place in the thread; its body was wiped by the delete and is
     // never printed even if a row still carries one.
     const body = c.deletedAt !== null
-      ? `<div style="font-style:italic; color:${REPORT_COLORS.mutedInk};">Comment deleted</div>`
+      ? `<div style="font-style:italic; color:${REPORT_COLORS.mutedInk};">${t('Comment deleted')}</div>`
       : `<div class="comment-body" style="white-space:pre-wrap; overflow-wrap:anywhere; color:${REPORT_COLORS.ink};">${escapeHtml(c.body)}</div>`;
 
     return `
@@ -246,7 +248,7 @@ export class CommentsRenderer {
         !!s && typeof s === 'object',
     );
     const selectors = selectorsFromPresetSeries(stored);
-    const title = typeof ctx.title === 'string' && ctx.title.trim() ? ctx.title : `Graphs view, marker ${markerGlyph(root.markerSeq!)}`;
+    const title = typeof ctx.title === 'string' && ctx.title.trim() ? ctx.title : t('Graphs view, marker {glyph}', { glyph: markerGlyph(root.markerSeq!) });
 
     let series: MetricsTimeSeriesPanel[] = [];
     try {
@@ -260,7 +262,7 @@ export class CommentsRenderer {
     }
 
     // The author's zoom: only the points inside the recorded window are drawn.
-    const range = Array.isArray(ctx.xRange) ? (ctx.xRange as unknown[]).map((t) => Date.parse(String(t))) : [];
+    const range = Array.isArray(ctx.xRange) ? (ctx.xRange as unknown[]).map((v) => Date.parse(String(v))) : [];
     const [from, to] = range.length === 2 && range.every(Number.isFinite) ? range as [number, number] : [null, null];
     const drawn = series
       .map((s) => (from === null || to === null
@@ -269,7 +271,7 @@ export class CommentsRenderer {
       .filter((s) => s.dataPoints.some((dp) => dp.value !== null));
 
     if (drawn.length === 0) {
-      return this.note('The chart this marker was placed on cannot be drawn: its series no longer resolve for this run.');
+      return this.note(t('The chart this marker was placed on cannot be drawn: its series no longer resolve for this run.'));
     }
     const missing = Math.max(0, selectors.length - drawn.length);
     const chart = this.chartSvg.renderTimeSeriesChart(
@@ -285,7 +287,7 @@ export class CommentsRenderer {
       { callouts: root.markerTime ? [{ time: root.markerTime.getTime(), label: String(root.markerSeq) }] : [] },
     );
     return chart + (missing > 0
-      ? this.note(`${formatInt(missing)} of ${formatInt(selectors.length)} series recorded with this marker no longer resolve and are not drawn.`)
+      ? this.note(t('{missing} of {total} series recorded with this marker no longer resolve and are not drawn.', { missing: formatInt(missing), total: formatInt(selectors.length) }))
       : '');
   }
 
@@ -326,7 +328,7 @@ export class CommentsRenderer {
   ): Promise<string> {
     const stories = await this.dataFetcher.getPublishedStories(testRun, userId, roles);
     if (stories.length === 0) {
-      return this.wrap(title, text, emptyState('No published investigations for this run.'));
+      return this.wrap(title, text, emptyState(t('No published investigations for this run.')));
     }
 
     let chartIdx = 0;
@@ -343,7 +345,7 @@ export class CommentsRenderer {
     const count = stories.length;
     return `
       <section class="comments-section comments-stories">
-        ${sectionHeader(title, { kicker: `${formatInt(count)} investigation${count !== 1 ? 's' : ''}` })}
+        ${sectionHeader(title, { kicker: t(count === 1 ? '{count} investigation' : '{count} investigations', { count: formatInt(count) }) })}
         ${sectionText(text)}
         ${rendered.join('\n')}
       </section>
@@ -352,19 +354,19 @@ export class CommentsRenderer {
 
   private renderStory(story: ReportStory, steps: string[]): string {
     const n = story.steps.length;
-    const strong = (name: string | null) => `<strong style="color:${REPORT_COLORS.ink};">${escapeHtml(name || 'Unknown')}</strong>`;
+    const strong = (name: string | null) => `<strong style="color:${REPORT_COLORS.ink};">${escapeHtml(name || t('Unknown'))}</strong>`;
     // An agent's investigation names the person who published it and marks the agent, as the
     // channel post does: a reader must never take an agent's claim for a colleague's.
     const meta = story.authorKind === 'agent'
-      ? [`${story.publishedByName ? `${strong(story.publishedByName)} published · ` : ''}proposed by ${strong(story.authorName)} ${chip('AI', 'info')}`]
-      : [`by ${strong(story.authorName)}`];
-    if (story.publishedAt) meta.push(`published ${escapeHtml(formatTimestamp(story.publishedAt))}`);
+      ? [`${story.publishedByName ? `${t('{name} published', { name: strong(story.publishedByName) })} · ` : ''}${t('proposed by {name}', { name: strong(story.authorName) })} ${chip('AI', 'info')}`]
+      : [t('by {name}', { name: strong(story.authorName) })];
+    if (story.publishedAt) meta.push(t('published {date}', { date: escapeHtml(formatTimestamp(story.publishedAt)) }));
     const summary = story.summary && story.summary.trim()
       ? `<div class="story-summary" style="white-space:pre-wrap; overflow-wrap:anywhere; color:${REPORT_COLORS.ink}; margin:0 0 14px; padding:10px 14px; border-left:3px solid ${REPORT_COLORS.cardBorder};">${escapeHtml(story.summary)}</div>`
       : '';
     return `
       <div class="comment-story" style="margin: 24px 0;">
-        ${groupHeader(story.title, [chip(`${formatInt(n)} step${n !== 1 ? 's' : ''}`, 'neutral')])}
+        ${groupHeader(story.title, [chip(t(n === 1 ? '{count} step' : '{count} steps', { count: formatInt(n) }), 'neutral')])}
         <div style="font-size:9.5pt; color:${REPORT_COLORS.mutedInk}; margin:-6px 0 10px;">${meta.join(' · ')}</div>
         ${summary}
         ${steps.join('\n')}
@@ -380,25 +382,26 @@ export class CommentsRenderer {
     roles: string[],
   ): Promise<string> {
     const c = step.comment;
-    const head: string[] = [`<span style="font-weight:700; color:${REPORT_COLORS.ink};">Step ${formatInt(step.position)}</span>`];
-    if (c?.tag) head.push(chip((COMMENT_TAG_LABELS as Record<string, string>)[c.tag] ?? c.tag, 'neutral'));
+    const head: string[] = [`<span style="font-weight:700; color:${REPORT_COLORS.ink};">${t('Step {number}', { number: formatInt(step.position) })}</span>`];
+    if (c?.tag) head.push(chip(this.tagLabel(c.tag), 'neutral'));
     if (c) {
-      const card = (COMMENT_CARD_LABELS as Record<string, string>)[c.cardKey] ?? c.cardKey;
+      const knownCard = (COMMENT_CARD_LABELS as Record<string, string>)[c.cardKey];
+      const card = knownCard ? t(knownCard) : c.cardKey;
       head.push(`<span style="color:${REPORT_COLORS.secondaryInk};">${escapeHtml(c.itemLabel ? `${card} · ${c.itemLabel}` : card)}</span>`);
       if (c.markerSeq !== null) {
-        head.push(`<span style="font-weight:700; color:${REPORT_COLORS.ink};">Marker ${escapeHtml(markerGlyph(c.markerSeq))}</span>`);
+        head.push(`<span style="font-weight:700; color:${REPORT_COLORS.ink};">${escapeHtml(t('Marker {glyph}', { glyph: markerGlyph(c.markerSeq) }))}</span>`);
       }
     }
 
     let body: string;
     if (!c || c.deletedAt !== null) {
       // The step keeps its place (and its tag and note); a deleted root's body is never printed.
-      body = `<div style="font-style:italic; color:${REPORT_COLORS.mutedInk};">${c ? 'Comment deleted' : 'Comment not available'}</div>`;
+      body = `<div style="font-style:italic; color:${REPORT_COLORS.mutedInk};">${t(c ? 'Comment deleted' : 'Comment not available')}</div>`;
     } else {
-      const meta = [`<strong style="color:${REPORT_COLORS.ink};">${escapeHtml(c.authorName || 'Unknown')}</strong>`];
+      const meta = [`<strong style="color:${REPORT_COLORS.ink};">${escapeHtml(c.authorName || t('Unknown'))}</strong>`];
       if (c.authorKind === 'agent') meta.push(chip('AI', 'info'));
       meta.push(`<span>${escapeHtml(formatTimestamp(c.createdAt))}</span>`);
-      if (c.editedAt) meta.push('<span>(edited)</span>');
+      if (c.editedAt) meta.push(`<span>${t('(edited)')}</span>`);
       const chart = this.isGraphsMarker(c)
         ? await this.renderMarkerChart(c, testRun, STORY_CHART_INDEX_OFFSET + chartIdx, userId, roles)
         : '';
@@ -419,6 +422,12 @@ export class CommentsRenderer {
         ${note}
       </div>
     `;
+  }
+
+  /** A known tag's label, translated; a key this build does not know prints as stored. */
+  private tagLabel(tag: string): string {
+    const known = (COMMENT_TAG_LABELS as Record<string, string>)[tag];
+    return known ? t(known) : tag;
   }
 
   private note(message: string): string {

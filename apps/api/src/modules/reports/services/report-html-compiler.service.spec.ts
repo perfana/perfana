@@ -36,6 +36,7 @@ import {
   ReportStyling,
 } from '@perfana/shared';
 import { TestRun, GeneratedReport } from '../../../entities';
+import { withReportLanguage } from '../renderers/i18n';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -804,6 +805,15 @@ describe('ReportHtmlCompilerService', () => {
         expect(html).toContain('Perfana Performance Analysis Platform');
         expect(html).toContain('Continuous Performance Testing & Analysis');
         expect(html).toContain('<footer>');
+      });
+
+      it('renders the chrome in Dutch inside a Dutch render', () => {
+        const html = withReportLanguage('nl', () => service.compileHtml('My Report', '<p/>', makeStyling()));
+
+        expect(html).toContain('<html lang="nl">');
+        expect(html).toContain('My Report - Perfana-performancerapport');
+        expect(html).toContain('Gegenereerd:');
+        expect(html).not.toContain('Generated:');
       });
 
       it('should include a page-header div', () => {

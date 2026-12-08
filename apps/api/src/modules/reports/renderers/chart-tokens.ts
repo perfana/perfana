@@ -31,6 +31,7 @@
  * The app pins a non-negative axis to `[0, niceTop]`; the report keeps its padded
  * min..max, because re-framing a shipped report's charts is not a styling change.
  */
+import { t } from './i18n';
 
 /** Categorical series colours. Index = colour slot. `CAT.light` in the web tokens. */
 export const CHART_CAT = [
@@ -248,11 +249,11 @@ export function chartSeriesTable(
   const units = rows.some((row) => row.unit);
 
   const headerCells = [
-    `<div role="columnheader" style="${head('left')}">Series</div>`,
-    units ? `<div role="columnheader" style="${head('left')} padding-left:14px;">Unit</div>` : '',
-    `<div role="columnheader" style="${head('right')}">Min</div>`,
-    `<div role="columnheader" style="${head('right')}">Mean</div>`,
-    `<div role="columnheader" style="${head('right')}">Max</div>`,
+    `<div role="columnheader" style="${head('left')}">${t('Series')}</div>`,
+    units ? `<div role="columnheader" style="${head('left')} padding-left:14px;">${t('Unit')}</div>` : '',
+    `<div role="columnheader" style="${head('right')}">${t('Min')}</div>`,
+    `<div role="columnheader" style="${head('right')}">${t('Mean')}</div>`,
+    `<div role="columnheader" style="${head('right')}">${t('Max')}</div>`,
   ].join('');
 
   return `

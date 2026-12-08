@@ -273,4 +273,17 @@ describe('report interactivity script', () => {
 
     expect(document.querySelector('.report-table-tools')).toBeNull();
   });
+
+  it('labels the toolbar in Dutch when the document is Dutch', () => {
+    document.documentElement.lang = 'nl';
+    try {
+      document.body.innerHTML = TABLE;
+      runScript();
+      const input = document.querySelector<HTMLInputElement>('.report-table-tools input')!;
+      expect(input.placeholder).toBe('Rijen filteren...');
+      expect(document.querySelector('.report-table-count')!.textContent).toBe('4 rijen');
+    } finally {
+      document.documentElement.lang = '';
+    }
+  });
 });

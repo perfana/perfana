@@ -291,6 +291,7 @@ export class ReportGenerationController {
         templateId: dto.template_id,
         templateName: dto.template_name,
         name: dto.name,
+        language: dto.language,
         generatedBy,
         userId: ctx.userId,
         roles: ctx.roles,
@@ -374,6 +375,7 @@ export class ReportGenerationController {
         saveAsTemplate: dto.save_as_template,
         templateName: dto.template_name,
         templateDescription: dto.template_description,
+        language: dto.language,
         userId: ctx.userId,
         roles: ctx.roles,
       });
@@ -449,6 +451,7 @@ export class ReportGenerationController {
           : undefined,
         ctx.userId,
         ctx.roles,
+        dto.language,
       );
 
       res.setHeader('Content-Type', 'text/html; charset=utf-8');

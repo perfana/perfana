@@ -532,6 +532,20 @@ and then fail the index build on rows it could not see. `up()` re-counts the dup
 after the dedupe and throws with that cause named rather than letting an opaque 23505 block the
 deploy.
 
+### Report text goes through `t()`, keyed by its English (v0.2.97.144)
+
+Reports render in the language of `generated_reports.language`, else `organizations.report_language`
+(migration 1851). `ReportGenerationService.generateHtml` / `previewSection` wrap the render in
+`withReportLanguage` (`renderers/i18n/index.ts`), an AsyncLocalStorage scope, so renderers take no
+language parameter: they call `t('English text', { vars })` and Dutch lives in `renderers/i18n/nl/*.ts`.
+Four rules: (1) **a new visible string goes through `t()` and gets a Dutch entry** — a missing one
+silently renders English; (2) `t()` at **module load** always returns English, so a label table
+built in a top-level `const` must call `t()` where it is used; (3) **anchors stay English** —
+`getSectionTitle` feeds `assignSectionAnchors`, `displaySectionTitle` is the translated one, and
+using the latter for a slug breaks every prose link in a Dutch report; (4) dates use
+`reportLocale()`, numbers stay `en-US` on purpose. Specs run outside the scope and see English;
+`i18n/i18n.spec.ts` checks placeholders and that a key repeated across files keeps one translation.
+
 ### The report's charts follow the app's chart standard, from a copy of its tokens
 
 A report is one self-contained HTML file read in an iframe with no `allow-scripts`, so there
