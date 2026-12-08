@@ -23,7 +23,7 @@ Saving a proxy changes nothing on its own. Each connection has its own switch, a
 
 | Integration | Switch |
 |---|---|
-| Grafana | **Use proxy** in the connection dialog. Loki queries that go through a Grafana connection follow its switch. |
+| Grafana | **Use proxy** in the connection dialog. Loki and Elasticsearch queries that go through a Grafana connection follow its switch. |
 | Dynatrace | **Use proxy** |
 | Pyroscope | **Use proxy** |
 | Distributed tracing (Tempo, Jaeger) | **Use proxy** |

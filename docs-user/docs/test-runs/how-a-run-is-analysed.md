@@ -6,7 +6,7 @@ What Perfana does with a test run from the moment it starts until it shows a ver
 
 1. **The run is announced.** perfana-cli (or your own `POST /api/test` call) tells Perfana the system under test, test environment, workload and test run id. If the system is new, Perfana creates it, and the run gets the [profiles](../configuration/create-profile.md) whose tags it carries.
 2. **Load-test results arrive.** The JMeter listener or k6 extension writes every request, transaction, error and virtual-user count into Perfana's database as the test runs.
-3. **Metrics are collected as you go.** About once a minute, Perfana collects the newest part of the run from your monitoring sources: the Grafana dashboards, Dynatrace queries, Splunk and Loki panels configured for the system.
+3. **Metrics are collected as you go.** About once a minute, Perfana collects the newest part of the run from your monitoring sources: the Grafana dashboards, Dynatrace queries, Splunk, Loki and Elasticsearch panels configured for the system.
 4. **Live figures update.** The **Performance Analysis** card shows throughput, response times and errors so far, with a **LIVE** badge.
 
 The run reads **Running** in the Test Runs list. If Perfana hears nothing from it for a few minutes (perfana-cli sends a heartbeat every 30 seconds), it reads **Stale**, and Perfana closes it and analyses what it has.

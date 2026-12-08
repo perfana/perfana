@@ -25,7 +25,7 @@ Open a single test run and find your way around its tabs to understand how the t
    See [Environment configuration, dashboards, events and deep links](results-cards.md).
    ![The Results tab cards, including Performance Analysis and Service Level Objectives](../assets/run-performance.png)
    *Figure: the Results tab - overview cards for the run.*
-4. Open the **Root Cause Analysis** tab when you need to dig into why something happened. It has Dynatrace, Distributed Tracing, Pyroscope, Splunk Logs, Loki Logs and AWR Reports cards. The AWR Reports card is always there, so you can upload an Oracle AWR report; the others appear only when their integration is set up for the system. See [Investigate root cause](root-cause-analysis.md).
+4. Open the **Root Cause Analysis** tab when you need to dig into why something happened. It has Dynatrace, Distributed Tracing, Pyroscope, Splunk Logs, Loki Logs, Elasticsearch Logs and AWR Reports cards. The AWR Reports card is always there, so you can upload an Oracle AWR report; the others appear only when their integration is set up for the system. See [Investigate root cause](root-cause-analysis.md).
    You can investigate the underlying system behaviour for the run.
 5. Open the **Reporting** tab to produce and compare outputs. It offers **Generate Report**, [Graphs](graphs.md), [Trends](trends.md) and [Compare](compare-runs.md).
    You can create a shareable report or compare this run against others.

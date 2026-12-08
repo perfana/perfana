@@ -78,7 +78,7 @@ Many other places offer **Open in Graphs** in a ⋮ menu, which opens this card 
 - SLO rows;
 - Anomaly Detection rows;
 - the Dynatrace host details;
-- Splunk and Loki panels.
+- Splunk, Loki and Elasticsearch panels.
 
 The icon at the end of the menu item, or Ctrl/Cmd-click, opens it in a new tab.
 
