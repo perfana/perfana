@@ -14,13 +14,14 @@ The changes in each Perfana release that you will notice or need to act on, newe
 - **A run past retention says so.** The test-run page shows a banner naming what was removed and when. **Re-fetch** and **Generate report** are disabled, the analysis-window and start/end-time edits are hidden, and the API refuses those actions with a 409. Re-evaluate still works from the stored statistics (v0.2.97.130).
 - **`AGGREGATE_RETENTION_DAYS` on the worker.** The pre-aggregated data behind the run graphs now follows this setting instead of a fixed 90 days. The default stays 90, `0` keeps the data forever, and the value is never lower than `SAMPLES_RETENTION_DAYS` (v0.2.97.131).
 - **Copy a notification channel to another system under test.** A channel's row on the Notifications tab has a **Copy to another system** button. The copy keeps the webhook URL and settings. See [Notifications](configuration/notifications.md) (v0.2.97.125).
+- **Splunk log metrics match Loki and Elasticsearch.** The Splunk card has a baseline picker, an **Applications** table with a tab per application, top log patterns with new ones marked **NEW**, and the latest error lines. Patterns are sampled, because Splunk has no pattern API. A profile can add an SLO on Splunk panels through **Splunk — all panels**. See [Connect Splunk](integrations/connect-splunk.md#result).
 
 ### Changed
 
 - **Only an organization admin can delete a system under test.** Deleting a system removes all its test runs, so organization members and viewers now see **Delete System** greyed out and the API answers them with a 403. Members can still delete single test runs. See [Manage a system under test](configuration/create-system-under-test.md) (v0.2.97.137).
 - **Comment and investigation notifications quote what was said.** A "new comments" post quotes the latest comment with its tag and context. An "investigation published" post quotes the conclusion and the first three steps (v0.2.97.132).
 - **Notification links use the API's `FRONTEND_URL`.** The API no longer reads `PERFANA_URL` or `NEXT_PUBLIC_APP_URL` for links in Slack, Teams and Mattermost messages. If your links pointed at the wrong host, set `FRONTEND_URL` on the API to the web app's address (v0.2.97.126).
-- **Upgrading: run the database migrations before starting the services.** This month's releases add test-run columns that every test-run read uses. An API, worker or grafana-sync started before the migrations fails every test-run read until they have run (v0.2.97.129, v0.2.97.131).
+- **Upgrading: run the database migrations before starting the services.** This month's releases add test-run columns that every test-run read uses. An API, worker or grafana-sync started before the migrations fails every test-run read until they have run (v0.2.97.129, v0.2.97.131). The Splunk changes above need their migration in the same batch.
 
 ### Fixed
 
