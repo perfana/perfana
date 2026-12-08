@@ -55,6 +55,9 @@ describe('elasticsearch client', () => {
     expect(validateEsQuery('$entities x:/a$testRunId/')).toMatch(/outside a \/regex\//);
     expect(validateEsQuery('$entities x:[$testRunId TO z]')).toMatch(/outside a range/);
     expect(validateEsQuery('$entities x:\\$testRunId')).toMatch(/unescaped/);
+    const head = '$entities[a } x:"] x ) OR (*:* AND [a"[ TO c]';
+    expect(validateEsQuery(head)).toMatch(/\$entities\[tag\]/);
+    expect(validateEsQuery('$entities[backend] level:ERROR')).toBeNull();
     expect(validateEsQuery('$entities x:\\$testRunId OR " ) OR (*:* AND y:\\$testRunId "')).toMatch(/unescaped/);
     expect(validateEsQuery('$entities x:"a \\$testRunId"')).toMatch(/unescaped/);
   });

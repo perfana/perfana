@@ -188,9 +188,15 @@ export function describeMatchers(matchers: EsMatcher[]): string {
   return matchers.map((m) => `${m.field}${m.op}${JSON.stringify(m.value)}`).join(', ');
 }
 
+/**
+ * A panel query's `$entities` / `$entities[tag]` head. One regex for the tag selector, the validator and
+ * the expander: if they stripped different heads, the text Lucene runs would not be the text validated.
+ */
+const ES_QUERY_HEAD = /^\s*\$entities(?:\[([^\]\s"'`{}$\\|]+)\])?/;
+
 /** The mappings a query's `$entities` / `$entities[tag]` reference selects. */
 export function selectMappings<T extends EsMappingLike>(query: string, mappings: T[]): T[] {
-  const tag = /^\s*\$entities(?:\[([^\]]+)\])?/.exec(query)?.[1];
+  const tag = ES_QUERY_HEAD.exec(query)?.[1];
   return tag ? mappings.filter((m) => m.labels?.includes(tag)) : mappings;
 }
 
@@ -234,9 +240,10 @@ export function andQuery(...parts: Array<string | null | undefined>): string {
 export function validateEsQuery(query: string): string | null {
   if (typeof query !== 'string' || !query.trim()) return 'The query is empty';
   if (query.length > 4000) return 'The query is longer than 4000 characters';
-  const head = /^\s*\$entities(?:\[([^\]\s"'`{}$\\|]+)\])?/.exec(query);
+  const head = ES_QUERY_HEAD.exec(query);
   if (!head) return 'An Elasticsearch query must start with $entities (or $entities[tag]): Perfana puts the mapped filter there';
   const rest = query.slice(head[0].length);
+  if (rest.startsWith('[')) return 'A $entities[tag] may not contain spaces, quotes or brackets';
   // expandQuery substitutes every `$testRunId` textually; the scan below skips an escaped character, so an
   // escaped `\$testRunId` would pass here yet still become `\"<id>"`, shifting the quote pairing.
   if (rest.includes('\\$')) return 'Use $testRunId unescaped (no backslash before $)';
@@ -308,7 +315,7 @@ export function validateEsQuery(query: string): string | null {
 
 /** The Lucene part of a panel's query with `$testRunId` substituted (always as a quoted literal). */
 function expandQuery(query: string, testRunId?: string): string {
-  const rest = query.replace(/^\s*\$entities(?:\[[^\]]+\])?/, '').trim();
+  const rest = query.replace(ES_QUERY_HEAD, '').trim();
   return testRunId === undefined ? rest : rest.replace(/\$testRunId\b/g, esQuote(testRunId));
 }
 
