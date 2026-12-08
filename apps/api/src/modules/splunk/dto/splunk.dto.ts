@@ -37,6 +37,15 @@ export class CreateSplunkConfigDto {
   @ApiPropertyOptional({ default: 2 }) @IsOptional() @IsInt() @Min(1) @Max(20)
   maxConcurrentSearches?: number;
 
+  // These reach SPL as field names, so only identifiers are allowed.
+  @ApiPropertyOptional({ default: 'service', description: 'Field that names the application in these logs' })
+  @IsOptional() @IsString() @Matches(/^[A-Za-z_][\w.]*$/) @MaxLength(100)
+  serviceField?: string;
+
+  @ApiPropertyOptional({ default: 'log_level', description: 'Field that carries the log level' })
+  @IsOptional() @IsString() @Matches(/^[A-Za-z_][\w.]*$/) @MaxLength(100)
+  levelField?: string;
+
   @ApiPropertyOptional() @IsOptional() @IsUUID()
   organizationId?: string;
 }

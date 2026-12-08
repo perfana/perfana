@@ -1,7 +1,9 @@
 # Splunk log metrics — spec (step 2)
 
 Status: **implemented** in v0.2.97.72 (PR #742), tested against a Splunk mock only, never a live
-Splunk. Written as a proposal; the sections below are updated where the implementation differs.
+Splunk. Full feature parity with Loki and Elasticsearch is in progress on this branch (see "Feature
+parity with Loki and Elasticsearch"). Written as a proposal; the sections below are updated where the
+implementation differs.
 Deferred items are under "Splunk integration" in `TODOS.md`.
 
 ## Goal
@@ -49,6 +51,8 @@ splunk_app varchar(100) default 'search'   -- namespace: /servicesNS/-/<app>/sea
 verify_tls boolean default true     -- stored but not enforced yet (TODOS.md, Splunk review polish)
 use_proxy boolean default false
 max_concurrent_searches int default 2
+service_field varchar(100) default 'service'   -- field that names an application (per-application view)
+level_field varchar(100) default 'log_level'   -- field that carries the log level
 organization_id uuid not null, team_id uuid, created_by, updated_by, created_at, updated_at
 ```
 
@@ -121,6 +125,13 @@ All tables have an entity, RLS policy and ownership columns (migration 1825), an
 the SUT export/import (`sut-resource-graph.ts`): `splunk_configs` by reference (the configs the
 SUT's mappings or queries point at, credentials still encrypted, as `dynatrace_configs`),
 `splunk_entity_mappings` and `splunk_queries` by SUT.
+
+### `splunk_run_patterns` / `splunk_run_samples` / `splunk_run_services` — per-run snapshots
+
+Written by the worker at analysis, the Splunk twins of the Elasticsearch snapshot tables (migration
+1852, same shape as 1850). Keyed on the run's varchar `test_run_id` with no FK to `test_runs`: the
+test-run delete removes them, the SUT delete cascades. `splunk_config_id` is a plain uuid with no FK.
+`splunk_run_services` carries `level_lines jsonb` (lines per log level for each application).
 
 ## Selecting Splunk entities
 
@@ -429,6 +440,38 @@ force re-fetch.
   prerequisites (paid stack, support case to open 8089, add Perfana's egress IP to the
   `search-api` allow list via ACS — closed by default), field-name mapping.
 - `docs/reference/Features/Integrations.md`: add Splunk to the source table.
+
+## Feature parity with Loki and Elasticsearch
+
+Splunk now follows the Loki and Elasticsearch runs the same way, with the nouns changed. Five things
+differ, and they are deliberate:
+
+- **Per-application series.** A panel split by application (`service_field`, default `service`)
+  names its series `<app> / <split>`, as ES does. The worker writes them; existing runs keep their
+  old names until a force-refetch.
+- **Patterns are always sampled.** Splunk has no pattern API, so `splunk_run_patterns` is built
+  from the sampled events (`patternsSource` says so). A pattern has no Splunk Web link, because
+  Splunk has no search that selects one pattern's events.
+- **Field names are validated before they reach SPL.** `service_field` and `level_field` must match
+  `^[A-Za-z_][\w.]*$`. The API DTO refuses others on save, and the shared client's `checkField`
+  refuses them again at query time, so the search text never carries an unchecked name.
+- **Links go to Splunk Web.** Explore links become `exploreUrl` (one search for the whole
+  connection) and `openInSplunk`. Per-application panel links come from
+  `GET /splunk/runs/:testRunId/panel-links?service=`.
+- **A missing level field is reported, not hidden.** When the level panel holds only `(none)`,
+  the summary sets `levelFieldMissing` and the card explains where to set `level_field`.
+
+Baselines (`?baseline=control-group | <run id> | previous-runs | none`) and the error rate against
+them match ES. Known gaps, none run against a real Splunk:
+
+- A pinned baseline equal to the run itself is accepted. ES answers 404 there; Splunk does not.
+- `splunkLinesSearch` and `buildSplunkPanelSearch` treat a literal application of `(none)` as a
+  real value, so it matches nothing. The worker filters it out first, so only a future caller is
+  affected.
+- The error-rate series cap ranks by average rate, so a high-volume, low-rate application can be
+  dropped when there are more applications than the cap.
+- Timechart column naming, `in()` inside a negated `where`, `avg` for error rate, and the OTHER
+  follow-up search are all unverified against a live Splunk.
 
 ## Tests that matter
 
