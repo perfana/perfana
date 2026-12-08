@@ -102,6 +102,7 @@ Give one Keycloak account the `perfana-admin` realm role (or put it in the `perf
 Scripts, CI pipelines and load-test tools use API keys instead of Keycloak. A key belongs to one organization, works only inside that organization, and expires after the period chosen when it is made (one day up to one year; a key never lasts forever). Only organization admins create them. See [Create an API key](../administration/api-keys.md).
 
 **Related**
+
 - [Install Perfana](install.md)
 - [Configuration reference](configuration.md)
 - [Reverse proxy, TLS and OpenShift](network.md)

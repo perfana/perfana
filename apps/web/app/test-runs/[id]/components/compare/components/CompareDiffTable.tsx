@@ -1,5 +1,6 @@
 'use client';
 
+import type { PerfanaEvent } from '@/lib/events';
 import React from 'react';
 import {
   Box, Typography, TextField, IconButton, Button, CircularProgress,
@@ -33,13 +34,14 @@ interface CompareDiffTableProps {
   selectedTestRun: RelatedTestRun;
   relatedTestRuns: RelatedTestRun[];
   showToast: (message: string) => void;
+  events?: PerfanaEvent[];
 }
 
 export function CompareDiffTable({
   metricComparisons, addedSeries, metricsLoading, seriesSearchText, onSeriesSearchChange,
   displayConfig, onDisplayConfigChange, selectedDashboard, selectedMetric, onSavePresetClick,
   showGraphs, graphData, graphLoading, onToggleGraph, testRun, testRunId, selectedTestRun,
-  relatedTestRuns, showToast,
+  relatedTestRuns, showToast, events,
 }: CompareDiffTableProps) {
   const [cfgAnchor, setCfgAnchor] = React.useState<HTMLElement | null>(null);
   const [useRegex, setUseRegex] = React.useState(false);
@@ -146,6 +148,7 @@ export function CompareDiffTable({
         testRun={testRun}
         relatedTestRuns={relatedTestRuns}
         showToast={showToast}
+        events={events}
         addedSeries={addedSeries}
       />
     </Box>

@@ -3,6 +3,7 @@
 Connect Pyroscope so a test run shows flame graphs of your services for the run's time window, on the [Pyroscope card](../test-runs/pyroscope-card.md). There are two steps: connect Pyroscope for the organization, then tell each system which applications to profile.
 
 **Before you start**
+
 - Select your active organization in the sidebar.
 - Know whether your Pyroscope runs **standalone** or as the **Grafana Pyroscope app**, and its URL.
 - If Pyroscope requires a login, have a username and password for Perfana to use. For Grafana Cloud Pyroscope, that is the stack's user id and an access policy token with profiles read access.
@@ -44,5 +45,6 @@ Every run of the system now has a Pyroscope card with a tab per combination. To 
 | The flame-graph analysis fails | The Perfana server cannot reach the Backend API URL, or the login is wrong. |
 
 **Related**
+
 - [The Pyroscope card](../test-runs/pyroscope-card.md)
 - [Investigate root cause](../test-runs/root-cause-analysis.md)

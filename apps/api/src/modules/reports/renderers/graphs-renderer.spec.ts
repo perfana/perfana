@@ -80,6 +80,7 @@ describe('GraphsRenderer', () => {
           useValue: {
             getMetricsTimeSeries: jest.fn().mockResolvedValue([makePanel()]),
             getDynatraceHostLabels: jest.fn().mockResolvedValue({}),
+            getRunEvents: jest.fn().mockResolvedValue([]),
             getAvailableMetricsPanels: jest.fn().mockResolvedValue([
               { dashboardLabel: 'System Metrics', panelTitle: 'CPU Usage', metricName: 'cpu_usage_percent' },
             ] as MetricsPanelSelector[]),
@@ -126,6 +127,26 @@ describe('GraphsRenderer', () => {
       const html = await renderer.renderGraphsSection(makeSection(), makeTestRun());
 
       expect(html).toContain('2 panels');
+    });
+  });
+
+  // Value: protects=the section draws the run's events by default and the showEvents switch
+  // turns them off without a read; fails_when=events are not passed to the chart or the
+  // switch is ignored; seam=mocked fetcher; no_claim=the events SQL.
+  describe('events', () => {
+    beforeEach(() => {
+      dataFetcher.getRunEvents.mockResolvedValue([{ time: Date.parse('2025-06-01T10:02:00Z'), title: 'Deploy' }]);
+    });
+
+    it('draws the run events by default', async () => {
+      const html = await renderer.renderGraphsSection(makeSection(), makeTestRun());
+      expect(html).toContain('<g class="chart-event"><title>Deploy</title>');
+    });
+
+    it('draws none and reads none with showEvents off', async () => {
+      const html = await renderer.renderGraphsSection(makeSection({ config: { showEvents: false } }), makeTestRun());
+      expect(html).not.toContain('chart-event');
+      expect(dataFetcher.getRunEvents).not.toHaveBeenCalled();
     });
   });
 

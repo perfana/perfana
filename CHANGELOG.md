@@ -4,13 +4,25 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.2.97.142] - 2026-12-08
+## [0.2.97.143] - 2026-12-08
 
 ### Added
 - **Elasticsearch logs, the same way as Loki.** A new **Elasticsearch** integration reads log documents through a Grafana Elasticsearch datasource (no direct connection to the cluster, so the Grafana service account's Viewer role is enough). Map a system's environments and workloads to the services that write its logs, pick the starter panels (log volume, errors, error rate, top messages), and Perfana collects them per run, live and at analysis, into series that ADAPT, SLOs, Graphs, Trends and Compare treat like any other. The test run page gets an Elasticsearch logs card and reports get an **Elasticsearch logs** section. Profiles can provision the connection and its panels. Migration 1850 adds six tables (the connection, its mappings and panel queries, and three per-run insight tables), with row-level security and foreign-key indexes. Operator guide: `docs-user/docs/integrations/connect-elasticsearch.md`.
 
 ### Security
 - **A panel query cannot leave its service filter.** Each panel query is sent as `(<mapping filter>) AND (<panel query>)` in Lucene `query_string` syntax, and the API refuses a query that could close that bracket early: an unbalanced quote, regex, range or parenthesis, a quote or `$testRunId` inside a range, `$entities` or `$testRunId` inside a `/regex/`, a backslash in a regex other than `\/`, and a backslash before `$`. Every `/` starts a regex, as it does in Lucene. Mapping values are escaped before they reach the query.
+
+## [0.2.97.142] - 2026-12-08
+
+### Changed
+- **Hovering a legend row in a report chart tints the row.** The row under the pointer takes the same tint as a hovered row in the Graphs card's series table, alongside the existing dimming of the other lines. It works in the series table, the transactions table that keys Response times over time, and the inline legend. Reports generated earlier keep their stored HTML; regenerate one to get it.
+
+## [0.2.97.141] - 2026-12-08
+
+### Added
+- **Set an event's time with a slider.** Once a run has started, **Add Event** on the Events card shows the run's throughput, average response time and errors per second, as the analysis time range dialog does, with a slider below them that sets the timestamp to the second. An amber line marks the chosen moment, and the caption says how far into the run it is, or that a typed timestamp is outside it. A live run's slider ends at the moment the dialog was opened.
+- **Show or hide events on the Graphs and Compare cards.** An **events** button above the chart toggles the run's event lines. On Compare it covers every row's graph, which now draws the current run's events too (only those within its samples).
+- **Events in report graphs.** The Graphs and Comparisons report sections draw the run's events as labelled vertical lines, with **Show events** and **Show events on the row graphs** switches, both on by default. Labels that would overlap step down up to three rows; past that the line keeps its title on hover.
 
 ## [0.2.97.140] - 2026-12-07
 

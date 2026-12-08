@@ -1,17 +1,21 @@
 site_name: Perfana Help Center
 site_description: How to use Perfana to send, read, and analyze performance test runs.
 site_url: https://docs.perfana.io/
+repo_url: https://github.com/perfana/perfana
+repo_name: perfana/perfana
+edit_uri: edit/main/docs-user/docs/
 
 theme:
   name: material
   font:
     text: Inter
-    code: Roboto Mono
+    code: JetBrains Mono
   logo: assets/favicon.png
   favicon: assets/favicon.png
   features:
     - navigation.tabs
     - navigation.tabs.sticky
+    - navigation.sections
     - navigation.indexes
     - navigation.top
     - navigation.tracking
@@ -19,6 +23,7 @@ theme:
     - search.highlight
     - search.suggest
     - content.code.copy
+    - content.action.edit
   palette:
     - scheme: default
       primary: custom
@@ -31,6 +36,11 @@ theme:
 
 extra_css:
   - stylesheets/extra.css
+
+# Adds a content hash to the extra_css address, so a changed stylesheet is
+# fetched fresh instead of served from the browser's or the CDN's cache.
+hooks:
+  - hooks/cache_bust.py
 
 markdown_extensions:
   - admonition

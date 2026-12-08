@@ -3,6 +3,7 @@
 The **Dynatrace** card on a test run's **Root Cause Analysis** tab shows the Dynatrace hosts and services mapped to the run's workload. It takes you into Dynatrace with the run's time window and requests already filtered.
 
 **Before you start**
+
 - [Connect Dynatrace](../integrations/connect-dynatrace.md), and [map hosts and services](../configuration/dynatrace-mapping.md) to the system.
 - To filter on a load-test request in Dynatrace, the connection needs its **Request Attributes** set: the test run id and the request name. Your load test must send them as request headers.
 
@@ -52,6 +53,7 @@ Every link covers the whole run, from its start to its end, including ramp-up an
 | No **View in Dynatrace** menu item | The workload has hosts mapped but no services. |
 
 **Related**
+
 - [Investigate root cause](root-cause-analysis.md)
 - [Map Dynatrace hosts and queries](../configuration/dynatrace-mapping.md)
 - [Connect Dynatrace](../integrations/connect-dynatrace.md)

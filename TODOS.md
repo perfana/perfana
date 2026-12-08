@@ -525,7 +525,7 @@ Spec: `docs/reference/Features/Elasticsearch Log Metrics (spec).md`. Smoke-teste
 
 Run a load test on the demo stack with afterburner-be and afterburner-fe logging to Elasticsearch and check that the run card, the four starter panels, ADAPT and the report section all fill. Only the API, the query validator and the collector's unit paths have run so far.
 
-### Query validator follow-ups from the v0.2.97.142 review (P3)
+### Query validator follow-ups from the v0.2.97.143 review (P3)
 
 - A query that ends in a trailing backslash passes `validateEsQuery` and fails at runtime with a Lucene parse error. Refuse it in the validator.
 - Mapping labels are not checked against the `ES_QUERY_HEAD` tag class (`[^\]\s"'\`{}$\\|]+`). A label with a space or bracket can be saved and then never matches a `$entities[tag]`. Add a DTO `@Matches` and the same rule in the web form.

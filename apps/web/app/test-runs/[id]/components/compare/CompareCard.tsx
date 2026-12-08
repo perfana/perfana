@@ -21,7 +21,8 @@ export default function CompareCard({
   testRunId,
   compareExpanded,
   onCompareExpand,
-  showToast
+  showToast,
+  events,
 }: CompareCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -185,6 +186,7 @@ export default function CompareCard({
               testRun={testRun}
               testRunId={testRunId}
               showToast={showToast}
+              events={events}
             />
           </Collapse>
         </CardContent>

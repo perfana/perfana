@@ -14,9 +14,9 @@ Perfana can post a message to a chat channel when a test run has finished and it
 **Steps**
 
 1. Open the system from **Systems Under Test** (`/systems`) using its **Edit Config** button.
-   You see the system's configuration page.
+    You see the system's configuration page.
 2. Open the **Notifications** tab.
-   You see the **Notification Channels** for this system.
+    You see the **Notification Channels** for this system.
 3. Click **Add Channel**.
 4. Choose the **Channel Type**: **Slack**, **Microsoft Teams** or **Mattermost**.
 5. Enter a **Channel Name**, for example `#performance-alerts`. The name is only a label in Perfana.
@@ -25,7 +25,7 @@ Perfana can post a message to a chat channel when a test run has finished and it
 8. Optional: turn on **Notify when test run comments are added** to also post when someone [comments on a run](../test-runs/comments.md) of this system. See [Notify on comments](#notify-on-comments).
 9. If your organization reaches the chat service through a proxy, turn on **Use proxy**.
 10. Save the channel, then click **Send test notification** on its row.
-   A test message appears in the chat channel, or Perfana says why it could not send it.
+    A test message appears in the chat channel, or Perfana says why it could not send it.
 
 **Result**
 Every run of this system that finishes and completes its analysis posts a message to the channel.

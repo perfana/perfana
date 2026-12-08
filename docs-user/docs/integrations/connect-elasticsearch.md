@@ -7,6 +7,7 @@ Perfana reaches Elasticsearch **through Grafana**: an Elasticsearch connection i
 Setting Elasticsearch up has two parts: connect it once for the organization, then choose which documents and panels each system uses.
 
 **Before you start**
+
 - Select your active organization in the sidebar (**Configuration** group).
 - Connect the Grafana instance that has your Elasticsearch datasource — see [Connect Grafana](connect-grafana.md). Its service account needs the **Viewer** role and permission to query the Elasticsearch datasource.
 - The fields Perfana groups on (the level and application fields, and any field you split a panel by) must be **keyword** fields. A `text` field cannot be grouped; with dynamic mapping, use its `.keyword` sub-field, for example `level.keyword`.
@@ -15,40 +16,40 @@ Setting Elasticsearch up has two parts: connect it once for the organization, th
 
 1. In the sidebar, open **Integrations**.
 2. Click **Add Integration**, choose **Elasticsearch**, then click **Connect**.
-   The **Add Elasticsearch connection** dialog opens.
+    The **Add Elasticsearch connection** dialog opens.
 3. Choose the **Grafana instance**.
-   Perfana lists the Elasticsearch datasources on that Grafana. If Grafana does not list them, type the datasource **uid**: in Grafana open **Connections** → **Data sources** → your Elasticsearch datasource; the uid is the last part of the address.
+    Perfana lists the Elasticsearch datasources on that Grafana. If Grafana does not list them, type the datasource **uid**: in Grafana open **Connections** → **Data sources** → your Elasticsearch datasource; the uid is the last part of the address.
 4. Choose the **Elasticsearch datasource** and enter a **Label**, for example `Elasticsearch production`.
 5. Check the four fields:
-   - **Level field** — the keyword field holding a document's log level, `level` by default (ECS logs use `log.level`).
-   - **Application field** — the keyword field that names an application, `service` by default (ECS: `service.name`). The run page's Applications table is built from it.
-   - **Message field** — the field holding the log line, `message` by default.
-   - **Time field** — the date field of the documents, `@timestamp` by default. Perfana fills in the datasource's own time field when Grafana shares it.
+    - **Level field** — the keyword field holding a document's log level, `level` by default (ECS logs use `log.level`).
+    - **Application field** — the keyword field that names an application, `service` by default (ECS: `service.name`). The run page's Applications table is built from it.
+    - **Message field** — the field holding the log line, `message` by default.
+    - **Time field** — the date field of the documents, `@timestamp` by default. Perfana fills in the datasource's own time field when Grafana shares it.
 6. Optional: change **Concurrent queries**, the number of queries Perfana runs at once.
 7. Click **Test connection**.
-   Perfana lists the fields of the newest documents of the last hour, or says why it could not reach Elasticsearch. It also looks for the level over the last hour; if the level field you entered carries none but another field does, the result names that field. Click **Use it** to fill it in.
+    Perfana lists the fields of the newest documents of the last hour, or says why it could not reach Elasticsearch. It also looks for the level over the last hour; if the level field you entered carries none but another field does, the result names that field. Click **Use it** to fill it in.
 8. Click **Add**.
-   An Elasticsearch card appears on the Integrations page with **Settings** and **Delete** actions.
+    An Elasticsearch card appears on the Integrations page with **Settings** and **Delete** actions.
 
 ## Choose documents and panels for a system
 
 1. Open the system's configuration (**Systems Under Test** → **Edit Config**) and select the **Elasticsearch** tab.
-   The tab appears once an Elasticsearch connection exists.
+    The tab appears once an Elasticsearch connection exists.
 2. Select an **environment** and a **workload**. If the organization has more than one Elasticsearch connection, pick one under **Elasticsearch connection**.
 3. Under **Documents**, click **Add documents** and build a filter from field matchers, for example `service = checkout` and `kubernetes.namespace =~ perf-.*`.
-   Field names and values come from Elasticsearch. Each value you pick narrows the values offered for the next field. A regex (`=~`) must match the whole value, as Elasticsearch regexes do. At least one matcher must select something; `service =~ ".*"` alone is refused, because it would read every document the datasource can see.
+    Field names and values come from Elasticsearch. Each value you pick narrows the values offered for the next field. A regex (`=~`) must match the whole value, as Elasticsearch regexes do. At least one matcher must select something; `service =~ ".*"` alone is refused, because it would read every document the datasource can see.
 4. Choose what the documents **Apply to**: every environment of this system, this environment, or this workload only. Optionally add **Tags** such as `frontend` or `backend`, then click **Add documents**.
 5. Under **Panels**, click **Add starter panels**, choose the **Field that names a service** (usually the connection's Application field), and click **Add panels**.
-   Perfana adds **Log lines by level**, **Error lines by service**, **Log volume by service** and **Error rate by service** (each application's error lines as a percentage of its lines). Keep **Log lines by level**: the run page's error rate is computed from it.
+    Perfana adds **Log lines by level**, **Error lines by service**, **Log volume by service** and **Error rate by service** (each application's error lines as a percentage of its lines). Keep **Log lines by level**: the run page's error rate is computed from it.
 6. Optional: click **Add panel** to write your own. A panel has:
-   - **Query** — start with `$entities`, which stands for the documents mapped above (`$entities[backend]` keeps only mappings tagged `backend`), optionally followed by a Lucene query that narrows them: `$entities level:ERROR AND NOT logger:health*`. `$testRunId` is replaced by the run's id, already quoted, so write it bare (`run_id:$testRunId`), not inside quotes, a range or a `/regex/`. Perfana adds the time range and the aggregation. So that a query cannot step outside the mapped documents, a few Lucene forms are refused: quotes inside a range (`[a TO b]`), a backslash inside a `/regex/` other than `\/` (write `[.]` for a literal dot), and a `/` with no closing `/` after it. Lucene reads every bare `/` as the start of a regex, so write a slash in a plain term as `url:a\/b`.
-   - **Value** — `count` (documents), `error_rate` (each application's error lines as a percentage of its lines; needs the connection's level field), or `sum(field)`, `avg(field)`, `max(field)`, `min(field)`, `p95(field)` of a numeric field, for example `avg(duration_ms)`.
-   - **One series per** — a keyword field to split on, such as the level field or the application field.
-   - **Max series** — count series beyond this number are added up into `OTHER`, so totals stay correct. On a panel split by the level field they are added up per level instead (`OTHER / ERROR`), so the error lines of the applications past the cap still count towards the error rate.
+    - **Query** — start with `$entities`, which stands for the documents mapped above (`$entities[backend]` keeps only mappings tagged `backend`), optionally followed by a Lucene query that narrows them: `$entities level:ERROR AND NOT logger:health*`. `$testRunId` is replaced by the run's id, already quoted, so write it bare (`run_id:$testRunId`), not inside quotes, a range or a `/regex/`. Perfana adds the time range and the aggregation. So that a query cannot step outside the mapped documents, a few Lucene forms are refused: quotes inside a range (`[a TO b]`), a backslash inside a `/regex/` other than `\/` (write `[.]` for a literal dot), and a `/` with no closing `/` after it. Lucene reads every bare `/` as the start of a regex, so write a slash in a plain term as `url:a\/b`.
+    - **Value** — `count` (documents), `error_rate` (each application's error lines as a percentage of its lines; needs the connection's level field), or `sum(field)`, `avg(field)`, `max(field)`, `min(field)`, `p95(field)` of a numeric field, for example `avg(duration_ms)`.
+    - **One series per** — a keyword field to split on, such as the level field or the application field.
+    - **Max series** — count series beyond this number are added up into `OTHER`, so totals stay correct. On a panel split by the level field they are added up per level instead (`OTHER / ERROR`), so the error lines of the applications past the cap still count towards the error rate.
 
-   Every panel keeps its series per application, named by the connection's **Application field**: `checkout / ERROR` on a panel split by level, `checkout` on a panel that is not split. A panel split by the Application field itself keeps the plain application name. Documents without the field are named after the mapping they came from; documents without the split field get `(none)`.
+    Every panel keeps its series per application, named by the connection's **Application field**: `checkout / ERROR` on a panel split by level, `checkout` on a panel that is not split. A panel split by the Application field itself keeps the plain application name. Documents without the field are named after the mapping they came from; documents without the split field get `(none)`.
 
-   **Preview last hour** shows the Lucene query Perfana sends, the series it returns with their totals, and the fields the documents carry.
+    **Preview last hour** shows the Lucene query Perfana sends, the series it returns with their totals, and the fields the documents carry.
 
 ## Result
 

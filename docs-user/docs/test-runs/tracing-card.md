@@ -3,6 +3,7 @@
 The **Distributed Tracing** card on a test run's **Root Cause Analysis** tab shows the traces of the run's requests in Tempo, Jaeger or Elastic APM. With Tempo it can also compare the traces of two runs, or of two parts of one run, to show which spans got slower.
 
 **Before you start**
+
 - [Connect a tracing backend](../integrations/connect-tracing.md), and add a tracing service to the system.
 - Your load test must send the test run id and request name as request headers, so the traces can be filtered on them.
 
@@ -59,5 +60,6 @@ Perfana looks at up to 50 traces per side and analyses 20 of them, so the result
 | The embedded view is blank | The tracing tool refuses to be embedded. Turn off **Allow Iframe Embedding** and use **Open in…**. |
 
 **Related**
+
 - [Investigate root cause](root-cause-analysis.md)
 - [Connect distributed tracing](../integrations/connect-tracing.md)

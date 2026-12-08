@@ -52,6 +52,8 @@ export const CHART_INK = {
   faint: 'rgba(0,0,0,0.58)',
   divider: 'rgba(0,0,0,0.12)',
   grid: 'rgba(15,23,42,0.07)',
+  /** The hovered legend row's tint, the app SeriesTable's row hover. */
+  hover: 'rgba(0,0,0,0.04)',
   /** Mirror-only: no report reads this — use `excludedPrint`. Here so the drift spec can pin it. */
   excluded: 'rgba(15,23,42,0.04)',
   /**
@@ -380,6 +382,15 @@ ${Array.from(
   { length: HOVER_SERIES_SLOTS },
   (_, slot) => `    .chart-hover:has([data-series="${slot}"]:hover) svg [data-series="${slot}"] { opacity: 1; }`,
 ).join('\n')}
+
+    /* The hovered legend row itself, as the app's SeriesTable does it. The series table's
+       rows are display:contents and paint nothing, so the tint goes on the cells; a <tr>'s
+       inline stripe is painted under its cells, so the same goes for it. */
+    .chart-hover [role="row"][data-series]:hover > [role="cell"],
+    .chart-hover tr[data-series]:hover > td,
+    .chart-hover span[data-series]:hover {
+      background: ${CHART_INK.hover};
+    }
 
     .chart-cursor-band > rect {
       pointer-events: all;

@@ -20,6 +20,7 @@ import {
 } from './report-style';
 import {
   ChartSvgService,
+  ChartStyle,
   ChartWindow,
   NO_WINDOW,
 } from './chart-svg.service';
@@ -94,6 +95,13 @@ export class GraphsRenderer {
     // Off by default: the whole run with the excluded bands dimmed is the view
     // that matches the Graphs card, and the toggle is a deliberate narrowing.
     const window = this.analysisWindow(testRun, config.analysisRangeOnly === true);
+    // On by default, like the Graphs card's events toggle. Trend presets plot one point per
+    // run, so they never get them. Read only once a chart is about to be drawn, so an empty
+    // section costs no events query.
+    const loadEventStyle = async (): Promise<ChartStyle> => {
+      const events = config.showEvents === false ? [] : await this.dataFetcher.getRunEvents(testRun);
+      return { events: events.map((e) => ({ time: e.time, label: e.title })) };
+    };
 
     // Determine ds_metrics panels to render
     const includeAggregated = config.includeAggregated === true;
@@ -128,7 +136,7 @@ export class GraphsRenderer {
       if (missing > 0) {
         this.logger.warn(`Graphs section: ${missing} of ${presetIds.length} graph presets no longer exist`);
       }
-      const graphCharts = await this.renderPresetCharts(presets, testRun, excludeRampUp, chartWidth, chartHeight, window, showLegend, userId, roles);
+      const graphCharts = await this.renderPresetCharts(presets, testRun, excludeRampUp, chartWidth, chartHeight, window, showLegend, userId, roles, await loadEventStyle());
       const trendCharts = await this.renderTrendPresetCharts(trends.presets, presets.length, testRun, chartWidth, chartHeight, showLegend, userId, roles);
       if (graphCharts.seriesCount + trendCharts.seriesCount === 0) {
         return this.renderNoDataSection(title, text, 'No metrics data found for the selected presets.');
@@ -183,9 +191,10 @@ export class GraphsRenderer {
     }
 
     const hostLabels = await this.dataFetcher.getDynatraceHostLabels(testRun);
+    const eventStyle = await loadEventStyle();
     const charts = timeSeriesData
       .map((panel, idx) =>
-        this.renderPanelChart(panel, idx, chartWidth, chartHeight, window, showLegend, hostLabels));
+        this.renderPanelChart(panel, idx, chartWidth, chartHeight, window, showLegend, hostLabels, eventStyle));
     const trendCharts = await this.renderTrendPresetCharts(trends.presets, timeSeriesData.length, testRun, chartWidth, chartHeight, showLegend, userId, roles);
     // Trends presets that no longer exist are named beside the listed panels rather than
     // replacing them: on this path the panels are the section's primary content.
@@ -302,6 +311,7 @@ export class GraphsRenderer {
     showLegend: boolean,
     userId: string,
     roles: string[],
+    style: ChartStyle = {},
   ): Promise<{ charts: string[]; seriesCount: number }> {
     const charts: string[] = [];
     let seriesCount = 0;
@@ -318,7 +328,7 @@ export class GraphsRenderer {
         continue;
       }
       seriesCount += series.length;
-      charts.push(this.chartSvg.renderTimeSeriesChart(preset.name, series, idx, width, height, window, showLegend));
+      charts.push(this.chartSvg.renderTimeSeriesChart(preset.name, series, idx, width, height, window, showLegend, style));
     }
 
     return { charts, seriesCount };
@@ -421,6 +431,7 @@ export class GraphsRenderer {
     window: ChartWindow,
     showLegend: boolean = true,
     hostLabels: Record<string, string[]> = {},
+    style: ChartStyle = {},
   ): string {
     // A chart title is plain text, so a host's labels ride along in brackets rather
     // than as chips the way the trends and comparisons group headings render them.
@@ -431,7 +442,7 @@ export class GraphsRenderer {
     const chartTitle = panel.dashboardLabel
       ? `${dashboard} — ${panel.panelTitle}`
       : panel.panelTitle;
-    return this.chartSvg.renderTimeSeriesChart(chartTitle, [panel], panelIdx, width, height, window, showLegend);
+    return this.chartSvg.renderTimeSeriesChart(chartTitle, [panel], panelIdx, width, height, window, showLegend, style);
   }
 
   /**

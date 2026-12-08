@@ -5,6 +5,7 @@ Connect a Dynatrace environment so Perfana can collect host and service metrics 
 Connecting is the first half. The second half is telling Perfana, per system, which Dynatrace hosts and metrics belong to it: see [Map Dynatrace hosts and queries](../configuration/dynatrace-mapping.md).
 
 **Before you start**
+
 - Be an **organization admin** of the organization selected in the sidebar.
 - Know whether your Dynatrace is **SaaS** or **Managed**, and its address.
 - Have an **API token** that can read entities, metrics and problems (`entities.read`, `metrics.read`, `problems.read`), and request attributes if you use them (`ReadConfig`). On **SaaS**, a **platform token** for the Grail platform API if you will use DQL queries.
@@ -47,6 +48,7 @@ Select **Configure** on the Dynatrace card. You can change everything except the
 | *You do not have permission to create a Dynatrace configuration in this organization* | You are not an organization admin of the organization selected in the sidebar. |
 
 **Related**
+
 - [Map Dynatrace hosts and queries](../configuration/dynatrace-mapping.md)
 - [Investigate root cause](../test-runs/root-cause-analysis.md)
 - [Proxy settings](../operate/proxy-settings.md)

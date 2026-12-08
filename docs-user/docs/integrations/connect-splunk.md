@@ -5,6 +5,7 @@ Connect Splunk so Perfana can turn your log events into metrics per test run: er
 Setting Splunk up has two parts: connect it once for the organization, then choose which log sources and panels each system uses.
 
 **Before you start**
+
 - Select your active organization in the sidebar (**Configuration** group).
 - Have the Splunk **management URL**: the REST API address, usually port **8089**. Splunk Web on port 8000 does not work here.
 - Have a Splunk **authentication token**, or a username and password. Perfana only sees the indexes that account's role is allowed to search.
@@ -13,20 +14,20 @@ Setting Splunk up has two parts: connect it once for the organization, then choo
 ## Connect Splunk to your organization
 
 1. In the sidebar, open **Integrations**.
-   The Integrations page opens.
+    The Integrations page opens.
 2. Click **Add Integration**, choose **Splunk**, then click **Connect**.
-   The **Add Splunk connection** dialog opens.
+    The **Add Splunk connection** dialog opens.
 3. Enter a **Label**, for example `Production Splunk`.
 4. Enter the **Management URL**, for example `https://splunk.example.com:8089`.
 5. Optional: enter a **Splunk Web URL**, for example `https://splunk.example.com`.
-   This is the address your browser opens for **Open in Splunk** links. Leave it empty and links use the management URL.
+    This is the address your browser opens for **Open in Splunk** links. Leave it empty and links use the management URL.
 6. Enter an **Authentication token**, or a **Username** and **Password**. When a token is set, it is used instead of the username and password.
 7. Check the two advanced fields:
-   - **App** — the search namespace, usually `search`.
-   - **Concurrent searches** — how many searches Perfana runs at once. Keep it below the search quota of the token's role; Splunk refuses searches over that limit.
+    - **App** — the search namespace, usually `search`.
+    - **Concurrent searches** — how many searches Perfana runs at once. Keep it below the search quota of the token's role; Splunk refuses searches over that limit.
 8. If your organization reaches Splunk through a proxy, turn on **Connect through the organization proxy**.
 9. Click **Test connection**.
-   Perfana confirms it can reach Splunk with these credentials, or says why it could not.
+    Perfana confirms it can reach Splunk with these credentials, or says why it could not.
 10. Click **Add**.
     A Splunk card appears on the Integrations page with **Settings** and **Delete** actions.
 
@@ -35,29 +36,30 @@ To change the connection later, open the Splunk card and click **Settings**.
 ## Choose log sources and panels for a system
 
 1. Open the system's configuration (**Systems Under Test** → **Edit Config**) and select the **Splunk** tab.
-   The tab appears once a Splunk connection exists.
+    The tab appears once a Splunk connection exists.
 2. Select an **environment** and a **workload**. If the organization has more than one Splunk connection, pick one under **Splunk connection**.
 3. Under **Sources**, click **Add source**.
-   Perfana asks Splunk which indexes, sourcetypes and hosts received events in the last 24 hours and shows them as a tree with event counts. Click an entry to fill in the source, or type an **Index**, **Sourcetype** and **Host or pattern** yourself.
-   Use a wildcard pattern such as `app-*` for Kubernetes pods and autoscaled hosts, whose names change on every deploy.
+    Perfana asks Splunk which indexes, sourcetypes and hosts received events in the last 24 hours and shows them as a tree with event counts. Click an entry to fill in the source, or type an **Index**, **Sourcetype** and **Host or pattern** yourself.
+    Use a wildcard pattern such as `app-*` for Kubernetes pods and autoscaled hosts, whose names change on every deploy.
 4. Choose what the source **Applies to**: every environment of this system, this environment, or this workload only. Optionally add **Labels** such as `frontend` or `backend`, then click **Add source**.
 5. Under **Panels**, click **Add starter panels**, enter the **Field that holds the log level** (often `log_level`, `level` or `severity`), and click **Add panels**.
-   Perfana adds three panels: **Log events by level**, **Errors by host** and **Exceptions by type**.
+    Perfana adds three panels: **Log events by level**, **Errors by host** and **Exceptions by type**.
 6. Optional: click **Add panel** to write your own. A panel has:
-   - **Filter (SPL)** — start from `$entities`, which stands for the sources mapped above (`$entities[backend]` keeps only sources labelled `backend`). Perfana adds the run's time window and the `timechart` itself, so leave out time modifiers (`earliest`, `latest`, `starttime`, `endtime`) and `| timechart`. Saving a filter whose search terms set a time range is refused.
-   - **Value** — `count`, or `avg(field)`, `p95(field)`, `max(field)`, `dc(field)`.
-   - **One series per** — a field to split on, such as `log_level` or `host`.
-   - **Max series** — series beyond this number are added up into `OTHER`, so totals stay correct.
+    - **Filter (SPL)** — start from `$entities`, which stands for the sources mapped above (`$entities[backend]` keeps only sources labelled `backend`). Perfana adds the run's time window and the `timechart` itself, so leave out time modifiers (`earliest`, `latest`, `starttime`, `endtime`) and `| timechart`. Saving a filter whose search terms set a time range is refused.
+    - **Value** — `count`, or `avg(field)`, `p95(field)`, `max(field)`, `dc(field)`.
+    - **One series per** — a field to split on, such as `log_level` or `host`.
+    - **Max series** — series beyond this number are added up into `OTHER`, so totals stay correct.
 
-   The panel preview shows the search Perfana sends, the series it returns with their totals, and the fields your logs have. An empty preview while the source tree shows events usually means the log-level field has a different name; click a field in the preview to use it.
+    The panel preview shows the search Perfana sends, the series it returns with their totals, and the fields your logs have. An empty preview while the source tree shows events usually means the log-level field has a different name; click a field in the preview to use it.
+
 7. Optional: click **Import dashboard JSON** to turn an existing Splunk dashboard into panels.
-   In Splunk, open the dashboard, click **Edit**, then **Source**, and copy the JSON, or save it as a file. Only Dashboard Studio dashboards can be imported, not Classic (Simple XML) ones. Paste the JSON or click **Upload .json**, then click **Review panels**.
-   Each search becomes one panel:
-   - its `index=` terms are replaced by `$entities`, so make sure those indexes are mapped under **Sources**. The dialog warns about an index that is not;
-   - `eval`, `where`, `rex` and the other commands Perfana allows are kept;
-   - a closing `timechart`, `stats`, `top` or `chart … over _time` becomes the panel's **Value** and **One series per**. `stats count` becomes a count per time bucket, and `span=` is dropped because Perfana picks the bucket size.
+    In Splunk, open the dashboard, click **Edit**, then **Source**, and copy the JSON, or save it as a file. Only Dashboard Studio dashboards can be imported, not Classic (Simple XML) ones. Paste the JSON or click **Upload .json**, then click **Review panels**.
+    Each search becomes one panel:
+    - its `index=` terms are replaced by `$entities`, so make sure those indexes are mapped under **Sources**. The dialog warns about an index that is not;
+    - `eval`, `where`, `rex` and the other commands Perfana allows are kept;
+    - a closing `timechart`, `stats`, `top` or `chart … over _time` becomes the panel's **Value** and **One series per**. `stats count` becomes a count per time bucket, and `span=` is dropped because Perfana picks the bucket size.
 
-   A search that does more than that, for example `stats … by <id>` followed by more calculations, a subsearch, a macro or a saved report, is not imported; **Show searches not imported** lists each one with the reason. Dashboard tokens such as `$host$` are dropped, and a search used by several visualizations is imported once. The panels are grouped under a Perfana dashboard named after the Splunk dashboard; you can change that name before importing, but not afterwards. A panel whose title already exists starts unticked.
+    A search that does more than that, for example `stats … by <id>` followed by more calculations, a subsearch, a macro or a saved report, is not imported; **Show searches not imported** lists each one with the reason. Dashboard tokens such as `$host$` are dropped, and a search used by several visualizations is imported once. The panels are grouped under a Perfana dashboard named after the Splunk dashboard; you can change that name before importing, but not afterwards. A panel whose title already exists starts unticked.
 
 ## Result
 

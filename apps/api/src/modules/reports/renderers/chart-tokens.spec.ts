@@ -78,7 +78,7 @@ describe('chart-tokens', () => {
       expect([...CHART_CAT]).toEqual(colors);
     });
 
-    it.each(['paper', 'plotBg', 'text', 'muted', 'faint', 'divider', 'grid', 'excluded', 'baseline', 'error'])(
+    it.each(['paper', 'plotBg', 'text', 'muted', 'faint', 'divider', 'grid', 'excluded', 'baseline', 'error', 'hover'])(
       'carries the light theme\'s %s',
       (key) => {
         expect(CHART_INK[key as keyof typeof CHART_INK]).toBe(lightValue(key));
