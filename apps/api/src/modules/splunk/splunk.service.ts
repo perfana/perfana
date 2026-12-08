@@ -1,17 +1,20 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, IsNull, Repository } from 'typeorm';
+import { DataSource, In, IsNull, LessThan, Not, Repository } from 'typeorm';
 import { OwnedResource } from '@perfana/shared';
 import {
   buildEntitiesClause,
+  buildSplunkPanelSearch,
+  checkField,
+  NO_SERVICE,
   scopeSplFilter,
-  buildTimechartSearch,
+  splunkLinesSearch,
+  splunkWebSearchUrl,
   validateSplFilter,
   splunkDiscoverSources,
   splunkFieldSummary,
   splunkServerInfo,
   splunkTimechart,
-  timechartTimeRange,
   explainEmptyTimechart,
   ExportStats,
   SplunkConnection,
@@ -20,7 +23,17 @@ import {
   hostForLog,
   SplunkRequestOptions,
 } from '@perfana/shared/services/splunk/client';
-import { MetricsSource, SplunkConfig, SplunkEntityMapping, SplunkQuery, SystemUnderTest, TestRun } from '../../entities';
+import {
+  MetricsSource,
+  SplunkConfig,
+  SplunkEntityMapping,
+  SplunkQuery,
+  SplunkRunPattern,
+  SplunkRunSample,
+  SplunkRunService,
+  SystemUnderTest,
+  TestRun,
+} from '../../entities';
 import { withRequestEm, withRequestQuery } from '../../common/db/request-em';
 import { generateDeterministicUuid } from '../../utils/uuid-generator';
 import { AuthorizationService } from '../../common/services/authorization.service';
@@ -29,6 +42,22 @@ import { validateExternalUrl } from '../../common/security/url-validator';
 import { Capability } from '../../constants/capabilities.constants';
 import { AuditService } from '../audit/audit.service';
 import { ProxyResolverService } from '../proxy/proxy-resolver.service';
+import { loadControlGroupForRun } from '../metrics/control-group-baseline';
+import { analysisBoundsFromRow, timeBoundsSql } from '@perfana/shared/database/run-window';
+import { CONTROL_GROUP_BASELINE } from '@perfana/shared/types';
+import {
+  describeMapping,
+  errorRateFromServices,
+  FullRunSeriesRow,
+  isAdditiveAggregation,
+  levelLabelMissing,
+  levelRatio,
+  levelTotals,
+  mergeLevelLines,
+  NEW_PATTERN_BASELINE_RUNS,
+  PANEL_LINK_BUCKET_SECONDS,
+  SplunkBaseline,
+} from './splunk-summary';
 import {
   CopySplunkEntityMappingsDto,
   CreateSplunkConfigDto,
@@ -90,6 +119,9 @@ export class SplunkService {
     private readonly authzService: AuthorizationService,
     private readonly auditService: AuditService,
     private readonly proxyResolver: ProxyResolverService,
+    @InjectRepository(SplunkRunPattern) private readonly patternRepo: Repository<SplunkRunPattern>,
+    @InjectRepository(SplunkRunSample) private readonly sampleRepo: Repository<SplunkRunSample>,
+    @InjectRepository(SplunkRunService) private readonly serviceRepo: Repository<SplunkRunService>,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -124,6 +156,10 @@ export class SplunkService {
       verifyTls: dto.verifyTls ?? true,
       useProxy: dto.useProxy ?? false,
       maxConcurrentSearches: dto.maxConcurrentSearches ?? 2,
+      // The field that names an application, and the one that carries the level: they reach SPL, so
+      // the DTO allows only identifiers.
+      serviceField: dto.serviceField?.trim() || 'service',
+      levelField: dto.levelField?.trim() || 'log_level',
       organizationId,
       createdBy: userId,
       updatedBy: userId,
@@ -164,6 +200,8 @@ export class SplunkService {
     if (dto.verifyTls !== undefined) entity.verifyTls = dto.verifyTls;
     if (dto.useProxy !== undefined) entity.useProxy = dto.useProxy;
     if (dto.maxConcurrentSearches !== undefined) entity.maxConcurrentSearches = dto.maxConcurrentSearches;
+    if (dto.serviceField !== undefined) entity.serviceField = dto.serviceField?.trim() || 'service';
+    if (dto.levelField !== undefined) entity.levelField = dto.levelField?.trim() || 'log_level';
     this.requireCredentials(entity);
     entity.updatedBy = userId;
 
@@ -506,86 +544,470 @@ export class SplunkService {
   }
 
   /**
-   * Everything the test run page's Splunk card shows, in one request: the sources in effect for
-   * the run, each panel's series with total events and peak bucket (from the statistics the
-   * analysis computed, so nothing is asked of Splunk), and "Open in Splunk" links for the run
-   * window. `configured` is false when the run's workload has no Splunk panel, so the card hides.
+   * Everything the test run page's Splunk card shows, in one request, none of it asked of Splunk:
+   * the sources in effect for the run, each panel's series totals over the whole run (from
+   * ds_metrics, as the analysis wrote them), the error rate against the chosen baseline, and the
+   * pattern, sample and per-application snapshots the worker took at analysis. `configured` is false
+   * when the workload has no enabled Splunk panel, so the card hides.
    */
-  async runSummary(testRunId: string, userId: string, roles: string[]) {
+  async runSummary(testRunId: string, userId: string, roles: string[], baseline?: string) {
     const run = await withRequestEm(this.testRunRepo).findOne({ where: { testRunId } });
     if (!run) throw new NotFoundException('Test run not found');
     // The run is reached through its system, the same authority as every other Splunk route.
     await this.loadSut(run.systemUnderTestId, userId, roles, 'read', 'Test run not found');
+    return this.buildRunSummary(run, baseline);
+  }
 
-    const scope = { systemUnderTestId: run.systemUnderTestId, testEnvironment: run.testEnvironment, workload: run.workload };
-    const queries = (await withRequestEm(this.queryRepo).find({ where: scope, order: { panelId: 'ASC' } })).filter((q) => q.enabled);
-    if (queries.length === 0) return { configured: false as const };
-
-    const mappings = await this.mappingsInScope(scope.systemUnderTestId, scope.testEnvironment, scope.workload);
-    const configIds = [...new Set(queries.map((q) => q.splunkConfigId))];
-    const configs = await withRequestEm(this.configRepo).find({ where: configIds.map((id) => ({ id })) });
-    const configById = new Map(configs.map((c) => [c.id, c]));
-
-    const dashboardIds = [...new Set(queries.map((q) => q.applicationDashboardId).filter((id): id is string => !!id))];
-    const stats = dashboardIds.length === 0
-      ? []
-      : await withRequestQuery(this.dataSource).query<Array<{
-          application_dashboard_id: string; panel_id: number; metric_name: string; mean: number | null; max_value: number | null; count: number | null;
-        }>>(
-          `SELECT application_dashboard_id, panel_id, metric_name, mean, max_value, count
-             FROM ds_metric_statistics
-            WHERE test_run_id = $1 AND application_dashboard_id = ANY($2::uuid[])`,
-          [run.testRunId, dashboardIds],
-        );
-
+  /**
+   * Each panel's Splunk Web search narrowed to one application (a value of the connection's service
+   * field, or `(none)` for the events without one): the card's application tab. Asked for per tab,
+   * so the summary does not carry a link per application.
+   */
+  async runPanelLinks(testRunId: string, service: string, userId: string, roles: string[]) {
+    const run = await withRequestEm(this.testRunRepo).findOne({ where: { testRunId } });
+    if (!run) throw new NotFoundException('Test run not found');
+    await this.loadSut(run.systemUnderTestId, userId, roles, 'read', 'Test run not found');
+    const queries = await this.enabledQueries(run);
+    if (queries.length === 0) return [];
+    const mappings = await this.mappingsInScope(run.systemUnderTestId, run.testEnvironment, run.workload);
+    const configById = await this.configsById(queries);
     const start = run.startTime ? new Date(run.startTime) : null;
     const end = run.endTime ? new Date(run.endTime) : new Date();
-    const webLink = (config: SplunkConfig | undefined, search: string): string | null => {
-      if (!config || !start) return null;
-      const base = (config.clientUrl || config.host).replace(/\/+$/, '');
-      // The same window the collector sends as earliest_time/latest_time.
-      const { earliestTime, latestTime } = timechartTimeRange({ from: start, to: end });
-      const params = new URLSearchParams({ q: search, earliest: earliestTime, latest: latestTime });
-      return `${base}/en-US/app/${encodeURIComponent(config.splunkApp || 'search')}/search?${params}`;
-    };
+    return queries.map((query) => ({
+      panelId: query.panelId,
+      title: query.panelTitle,
+      link: this.panelLink(query, configById.get(query.splunkConfigId), mappings, run.testRunId, start, end, service),
+    }));
+  }
 
-    const panels = queries.map((q) => {
-      const config = configById.get(q.splunkConfigId);
-      const configMappings = mappings.filter((m) => m.splunkConfigId === q.splunkConfigId);
-      const filter = scopeSplFilter(q.spl, configMappings, run.testRunId);
-      let link: string | null = null;
-      if (filter && start) {
-        try {
-          // The same search the collector ran, as a Splunk Web timechart over the run.
-          link = webLink(config, buildTimechartSearch({
-            filter, from: start, to: end, bucketSeconds: 60, aggregation: q.aggregation, splitBy: q.splitBy, maxSeries: q.maxSeries,
-          }));
-        } catch {
-          link = null;
-        }
-      }
+  /** The workload's enabled panels of a run, in panel-id order. */
+  private async enabledQueries(run: TestRun): Promise<SplunkQuery[]> {
+    const scope = { systemUnderTestId: run.systemUnderTestId, testEnvironment: run.testEnvironment, workload: run.workload };
+    return (await withRequestEm(this.queryRepo).find({ where: scope, order: { panelId: 'ASC' } })).filter((q) => q.enabled);
+  }
+
+  private async configsById(queries: SplunkQuery[]): Promise<Map<string, SplunkConfig>> {
+    const ids = [...new Set(queries.map((q) => q.splunkConfigId))];
+    const configs = await withRequestEm(this.configRepo).find({ where: ids.map((id) => ({ id })) });
+    return new Map(configs.map((c) => [c.id, c]));
+  }
+
+  private async buildRunSummary(run: TestRun, baselineParam?: string) {
+    const queries = await this.enabledQueries(run);
+    if (queries.length === 0) return { configured: false as const };
+
+    const mappings = await this.mappingsInScope(run.systemUnderTestId, run.testEnvironment, run.workload);
+    const configById = await this.configsById(queries);
+    const dashboardIds = [...new Set(queries.map((q) => q.applicationDashboardId).filter((id): id is string => !!id))];
+    const start = run.startTime ? new Date(run.startTime) : null;
+    const end = run.endTime ? new Date(run.endTime) : new Date();
+    const stats = await this.fullRunSeries(run.testRunId, dashboardIds);
+
+    const built = queries.map((query) => {
+      const config = configById.get(query.splunkConfigId);
+      const additive = isAdditiveAggregation(query.aggregation);
       const series = stats
-        .filter((st) => st.application_dashboard_id === q.applicationDashboardId && st.panel_id === q.panelId)
+        .filter((st) => st.application_dashboard_id === query.applicationDashboardId && st.panel_id === query.panelId)
         .map((st) => ({
           name: st.metric_name,
           mean: st.mean,
           peak: st.max_value,
-          // For a count panel the mean per bucket times the buckets is the events in the window.
-          total: q.aggregation === 'count' && st.mean !== null && st.count !== null ? Math.round(st.mean * st.count) : null,
+          // A count or a sum adds up over the run: its total is the events, its mean the per-bucket value.
+          total: additive && st.total !== null ? Math.round(st.total) : null,
         }))
         .sort((a, b) => (b.total ?? b.mean ?? 0) - (a.total ?? a.mean ?? 0));
-      return { panelId: q.panelId, dashboardLabel: q.dashboardLabel, title: q.panelTitle, aggregation: q.aggregation, splitBy: q.splitBy, unit: q.metricUnit, series, link };
+      return {
+        panelId: query.panelId,
+        applicationDashboardId: query.applicationDashboardId ?? null,
+        dashboardLabel: query.dashboardLabel,
+        title: query.panelTitle,
+        aggregation: query.aggregation,
+        splitBy: query.splitBy,
+        unit: query.metricUnit,
+        // Split by the level field and counting events: the panel the error-rate figure reads.
+        isLevelPanel: !!config && query.splitBy === config.levelField && query.aggregation.trim() === 'count',
+        series,
+        link: this.panelLink(query, config, mappings, run.testRunId, start, end),
+      };
     });
+    const levelPanel = built.find((p) => p.isLevelPanel && p.series.length > 0);
+    // A level panel whose every series is `(none)`: the level field is on none of the run's events, so
+    // its "0 errors" cannot be told from "no errors", and the card shows no error rate for it.
+    const levelFieldMissing = !!levelPanel && levelLabelMissing(levelPanel.series);
+    const baseline = await this.resolveBaseline(run, start, baselineParam);
+    const insights = await this.runInsights(run.testRunId, configById, mappings, baseline.testRunIds, start, end);
+    const errorRate = levelFieldMissing
+      ? null
+      : (await this.errorRate(run.testRunId, levelPanel, baseline)) ?? errorRateFromServices(insights.services);
 
     const firstConfig = configById.get(queries[0]!.splunkConfigId);
+    // Every mapping of the first connection at once: Splunk ORs their filters.
     const allClause = buildEntitiesClause(mappings.filter((m) => m.splunkConfigId === firstConfig?.id));
+    const openInSplunk = firstConfig && start && allClause ? splunkWebSearchUrl(firstConfig, `search ${allClause}`, start, end) : null;
+
     return {
       configured: true as const,
-      connection: firstConfig ? { id: firstConfig.id, label: firstConfig.label } : null,
-      sources: mappings.map((m) => ({ id: m.id, level: m.level, indexName: m.indexName, sourcetype: m.sourcetype, hostPattern: m.hostPattern, labels: m.labels })),
-      openInSplunk: allClause ? webLink(firstConfig, `search ${allClause}`) : null,
+      connection: firstConfig
+        ? {
+          id: firstConfig.id,
+          label: firstConfig.label,
+          levelLabel: firstConfig.levelField || 'log_level',
+          serviceLabel: firstConfig.serviceField || 'service',
+        }
+        : null,
+      levelFieldMissing,
+      // What every "vs baseline" figure on the card was compared against, so the card can say so.
+      baseline: { kind: baseline.kind, testRunIds: baseline.testRunIds },
+      sources: mappings.map((m) => ({
+        id: m.id,
+        level: m.level,
+        indexName: m.indexName,
+        sourcetype: m.sourcetype,
+        hostPattern: m.hostPattern,
+        labels: m.labels,
+        selector: describeMapping(m),
+        exploreUrl: this.sourceLink(configById.get(m.splunkConfigId), m, start, end),
+      })),
+      exploreUrl: openInSplunk,
+      openInSplunk,
       window: start ? { from: start.toISOString(), to: end.toISOString() } : null,
-      panels,
+      errorRate,
+      panels: built.map(({ applicationDashboardId: _a, ...p }) => p),
+      ...insights,
+    };
+  }
+
+  /**
+   * A panel's search as a Splunk Web timechart over the run. `service` narrows it to one application;
+   * `(none)` narrows it to the events that carry no service field, which the shared builder cannot
+   * express as a field value, so the filter is extended with a where clause instead.
+   */
+  private panelLink(
+    query: SplunkQuery,
+    config: SplunkConfig | undefined,
+    mappings: SplunkEntityMapping[],
+    testRunId: string,
+    start: Date | null,
+    end: Date,
+    service?: string,
+  ): string | null {
+    if (!config || !start) return null;
+    const filter = scopeSplFilter(query.spl, mappings.filter((m) => m.splunkConfigId === query.splunkConfigId), testRunId);
+    if (!filter) return null;
+    const serviceField = config.serviceField || 'service';
+    const levelField = config.levelField || 'log_level';
+    const panel = {
+      spl: query.spl,
+      aggregation: query.aggregation,
+      splitBy: query.splitBy,
+      maxSeries: query.maxSeries,
+      serviceField,
+      levelField,
+    };
+    try {
+      // The (none) filter below interpolates the field, so it is checked here, before it is built.
+      checkField('service', serviceField);
+      checkField('level', levelField);
+      let search: string;
+      if (service === undefined) {
+        search = buildSplunkPanelSearch(panel, filter, PANEL_LINK_BUCKET_SECONDS);
+      } else if (service === NO_SERVICE) {
+        search = buildSplunkPanelSearch(panel, `${filter} | where isnull(${serviceField}) OR ${serviceField}=""`, PANEL_LINK_BUCKET_SECONDS);
+      } else {
+        search = buildSplunkPanelSearch(panel, filter, PANEL_LINK_BUCKET_SECONDS, service);
+      }
+      return splunkWebSearchUrl(config, search, start, end);
+    } catch {
+      return null;
+    }
+  }
+
+  /** One mapping's events in Splunk Web over the run, or null without a connection or a run start. */
+  private sourceLink(config: SplunkConfig | undefined, m: SplunkEntityMapping, start: Date | null, end: Date): string | null {
+    const clause = buildEntitiesClause([m]);
+    if (!config || !start || !clause) return null;
+    return splunkWebSearchUrl(config, `search ${clause}`, start, end);
+  }
+
+  /**
+   * One application's error lines over the run in Splunk Web. `(none)` has no link: its events are
+   * those without the field, which the lines search cannot state as one value.
+   */
+  private serviceLink(
+    config: SplunkConfig | undefined,
+    service: string,
+    mappings: SplunkEntityMapping[],
+    start: Date | null,
+    end: Date,
+  ): string | null {
+    if (!config || !start || service === NO_SERVICE) return null;
+    const clause = buildEntitiesClause(mappings);
+    if (!clause) return null;
+    try {
+      const search = splunkLinesSearch({
+        scoped: clause,
+        levelField: config.levelField || 'log_level',
+        serviceField: config.serviceField || 'service',
+        kind: 'error',
+        application: service,
+        limit: 100,
+      });
+      return splunkWebSearchUrl(config, search, start, end);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The runs every "vs baseline" figure on the card compares against.
+   *
+   * - `control-group` (the picker's default when the run has one): the run's ADAPT control group. The
+   *   error rate pools its statistics; patterns and applications use its newest runs.
+   * - a test run id: that run, which must belong to the same workload (the picker lists only those).
+   * - absent: the control group, else the workload's previous completed runs.
+   */
+  private async resolveBaseline(run: TestRun, start: Date | null, param?: string): Promise<SplunkBaseline> {
+    if (param && param !== CONTROL_GROUP_BASELINE) {
+      const pinned = await withRequestEm(this.testRunRepo).findOne({
+        where: { testRunId: param, systemUnderTestId: run.systemUnderTestId, testEnvironment: run.testEnvironment, workload: run.workload },
+      });
+      // The same answer for a run that does not exist, one in another workload and one the caller cannot see.
+      if (!pinned) throw new NotFoundException('Baseline run not found in this workload');
+      return { kind: 'run', testRunIds: [pinned.testRunId], errorRateRunIds: [pinned.testRunId] };
+    }
+    let group: Awaited<ReturnType<typeof loadControlGroupForRun>> = null;
+    try {
+      group = await loadControlGroupForRun(withRequestQuery(this.dataSource), run.testRunId);
+    } catch (err) {
+      this.logger.warn(`Splunk baseline: control group for ${run.testRunId} unavailable: ${errMsg(err)}`);
+    }
+    if (group) {
+      return {
+        kind: 'control-group',
+        testRunIds: group.testRuns.filter((id) => id !== run.testRunId).slice(-NEW_PATTERN_BASELINE_RUNS),
+        errorRateRunIds: group.testRuns.filter((id) => id !== run.testRunId),
+      };
+    }
+    if (param === CONTROL_GROUP_BASELINE || !start) return { kind: 'none', testRunIds: [], errorRateRunIds: [] };
+    const previous = await withRequestEm(this.testRunRepo).find({
+      where: {
+        systemUnderTestId: run.systemUnderTestId,
+        testEnvironment: run.testEnvironment,
+        workload: run.workload,
+        completed: true,
+        testRunId: Not(run.testRunId),
+        startTime: LessThan(start),
+      },
+      order: { startTime: 'DESC' },
+      take: NEW_PATTERN_BASELINE_RUNS,
+      select: { testRunId: true },
+    });
+    const ids = previous.map((r) => r.testRunId);
+    return { kind: ids.length > 0 ? 'previous-runs' : 'none', testRunIds: ids, errorRateRunIds: ids };
+  }
+
+  /**
+   * Error lines and their share of all lines, from the level panel (split by the level field, counted),
+   * against the same ratio over the baseline runs. A ratio, so it compares across runs whose lengths
+   * differ, which raw counts do not.
+   */
+  private async errorRate(
+    testRunId: string,
+    levelPanel: { panelId: number; applicationDashboardId: string | null; series: Array<{ name: string; total: number | null }> } | undefined,
+    source: SplunkBaseline,
+  ) {
+    if (!levelPanel) return null;
+    const totals = levelTotals(levelPanel.series);
+    if (!totals) return null;
+    const pct = totals.total > 0 ? (totals.errors / totals.total) * 100 : 0;
+    let baseline: { errorRatePct: number; runs: number } | null = null;
+    try {
+      // Each baseline run's own ratio over its whole run, then averaged over the runs: pooling the
+      // lines would let a longer or busier run weigh more.
+      const dashboardId = levelPanel.applicationDashboardId;
+      if (dashboardId && source.errorRateRunIds.length > 0) {
+        // One bounded read per run: one span over a control group built across weeks would lock every
+        // chunk between its oldest and newest run.
+        const raw: FullRunSeriesRow[] = [];
+        for (const id of source.errorRateRunIds) {
+          raw.push(...(await this.fullRunSeries(id, [dashboardId], levelPanel.panelId)));
+        }
+        const ratios = [...new Set(raw.map((r) => r.test_run_id))]
+          .map((id) => levelRatio(raw.filter((r) => r.test_run_id === id)))
+          .filter((x): x is number => x !== null);
+        if (ratios.length > 0) {
+          baseline = { errorRatePct: (ratios.reduce((a, b) => a + b, 0) / ratios.length) * 100, runs: ratios.length };
+        }
+      }
+    } catch (err) {
+      this.logger.warn(`Splunk baseline error rate for ${testRunId} unavailable: ${errMsg(err)}`);
+    }
+    return { totalLines: totals.total, errorLines: totals.errors, errorRatePct: pct, baseline };
+  }
+
+  /**
+   * One run's Splunk panel series over its WHOLE window, from `ds_metrics`. The card shows the full
+   * test run everywhere, so it does not read `ds_metric_statistics`, which leaves ramp-up and
+   * ramp-down out. Bounded by the run's own window: a `ds_metrics` read with no time bound locks every
+   * chunk of the hypertable.
+   */
+  private async fullRunSeries(runId: string, dashboardIds: string[], panelId?: number): Promise<FullRunSeriesRow[]> {
+    if (dashboardIds.length === 0) return [];
+    const q = withRequestQuery(this.dataSource);
+    const [times] = (await q.query(`SELECT start_time, end_time FROM test_runs WHERE test_run_id = $1`, [runId])) as Array<{
+      start_time: Date | null;
+      end_time: Date | null;
+    }>;
+    // No start, no window: nothing, rather than a read that locks every chunk.
+    if (!times?.start_time) return [];
+    const panelClause = panelId === undefined ? '' : 'AND panel_id = $3';
+    const bounds = timeBoundsSql(analysisBoundsFromRow(times, false), 'time', panelId === undefined ? 3 : 4);
+    const rows = (await q.query(
+      `SELECT test_run_id, application_dashboard_id, panel_id, metric_name,
+              AVG(value) AS mean, MAX(value) AS max_value, SUM(value) AS total
+         FROM ds_metrics
+        WHERE test_run_id = $1 AND application_dashboard_id = ANY($2::uuid[]) ${panelClause} ${bounds.clause}
+        GROUP BY test_run_id, application_dashboard_id, panel_id, metric_name`,
+      [runId, dashboardIds, ...(panelId === undefined ? [] : [panelId]), ...bounds.params],
+    )) as Array<{
+      test_run_id: string;
+      application_dashboard_id: string;
+      panel_id: number | string;
+      metric_name: string;
+      mean: number | string | null;
+      max_value: number | string | null;
+      total: number | string | null;
+    }>;
+    const num = (v: number | string | null) => (v === null ? null : Number(v));
+    return rows.map((r) => ({
+      ...r,
+      panel_id: Number(r.panel_id),
+      mean: num(r.mean),
+      max_value: num(r.max_value),
+      total: num(r.total),
+    }));
+  }
+
+  /**
+   * The pattern, sample and per-application snapshots, each marked against the baseline runs' snapshots
+   * of the same scope. A scope with no baseline snapshot cannot be judged, so "new" is null for it:
+   * never claimed without evidence.
+   */
+  private async runInsights(
+    testRunId: string,
+    configById: Map<string, SplunkConfig>,
+    mappings: SplunkEntityMapping[],
+    baselineRuns: string[],
+    start: Date | null,
+    end: Date,
+  ) {
+    const patternRows = await withRequestEm(this.patternRepo).find({ where: { testRunId }, order: { count: 'DESC' }, take: 1000 });
+    const sampleRows = await withRequestEm(this.sampleRepo).find({ where: { testRunId }, order: { time: 'DESC' }, take: 1000 });
+    const serviceRows = await withRequestEm(this.serviceRepo).find({ where: { testRunId } });
+
+    // Known pattern keys per scope ('' = all mapped events). An application missing from every baseline
+    // run's snapshot is itself new, so all its patterns are.
+    const known = new Map<string, Set<string>>();
+    let baselineHasServices = false;
+    const baselineServices = new Map<string, { total: number; errors: number; runs: Set<string> }>();
+    if (baselineRuns.length > 0) {
+      const baselinePatterns = await withRequestEm(this.patternRepo).find({
+        where: { testRunId: In(baselineRuns) },
+        select: { testRunId: true, service: true, patternKey: true },
+      });
+      for (const r of baselinePatterns) {
+        const scope = r.service ?? '';
+        if (scope) baselineHasServices = true;
+        const set = known.get(scope) ?? new Set<string>();
+        set.add(r.patternKey);
+        known.set(scope, set);
+      }
+      const baselineRows = await withRequestEm(this.serviceRepo).find({ where: { testRunId: In(baselineRuns) } });
+      for (const r of baselineRows) {
+        baselineHasServices = true;
+        const b = baselineServices.get(r.service) ?? { total: 0, errors: 0, runs: new Set<string>() };
+        b.total += Number(r.totalLines);
+        b.errors += Number(r.errorLines);
+        b.runs.add(r.testRunId);
+        baselineServices.set(r.service, b);
+      }
+    }
+    const isNewIn = (scope: string, key: string): boolean | null => {
+      if (scope === '') return known.has('') ? !known.get('')!.has(key) : null;
+      if (!baselineHasServices) return null;
+      return !(known.get(scope)?.has(key) ?? false);
+    };
+
+    const patterns = patternRows.map((r) => ({
+      pattern: r.pattern,
+      level: r.level ?? null,
+      count: Number(r.count),
+      firstSeen: r.firstSeen ? new Date(r.firstSeen).toISOString() : null,
+      lastSeen: r.lastSeen ? new Date(r.lastSeen).toISOString() : null,
+      source: r.source,
+      service: r.service ?? null,
+      isNew: isNewIn(r.service ?? '', r.patternKey),
+      // A pattern is a shape, not a field value, so Splunk has no search that selects its events.
+      exploreUrl: null as string | null,
+    }));
+    const newOf = (scope: string | null): number | null => {
+      const judged = scope === null ? known.has('') : baselineHasServices;
+      const ps = patterns.filter((p) => p.service === scope);
+      if (!judged || ps.some((p) => p.isNew === null)) return null;
+      return ps.filter((p) => p.isNew).length;
+    };
+
+    type ServiceAgg = { total: number; errors: number; warns: number; levels: Array<Record<string, number> | null>; configId: string | null };
+    const byService = new Map<string, ServiceAgg>();
+    for (const r of serviceRows) {
+      const a = byService.get(r.service) ?? { total: 0, errors: 0, warns: 0, levels: [], configId: r.splunkConfigId ?? null };
+      a.total += Number(r.totalLines);
+      a.errors += Number(r.errorLines);
+      a.warns += Number(r.warnLines);
+      a.levels.push(r.levelLines ?? null);
+      byService.set(r.service, a);
+    }
+    const services = [...byService.entries()]
+      .map(([service, s]) => {
+        const b = baselineServices.get(service);
+        const configId = s.configId;
+        return {
+          service,
+          totalLines: s.total,
+          errorLines: s.errors,
+          warnLines: s.warns,
+          /** Lines per level, summed over the connections. */
+          levels: mergeLevelLines(s.levels),
+          errorRatePct: s.total > 0 ? (s.errors / s.total) * 100 : 0,
+          baseline: b && b.total > 0 ? { errorRatePct: (b.errors / b.total) * 100, runs: b.runs.size } : null,
+          /** Absent from every baseline run's snapshot; null when the baseline has no per-application snapshot. */
+          isNew: baselineHasServices ? !b : null,
+          newPatterns: newOf(service),
+          exploreUrl: this.serviceLink(
+            configId ? configById.get(configId) : undefined,
+            service,
+            mappings.filter((m) => m.splunkConfigId === configId),
+            start,
+            end,
+          ),
+        };
+      })
+      .sort((a, b) => b.errorLines - a.errorLines || b.totalLines - a.totalLines || a.service.localeCompare(b.service));
+
+    const overall = patterns.filter((p) => p.service === null);
+    return {
+      patterns,
+      patternsSource: (overall[0] ?? patterns[0])?.source ?? null,
+      newPatterns: newOf(null),
+      baselineRunCount: known.size === 0 && baselineServices.size === 0 ? 0 : baselineRuns.length,
+      samples: sampleRows.map((r) => ({
+        time: new Date(r.time).toISOString(),
+        level: r.level ?? null,
+        line: r.line,
+        labels: r.labels ?? {},
+        service: r.service ?? null,
+      })),
+      services,
     };
   }
 

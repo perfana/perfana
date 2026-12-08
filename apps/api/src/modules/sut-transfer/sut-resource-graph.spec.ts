@@ -32,6 +32,7 @@ describe('SUT_RESOURCES', () => {
       'loki_configs', 'loki_stream_mappings', 'loki_queries', 'loki_run_patterns', 'loki_run_samples', 'loki_run_services',
       'elasticsearch_configs', 'elasticsearch_mappings', 'elasticsearch_queries',
       'elasticsearch_run_patterns', 'elasticsearch_run_samples', 'elasticsearch_run_services',
+      'splunk_run_patterns', 'splunk_run_samples', 'splunk_run_services',
     ].sort();
     expect([...tables].sort()).toEqual(expected);
   });

@@ -254,6 +254,14 @@ export class DeleteTestRunHandler implements ICommandHandler<DeleteTestRunComman
       }
       this.logger.log(`Deleted Elasticsearch snapshots for test_run_id: ${testRunId}`);
     }
+    // Splunk snapshots (migration 1852), same shape and same probe.
+    const splunk = await manager.query(`SELECT to_regclass('public.splunk_run_patterns') IS NOT NULL AS present`);
+    if (splunk[0]?.present === true) {
+      for (const t of ['splunk_run_patterns', 'splunk_run_samples', 'splunk_run_services']) {
+        await manager.query(`DELETE FROM ${t} WHERE test_run_id = $1`, [testRunId]);
+      }
+      this.logger.log(`Deleted Splunk snapshots for test_run_id: ${testRunId}`);
+    }
 
     // Delete control group where control_group_id equals test_run_id
     await manager.query('DELETE FROM ds_control_groups WHERE control_group_id = $1', [testRunId]);

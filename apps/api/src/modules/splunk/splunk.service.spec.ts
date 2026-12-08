@@ -39,6 +39,7 @@ function build(opts: { canModify?: boolean; canAccess?: boolean; caps?: string[]
     configRepo as never, mappingRepo as never, queryRepo as never, sutRepo as never,
     repo() as never, testRunRepo as never, dataSource as never,
     authz as never, audit as never, proxy as never,
+    repo() as never, repo() as never, repo() as never,
   );
   sutRepo.findOne.mockResolvedValue({ id: SUT, organization_id: ORG_A, team_id: null });
   configRepo.findOne.mockResolvedValue({ id: CFG, organizationId: ORG_A, host: 'https://splunk.example.com:8089', apiToken: 't' });
@@ -221,10 +222,17 @@ describe('SplunkService runSummary', () => {
     ctx.testRunRepo.findOne.mockResolvedValue(run);
     ctx.queryRepo.find.mockResolvedValue([query]);
     ctx.configRepo.find.mockResolvedValue([{ id: CFG, label: 'prod', host: 'https://s:8089', clientUrl: 'https://splunk.web', splunkApp: 'search' }]);
-    ctx.dataSource.manager.query.mockResolvedValue([
-      { application_dashboard_id: 'ad-1', panel_id: 1, metric_name: 'ERROR', mean: 1.5, max_value: 7, count: 100 },
-      { application_dashboard_id: 'ad-1', panel_id: 1, metric_name: 'INFO', mean: 32, max_value: 77, count: 100 },
-    ]);
+    // The totals are the run's own sums from ds_metrics, read over the run window.
+    (ctx.dataSource.manager.query as jest.Mock).mockImplementation(async (sql: string) => {
+      if (sql.includes('FROM test_runs')) return [{ start_time: run.startTime, end_time: run.endTime }];
+      if (sql.includes('FROM ds_metrics')) {
+        return [
+          { test_run_id: 'run-1', application_dashboard_id: 'ad-1', panel_id: 1, metric_name: 'ERROR', mean: 1.5, max_value: 7, total: 150 },
+          { test_run_id: 'run-1', application_dashboard_id: 'ad-1', panel_id: 1, metric_name: 'INFO', mean: 32, max_value: 77, total: 3200 },
+        ];
+      }
+      return [];
+    });
     const summary = await ctx.service.runSummary('run-1', 'u', []);
     if (!summary.configured) throw new Error('expected configured');
     expect(summary.panels[0]!.series).toEqual([
@@ -235,7 +243,8 @@ describe('SplunkService runSummary', () => {
     expect(url.origin + url.pathname).toBe('https://splunk.web/en-US/app/search/search');
     expect(url.searchParams.get('earliest')).toBe(String(run.startTime.getTime() / 1000));
     expect(url.searchParams.get('q')).toBe('search (index="app" host="be-*")');
-    expect(new URL(summary.panels[0]!.link!).searchParams.get('q')).toContain('| timechart span=60s count by log_level');
+    // The panel's search is built by the shared client, which splits per application and folds the rest per level.
+    expect(new URL(summary.panels[0]!.link!).searchParams.get('q')).toContain('| timechart span=60s count by perfana_series');
     // Value: protects=the per-panel Open-in-Splunk link carries the run window as time-picker params and not
     // inline in q; fails_when=bounds reappear in q (doubled or conflicting with the picker) or the panel link loses
     // its earliest/latest params; why_new=the case above pinned only the system link's earliest and the panel q's

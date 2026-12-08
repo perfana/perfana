@@ -16,6 +16,13 @@ import {
   splunkTimechart,
   SplunkError,
   timechartRowsToPoints,
+  buildSplunkPanelSearch,
+  buildSplunkOtherSearch,
+  splunkPanelPoints,
+  splunkServiceTotalsSearch,
+  splunkLinesSearch,
+  splunkWebSearchUrl,
+  splunkSeriesExpression,
 } from '../client';
 
 describe('splunkAuthHeader', () => {
@@ -443,5 +450,118 @@ describe('parseExportStream preview handling', () => {
       'search index=x | timechart count [earliest_time=100 latest_time=200]',
       'search index=x | timechart count [earliest_time=-1h]',
     ]);
+  });
+});
+
+describe('per-application panel SPL', () => {
+  const base = { spl: '$entities', serviceField: 'service', levelField: 'log_level' };
+
+  it('names a series per application and split level, capped with OTHER on the timechart', () => {
+    const s = buildSplunkPanelSearch({ ...base, aggregation: 'count', splitBy: 'log_level' }, 'FILTER', 60);
+    expect(s.startsWith('search FILTER | eval perfana_series=')).toBe(true);
+    expect(s).toContain('" / " .');
+    expect(s).toContain('timechart span=60s count by perfana_series limit=20 useother=t');
+  });
+
+  it('error_rate averages 100/0 per event, pooled, with no OTHER', () => {
+    const s = buildSplunkPanelSearch({ ...base, aggregation: 'error_rate' }, 'FILTER', 60);
+    expect(s).toContain('perfana_error=if(in(lower(trim(log_level)), "error"');
+    expect(s).toContain('timechart span=60s avg(perfana_error) by perfana_series limit=20 useother=f');
+  });
+
+  it('narrows to one application when asked', () => {
+    expect(buildSplunkPanelSearch({ ...base, aggregation: 'count' }, 'FILTER', 60, 'checkout')).toContain('search service="checkout"');
+  });
+
+  it('refuses an aggregation it does not know', () => {
+    expect(() => buildSplunkPanelSearch({ ...base, aggregation: 'avg(bad field;)' }, 'FILTER', 60)).toThrow(SplunkError);
+  });
+
+  it('refuses a service or level field that is not a plain name, before any SPL is built', () => {
+    expect(() => buildSplunkPanelSearch({ ...base, serviceField: 'service | delete' }, 'FILTER', 60)).toThrow(SplunkError);
+    expect(() => buildSplunkPanelSearch({ ...base, levelField: 'lvl"x' }, 'FILTER', 60)).toThrow(SplunkError);
+    expect(() => buildSplunkPanelSearch({ ...base, serviceField: 'service | delete' }, 'FILTER', 60, 'checkout')).toThrow(SplunkError);
+  });
+
+  it('folds the series the cap dropped into OTHER per level in a second search', () => {
+    const s = buildSplunkOtherSearch({ ...base, aggregation: 'count', splitBy: 'log_level' }, 'FILTER', 60, ['checkout / ERROR']);
+    expect(s).toContain('where NOT in(perfana_series, "checkout / ERROR")');
+    expect(s).toContain('eval perfana_series="OTHER / " .');
+    expect(s).toContain('limit=100 useother=f');
+  });
+
+  it('names a split by the service field as the application alone', () => {
+    expect(splunkSeriesExpression('service', 'service')).not.toContain(' / ');
+    expect(splunkSeriesExpression('service', 'log_level')).toContain('" / " .');
+  });
+});
+
+describe('splunkPanelPoints', () => {
+  const conn = { host: 'https://s:8089', apiToken: 't', splunkApp: 'search' };
+  const from = new Date('2026-11-17T10:30:00Z');
+  const to = new Date('2026-11-17T10:31:00Z');
+  const mappings = [{ indexName: 'web' }];
+  const body = (rows: Array<Record<string, string>>) => rows.map((r) => JSON.stringify({ preview: false, result: r })).join('\n') + '\n';
+
+  it('runs the OTHER follow-up only when a per-level panel overflowed', async () => {
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce(new Response(body([{ _time: '2026-11-17T10:30:00Z', 'checkout / ERROR': '3', OTHER: '2' }])))
+      .mockResolvedValueOnce(new Response(body([{ _time: '2026-11-17T10:30:00Z', 'OTHER / ERROR': '2' }])));
+    const r = await splunkPanelPoints(conn, { ...{ spl: '$entities', serviceField: 'service', levelField: 'log_level' }, aggregation: 'count', splitBy: 'log_level' },
+      mappings, from, to, 60, 'run-1', { fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(decodeURIComponent(String(fetchImpl.mock.calls[1][1].body).replace(/\+/g, ' '))).toContain('where NOT in(perfana_series, "checkout / ERROR")');
+    expect(r.points.map((p) => p.series).sort()).toEqual(['OTHER / ERROR', 'checkout / ERROR']);
+    expect(r.searches).toHaveLength(2);
+  });
+
+  it('does not run the follow-up for error_rate, which has no OTHER', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(new Response(body([{ _time: '2026-11-17T10:30:00Z', 'checkout / ERROR': '50', OTHER: '5' }])));
+    await splunkPanelPoints(conn, { spl: '$entities', aggregation: 'error_rate' }, mappings, from, to, 60, 'run-1', { fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('zero-fills a count series over the epoch-aligned grid', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(new Response(body([{ _time: '2026-11-17T10:30:00Z', ERROR: '4' }])));
+    const r = await splunkPanelPoints(conn, { spl: '$entities', aggregation: 'count', splitBy: 'log_level' }, mappings,
+      from, new Date('2026-11-17T10:32:00Z'), 60, 'run-1', { fetchImpl });
+    const byTime = Object.fromEntries(r.points.map((p) => [p.time.toISOString(), p.value]));
+    expect(byTime['2026-11-17T10:30:00.000Z']).toBe(4);
+    expect(byTime['2026-11-17T10:31:00.000Z']).toBe(0);
+  });
+
+  it('returns no points and no search for a panel whose $entities has no mapping in scope', async () => {
+    const fetchImpl = jest.fn();
+    const r = await splunkPanelPoints(conn, { spl: '$entities[db]' }, [{ indexName: 'web', labels: [] }], from, to, 60, 'run-1', { fetchImpl });
+    expect(r).toEqual({ points: [], searches: [] });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('snapshot SPL', () => {
+  it('builds the per-application totals and the lines search from the scope clause', () => {
+    const totals = splunkServiceTotalsSearch('(index="web")', 'service', 'log_level');
+    expect(totals).toContain('search (index="web")');
+    expect(totals).toContain('stats count by perfana_service, perfana_level');
+    const lines = splunkLinesSearch({ scoped: '(index="web")', levelField: 'log_level', serviceField: 'service', kind: 'error', limit: 50 });
+    expect(lines).toContain('eval perfana_level=lower(trim(log_level)) | where in(perfana_level, "error"');
+    expect(lines).toContain('sort -_time | head 50 | fields _time, log_level, service, _raw');
+    const words = splunkLinesSearch({ scoped: '(index="web")', levelField: 'log_level', serviceField: 'service', kind: 'error', words: true, limit: 5, application: 'checkout' });
+    expect(words).toContain('search error OR exception OR fatal OR panic');
+    expect(words).toContain('search service="checkout"');
+  });
+
+  it('refuses a configured field name that is not a plain identifier', () => {
+    expect(() => splunkLinesSearch({ scoped: '(index="web")', levelField: 'log_level | outputlookup x', serviceField: 'service', kind: 'error', limit: 5 })).toThrow(SplunkError);
+    expect(() => splunkServiceTotalsSearch('(index="web")', 'service"', 'log_level')).toThrow(SplunkError);
+    expect(() => splunkServiceTotalsSearch('(index="web") | outputlookup x', 'service', 'log_level')).toThrow(SplunkError);
+  });
+});
+
+describe('splunkWebSearchUrl', () => {
+  it('links the search over the window, on the client URL when there is one', () => {
+    const url = splunkWebSearchUrl({ host: 'https://s:8089/', clientUrl: 'https://splunk.example/', splunkApp: 'search' }, 'search x', new Date('2026-11-17T10:30:00Z'), new Date('2026-11-17T10:31:00Z'));
+    expect(url.startsWith('https://splunk.example/en-US/app/search/search?')).toBe(true);
+    expect(new URL(url).searchParams.get('q')).toBe('search x');
   });
 });

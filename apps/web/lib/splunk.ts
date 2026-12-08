@@ -227,21 +227,129 @@ export interface SplunkRunPanel {
   aggregation: string;
   splitBy: string | null;
   unit: string;
+  /** Split by the connection's level field and counting events: drives the error-rate KPI. */
+  isLevelPanel: boolean;
   series: Array<{ name: string; mean: number | null; peak: number | null; total: number | null }>;
   /** This panel's search as a Splunk Web timechart over the run, or null when it cannot be built. */
   link: string | null;
+}
+
+/** Between the application and the rest of a per-application series name: `checkout / error`. */
+export const SPLUNK_APP_SEPARATOR = ' / ';
+
+/** The part of a series name after its application: `checkout / error` → `error`. */
+export function splunkSeriesBase(name: string): string {
+  const i = name.lastIndexOf(SPLUNK_APP_SEPARATOR);
+  return i < 0 ? name : name.slice(i + SPLUNK_APP_SEPARATOR.length);
+}
+
+export interface SplunkRunPattern {
+  pattern: string;
+  level: string | null;
+  count: number;
+  firstSeen: string | null;
+  lastSeen: string | null;
+  /** Splunk has no pattern API, so every pattern is sampled from the run's events. */
+  source: 'sampled' | string;
+  /** Absent from every baseline run's snapshot of the same scope; null when that cannot be judged. */
+  isNew: boolean | null;
+  exploreUrl: string | null;
+  /** The application this pattern was taken for; null = over all mapped events. */
+  service: string | null;
+}
+
+export interface SplunkRunSample {
+  time: string;
+  level: string | null;
+  line: string;
+  labels: Record<string, string>;
+  /** The application this line was sampled for; null = sampled over all mapped events. */
+  service: string | null;
+}
+
+/** One application (a value of the connection's service label) in the run. */
+export interface SplunkRunService {
+  /** `(none)` collects the events that carry no service field. */
+  service: string;
+  totalLines: number;
+  errorLines: number;
+  warnLines: number;
+  errorRatePct: number;
+  baseline: { errorRatePct: number; runs: number } | null;
+  /** Absent from every baseline run; null when the baseline has no per-application snapshot. */
+  isNew: boolean | null;
+  newPatterns: number | null;
+  exploreUrl: string | null;
+  /** Lines per level; null when the run's snapshot predates per-level counts. */
+  levels?: Record<string, number> | null;
+}
+
+/** What the API calls the events that carry no service field. */
+export const NO_SERVICE = '(none)';
+
+export interface SplunkErrorRate {
+  totalLines: number;
+  errorLines: number;
+  errorRatePct: number;
+  baseline: { errorRatePct: number; runs: number } | null;
+}
+
+/**
+ * `control-group`: the run's ADAPT control group (pooled for the error rate, its newest 5 runs for
+ * patterns); `run`: one pinned run; `previous-runs`: the 5 previous completed runs, used only when
+ * nothing was picked and the run has no control group; `none`: nothing to compare with.
+ */
+export interface SplunkRunBaseline {
+  kind: 'control-group' | 'run' | 'previous-runs' | 'none';
+  testRunIds: string[];
+}
+
+/** One source (a mapping of the run's connection) as the card shows it: its SPL selector text. */
+export interface SplunkRunSource {
+  id: string;
+  level: SplunkMappingLevel;
+  /** The mapping's SPL selector text, in describeMapping's format (`index=… sourcetype=… host=…`). */
+  selector: string;
+  labels: string[];
+  exploreUrl: string | null;
 }
 
 export type SplunkRunSummary =
   | { configured: false }
   | {
       configured: true;
-      connection: { id: string; label: string } | null;
-      sources: Array<Pick<SplunkEntityMapping, 'id' | 'level' | 'indexName' | 'sourcetype' | 'hostPattern' | 'labels'>>;
-      openInSplunk: string | null;
+      connection: { id: string; label: string; levelLabel: string | null; serviceLabel: string | null } | null;
+      /** True when the level panel holds nothing but `(none)`: the level field is on none of the run's events. */
+      levelFieldMissing?: boolean;
+      sources: SplunkRunSource[];
+      /** Every mapping of the run's connection in one Splunk Web search. */
+      exploreUrl?: string | null;
+      /** The same link under its earlier name, read when `exploreUrl` is absent. */
+      openInSplunk?: string | null;
       window: { from: string; to: string } | null;
+      errorRate: SplunkErrorRate | null;
       panels: SplunkRunPanel[];
+      patterns: SplunkRunPattern[];
+      patternsSource: string | null;
+      newPatterns: number | null;
+      baselineRunCount?: number;
+      /** What the "vs baseline" figures compared against. */
+      baseline?: SplunkRunBaseline;
+      samples: SplunkRunSample[];
+      /** Per application; absent from an API that does not split by application. */
+      services?: SplunkRunService[];
     };
 
-export const fetchSplunkRunSummary = (testRunId: string) =>
-  call<SplunkRunSummary>(`/splunk/runs/${encodeURIComponent(testRunId)}/summary`, 'Failed to load the Splunk summary');
+/** Each panel's Splunk Web search narrowed to one application, for the card's application tab. */
+export const fetchSplunkPanelLinks = (testRunId: string, service: string) =>
+  call<Array<{ panelId: number; title: string; link: string | null }>>(
+    `/splunk/runs/${encodeURIComponent(testRunId)}/panel-links?service=${encodeURIComponent(service)}`,
+    'Failed to load the Splunk panel links',
+  );
+
+/** `baseline`: `control-group`, a test run id of the same workload; omitted, the API's default. */
+export const fetchSplunkRunSummary = (testRunId: string, baseline?: string | null) =>
+  call<SplunkRunSummary>(
+    `/splunk/runs/${encodeURIComponent(testRunId)}/summary${baseline ? `?baseline=${encodeURIComponent(baseline)}` : ''}`,
+    'Failed to load the Splunk summary',
+  );

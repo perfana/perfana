@@ -4,6 +4,22 @@
  * app that does not declare it. Spec: docs/reference/Features/Splunk Log Metrics (spec).md.
  */
 
+// The level and line helpers are the Loki ones: the Splunk model is Loki's with the nouns changed,
+// so the level sets, the line shape and the pattern clustering must not drift between the two.
+import {
+  clusterLogLines,
+  isErrorLevel,
+  isWarnLevel,
+  levelOfLine,
+  lineShape,
+  normalizeLevel,
+  patternKey,
+  type LokiLogLine,
+  type LokiPattern,
+} from '../loki/client';
+
+export { clusterLogLines, isErrorLevel, isWarnLevel, levelOfLine, lineShape, normalizeLevel, patternKey, type LokiLogLine, type LokiPattern };
+
 export interface SplunkCredentials {
   apiToken?: string | null;
   username?: string | null;
@@ -247,6 +263,23 @@ export interface TimechartQuery {
 
 const AGGREGATION_RE = /^(count|(dc|avg|sum|min|max|median|p\d{1,2}|perc\d{1,2})\([A-Za-z_][\w.]*\))$/;
 const FIELD_RE = /^[A-Za-z_][\w.]*$/;
+
+/**
+ * A field name from a saved connection row, checked before it goes into SPL. The config's
+ * service and level fields are user-controlled text, so every builder that interpolates one
+ * passes it through here (the panel builders did; the snapshot builders did not until this check).
+ */
+export function checkField(what: string, f: string): string {
+  if (!FIELD_RE.test(f)) throw new SplunkError(`Invalid ${what} field: ${f}`);
+  return f;
+}
+
+/** The snapshot's scope clause must also pass the filter validator: it is the only text there the user can shape. */
+function checkScoped(scoped: string): string {
+  const problem = validateSplFilter(`search ${scoped}`);
+  if (problem) throw new SplunkError(`Refusing to run the search: ${problem}`);
+  return scoped;
+}
 
 /**
  * The run window as the export endpoint's `earliest_time` / `latest_time` parameters, epoch seconds.
@@ -614,4 +647,321 @@ export async function splunkFieldSummary(
       }
       return { field: String(r.field), distinctCount: Number(r.distinct_count ?? 0), values };
     });
+}
+
+// ---------------------------------------------------------------------------
+// Per-application panels (the Splunk twin of esPanelPoints / lokiPanelPoints)
+// ---------------------------------------------------------------------------
+
+/** Between the application and the rest of a per-application series name: `api / error`. */
+export const SPLUNK_APP_SEPARATOR = ' / ';
+
+/** The value a missing or empty field takes in a series name, a pattern and a total. */
+export const NO_SERVICE = '(none)';
+
+/** The error set the card counts: the same as Loki's and Elasticsearch's (isErrorLevel). */
+export const SPLUNK_ERROR_LEVELS = ['error', 'err', 'fatal', 'critical', 'crit', 'panic', 'emerg', 'emergency', 'alert', 'severe'] as const;
+export const SPLUNK_WARN_LEVELS = ['warn', 'warning'] as const;
+
+export function isSplunkErrorLevel(raw: string | null | undefined): boolean {
+  return isErrorLevel(raw);
+}
+
+export function isSplunkWarnLevel(raw: string | null | undefined): boolean {
+  return isWarnLevel(raw);
+}
+
+/** The part of a series name after its application: `api / error` → `error`. A plain name is returned as is. */
+export function splunkSeriesBase(name: string): string {
+  const i = name.lastIndexOf(SPLUNK_APP_SEPARATOR);
+  return i < 0 ? name : name.slice(i + SPLUNK_APP_SEPARATOR.length);
+}
+
+/** SPL for a field's value with a missing or empty field read as NO_SERVICE. */
+function valueOrNone(field: string): string {
+  checkField('field', field);
+  return `if(isnull(${field}) OR ${field}="", "${NO_SERVICE}", ${field})`;
+}
+
+/** The lower-cased level's membership test: the same spellings isErrorLevel / isWarnLevel accept. */
+function levelIn(levelField: string, levels: readonly string[]): string {
+  checkField('level', levelField);
+  return `in(lower(trim(${levelField})), ${levels.map(splQuote).join(', ')})`;
+}
+
+/**
+ * The eval expression of a series name. One per application (the service field, NO_SERVICE when
+ * missing); split by another field, `<application> / <split value>`; split by the service field
+ * itself, the application alone. The same rule as esSeriesName, in SPL.
+ */
+export function splunkSeriesExpression(serviceField: string, splitBy?: string | null): string {
+  const app = valueOrNone(serviceField);
+  if (!splitBy || splitBy === serviceField) return app;
+  return `${app} . "${SPLUNK_APP_SEPARATOR}" . ${valueOrNone(splitBy)}`;
+}
+
+/** Aggregations a panel may use. `error_rate` is the share of lines at an error level, per series and bucket. */
+const PANEL_AGGREGATION_RE = /^(count|error_rate|(dc|avg|sum|min|max|median|p\d{1,2}|perc\d{1,2})\([A-Za-z_][\w.]*\))$/;
+
+/** A panel as stored: the same fields as a `splunk_queries` row, with the connection's field names. */
+export interface SplunkPanelQuery {
+  /** `$entities` plus the filter, without time bounds or timechart. */
+  spl: string;
+  aggregation?: string | null;
+  splitBy?: string | null;
+  maxSeries?: number | null;
+  /** The connection's service field (default `service`): what names an application. */
+  serviceField?: string | null;
+  /** The connection's level field (default `log_level`): read by error_rate and by the per-level OTHER. */
+  levelField?: string | null;
+}
+
+interface PanelShape {
+  aggregation: string;
+  serviceField: string;
+  levelField: string;
+  splitBy: string | null;
+  maxSeries: number;
+  isRate: boolean;
+  /** count and sum: the rest of the series sums into OTHER. */
+  additive: boolean;
+  zeroFill: boolean;
+  /** Additive, split by the level field and not by the service field: OTHER folds per level. */
+  perLevel: boolean;
+}
+
+function panelShape(panel: SplunkPanelQuery): PanelShape {
+  const aggregation = panel.aggregation?.trim() || 'count';
+  if (!PANEL_AGGREGATION_RE.test(aggregation)) throw new SplunkError(`Unsupported aggregation: ${aggregation}`);
+  const serviceField = panel.serviceField?.trim() || 'service';
+  const levelField = panel.levelField?.trim() || 'log_level';
+  const splitBy = panel.splitBy?.trim() || null;
+  for (const [what, f] of [['service', serviceField], ['level', levelField], ['split-by', splitBy]] as const) {
+    if (f && !FIELD_RE.test(f)) throw new SplunkError(`Invalid ${what} field: ${f}`);
+  }
+  const additive = aggregation === 'count' || aggregation.startsWith('sum(');
+  return {
+    aggregation,
+    serviceField,
+    levelField,
+    splitBy,
+    maxSeries: Math.max(1, Math.min(100, panel.maxSeries ?? 20)),
+    isRate: aggregation === 'error_rate',
+    additive,
+    zeroFill: aggregation === 'count',
+    perLevel: additive && !!splitBy && splitBy === levelField && splitBy !== serviceField,
+  };
+}
+
+/**
+ * The first search of one panel: the scoped filter, the series name, then `timechart` by series
+ * with Splunk's own cap. `filter` is the result of scopeSplFilter (already validated by the caller).
+ * `application` narrows it to one application, for the per-application links.
+ *
+ * ponytail: error_rate's cap ranks by the average error rate, not by line count as Elasticsearch
+ * does. Splunk ranks a timechart's `by` values by the aggregate, and an averaged rate cannot also
+ * carry the lines. Per-application error_rate panels have one series per application, so the cap
+ * rarely binds; reconsider if a deployment has more applications than max_series.
+ */
+export function buildSplunkPanelSearch(panel: SplunkPanelQuery, filter: string, bucketSeconds: number, application?: string | null): string {
+  const shape = panelShape(panel);
+  const span = Math.max(1, Math.round(bucketSeconds));
+  const parts = [`search ${filter}`];
+  if (application !== undefined && application !== null) parts.push(`search ${shape.serviceField}=${splQuote(application)}`);
+  if (shape.isRate) {
+    // 100 for an error-level line, 0 otherwise: the average per bucket is 100 x errors / lines, pooled.
+    parts.push(`eval perfana_series=${splunkSeriesExpression(shape.serviceField, shape.splitBy)}, perfana_error=if(${levelIn(shape.levelField, SPLUNK_ERROR_LEVELS)}, 100, 0)`);
+    parts.push(`timechart span=${span}s avg(perfana_error) by perfana_series limit=${shape.maxSeries} useother=f`);
+  } else {
+    parts.push(`eval perfana_series=${splunkSeriesExpression(shape.serviceField, shape.splitBy)}`);
+    // Only an additive aggregation has an OTHER: the rest of a max or an average is not a sum of anything.
+    parts.push(`timechart span=${span}s ${shape.aggregation} by perfana_series limit=${shape.maxSeries} useother=${shape.additive ? 't' : 'f'}`);
+  }
+  return parts.join(' | ');
+}
+
+/**
+ * The second search, run only when a per-level panel overflowed its cap: the series that were NOT
+ * kept, folded per level into `OTHER / <level>`, as Elasticsearch's and Loki's OTHER rule does.
+ */
+export function buildSplunkOtherSearch(panel: SplunkPanelQuery, filter: string, bucketSeconds: number, keptSeries: readonly string[]): string {
+  const shape = panelShape(panel);
+  const span = Math.max(1, Math.round(bucketSeconds));
+  return [
+    `search ${filter}`,
+    `eval perfana_series=${splunkSeriesExpression(shape.serviceField, shape.splitBy)}`,
+    `where NOT in(perfana_series, ${keptSeries.map(splQuote).join(', ')})`,
+    `eval perfana_series="OTHER${SPLUNK_APP_SEPARATOR}" . ${valueOrNone(shape.splitBy ?? shape.levelField)}`,
+    `timechart span=${span}s ${shape.aggregation} by perfana_series limit=100 useother=f`,
+  ].join(' | ');
+}
+
+export interface SplunkPanelResult {
+  /** Points with their series names, zero-filled for count over the window. */
+  points: TimechartPoint[];
+  /** Every search sent, for logs. Empty when no mapped source is in scope for the panel. */
+  searches: string[];
+}
+
+/**
+ * Everything one panel collects for a window, with the semantics of esPanelPoints: the mapped
+ * sources and the panel's filter as one search (Splunk ORs the mappings itself, so no mapping
+ * suffix is needed), series per application, the cap, OTHER (per level when the panel is split by
+ * the level field), error_rate pooled, count zero-filled. Buckets sit on the epoch grid
+ * (`timechart`'s span), so ticks re-querying overlapping windows upsert onto the same keys.
+ */
+export async function splunkPanelPoints(
+  conn: SplunkConnection,
+  panel: SplunkPanelQuery,
+  mappings: SplunkEntityMappingLike[],
+  from: Date,
+  to: Date,
+  bucketSeconds: number,
+  testRunId: string | undefined,
+  opts: SplunkRequestOptions = {},
+): Promise<SplunkPanelResult> {
+  const filter = scopeSplFilter(panel.spl, mappings, testRunId);
+  if (filter === null) return { points: [], searches: [] };
+  const problem = validateSplFilter(filter);
+  if (problem) throw new SplunkError(`Refusing to run the search: ${problem}`);
+  const shape = panelShape(panel);
+  const bucket = Math.max(1, Math.round(bucketSeconds));
+  const bucketMs = bucket * 1000;
+  const firstBucket = Math.floor(from.getTime() / bucketMs) * bucketMs;
+  const lastBucket = Math.ceil(to.getTime() / bucketMs) * bucketMs - bucketMs;
+  const window = timechartTimeRange({ from: new Date(firstBucket), to: new Date(lastBucket + bucketMs) });
+  const searches: string[] = [];
+  const run = async (search: string): Promise<TimechartPoint[]> => {
+    searches.push(search);
+    const rows = await splunkExport(conn, search, { ...opts, earliestTime: window.earliestTime, latestTime: window.latestTime });
+    return timechartRowsToPoints(rows).filter((p) => {
+      const t = p.time.getTime();
+      return t >= firstBucket && t <= lastBucket;
+    });
+  };
+
+  let points = await run(buildSplunkPanelSearch(panel, filter, bucket));
+  if (shape.perLevel && points.some((p) => p.series === 'OTHER')) {
+    const kept = [...new Set(points.map((p) => p.series).filter((s) => s !== 'OTHER'))];
+    if (kept.length > 0) {
+      const others = await run(buildSplunkOtherSearch(panel, filter, bucket, kept));
+      points = [...points.filter((p) => p.series !== 'OTHER'), ...others];
+    }
+  }
+
+  if (shape.zeroFill) {
+    // count: a bucket with no events of a series is 0, not missing.
+    const bySeries = new Map<string, Map<number, number>>();
+    for (const p of points) {
+      let byTime = bySeries.get(p.series);
+      if (!byTime) bySeries.set(p.series, (byTime = new Map()));
+      byTime.set(p.time.getTime(), p.value);
+    }
+    const filled: TimechartPoint[] = [];
+    for (const [series, byTime] of bySeries) {
+      for (let t = firstBucket; t <= lastBucket; t += bucketMs) filled.push({ time: new Date(t), series, value: byTime.get(t) ?? 0 });
+    }
+    points = filled;
+  }
+  return { points, searches };
+}
+
+/** The web address of a search in Splunk Web, over a window: "Open in Splunk" links. Uses client_url, else host. */
+export function splunkWebSearchUrl(
+  conn: { host: string; clientUrl?: string | null; splunkApp?: string | null },
+  search: string,
+  from: Date,
+  to: Date,
+): string {
+  const base = (conn.clientUrl?.trim() || conn.host).replace(/\/+$/, '');
+  const { earliestTime, latestTime } = timechartTimeRange({ from, to });
+  const params = new URLSearchParams({ q: search, earliest: earliestTime, latest: latestTime });
+  return `${base}/en-US/app/${encodeURIComponent(conn.splunkApp?.trim() || 'search')}/search?${params}`;
+}
+
+// ---------------------------------------------------------------------------
+// Log lines and per-application totals (the snapshot's searches)
+// ---------------------------------------------------------------------------
+
+/** Words an error or warning line is matched by when the level field carries none of the levels. */
+export const SPLUNK_ERROR_WORDS = ['error', 'exception', 'fatal', 'panic'] as const;
+export const SPLUNK_WARN_WORDS = ['warn', 'warning'] as const;
+
+export type SplunkLogLine = LokiLogLine;
+
+/**
+ * The newest error or warning lines of a scoped filter: the level field matched in lower-cased form,
+ * or with `words` the keywords in the event text (the fallback when no event carries the level).
+ * `application` narrows it to one application's events. Newest first, `limit` lines.
+ */
+export function splunkLinesSearch(q: {
+  scoped: string;
+  levelField: string;
+  serviceField: string;
+  kind: 'error' | 'warn';
+  words?: boolean;
+  application?: string;
+  limit: number;
+}): string {
+  checkScoped(q.scoped);
+  checkField('service', q.serviceField);
+  checkField('level', q.levelField);
+  const parts = [`search ${q.scoped}`];
+  if (q.application !== undefined) parts.push(`search ${q.serviceField}=${splQuote(q.application)}`);
+  if (q.words) {
+    const words = q.kind === 'error' ? SPLUNK_ERROR_WORDS : SPLUNK_WARN_WORDS;
+    parts.push(`search ${words.join(' OR ')}`);
+  } else {
+    const levels = q.kind === 'error' ? SPLUNK_ERROR_LEVELS : SPLUNK_WARN_LEVELS;
+    parts.push(`eval perfana_level=lower(trim(${q.levelField})) | where in(perfana_level, ${levels.map(splQuote).join(', ')})`);
+  }
+  const limit = Math.max(1, Math.min(5000, Math.round(q.limit)));
+  parts.push(`sort -_time | head ${limit} | fields _time, ${q.levelField}, ${q.serviceField}, _raw`);
+  return parts.join(' | ');
+}
+
+/**
+ * Documents per (application, level) over the whole filter: one row each, `perfana_service`,
+ * `perfana_level` (NO_SERVICE for a missing field) and `count`. The snapshot's per-application totals.
+ */
+export function splunkServiceTotalsSearch(scoped: string, serviceField: string, levelField: string): string {
+  checkScoped(scoped);
+  checkField('service', serviceField);
+  checkField('level', levelField);
+  return [
+    `search ${scoped}`,
+    `eval perfana_service=${valueOrNone(serviceField)}, perfana_level=${valueOrNone(levelField)}`,
+    'stats count by perfana_service, perfana_level',
+  ].join(' | ');
+}
+
+/** Export rows of splunkLinesSearch → lines. A row without a readable time or a line is skipped. */
+export function splunkLogLinesFrom(rows: Array<Record<string, unknown>>, levelField: string, serviceField: string): SplunkLogLine[] {
+  const out: SplunkLogLine[] = [];
+  for (const row of rows) {
+    const time = parseSplunkTime(row._time);
+    const line = typeof row._raw === 'string' ? row._raw : '';
+    if (!time || !line) continue;
+    const labels: Record<string, string> = {};
+    for (const field of new Set([levelField, serviceField])) {
+      const v = row[field];
+      if (v !== null && v !== undefined && String(v) !== '') labels[field] = String(v);
+    }
+    out.push({ time, line, labels });
+  }
+  return out;
+}
+
+/** Run one lines search over [from, to] and parse it. */
+export async function splunkLogLines(
+  conn: SplunkConnection,
+  search: string,
+  from: Date,
+  to: Date,
+  levelField: string,
+  serviceField: string,
+  opts: SplunkRequestOptions = {},
+): Promise<SplunkLogLine[]> {
+  const rows = await splunkExport(conn, search, { ...opts, ...timechartTimeRange({ from, to }) });
+  return splunkLogLinesFrom(rows, levelField, serviceField);
 }

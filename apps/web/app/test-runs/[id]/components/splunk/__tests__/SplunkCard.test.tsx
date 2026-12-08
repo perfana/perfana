@@ -10,21 +10,27 @@ jest.mock('@/lib/splunk', () => ({
   fetchSplunkRunSummary: jest.fn(),
 }));
 
-import { fetchSplunkRunSummary } from '@/lib/splunk';
-import SplunkCard, { errorEvents } from '../SplunkCard';
+import { fetchSplunkRunSummary, type SplunkRunSummary } from '@/lib/splunk';
+import SplunkCard, { errorEvents, eventTotal } from '../SplunkCard';
 
 const mockSummary = fetchSplunkRunSummary as jest.MockedFunction<typeof fetchSplunkRunSummary>;
 const testRun = { test_run_id: 'run-1' };
 
-const configured = {
-  configured: true as const,
-  connection: { id: 'c1', label: 'Splunk mock' },
-  sources: [{ id: 'm1', level: 'environment' as const, indexName: 'app', sourcetype: 'log4j', hostPattern: 'be-*', labels: [] }],
+const configured: Extract<SplunkRunSummary, { configured: true }> = {
+  configured: true,
+  connection: { id: 'c1', label: 'Splunk mock', levelLabel: 'log_level', serviceLabel: 'host' },
+  sources: [{ id: 'm1', level: 'environment', selector: 'index=app sourcetype=log4j host=be-*', labels: [], exploreUrl: null }],
   openInSplunk: 'http://splunk.web/en-US/app/search/search?q=x',
   window: { from: '2026-11-17T10:00:00Z', to: '2026-11-17T10:10:00Z' },
+  errorRate: null,
+  patterns: [],
+  patternsSource: null,
+  newPatterns: null,
+  samples: [],
   panels: [
     {
       panelId: 1, dashboardLabel: 'Splunk logs', title: 'Log events by level', aggregation: 'count', splitBy: 'log_level', unit: 'short',
+      isLevelPanel: true,
       link: 'http://splunk.web/en-US/app/search/search?q=y',
       series: [
         { name: 'INFO', mean: 32, peak: 77, total: 3200 },
@@ -44,8 +50,8 @@ it('renders nothing when the workload has no Splunk panels', async () => {
 it('shows the run\'s error events when collapsed', async () => {
   mockSummary.mockResolvedValue(configured);
   render(<SplunkCard testRun={testRun} expanded={false} onExpand={() => {}} />);
-  expect(await screen.findByText('Error events')).toBeInTheDocument();
-  // The KPI; the closed Collapse also keeps the expanded table (with the same 150) mounted.
+  // The collapsed KPI and the expanded KPI strip both read "Error events"; the closed Collapse keeps the strip mounted.
+  expect((await screen.findAllByText('Error events'))[0]).toBeInTheDocument();
   expect(screen.getAllByText('150')[0]).toBeInTheDocument();
 });
 
@@ -61,6 +67,17 @@ it('lists each panel with totals and Splunk links when expanded', async () => {
 it('counts error events only when the logs have an error series', () => {
   expect(errorEvents(configured.panels)).toBe(150);
   expect(errorEvents([{ ...configured.panels[0]!, series: [{ name: 'host-a', mean: 1, peak: 2, total: 9 }] }])).toBeNull();
+});
+
+it('takes the log volume from the first count panel only', () => {
+  // protects: the KPI strip's log events are the run's volume, not a sum over every count panel
+  // fails_when: eventTotal adds up all count panels, so the same events are counted once per panel
+  // seam: none
+  // kind: unit
+  const second = { ...configured.panels[0]!, panelId: 2, title: 'Events by host', series: [{ name: 'a', mean: 1, peak: 1, total: 999 }] };
+  expect(eventTotal(configured.panels)).toBe(3350);
+  expect(eventTotal([second, ...configured.panels])).toBe(999);
+  expect(eventTotal([{ ...configured.panels[0]!, aggregation: 'avg', series: [{ name: 'x', mean: 1, peak: 1, total: null }] }])).toBeNull();
 });
 
 it('opens a panel in Graphs, Compare and Trends', async () => {

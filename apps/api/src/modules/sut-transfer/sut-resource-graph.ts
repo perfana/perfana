@@ -229,6 +229,10 @@ export const SUT_RESOURCES: SutResource[] = [
   { table: 'elasticsearch_run_patterns', filter: 'byTestRunVarchar', group: 'core' },
   { table: 'elasticsearch_run_samples', filter: 'byTestRunVarchar', group: 'core' },
   { table: 'elasticsearch_run_services', filter: 'byTestRunVarchar', group: 'core' },
+  // Splunk snapshots (migration 1852), same shape as the ES ones.
+  { table: 'splunk_run_patterns', filter: 'byTestRunVarchar', group: 'core' },
+  { table: 'splunk_run_samples', filter: 'byTestRunVarchar', group: 'core' },
+  { table: 'splunk_run_services', filter: 'byTestRunVarchar', group: 'core' },
   { table: 'ds_metric_statistics', filter: 'byTestRunVarchar', group: 'core' },
   // Derived raw -> group membership the statistics above were computed with (migration 1819).
   // Keyed on the varchar test_run_id with no FK to test_runs, so it travels with the selected

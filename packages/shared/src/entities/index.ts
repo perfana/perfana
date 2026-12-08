@@ -41,6 +41,7 @@ export * from './confluence-config.entity';
 export * from './splunk-config.entity';
 export * from './splunk-entity-mapping.entity';
 export * from './splunk-query.entity';
+export * from './splunk-run-insight.entity';
 export * from './loki-config.entity';
 export * from './loki-stream-mapping.entity';
 export * from './loki-query.entity';

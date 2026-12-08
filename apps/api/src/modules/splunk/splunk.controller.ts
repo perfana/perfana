@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
 import { SplunkService } from './splunk.service';
@@ -126,9 +126,22 @@ export class SplunkController {
   // --- test run --------------------------------------------------------------
 
   @Get('runs/:testRunId/summary')
-  @ApiOperation({ summary: 'What the test run page Splunk card shows: sources, per-panel totals and Open in Splunk links' })
-  runSummary(@Param('testRunId') testRunId: string, @UserCtx() ctx: UserContext) {
-    return this.splunk.runSummary(testRunId, ctx.userId, ctx.roles);
+  @ApiOperation({ summary: 'What the test run page Splunk card shows: sources, panel totals, error rate vs baseline, patterns, samples and applications' })
+  @ApiQuery({
+    name: 'baseline', required: false,
+    description: "What to compare with: 'control-group', or a test run id of the same workload. Absent: the control group, else the previous completed runs.",
+  })
+  runSummary(@Param('testRunId') testRunId: string, @UserCtx() ctx: UserContext, @Query('baseline') baseline?: string) {
+    if (baseline !== undefined && (baseline.length === 0 || baseline.length > 255)) throw new BadRequestException('baseline must be 1-255 characters');
+    return this.splunk.runSummary(testRunId, ctx.userId, ctx.roles, baseline);
+  }
+
+  @Get('runs/:testRunId/panel-links')
+  @ApiOperation({ summary: "Each Splunk panel's Splunk Web search narrowed to one application (the card's application tab)" })
+  @ApiQuery({ name: 'service', required: true, description: "A value of the connection's service field, or '(none)' for the events without one" })
+  runPanelLinks(@Param('testRunId') testRunId: string, @Query('service') service: string, @UserCtx() ctx: UserContext) {
+    if (typeof service !== 'string' || service.length === 0 || service.length > 255) throw new BadRequestException('service must be 1-255 characters');
+    return this.splunk.runPanelLinks(testRunId, service, ctx.userId, ctx.roles);
   }
 
   // --- queries ---------------------------------------------------------------
