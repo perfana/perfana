@@ -75,6 +75,7 @@ describe('ComparisonsRenderer', () => {
           useValue: {
             getBaselineRunComparison: jest.fn().mockResolvedValue(null),
             getDynatraceHostLabels: jest.fn().mockResolvedValue({}),
+            getRunEvents: jest.fn().mockResolvedValue([]),
             getAggregatedScalars: jest.fn(),
             getPreviousTestRun: jest.fn().mockResolvedValue(null),
             previousRunSloMiss: jest.fn().mockResolvedValue('none'),
@@ -1118,6 +1119,7 @@ describe('ComparisonsRenderer previous-run baseline', () => {
           useValue: {
             getBaselineRunComparison: jest.fn().mockResolvedValue(null),
             getDynatraceHostLabels: jest.fn().mockResolvedValue({}),
+            getRunEvents: jest.fn().mockResolvedValue([]),
             getAggregatedScalars: jest.fn(),
             getPreviousTestRun: jest
               .fn()
@@ -1310,6 +1312,7 @@ describe('ComparisonsRenderer row graphs', () => {
           useValue: {
             getBaselineRunComparison: jest.fn().mockResolvedValue({ source: 'grafana', rows }),
             getDynatraceHostLabels: jest.fn().mockResolvedValue({}),
+            getRunEvents: jest.fn().mockResolvedValue([]),
             getAggregatedScalars: jest.fn(),
             getPreviousTestRun: jest.fn().mockResolvedValue(null),
             previousRunSloMiss: jest.fn().mockResolvedValue('none'),
@@ -1485,6 +1488,7 @@ describe('ComparisonsRenderer row graphs — a renamed panel', () => {
               }],
             }),
             getDynatraceHostLabels: jest.fn().mockResolvedValue({}),
+            getRunEvents: jest.fn().mockResolvedValue([]),
             getAggregatedScalars: jest.fn(),
             getPreviousTestRun: jest.fn().mockResolvedValue(null),
             previousRunSloMiss: jest.fn().mockResolvedValue('none'),
@@ -1604,6 +1608,7 @@ describe('ComparisonsRenderer row graphs — the cap', () => {
           useValue: {
             getBaselineRunComparison: jest.fn().mockResolvedValue({ source: 'grafana', rows }),
             getDynatraceHostLabels: jest.fn().mockResolvedValue({}),
+            getRunEvents: jest.fn().mockResolvedValue([]),
             getAggregatedScalars: jest.fn(),
             getPreviousTestRun: jest.fn().mockResolvedValue(null),
             previousRunSloMiss: jest.fn().mockResolvedValue('none'),

@@ -80,6 +80,8 @@ export default function GraphsChart({
   const [cascadeOpen, setCascadeOpen] = useState(false);
   // Draw the analysis time range only, the way the report's Custom graphs section does.
   const [rangeOnly, setRangeOnly] = useState(false);
+  const [showEvents, setShowEvents] = useState(true);
+  const hasEvents = (events?.length ?? 0) > 0;
   const hasWindow = Boolean(testRun?.analysis_start_offset || testRun?.analysis_end_offset);
   const [cursorIndex, setCursorIndex] = useState<number | null>(null);
   // Built once, not per render. The card keeps this panel MOUNTED while the picker is
@@ -202,7 +204,7 @@ export default function GraphsChart({
       zeroBase: !(zoomed || clip !== null),
     });
 
-    if (events && events.length > 0) {
+    if (showEvents && events && events.length > 0) {
       layout = mergeEventShapesIntoIndexedLayout(layout, events, sortedTimestamps, theme);
     }
 
@@ -224,7 +226,7 @@ export default function GraphsChart({
       visibleRange: clip ? ([clip.lo, clip.hi] as const) : ([0, sortedTimestamps.length - 1] as const),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, seriesConfig, seriesData, testRun, mode, axisMode, chartName, events, rangeOnly, hasWindow, zoomed]);
+  }, [visible, seriesConfig, seriesData, testRun, mode, axisMode, chartName, events, showEvents, rangeOnly, hasWindow, zoomed]);
 
   /**
    * One row per configured series — hidden ones included, or a hidden series could never
@@ -392,6 +394,17 @@ export default function GraphsChart({
       actions={
         <>
           {actions}
+          {hasEvents && plot && (
+            <PillButton
+              theme={theme}
+              active={showEvents}
+              onClick={() => setShowEvents((on) => !on)}
+              title="Show or hide this run's events on the chart"
+              standalone
+            >
+              events
+            </PillButton>
+          )}
           {onStartMarker && plot && (
             <PillButton
               theme={theme}
