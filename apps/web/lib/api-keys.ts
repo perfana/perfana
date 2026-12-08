@@ -8,20 +8,6 @@ export interface ApiKey {
   last_used?: string;
 }
 
-/**
- * The list and single-key reads return the API's camelCase entity
- * (`validUntil`, `createdAt`, `lastUsed`); the create response and this
- * client use snake_case. Map once here so every consumer reads one shape.
- */
-export function toApiKey(raw: Partial<ApiKey> & { validUntil?: string; createdAt?: string; lastUsed?: string }): ApiKey {
-  return {
-    ...raw,
-    valid_until: raw.valid_until ?? raw.validUntil,
-    created_at: raw.created_at ?? raw.createdAt,
-    last_used: raw.last_used ?? raw.lastUsed,
-  } as ApiKey;
-}
-
 export interface CreateApiKeyRequest {
   description: string;
   ttl: string;
@@ -56,8 +42,7 @@ export async function fetchApiKeys(organizationId?: string): Promise<ApiKey[]> {
     throw new Error('Failed to fetch API keys');
   }
 
-  const keys: Parameters<typeof toApiKey>[0][] = await response.json();
-  return keys.map(toApiKey);
+  return response.json();
 }
 
 export async function createApiKey(data: CreateApiKeyRequest): Promise<CreateApiKeyResponse> {
@@ -77,8 +62,7 @@ export async function createApiKey(data: CreateApiKeyRequest): Promise<CreateApi
     );
   }
 
-  const body: { apiKey: Parameters<typeof toApiKey>[0]; token: string } = await response.json();
-  return { ...body, apiKey: toApiKey(body.apiKey) };
+  return response.json();
 }
 
 export async function deleteApiKey(id: string): Promise<void> {

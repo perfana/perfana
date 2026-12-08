@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
-import { ApiKeysController } from './api-keys.controller';
+import { ApiKeysController, toApiKeyResponse } from './api-keys.controller';
 import { ApiKeysService } from './api-keys.service';
 import { ApiKey } from '../../entities';
 import { ResourceNotFoundException, ValidationException } from '../../common/exceptions/business.exception';
@@ -117,10 +117,38 @@ describe('ApiKeysController', () => {
       const result = await controller.findAll(mockUserContext);
 
       // Assert
-      expect(result).toEqual(mockApiKeys);
+      expect(result).toEqual([
+        {
+          id: '1',
+          description: 'Test Key 1',
+          roles: ['perfana-user'],
+          valid_until: mockApiKeys[0].validUntil,
+          created_at: mockApiKeys[0].createdAt,
+          last_used: undefined,
+        },
+        {
+          id: '2',
+          description: 'Test Key 2',
+          roles: ['perfana-admin'],
+          valid_until: mockApiKeys[1].validUntil,
+          created_at: mockApiKeys[1].createdAt,
+          last_used: mockApiKeys[1].lastUsed,
+        },
+      ]);
       expect(service.findAll).toHaveBeenCalledWith(mockUserContext.userId, mockUserContext.roles, undefined);
       expect(service.findAll).toHaveBeenCalledTimes(1);
       expect(result).toHaveLength(2);
+    });
+
+    it('never returns the bcrypt hash of a key', async () => {
+      service.findAll.mockResolvedValue([
+        { id: '1', description: 'k', roles: [], apiKey: '$2b$10$secret-hash' } as unknown as ApiKey,
+      ]);
+
+      const [result] = await controller.findAll(mockUserContext);
+
+      expect(result).not.toHaveProperty('apiKey');
+      expect(JSON.stringify(result)).not.toContain('secret-hash');
     });
 
     it('should return empty array when no API keys exist', async () => {
@@ -147,7 +175,10 @@ describe('ApiKeysController', () => {
       const result = await controller.findOne(mockApiKey.id!, mockUserContext);
 
       // Assert
-      expect(result).toEqual(mockApiKey);
+      expect(result.id).toBe(mockApiKey.id);
+      expect(result).toHaveProperty('valid_until');
+      expect(result).not.toHaveProperty('validUntil');
+      expect(result).not.toHaveProperty('apiKey');
       expect(service.findOne).toHaveBeenCalledWith(mockApiKey.id, mockUserContext.userId, mockUserContext.roles);
       expect(service.findOne).toHaveBeenCalledTimes(1);
     });
@@ -182,8 +213,8 @@ describe('ApiKeysController', () => {
       const result = await controller.findOne(mockApiKey.id!, mockUserContext);
 
       // Assert
-      expect(result.lastUsed).toBeDefined();
-      expect(result.lastUsed).toBeInstanceOf(Date);
+      expect(result.last_used).toBeDefined();
+      expect(result.last_used).toBeInstanceOf(Date);
     });
   });
 
@@ -1031,8 +1062,9 @@ describe('ApiKeysController', () => {
 
       // Assert
       expect(results).toHaveLength(3);
+      const expected = [toApiKeyResponse(mockApiKey as ApiKey)];
       results.forEach((result) => {
-        expect(result).toEqual(mockApiKeys);
+        expect(result).toEqual(expected);
       });
       expect(service.findAll).toHaveBeenCalledTimes(3);
     });

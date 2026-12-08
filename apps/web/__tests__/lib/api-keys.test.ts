@@ -70,28 +70,6 @@ describe('API Keys Client', () => {
       expect(result).toEqual(mockApiKeys);
     });
 
-    it('maps the API camelCase entity fields to the snake_case client shape', async () => {
-      // The list endpoint returns the entity as-is: validUntil / createdAt / lastUsed.
-      mockAuthenticatedFetch.mockResolvedValue({
-        ok: true,
-        json: async () => [
-          {
-            id: 'key-1',
-            description: 'CI key',
-            validUntil: '2026-06-01T00:00:00Z',
-            createdAt: '2025-06-01T00:00:00Z',
-            lastUsed: '2025-07-01T00:00:00Z',
-          },
-        ],
-      } as Response);
-
-      const [key] = await fetchApiKeys();
-
-      expect(key.valid_until).toBe('2026-06-01T00:00:00Z');
-      expect(key.created_at).toBe('2025-06-01T00:00:00Z');
-      expect(key.last_used).toBe('2025-07-01T00:00:00Z');
-    });
-
     it('should throw error when fetch fails', async () => {
       // Arrange
       mockAuthenticatedFetch.mockResolvedValue({
