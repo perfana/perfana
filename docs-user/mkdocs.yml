@@ -37,6 +37,11 @@ theme:
 extra_css:
   - stylesheets/extra.css
 
+# Adds a content hash to the extra_css address, so a changed stylesheet is
+# fetched fresh instead of served from the browser's or the CDN's cache.
+hooks:
+  - hooks/cache_bust.py
+
 markdown_extensions:
   - admonition
   - pymdownx.details
