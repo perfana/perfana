@@ -7,7 +7,9 @@ import Plot from '@/components/ResponsivePlot';
 import { GraphData, Panel, RelatedTestRun } from '../types/compare.types';
 import { TestRun } from '@/types/test-runs';
 import { PlotlyGraphDiv, focusTraces } from '@/lib/plotly';
-import { AnalystChartCard, ChartActions, SeriesTable, UnitPicker, useSeriesFocus, type SeriesRow } from '@/components/charts';
+import type { PerfanaEvent } from '@/lib/events';
+import { mergeEventShapesIntoIndexedLayout } from '../../shared/event-lines';
+import { AnalystChartCard, PillButton, ChartActions, SeriesTable, UnitPicker, useSeriesFocus, type SeriesRow } from '@/components/charts';
 import {
   MONO,
   SIZE,
@@ -38,6 +40,11 @@ interface ComparisonPlotProps {
    * the group has no value for this series; the plot then shows the current run alone.
    */
   controlGroup?: { mean: number | null; runCount: number };
+  /** The current run's events, placed on its own samples (the baseline ran at another time). */
+  events?: PerfanaEvent[];
+  /** Owned by the table, so the choice holds across rows and survives a row collapse. */
+  showEvents?: boolean;
+  onToggleEvents?: () => void;
 }
 
 type Sample = { time: string; value: number; ramp_up?: boolean };
@@ -105,7 +112,11 @@ export default function ComparisonPlot({
   testRun,
   showToast,
   controlGroup,
+  events,
+  showEvents = true,
+  onToggleEvents,
 }: ComparisonPlotProps) {
+  const hasEvents = (events?.length ?? 0) > 0;
   const againstControlGroup = controlGroup !== undefined;
   const controlGroupMean = controlGroup?.mean ?? null;
   const controlGroupRuns = controlGroup?.runCount ?? 0;
@@ -179,13 +190,27 @@ export default function ComparisonPlot({
       line(current, `Current (${graphData.currentTestRunId})`, false),
     ];
 
-    const layout = buildTimeSeriesLayout({
+    const baseLayout = buildTimeSeriesLayout({
       theme,
       groups,
       x: { range: [0, Math.max(current.length, baseline.length, 2) - 1] },
       overlay: analysisWindowShapes(startIndex, endIndex, current.length, theme),
       height: SIZE.compareHeight,
     });
+    // Events belong to the current run, so they are placed on its samples' timestamps.
+    // Only events inside the current run's samples: the merge clamps an out-of-range event to
+    // the first or last sample, which would draw it at the chart edge as if it happened there.
+    const firstMs = current.length ? new Date(current[0].time).getTime() : NaN;
+    const lastMs = current.length ? new Date(current[current.length - 1].time).getTime() : NaN;
+    const inRun = showEvents
+      ? (events ?? []).filter((e) => {
+          const t = new Date(e.timestamp).getTime();
+          return t >= firstMs && t <= lastMs;
+        })
+      : [];
+    const layout = inRun.length
+      ? mergeEventShapesIntoIndexedLayout(baseLayout, inRun, current.map((d) => d.time), theme)
+      : baseLayout;
 
     const windowed = (samples: Sample[]) =>
       samples
@@ -227,7 +252,7 @@ export default function ComparisonPlot({
     const config = { displayModeBar: false, responsive: true };
 
     return { traces, layout, config, rows, display };
-  }, [graphData, unit, testRun, theme, cursorIndex, againstControlGroup, controlGroupMean, controlGroupRuns]);
+  }, [graphData, unit, testRun, theme, cursorIndex, againstControlGroup, controlGroupMean, controlGroupRuns, showEvents, events]);
 
   const { focusId, focusIndex, chartFocusId, onHoverRow } = useSeriesFocus(graphEl, COMPARE_TRACE_IDS);
   const traces = useMemo(() => (plot ? focusTraces(plot.traces, focusIndex) : []), [plot, focusIndex]);
@@ -266,7 +291,22 @@ export default function ComparisonPlot({
         cursor={cursorIndex !== null ? `sample ${cursorIndex}` : ''}
         cursorSeries={chartFocusId ? plot.rows.find((r) => r.id === chartFocusId) : undefined}
         footerNote={againstControlGroup ? 'Applies to control group and current' : 'Applies to baseline and current'}
-        actions={<ChartActions graph={graphEl} mode={mode} chartName={metricName} notify={showToast} />}
+        actions={
+          <>
+            {hasEvents && onToggleEvents && (
+              <PillButton
+                theme={theme}
+                active={showEvents}
+                onClick={onToggleEvents}
+                title="Show or hide this run's events on the chart"
+                standalone
+              >
+                events
+              </PillButton>
+            )}
+            <ChartActions graph={graphEl} mode={mode} chartName={metricName} notify={showToast} />
+          </>
+        }
         headerExtra={
           <Box
             component="button"

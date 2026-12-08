@@ -791,4 +791,44 @@ describe('ChartSvgService', () => {
       expect(callouts(render([series()]))).toBe(0);
     });
   });
+
+  // Value: protects=event lines are drawn only inside the plotted range, with an escaped full
+  // title as the tooltip; fails_when=the range filter on style.events is dropped or the label is
+  // interpolated raw; seam=none; no_claim=label collision between nearby events.
+  describe('event lines', () => {
+    const start = 1_700_000_000_000;
+    const lines = (html: string) => html.match(/<g class="chart-event">/g)?.length ?? 0;
+
+    it('draws only events inside the plotted range, escaping the title', () => {
+      const html = render([series()], {
+        style: {
+          events: [
+            { time: start + 60_000, label: 'Deploy <v2>' },
+            { time: start - 60_000, label: 'before' },
+            { time: Number.NaN, label: 'broken' },
+          ],
+        },
+      });
+      expect(lines(html)).toBe(1);
+      expect(html).toContain('<title>Deploy &lt;v2&gt;</title>');
+      expect(html).not.toContain('Deploy <v2>');
+    });
+
+    it('steps clashing labels down a row and drops the text past the last row', () => {
+      const html = render([series()], {
+        style: {
+          events: [0, 1, 2, 3].map((i) => ({ time: start + 60_000 + i, label: `Event ${i}` })),
+        },
+      });
+      expect(lines(html)).toBe(4);
+      const ys = [...html.matchAll(/<g class="chart-event">.*?<text x="[^"]+" y="([^"]+)"/g)].map((m) => m[1]);
+      expect(new Set(ys).size).toBe(3);
+      expect(html).toContain('<title>Event 3</title>');
+      expect(html).not.toContain('>Event 3</text>');
+    });
+
+    it('draws none when no events are passed', () => {
+      expect(lines(render([series()]))).toBe(0);
+    });
+  });
 });

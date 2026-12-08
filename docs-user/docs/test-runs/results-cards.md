@@ -76,7 +76,7 @@ An event is a moment worth knowing about during a run: a deployment, a failover,
 
 Events reach a run in three ways:
 
-- **Manual**: **Add Event** on the expanded card, with a **Title**, **Description**, **Timestamp** (in your own time zone; it defaults to now) and **Tags**. The event is recorded for the run's workload.
+- **Manual**: **Add Event** on the expanded card, with a **Title**, **Description**, **Timestamp** (in your own time zone; it defaults to now) and **Tags**. The event is recorded for the run's workload. Once the run has started, the dialog also shows the run's throughput, average response time and errors per second, as in the analysis time range dialog, with a slider below them: drag it to set the timestamp to a moment of the run, to the second. An amber line on the graph marks the chosen moment, and the caption says how far into the run it is. A timestamp typed outside the run reads **Outside the test run**. While the run is going, the slider ends at the moment the dialog was opened.
 - **From the API**: `POST /api/events` with `title`, `systemUnderTest`, `testEnvironment`, and optionally `workload`, `timestamp` (default: now), `description` and `tags`. Use it from a deployment pipeline or a chaos tool. Leave `workload` out for an event that concerns every workload, such as a deployment of the whole environment.
 - **Alerts**: firing alerts that Alertmanager or Grafana sends to `POST /api/webhooks/alerts/alertmanager` with an API key. The alert needs the labels `system_under_test` and `test_environment`. It is recorded once for each workload of that system and environment that has a run going, so each running run shows it once. These show as **Alertmanager** or **Grafana**. Grafana unified alerting sends in the Alertmanager format, so its alerts show as **Alertmanager**; when the alert carries a panel or dashboard link, **View in Grafana** opens it. A plain Prometheus Alertmanager alert has no Grafana link. See [Set up alert filters](../configuration/alert-filters.md) to leave out or act on certain alerts.
 
@@ -86,7 +86,7 @@ Perfana also adds each event as an annotation on the system's Grafana dashboards
 
 Only the event's creator, an admin of its team or organization, or a Perfana administrator can change or delete an event. Alerts are recorded by Perfana itself, so only an admin can delete them.
 
-Events are drawn as vertical lines on the **Graphs** card and on the transaction graph of **Performance Analysis**: orange dotted for manual events, red for alerts.
+Events are drawn as vertical lines on the **Graphs** card, on the graph of a **Compare** row and on the transaction graph of **Performance Analysis**: orange dotted for manual events, red for alerts. On the Graphs and Compare cards, the **events** button above the chart shows or hides them; on Compare it applies to every row's graph. In a report, the Graphs and Comparisons sections draw them too; see [Manage reporting templates](../configuration/reporting-templates.md#events-in-report-graphs).
 
 ## Deep Links
 

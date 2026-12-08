@@ -65,6 +65,9 @@ const ANALYSIS_ONLY_MARGIN = 0.025;
  */
 const ANALYSIS_BOUNDARY_COLOR = '#f59e0b';
 
+/** Event lines: the app's manual-event orange, darker than the amber analysis boundary. */
+const EVENT_COLOR = '#ea580c';
+
 /**
  * The cursor readout's geometry. Every number here is tuned against `CHART_SIZE.tickFont`
  * (10px mono), which is the font the readout is drawn in — change that token and these
@@ -133,6 +136,12 @@ export interface ChartStyle {
    * text in the badge (the marker number). One outside the plotted x range is not drawn.
    */
   callouts?: ReadonlyArray<{ time: number; label: string }>;
+  /**
+   * Event lines (deploys, alerts, manual events): a dotted rule across the plot with the
+   * event's title at the top and the whole title as an SVG tooltip. `time` is epoch ms on the
+   * chart's own x scale. One outside the plotted x range is not drawn.
+   */
+  events?: ReadonlyArray<{ time: number; label: string }>;
 }
 
 @Injectable()
@@ -673,6 +682,32 @@ export class ChartSvgService {
       })
       .join('');
 
+    // Event lines: dotted, under the callouts and hover bands. The label is cut to keep two
+    // nearby events from running into each other; the full title is in the <title>.
+    // Labels that would run into each other step down a row; past the last row the line keeps
+    // its hover title and loses the text. Width is estimated from the mono face.
+    const EVENT_LABEL_ROWS = 3;
+    const rowEnds: number[] = [];
+    const eventLines = (style.events ?? [])
+      .filter((e) => Number.isFinite(e.time) && e.time >= tMin && e.time <= tMax)
+      .sort((a, b) => a.time - b.time)
+      .map((e) => {
+        const x = px(scaleX(e.time));
+        const label = e.label.length > 24 ? `${e.label.slice(0, 23)}\u2026` : e.label;
+        const labelEnd = x + 3 + label.length * CHART_SIZE.tickFont * 0.6 + 4;
+        let row = 0;
+        while (row < EVENT_LABEL_ROWS && (rowEnds[row] ?? -Infinity) > x) row++;
+        const text = row < EVENT_LABEL_ROWS
+          ? `<text x="${x + 3}" y="${padding.top + 10 + row * (CHART_SIZE.tickFont + 3)}" font-family="${CHART_MONO}" font-size="${CHART_SIZE.tickFont}" fill="${EVENT_COLOR}" paint-order="stroke" stroke="${CHART_INK.plotBg}" stroke-width="3">${esc(label)}</text>`
+          : '';
+        if (row < EVENT_LABEL_ROWS) rowEnds[row] = labelEnd;
+        return `<g class="chart-event"><title>${esc(e.label)}</title>`
+          + `<line x1="${x}" y1="${padding.top}" x2="${x}" y2="${padding.top + chartHeight}" stroke="${EVENT_COLOR}" stroke-width="1.25" stroke-dasharray="2,3"/>`
+          + text
+          + `</g>`;
+      })
+      .join('');
+
     return `
       <div class="chart-hover" style="margin: 24px 0;">
         ${groupHeader(chartTitle)}
@@ -712,6 +747,9 @@ export class ChartSvgService {
 
             <!-- X-axis labels -->
             ${xLabels.join('')}
+
+            <!-- Events -->
+            ${eventLines}
 
             <!-- Comment marker callouts -->
             ${callouts}

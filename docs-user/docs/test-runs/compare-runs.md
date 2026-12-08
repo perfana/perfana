@@ -66,6 +66,7 @@ Series with no control-group figures show the current value only. These are:
 - The baseline is dashed.
 - Against the control group, the baseline is a flat line, *Control group mean (N runs)*, because a pooled group has no timeline.
 - The shaded area is the current run's analysis window.
+- The current run's [events](results-cards.md#events) are drawn as vertical lines. **events** above the graph hides or shows them on every row's graph. Events outside the current run's samples are not drawn.
 
 **Copy chart to clipboard** and **Download chart as PNG** export the graph.
 
