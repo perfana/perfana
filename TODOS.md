@@ -517,6 +517,33 @@ back to zero counts.
   strip; the decorator spec lacks the "existing fields unchanged" row and the delete spec a
   global-admin row.
 
+## Elasticsearch integration
+
+Spec: `docs/reference/Features/Elasticsearch Log Metrics (spec).md`. Smoke-tested against the perfana-demo stack (Grafana + Elasticsearch); no full test run has been collected end to end yet.
+
+### Collect a real test run end to end (P1)
+
+Run a load test on the demo stack with afterburner-be and afterburner-fe logging to Elasticsearch and check that the run card, the four starter panels, ADAPT and the report section all fill. Only the API, the query validator and the collector's unit paths have run so far.
+
+### Query validator follow-ups from the v0.2.97.142 review (P3)
+
+- A query that ends in a trailing backslash passes `validateEsQuery` and fails at runtime with a Lucene parse error. Refuse it in the validator.
+- Mapping labels are not checked against the `ES_QUERY_HEAD` tag class (`[^\]\s"'\`{}$\\|]+`). A label with a space or bracket can be saved and then never matches a `$entities[tag]`. Add a DTO `@Matches` and the same rule in the web form.
+- Inside a `/regex/` every backslash escape other than `\/` is refused, so `\.` has to be written `[.]`. Either document it in the user guide or allow the escapes Lucene's `RegExp` reads safely, with a test for each.
+- The Elasticsearch config create/update DTOs do not type-check `datasource_uid` beyond being a string.
+- A persistent partial failure in `elasticsearch-insights` keeps the last stored snapshot forever. It should age out or say it is stale.
+
+### User-guide gaps for Elasticsearch (P3)
+
+- No **What's new** entry for Elasticsearch log metrics in `docs-user/docs/whats-new.md`.
+- `docs-user/docs/configuration/reporting-templates.md` has a Loki Logs section and no Elasticsearch Logs one.
+- `docs-user/docs/troubleshooting.md` has no Elasticsearch entry under Integrations next to the Loki level-label entry.
+
+### Loki parity gaps found while porting (P3)
+
+- `loki-insights` skips a run whose Loki connection is missing without counting it as an error. Elasticsearch counts it. Make Loki do the same.
+- The Loki validator parses the stream-selector head with three slightly different expressions. It is safe today, because the remainder must start with `|` or `!`, but should share one regex the way `ES_QUERY_HEAD` does.
+
 ## Loki integration
 
 Spec: `docs/reference/Features/Loki Log Metrics (spec).md`. Built against mocked Grafana responses only.
