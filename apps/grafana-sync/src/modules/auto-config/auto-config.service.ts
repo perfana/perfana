@@ -64,6 +64,12 @@ export class AutoConfigService {
       const { testRuns, profiles, dashboards, benchmarks, groupingRules } = context;
       for (const testRun of testRuns) {
         await this.processTestRun(testRun, profiles, dashboards, benchmarks, groupingRules);
+        // A manual run is held from stale detection (and so from analysis) until this pass has seen
+        // it. Cleared only after processTestRun returns: a run that threw keeps the hold, and the API's
+        // fallback completes it without this pass rather than analysing it half-configured.
+        if (testRun.autoConfigPending) {
+          await this.testRunFinderService.markAutoConfigApplied(testRun.id);
+        }
       }
     } finally {
       this.logger.log('AutoConfig processing end');

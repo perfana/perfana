@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { withRequestQuery } from '../../common/db/request-em';
@@ -16,6 +16,8 @@ import { TestRunsApdexService } from './services/test-runs-apdex.service';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { withOrgFilter } from '../../common/utils/with-org-filter';
 import { UpdateRunningTestDto } from './dto/update-running-test.dto';
+import { ManualTestRunDto, MAX_PLANNED_DURATION_SECONDS } from './dto/manual-test-run.dto';
+import { Capability } from '../../constants/capabilities.constants';
 import { AddTestRunConfigDto, AddTestRunConfigsDto, AddTestRunConfigJsonDto } from './dto/test-run-config.dto';
 import { InitTestDto, InitTestResponse } from './dto/init-test.dto';
 import { CreateExpectedConfigChangeDto, ExpectedConfigChangeDto } from './dto/expected-config-change.dto';
@@ -395,6 +397,95 @@ export class TestRunsService {
 
   async initTest(initDto: InitTestDto, userId: string, roles: string[], organizationId: string): Promise<InitTestResponse> {
     return this.mutationService.initTest(initDto, userId, roles, organizationId);
+  }
+
+  /**
+   * A test run started without perfana-cli (`POST /test-runs/manual`). Reserves the id the way
+   * `/init` does and creates the run through `updateRunningTest`, so the system, environment and
+   * workload are found or created exactly as on the CLI path, config association included.
+   *
+   * Without a window the run starts and ends now. With `startTime` and `endTime` it is recorded as
+   * that window, for a test that already ran. Either way the run is created now, and grafana-sync's
+   * auto-config pass selects runs by `endTime` in the last five minutes or by `createdAt` in that
+   * window, so the next tick (every two minutes) configures it. Nothing calls grafana-sync
+   * directly; the database is the only channel between the two services.
+   */
+  async createManualTestRun(dto: ManualTestRunDto, userId: string, roles: string[], callerOrganizationId?: string): Promise<TestRun> {
+    let organizationId: string | undefined;
+    if (userId.startsWith('api-key:')) {
+      // An API key is bound to one organization and may name no other.
+      if (dto.organizationId && dto.organizationId !== callerOrganizationId) {
+        throw new ForbiddenException('This API key cannot create test runs in another organization');
+      }
+      organizationId = callerOrganizationId;
+    } else {
+      organizationId = dto.organizationId ?? callerOrganizationId ?? (await this.authzService.getAccessibleOrganizations(userId))[0];
+      if (organizationId) {
+        // Membership and role in one check: a non-member gets no capabilities at all.
+        const caps = await this.authzService.getCapabilities(userId, roles, organizationId);
+        if (!caps.includes(Capability.TestRunUpdate)) {
+          throw new ForbiddenException('You need test-run:update in this organization to create a test run');
+        }
+      }
+    }
+    if (!organizationId) {
+      throw new BadRequestException('User must belong to an organization to create test runs');
+    }
+
+    // Checked before anything is written, so a refused window reserves no id.
+    const now = new Date();
+    let start = now;
+    let end = now;
+    let plannedDuration = dto.plannedDuration;
+    if (dto.startTime !== undefined || dto.endTime !== undefined) {
+      if (dto.startTime === undefined || dto.endTime === undefined) {
+        throw new BadRequestException('Give both startTime and endTime, or neither');
+      }
+      start = new Date(dto.startTime);
+      end = new Date(dto.endTime);
+      // A clock a little ahead of the API is not a reason to refuse, as in UpdateTestRunTimesHandler.
+      if (end.getTime() > now.getTime() + 60 * 1000) {
+        throw new BadRequestException('endTime cannot be in the future');
+      }
+      if (end.getTime() <= start.getTime()) {
+        throw new BadRequestException('endTime must be after startTime');
+      }
+      plannedDuration = Math.round((end.getTime() - start.getTime()) / 1000);
+      if (plannedDuration > MAX_PLANNED_DURATION_SECONDS) {
+        throw new BadRequestException('The test window cannot be longer than one week');
+      }
+    }
+    if (plannedDuration === undefined) {
+      throw new BadRequestException('plannedDuration is required unless startTime and endTime are given');
+    }
+
+    const { testRunId } = await this.initTest(
+      { systemUnderTest: dto.systemUnderTest, testEnvironment: dto.testEnvironment, workload: dto.workload },
+      userId,
+      roles,
+      organizationId,
+    );
+    const run = await this.updateRunningTest(
+      {
+        systemUnderTest: dto.systemUnderTest,
+        testEnvironment: dto.testEnvironment,
+        workload: dto.workload,
+        testRunId,
+        version: dto.version,
+        duration: plannedDuration,
+        start: start.toISOString(),
+        end: end.toISOString(),
+        completed: false,
+        tags: dto.tags,
+      },
+      userId,
+      roles,
+      organizationId,
+    );
+    // Held from stale detection until grafana-sync's auto-config pass has seen the run, so analysis
+    // cannot start before the dashboards and SLOs for its tags exist. See TestRunsStaleDetectionService.
+    await withRequestQuery(this.dataSource).query('UPDATE test_runs SET auto_config_pending = true WHERE id = $1', [run.id]);
+    return run;
   }
 
   /** 404 for a run the caller cannot see, 403 without `test-run:delete`; see the mutation service. */

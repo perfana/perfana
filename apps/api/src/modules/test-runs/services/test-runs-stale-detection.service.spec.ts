@@ -100,4 +100,25 @@ describe('TestRunsStaleDetectionService', () => {
     await expect(service.detectAndMarkStaleTestRuns()).resolves.toEqual([]);
     expect(bullmq.analyzeTest).not.toHaveBeenCalled();
   });
+
+  describe('a manual run awaiting auto-config', () => {
+    beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-09T10:00:00.000Z'));
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('is closed on the normal quiet period only once auto-config has applied', async () => {
+      await service.detectAndMarkStaleTestRuns();
+
+      const where = (repo.find.mock.calls[0][0] as { where: Array<Record<string, unknown>> }).where;
+      expect(where).toHaveLength(2);
+      const [settled, held] = where as Array<{ autoConfigPending: boolean; updatedAt: { value: Date } }>;
+      expect(settled.autoConfigPending).toBe(false);
+      expect(settled.updatedAt.value.toISOString()).toBe('2026-12-09T09:58:00.000Z');
+      expect(held.autoConfigPending).toBe(true);
+      expect(held.updatedAt.value.toISOString()).toBe('2026-12-09T09:50:00.000Z');
+    });
+  });
 });
