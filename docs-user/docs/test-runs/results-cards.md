@@ -54,7 +54,7 @@ Perfana also records some items itself: the Dynatrace card stores a host's prope
 
 Each view shows its count, and those counts follow the key and tag filters. **Include ignored changes** adds the ignored changes (keys you marked as ignored, see below) to the view that shows their kind of change. The line above the table says how many items are shown and whether ignored changes are included. **Reset view** returns to **Needs attention** with ignored changes hidden. The table shows each key's value in both runs. Items are matched on key and tags.
 
-When an item has the tag `github`, its key is a repository URL and its values are commits or tags, **View diff on GitHub** opens the comparison on GitHub. When an item has the tag `bitbucket`, **View diff on Bitbucket** opens the same comparison on a Bitbucket Data Center server. Its key is the repository page URL, for example `https://bitbucket.example.com/projects/PROJ/repos/repo`, and the values are commit SHAs. Bitbucket Cloud (bitbucket.org) is not supported yet.
+When an item has the tag `github`, its key is a repository URL and its values are commits or tags, **View diff on GitHub** opens the comparison on GitHub. When an item has the tag `bitbucket`, **View diff on Bitbucket** opens the same comparison on a Bitbucket Data Center server. Its key is the repository page URL, for example `https://bitbucket.example.com/projects/PROJ/repos/repo`, and the values are commit SHAs. The key must start with `https://` or `http://`, otherwise no link is shown. Bitbucket Cloud (bitbucket.org) is not supported yet.
 
 ### Ignore a key that changes on purpose
 
