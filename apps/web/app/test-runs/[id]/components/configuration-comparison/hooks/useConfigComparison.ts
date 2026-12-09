@@ -9,6 +9,8 @@ import {
   ExpectedConfigChange,
   ConfigComparison,
   UseConfigComparisonProps,
+  StatusView,
+  DEFAULT_STATUS_VIEW,
 } from '../types';
 import {
   normalizeConfigs,
@@ -50,7 +52,8 @@ export function useConfigComparison({
   const selectedConfigsInFlight = useRef(new Set<string>());
 
   // Status filters and expected changes state
-  const [statusFilters, setStatusFilters] = useState<string[]>(['changed', 'new']);
+  const [statusView, setStatusView] = useState<StatusView>(DEFAULT_STATUS_VIEW);
+  const [includeIgnored, setIncludeIgnored] = useState(false);
   const [expectedConfigChanges, setExpectedConfigChanges] = useState<ExpectedConfigChange[]>([]);
   const [expectedChangesLoading, setExpectedChangesLoading] = useState(false);
   const [expectedChangesLoaded, setExpectedChangesLoaded] = useState(false);
@@ -307,9 +310,9 @@ export function useConfigComparison({
 
         showToast(`"${configKey}" is no longer ignored and will reappear`);
 
-        // Ensure the item will be visible after unflagging
-        if (!statusFilters.includes('changed')) {
-          setStatusFilters(prev => [...prev, 'changed']);
+        // Ensure the item will be visible after unflagging: "Unchanged" is the one view that cannot show a change.
+        if (statusView === 'same') {
+          setStatusView('attention');
         }
       } else {
         // Add to expected changes
@@ -335,13 +338,11 @@ export function useConfigComparison({
 
         showToast(`"${configKey}" is now ignored and hidden from this view`);
 
-        // Temporarily show expected changes to provide visual feedback
-        setStatusFilters(prev => [...prev, 'expected']);
-
-        // After a short delay, remove 'expected' from filters to hide it again
-        setTimeout(() => {
-          setStatusFilters(prev => prev.filter(status => status !== 'expected'));
-        }, 2000);
+        // Briefly reveal ignored changes so the row visibly drops out; a reader who had the toggle on keeps it.
+        if (!includeIgnored) {
+          setIncludeIgnored(true);
+          setTimeout(() => setIncludeIgnored(false), 2000);
+        }
       }
 
       // Reload expected changes
@@ -350,7 +351,7 @@ export function useConfigComparison({
       console.error('Failed to toggle expected config change:', err);
       showToast('Failed to update ignore status');
     }
-  }, [getScope, statusFilters, showToast, loadExpectedConfigChanges]);
+  }, [getScope, statusView, includeIgnored, showToast, loadExpectedConfigChanges]);
 
   // Handle related test run selection change
   const handleRelatedTestRunChange = useCallback((selectedTestRunId: string) => {
@@ -427,7 +428,8 @@ export function useConfigComparison({
   // Apply filters
   const filteredComparisons = filterComparisons(
     configComparisons,
-    statusFilters,
+    statusView,
+    includeIgnored,
     selectedTags,
     keyFilter
   );
@@ -455,9 +457,11 @@ export function useConfigComparison({
     relatedTestRunsLoaded,
     handleRelatedTestRunChange,
 
-    // Status filters and expected changes
-    statusFilters,
-    setStatusFilters,
+    // Status view, ignored toggle and expected changes
+    statusView,
+    setStatusView,
+    includeIgnored,
+    setIncludeIgnored,
     expectedConfigChanges,
     expectedChangesLoading,
     toggleExpectedConfigChange,

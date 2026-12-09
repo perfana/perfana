@@ -8,9 +8,20 @@ import {
   Autocomplete,
   TextField,
   IconButton,
+  Button,
+  Switch,
+  FormControlLabel,
+  ToggleButton,
+  ToggleButtonGroup,
 } from '@mui/material';
-import { ConfigComparison, RelatedTestRun, STATUS_FILTER_OPTIONS } from '../types';
-import { getTestRunDisplayText, getTestRunSecondaryInfo } from '../utils/comparison-formatters';
+import {
+  ConfigComparison,
+  DEFAULT_STATUS_VIEW,
+  RelatedTestRun,
+  STATUS_VIEW_OPTIONS,
+  StatusView,
+} from '../types';
+import { getTestRunDisplayText, getTestRunSecondaryInfo, filterComparisons, isIgnoredComparison } from '../utils/comparison-formatters';
 
 interface ConfigFilterControlsProps {
   relatedTestRuns: RelatedTestRun[];
@@ -22,8 +33,10 @@ interface ConfigFilterControlsProps {
   onTagsChange: (tags: string[]) => void;
   keyFilter: string;
   onKeyFilterChange: (value: string) => void;
-  statusFilters: string[];
-  onStatusFiltersChange: (filters: string[]) => void;
+  statusView: StatusView;
+  onStatusViewChange: (view: StatusView) => void;
+  includeIgnored: boolean;
+  onIncludeIgnoredChange: (include: boolean) => void;
   configComparisons: ConfigComparison[];
   filteredComparisons: ConfigComparison[];
   configLoading: boolean;
@@ -39,12 +52,22 @@ export function ConfigFilterControls({
   onTagsChange,
   keyFilter,
   onKeyFilterChange,
-  statusFilters,
-  onStatusFiltersChange,
+  statusView,
+  onStatusViewChange,
+  includeIgnored,
+  onIncludeIgnoredChange,
   configComparisons,
   filteredComparisons,
   configLoading,
 }: ConfigFilterControlsProps) {
+  // Counts follow the key and tag filters, so each number is what that view would show.
+  const countFor = (view: StatusView) =>
+    filterComparisons(configComparisons, view, includeIgnored, selectedTags, keyFilter).length;
+  const ignoredCount = filterComparisons(configComparisons, 'all', true, selectedTags, keyFilter)
+    .filter(isIgnoredComparison).length;
+  const activeView = STATUS_VIEW_OPTIONS.find(option => option.value === statusView);
+  const isDefaultStatus = statusView === DEFAULT_STATUS_VIEW && !includeIgnored;
+
   return (
     <>
       {/* Related Test Runs Dropdown */}
@@ -153,74 +176,58 @@ export function ConfigFilterControls({
         </Typography>
       )}
 
-      {/* Status Filters */}
+      {/* Status view: one choice at a time, plus a separate toggle for ignored changes */}
       {configComparisons.length > 0 && (
         <Box sx={{ mb: 3 }}>
-          <Typography variant="subtitle2" sx={{ mb: 2 }}>Show Configuration Status:</Typography>
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            {STATUS_FILTER_OPTIONS.map((status) => {
-              const isSelected = statusFilters.includes(status.value);
-              const count = configComparisons.filter(c => c.status === status.value).length;
-              return (
-                <Chip
-                  key={status.value}
-                  label={`${status.label} (${count})`}
-                  variant={isSelected ? 'filled' : 'outlined'}
-                  color={status.color}
-                  clickable
-                  onClick={() => {
-                    if (isSelected) {
-                      onStatusFiltersChange(statusFilters.filter(f => f !== status.value));
-                    } else {
-                      onStatusFiltersChange([...statusFilters, status.value]);
-                    }
-                  }}
-                  disabled={count === 0}
-                  sx={{
-                    height: '32px', fontWeight: 600, backdropFilter: 'blur(8px)',
-                    transition: 'all 0.2s ease', opacity: count === 0 ? 0.5 : 1,
-                    cursor: count === 0 ? 'default' : 'pointer',
-                    '&:hover': {
-                      transform: count === 0 ? 'none' : 'translateY(-1px)',
-                      boxShadow: count === 0 ? 'none' : '0 4px 12px rgba(0, 0, 0, 0.15)',
-                    },
-                    '& .MuiChip-label': { px: 1.5, py: 0, fontSize: '0.8rem' }
-                  }}
+          <Typography variant="subtitle2" sx={{ mb: 1 }}>Show</Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              aria-label="Status view"
+              value={statusView}
+              onChange={(_, view: StatusView | null) => {
+                // An exclusive group reports null when the selected button is pressed again; keep the view.
+                if (view) onStatusViewChange(view);
+              }}
+            >
+              {STATUS_VIEW_OPTIONS.map(option => (
+                <ToggleButton
+                  key={option.value}
+                  value={option.value}
+                  title={option.tooltip}
+                  sx={{ textTransform: 'none', fontWeight: 600, px: 1.5 }}
+                >
+                  {`${option.label} (${countFor(option.value)})`}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  checked={includeIgnored}
+                  disabled={ignoredCount === 0 && !includeIgnored}
+                  onChange={(e) => onIncludeIgnoredChange(e.target.checked)}
                 />
-              );
-            })}
-            <Box sx={{ ml: 2, display: 'flex', gap: 1 }}>
-              <Chip
-                label="Clear All"
-                clickable
-                onClick={() => onStatusFiltersChange([])}
-                sx={{
-                  height: '28px', fontWeight: 600, backdropFilter: 'blur(8px)',
-                  background: 'linear-gradient(135deg, rgba(244, 67, 54, 0.08) 0%, rgba(239, 83, 80, 0.12) 100%)',
-                  border: '1px solid rgba(244, 67, 54, 0.3)', color: 'error.dark',
-                  '&:hover': { transform: 'translateY(-1px)', boxShadow: '0 4px 12px rgba(244, 67, 54, 0.2)' },
-                  '& .MuiChip-label': { px: 1.25, py: 0, fontSize: '0.75rem' }
+              }
+              label={`Include ignored changes (${ignoredCount})`}
+            />
+            {!isDefaultStatus && (
+              <Button
+                size="small"
+                onClick={() => {
+                  onStatusViewChange(DEFAULT_STATUS_VIEW);
+                  onIncludeIgnoredChange(false);
                 }}
-              />
-              <Chip
-                label="Select All"
-                clickable
-                onClick={() => onStatusFiltersChange(['changed', 'new', 'removed', 'same'])}
-                sx={{
-                  height: '28px', fontWeight: 600, backdropFilter: 'blur(8px)',
-                  background: 'linear-gradient(135deg, rgba(76, 175, 80, 0.08) 0%, rgba(102, 187, 106, 0.12) 100%)',
-                  border: '1px solid rgba(76, 175, 80, 0.3)', color: 'success.dark',
-                  '&:hover': { transform: 'translateY(-1px)', boxShadow: '0 4px 12px rgba(76, 175, 80, 0.2)' },
-                  '& .MuiChip-label': { px: 1.25, py: 0, fontSize: '0.75rem' }
-                }}
-              />
-            </Box>
+              >
+                Reset view
+              </Button>
+            )}
           </Box>
-          {filteredComparisons.length !== configComparisons.length && (
-            <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-              Showing {filteredComparisons.length} of {configComparisons.length} configuration items
-            </Typography>
-          )}
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+            {`Showing ${filteredComparisons.length} of ${configComparisons.length} items · ${activeView?.label ?? ''}${includeIgnored ? ', ignored changes included' : ', ignored changes hidden'}`}
+          </Typography>
         </Box>
       )}
     </>

@@ -41,17 +41,18 @@ Perfana also records some items itself: the Dynatrace card stores a host's prope
 
 1. Expand the card.
 2. In **Select Test Run for Configuration Comparison**, pick the run to compare with. By default it is the run created just before this one; it is not the ADAPT baseline.
-3. Narrow the list with **Filter by key**, **Filter by tags** (items must have all selected tags), and the status chips under **Show Configuration Status**:
+3. Narrow the list with **Filter by key**, **Filter by tags** (items must have all selected tags), and the **Show** row, which holds one view at a time:
 
-| Status | Meaning |
+| View | Shows |
 |---|---|
-| **Changes** | The value differs from the other run |
-| **Ignored Changes** | The value differs, but the key is ignored (see below) |
+| **Needs attention** | Changed, new and removed items, without ignored changes. This is the default |
+| **All** | Every item. Ignored changes appear only when **Include ignored changes** is on |
+| **Changed** | The value differs from the other run |
 | **New** | Only this run has the key |
 | **Removed** | Only the other run has the key |
 | **Unchanged** | Same value |
 
-By default the card shows **Changes** and **New**. The table shows each key's value in both runs. Items are matched on key and tags.
+Each view shows its count, and those counts follow the key and tag filters. **Include ignored changes** adds the ignored changes (keys you marked as ignored, see below) to the view that shows their kind of change. The line above the table says how many items are shown and whether ignored changes are included. **Reset view** returns to **Needs attention** with ignored changes hidden. The table shows each key's value in both runs. Items are matched on key and tags.
 
 When an item has the tag `github`, its key is a repository URL and its values are commits or tags, **View diff on GitHub** opens the comparison on GitHub. When an item has the tag `bitbucket`, **View diff on Bitbucket** opens the same comparison on a Bitbucket Data Center server. Its key is the repository page URL, for example `https://bitbucket.example.com/projects/PROJ/repos/repo`, and the values are commit SHAs. Bitbucket Cloud (bitbucket.org) is not supported yet.
 
