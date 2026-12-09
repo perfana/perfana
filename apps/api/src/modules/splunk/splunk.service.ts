@@ -64,6 +64,7 @@ import {
   CreateSplunkConfigDto,
   CreateSplunkEntityMappingDto,
   UpdateSplunkEntityMappingDto,
+  SplunkSystemLogFieldsDto,
   CreateSplunkQueryDto,
   PreviewSplunkQueryDto,
   TestSplunkConnectionDto,
@@ -104,6 +105,18 @@ const errMsg = (err: unknown): string =>
  * that same organization, so one tenant can never point its system at another tenant's Splunk
  * credentials. Every resource outside the caller's organizations is a 404, never a 403.
  */
+/** A connection with the system's own log fields in place of its defaults, where the system sets them. */
+export function withSystemLogFields(
+  config: SplunkConfig,
+  sut: Pick<SystemUnderTest, 'splunk_level_field' | 'splunk_service_field'> | null,
+): SplunkConfig {
+  return {
+    ...config,
+    levelField: sut?.splunk_level_field || config.levelField,
+    serviceField: sut?.splunk_service_field || config.serviceField,
+  };
+}
+
 @Injectable()
 export class SplunkService {
   private readonly logger = new Logger(SplunkService.name);
@@ -273,6 +286,28 @@ export class SplunkService {
   async listMappings(systemUnderTestId: string, userId: string, roles: string[], testEnvironment?: string, workload?: string) {
     await this.loadSut(systemUnderTestId, userId, roles, 'read');
     return this.mappingsInScope(systemUnderTestId, testEnvironment, workload);
+  }
+
+  /** The system's own log fields (null = unset, the connection's apply). */
+  async getSystemLogFields(systemUnderTestId: string, userId: string, roles: string[]) {
+    const sut = await this.loadSut(systemUnderTestId, userId, roles, 'read');
+    return { levelField: sut.splunk_level_field ?? null, serviceField: sut.splunk_service_field ?? null };
+  }
+
+  /**
+   * Set or clear the system's log fields. An absent key keeps the stored value. They apply to runs
+   * collected afterwards; an analysed run needs a force re-fetch to be re-read with them.
+   */
+  async setSystemLogFields(systemUnderTestId: string, dto: SplunkSystemLogFieldsDto, userId: string, roles: string[]) {
+    const sut = await this.loadSut(systemUnderTestId, userId, roles, 'write');
+    const before = { ...sut };
+    if (dto.levelField !== undefined) sut.splunk_level_field = dto.levelField?.trim() || null;
+    if (dto.serviceField !== undefined) sut.splunk_service_field = dto.serviceField?.trim() || null;
+    const saved = await withRequestEm(this.sutRepo).save(sut);
+    this.auditService.logUpdate(before as unknown as OwnedResource, saved as unknown as OwnedResource, {
+      organizationIdOverride: saved.organization_id,
+    });
+    return { levelField: saved.splunk_level_field ?? null, serviceField: saved.splunk_service_field ?? null };
   }
 
   async createMapping(dto: CreateSplunkEntityMappingDto, userId: string, roles: string[]): Promise<SplunkEntityMapping> {
@@ -612,7 +647,7 @@ export class SplunkService {
     const queries = await this.enabledQueries(run);
     if (queries.length === 0) return [];
     const mappings = await this.mappingsInScope(run.systemUnderTestId, run.testEnvironment, run.workload);
-    const configById = await this.configsById(queries);
+    const configById = await this.configsById(queries, run.systemUnderTestId);
     const start = run.startTime ? new Date(run.startTime) : null;
     const end = run.endTime ? new Date(run.endTime) : new Date();
     return queries.map((query) => ({
@@ -628,10 +663,16 @@ export class SplunkService {
     return (await withRequestEm(this.queryRepo).find({ where: scope, order: { panelId: 'ASC' } })).filter((q) => q.enabled);
   }
 
-  private async configsById(queries: SplunkQuery[]): Promise<Map<string, SplunkConfig>> {
+  /**
+   * The run's connections, each carrying the run's system's log fields where that system sets them
+   * (migration 1854), so the card, its links and the level panel all read the fields the worker
+   * collected with.
+   */
+  private async configsById(queries: SplunkQuery[], systemUnderTestId: string): Promise<Map<string, SplunkConfig>> {
     const ids = [...new Set(queries.map((q) => q.splunkConfigId))];
     const configs = await withRequestEm(this.configRepo).find({ where: ids.map((id) => ({ id })) });
-    return new Map(configs.map((c) => [c.id, c]));
+    const sut = await withRequestEm(this.sutRepo).findOne({ where: { id: systemUnderTestId } });
+    return new Map(configs.map((c) => [c.id, withSystemLogFields(c, sut)]));
   }
 
   private async buildRunSummary(run: TestRun, baselineParam?: string) {
@@ -639,7 +680,7 @@ export class SplunkService {
     if (queries.length === 0) return { configured: false as const };
 
     const mappings = await this.mappingsInScope(run.systemUnderTestId, run.testEnvironment, run.workload);
-    const configById = await this.configsById(queries);
+    const configById = await this.configsById(queries, run.systemUnderTestId);
     const dashboardIds = [...new Set(queries.map((q) => q.applicationDashboardId).filter((id): id is string => !!id))];
     const start = run.startTime ? new Date(run.startTime) : null;
     const end = run.endTime ? new Date(run.endTime) : new Date();

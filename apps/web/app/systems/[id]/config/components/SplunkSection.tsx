@@ -15,7 +15,8 @@ import {
   SplunkConfig, SplunkDiscoveredSource, SplunkEntityMapping, SplunkMappingLevel, SplunkPreview, SplunkQuery,
   buildSourceTree, createSplunkMapping, createSplunkQuery, createSplunkStarterQueries, deleteSplunkMapping,
   deleteSplunkQuery, describeMapping, discoverSplunkSources, fetchSplunkConfigs, fetchSplunkMappings,
-  fetchSplunkQueries, previewSplunkQuery, updateSplunkMapping, updateSplunkQuery,
+  fetchSplunkQueries, fetchSplunkSystemLogFields, previewSplunkQuery, saveSplunkSystemLogFields, SplunkSystemLogFields,
+  updateSplunkMapping, updateSplunkQuery,
 } from '@/lib/splunk';
 import { getErrorMessage } from '@/lib/errors';
 import ImportSplunkDashboardDialog from './ImportSplunkDashboardDialog';
@@ -49,6 +50,8 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
   const [panelDialog, setPanelDialog] = useState<SplunkQuery | 'new' | null>(null);
   const [starterOpen, setStarterOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  // The system's own log fields; null until loaded. Each field left empty uses the connection's.
+  const [logFields, setLogFields] = useState<SplunkSystemLogFields | null>(null);
 
   const env = selectedEnvironment ?? '';
   const workload = selectedWorkload ?? '';
@@ -82,6 +85,13 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
 
   useEffect(() => { void reload(); }, [reload]);
 
+  useEffect(() => {
+    fetchSplunkSystemLogFields(systemId)
+      .then(setLogFields)
+      // An API older than these fields answers 404: the connection's fields apply, as before.
+      .catch(() => setLogFields({ levelField: null, serviceField: null }));
+  }, [systemId]);
+
   const run = async (fn: () => Promise<unknown>, done?: string) => {
     setError(null);
     try {
@@ -109,6 +119,8 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
   const configLabel = (id: string) => configs.find((c) => c.id === id)?.label ?? 'another connection';
   const scopedQueries = queries.filter((q) => !configId || q.splunkConfigId === configId);
   const scopedMappings = mappings.filter((m) => !configId || m.splunkConfigId === configId);
+  const connection = configs.find((c) => c.id === configId);
+  const effectiveLevelField = logFields?.levelField || connection?.levelField || 'log_level';
 
   return (
     <Paper sx={{ p: 3, mb: 3, mx: 3 }}>
@@ -140,6 +152,16 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
 
       {configId && (
         <>
+          {logFields && (
+            <LogFieldsForm
+              systemId={systemId}
+              systemName={systemName}
+              stored={logFields}
+              connection={connection}
+              onSaved={(saved) => { setLogFields(saved); setNotice('Log fields saved. Runs collected from now on use them; re-analyse an earlier run with a forced re-fetch.'); }}
+              onError={(msg) => setError(msg)}
+            />
+          )}
           {/* --- sources ------------------------------------------------------- */}
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 2, mb: 1 }}>
             <Box>
@@ -272,6 +294,7 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
           />
           <StarterDialog
             open={starterOpen}
+            defaultField={effectiveLevelField}
             onClose={() => setStarterOpen(false)}
             onCreate={(levelField) => run(async () => {
               const created = await createSplunkStarterQueries({ ...scope, splunkConfigId: configId, levelField });
@@ -477,12 +500,93 @@ function SourceRow({ depth, label, count, onClick }: { depth: number; label: str
 }
 
 // ---------------------------------------------------------------------------
+// Log fields of this system
+// ---------------------------------------------------------------------------
+
+const FIELD_NAME = /^[A-Za-z_][\w.]*$/;
+
+/**
+ * The system's own level and application fields. One Splunk connection serves systems whose logs name
+ * them differently, so the connection's are only the default; a run's sources are searched together,
+ * which is why there is one pair per system and not one per source.
+ */
+function LogFieldsForm({ systemId, systemName, stored, connection, onSaved, onError }: {
+  systemId: string; systemName: string; stored: SplunkSystemLogFields; connection?: SplunkConfig;
+  onSaved: (saved: SplunkSystemLogFields) => void; onError: (msg: string) => void;
+}) {
+  const [level, setLevel] = useState(stored.levelField ?? '');
+  const [service, setService] = useState(stored.serviceField ?? '');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { setLevel(stored.levelField ?? ''); setService(stored.serviceField ?? ''); }, [stored]);
+
+  const ok = (v: string) => !v.trim() || FIELD_NAME.test(v.trim());
+  const changed = level.trim() !== (stored.levelField ?? '') || service.trim() !== (stored.serviceField ?? '');
+  const connLevel = connection?.levelField || 'log_level';
+  const connService = connection?.serviceField || 'service';
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      onSaved(await saveSplunkSystemLogFields(systemId, { levelField: level.trim() || null, serviceField: service.trim() || null }));
+    } catch (err) {
+      onError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Box sx={{ mt: 2, mb: 3 }}>
+      <Typography variant="subtitle1" fontWeight={600}>Log fields</Typography>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+        The Splunk fields that carry the log level and name the application in {systemName}&apos;s events, for every
+        environment and workload. Empty uses the connection&apos;s. A level that is only a word inside the raw line is
+        not a field: add a field extraction for it in Splunk first.
+      </Typography>
+      <Box sx={{ display: 'flex', gap: 2, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        <TextField
+          size="small"
+          label="Field that holds the log level"
+          value={level}
+          onChange={(e) => setLevel(e.target.value)}
+          placeholder={connLevel}
+          error={!ok(level)}
+          helperText={ok(level) ? `Empty: ${connLevel}, from the connection` : 'A Splunk field name: letters, digits, _ and .'}
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { style: MONO } }}
+          sx={{ minWidth: 260 }}
+        />
+        <TextField
+          size="small"
+          label="Field that names the application"
+          value={service}
+          onChange={(e) => setService(e.target.value)}
+          placeholder={connService}
+          error={!ok(service)}
+          helperText={ok(service) ? `Empty: ${connService}, from the connection` : 'A Splunk field name: letters, digits, _ and .'}
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { style: MONO } }}
+          sx={{ minWidth: 260 }}
+        />
+        <Button variant="outlined" onClick={save} disabled={!changed || !ok(level) || !ok(service) || saving} sx={{ mt: 0.25 }}>
+          Save fields
+        </Button>
+      </Box>
+    </Box>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Starter panels
 // ---------------------------------------------------------------------------
 
-function StarterDialog({ open, onClose, onCreate }: { open: boolean; onClose: () => void; onCreate: (levelField: string) => void }) {
-  const [field, setField] = useState('log_level');
-  useEffect(() => { if (open) setField('log_level'); }, [open]);
+function StarterDialog({ open, defaultField, onClose, onCreate }: {
+  open: boolean;
+  /** The level field this system's runs read, so the level panel is the one the card's error rate uses. */
+  defaultField: string;
+  onClose: () => void;
+  onCreate: (levelField: string) => void;
+}) {
+  const [field, setField] = useState(defaultField);
+  useEffect(() => { if (open) setField(defaultField); }, [open, defaultField]);
   const valid = /^[A-Za-z_][\w.]*$/.test(field);
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>

@@ -13,6 +13,8 @@ jest.mock('@/lib/splunk', () => ({
   discoverSplunkSources: jest.fn(async () => []),
   updateSplunkMapping: jest.fn(),
   createSplunkMapping: jest.fn(),
+  fetchSplunkSystemLogFields: jest.fn(async () => ({ levelField: null, serviceField: null })),
+  saveSplunkSystemLogFields: jest.fn(),
 }));
 
 const props = { systemId: 'sut-1', systemName: 'my-sut', organizationId: 'org-1', selectedEnvironment: 'prod', selectedWorkload: 'peak' };
@@ -43,4 +45,20 @@ it('edits a source in place, opening on its stored values', async () => {
     indexName: 'app', sourcetype: 'log4j', hostPattern: 'be-*', labels: ['backend'],
   }));
   expect(splunk.createSplunkMapping).not.toHaveBeenCalled();
+});
+
+it("saves the system's own log fields, showing the connection's as the default", async () => {
+  jest.mocked(splunk.fetchSplunkConfigs).mockResolvedValue([{ id: 'cfg-1', organizationId: 'org-1', label: 'Splunk', levelField: 'log_level', serviceField: 'service' }] as never);
+  jest.mocked(splunk.fetchSplunkMappings).mockResolvedValue([mapping] as never);
+  jest.mocked(splunk.fetchSplunkQueries).mockResolvedValue([]);
+  jest.mocked(splunk.saveSplunkSystemLogFields).mockResolvedValue({ levelField: 'severity', serviceField: null });
+
+  render(<SplunkSection {...props} />);
+  const level = await screen.findByLabelText('Field that holds the log level');
+  expect(level).toHaveAttribute('placeholder', 'log_level');
+  expect(screen.getByRole('button', { name: 'Save fields' })).toBeDisabled();
+
+  await userEvent.type(level, 'severity');
+  await userEvent.click(screen.getByRole('button', { name: 'Save fields' }));
+  await waitFor(() => expect(splunk.saveSplunkSystemLogFields).toHaveBeenCalledWith('sut-1', { levelField: 'severity', serviceField: null }));
 });

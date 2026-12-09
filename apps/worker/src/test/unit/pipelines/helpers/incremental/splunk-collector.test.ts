@@ -199,3 +199,34 @@ describe('loadSplunkConfig before migration 1852', () => {
     expect(query).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('loadSplunkConfig with the run\'s system', () => {
+  // The fields come from the system when it sets them: one Splunk connection serves systems whose
+  // logs name the level and the application differently.
+  const run = (systemRow: unknown) => vi.fn(async (sql: string) => {
+    if (sql.includes('FROM systems_under_test')) {
+      if (systemRow instanceof Error) {throw systemRow;}
+      return systemRow ? [systemRow] : [];
+    }
+    return [{ ...CONFIG, service_field: 'service', level_field: 'log_level' }];
+  });
+
+  it('takes the system\'s level and service fields over the connection\'s', async () => {
+    const { loadSplunkConfig } = await import('../../../../../pipelines/helpers/incremental/splunk-collector.js');
+    const row = await loadSplunkConfig({ query: run({ service_field: 'app_name', level_field: 'severity' }) } as never, 'cfg', 'sut-1');
+    expect(row).toMatchObject({ service_field: 'app_name', level_field: 'severity' });
+  });
+
+  it('keeps the connection\'s field where the system sets none', async () => {
+    const { loadSplunkConfig } = await import('../../../../../pipelines/helpers/incremental/splunk-collector.js');
+    const row = await loadSplunkConfig({ query: run({ service_field: null, level_field: 'severity' }) } as never, 'cfg', 'sut-1');
+    expect(row).toMatchObject({ service_field: 'service', level_field: 'severity' });
+  });
+
+  it('keeps the connection\'s fields before migration 1854', async () => {
+    const { loadSplunkConfig } = await import('../../../../../pipelines/helpers/incremental/splunk-collector.js');
+    const missing = Object.assign(new Error('column "splunk_service_field" does not exist'), { code: '42703' });
+    const row = await loadSplunkConfig({ query: run(missing) } as never, 'cfg', 'sut-1');
+    expect(row).toMatchObject({ service_field: 'service', level_field: 'log_level' });
+  });
+});

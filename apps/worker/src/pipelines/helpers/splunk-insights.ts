@@ -142,7 +142,7 @@ export async function snapshotSplunkInsights(
   const errMsg = (err: unknown) => (err instanceof Error ? err.message : 'Unknown error');
 
   for (const configId of configIds) {
-    const config = await loadSplunkConfig(db, configId);
+    const config = await loadSplunkConfig(db, configId, run.systemUnderTestId);
     if (!config) {
       // Counted as a failure so the other connections' rows do not replace a complete stored snapshot.
       result.errors.push(`Splunk connection ${configId} could not be loaded`);

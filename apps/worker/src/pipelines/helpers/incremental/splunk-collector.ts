@@ -107,8 +107,13 @@ export function splunkBucketSeconds(testRun: { startTime?: Date; plannedDuration
   return perfTestBucketSizes({ plannedDuration: testRun.plannedDuration, startTime: testRun.startTime ?? new Date(0) }).tick;
 }
 
-/** A config row with credentials decrypted (raw SQL bypasses the entity's encrypted-column transformer). */
-export async function loadSplunkConfig(db: WorkerDatabaseService, id: string): Promise<SplunkConfigRow | null> {
+/**
+ * A config row with credentials decrypted (raw SQL bypasses the entity's encrypted-column transformer).
+ * With a system, that system's own log fields (`systems_under_test.splunk_level_field` /
+ * `splunk_service_field`, migration 1854) replace the connection's when set, so every reader of the
+ * row reads the fields of the run's system.
+ */
+export async function loadSplunkConfig(db: WorkerDatabaseService, id: string, systemUnderTestId?: string): Promise<SplunkConfigRow | null> {
   const columns = `id, label, host, api_token, username, password, splunk_app, use_proxy, organization_id, max_concurrent_searches`;
   let rows: SplunkConfigRow[];
   try {
@@ -124,11 +129,30 @@ export async function loadSplunkConfig(db: WorkerDatabaseService, id: string): P
   }
   const row = rows[0];
   if (!row) {return null;}
+  const own = systemUnderTestId ? await loadSystemLogFields(db, systemUnderTestId) : null;
   return {
     ...row,
+    service_field: own?.service_field || row.service_field,
+    level_field: own?.level_field || row.level_field,
     api_token: row.api_token ? safeDecrypt(row.api_token) : null,
     password: row.password ? safeDecrypt(row.password) : null,
   };
+}
+
+/** The system's own Splunk log fields; null before migration 1854, so the connection's apply. */
+async function loadSystemLogFields(
+  db: WorkerDatabaseService, systemUnderTestId: string,
+): Promise<{ service_field: string | null; level_field: string | null } | null> {
+  try {
+    const rows = await db.query<{ service_field: string | null; level_field: string | null }>(
+      'SELECT splunk_service_field AS service_field, splunk_level_field AS level_field FROM systems_under_test WHERE id = $1',
+      [systemUnderTestId],
+    );
+    return rows[0] ?? null;
+  } catch (err) {
+    if ((err as { code?: string }).code !== '42703') {throw err;}
+    return null;
+  }
 }
 
 export function splunkConnectionOf(config: SplunkConfigRow): SplunkConnection {
@@ -275,7 +299,7 @@ export class SplunkCollector {
       const bucketSeconds = splunkBucketSeconds(testRun);
 
       for (const [configId, configQueries] of byConfig) {
-        const config = await loadSplunkConfig(this.db, configId);
+        const config = await loadSplunkConfig(this.db, configId, testRun.systemUnderTestId);
         if (!config) {
           errors.push(`Splunk connection ${configId} not found`);
           fatal = true;

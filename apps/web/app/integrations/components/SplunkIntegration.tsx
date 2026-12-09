@@ -262,31 +262,31 @@ export function SplunkFormDialog({
           </Box>
           <Box sx={{ display: 'flex', gap: 2 }}>
             <TextField
-              label="Field that holds the log level"
+              label="Default field that holds the log level"
               fullWidth
               value={form.levelField}
               onChange={(e) => set('levelField', e.target.value)}
               error={!fieldOk(form.levelField)}
               helperText={fieldOk(form.levelField)
-                ? 'A field Splunk extracts, e.g. log_level, level or severity. The error rate and per-application error counts read it.'
+                ? 'e.g. log_level, level or severity. Used by systems that set none of their own.'
                 : 'A Splunk field name: letters, digits, _ and .'}
               slotProps={{ htmlInput: { style: { fontFamily: 'monospace' } } }}
             />
             <TextField
-              label="Field that names the application"
+              label="Default field that names the application"
               fullWidth
               value={form.serviceField}
               onChange={(e) => set('serviceField', e.target.value)}
               error={!fieldOk(form.serviceField)}
               helperText={fieldOk(form.serviceField)
-                ? 'e.g. service, app or app_name. Splits the card per application.'
+                ? 'e.g. service, app or app_name. Used by systems that set none of their own.'
                 : 'A Splunk field name: letters, digits, _ and .'}
               slotProps={{ htmlInput: { style: { fontFamily: 'monospace' } } }}
             />
           </Box>
           <Typography variant="caption" color="text.secondary">
-            A level that is only a word inside the raw line is not a field: add a field extraction for it in Splunk first.
-            A changed field applies to runs analysed afterwards; re-analyse a finished run with a forced re-fetch.
+            One connection usually serves systems with different log formats: set a system&apos;s own fields on its
+            configuration page (Splunk tab → Log fields). These are the defaults for systems that set none.
           </Typography>
           <FormControlLabel
             control={<Switch checked={form.useProxy} onChange={(e) => set('useProxy', e.target.checked)} disabled={!proxyConfigured && !form.useProxy} />}
@@ -341,8 +341,8 @@ export function SplunkExpandedContent({ config }: { config: SplunkConfig }) {
         <Chip size="small" variant="outlined" label={config.apiToken ? 'Token' : 'Username and password'} />
         <Chip size="small" variant="outlined" label={`App: ${config.splunkApp}`} />
         <Chip size="small" variant="outlined" label={`${config.maxConcurrentSearches} concurrent searches`} />
-        <Chip size="small" variant="outlined" label={`Level field: ${config.levelField ?? 'log_level'}`} />
-        <Chip size="small" variant="outlined" label={`Application field: ${config.serviceField ?? 'service'}`} />
+        <Chip size="small" variant="outlined" label={`Default level field: ${config.levelField ?? 'log_level'}`} />
+        <Chip size="small" variant="outlined" label={`Default application field: ${config.serviceField ?? 'service'}`} />
         {config.useProxy && <Chip size="small" variant="outlined" label="Via proxy" />}
       </Box>
     </Box>

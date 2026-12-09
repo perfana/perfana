@@ -132,6 +132,20 @@ export const discoverSplunkSources = (id: string, hours = 24, refresh = false) =
     'Failed to list Splunk sources',
   );
 
+// --- a system's log fields -----------------------------------------------------
+
+/** A system's own level and application fields; null means the connection's apply. */
+export interface SplunkSystemLogFields {
+  levelField: string | null;
+  serviceField: string | null;
+}
+
+export const fetchSplunkSystemLogFields = (systemId: string) =>
+  call<SplunkSystemLogFields>(`/splunk/systems/${systemId}/log-fields`, 'Failed to read the Splunk log fields');
+
+export const saveSplunkSystemLogFields = (systemId: string, input: SplunkSystemLogFields) =>
+  call<SplunkSystemLogFields>(`/splunk/systems/${systemId}/log-fields`, 'Failed to save the Splunk log fields', { method: 'PUT', ...json(input) });
+
 // --- mappings ----------------------------------------------------------------
 
 export function fetchSplunkMappings(systemId: string, environment?: string, workload?: string) {

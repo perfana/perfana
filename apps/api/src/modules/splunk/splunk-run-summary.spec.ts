@@ -75,7 +75,7 @@ function build(opts: { canAccess?: boolean } = {}) {
   mappingRepo.createQueryBuilder.mockReturnValue(mappingQuery([mapping]));
   queryRepo.find.mockResolvedValue([levelQuery]);
   configRepo.find.mockResolvedValue([config]);
-  return { service, configRepo, mappingRepo, queryRepo, testRunRepo, patternRepo, sampleRepo, serviceRepo, dataSource, authz };
+  return { service, configRepo, mappingRepo, sutRepo, queryRepo, testRunRepo, patternRepo, sampleRepo, serviceRepo, dataSource, authz };
 }
 
 /** ds_metrics answers for the run and baseline runs alike; the run window is the same for every run. */
@@ -334,5 +334,45 @@ describe('SplunkService editing a source', () => {
     await expect(ctx.service.updateMapping('m1', { indexName: 'other' }, 'u', [])).rejects.toBeInstanceOf(ConflictException);
     ctx.mappingRepo.findOne.mockResolvedValue(null);
     await expect(ctx.service.updateMapping('nope', { indexName: 'x' }, 'u', [])).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('SplunkService log fields per system', () => {
+  beforeEach(() => (loadControlGroupForRun as unknown as jest.Mock).mockReset().mockResolvedValue(null));
+
+  // The run's system can name its own level field; the panel split by THAT field is the level panel,
+  // and the card names that field, even though the connection still says log_level.
+  it('reads the level panel and the card labels from the system\'s fields over the connection\'s', async () => {
+    const ctx = build();
+    ctx.sutRepo.findOne.mockResolvedValue({ id: SUT, organization_id: ORG, team_id: null, splunk_level_field: 'severity', splunk_service_field: 'app_name' });
+    ctx.queryRepo.find.mockResolvedValue([{ ...levelQuery, splitBy: 'severity' }]);
+    routeDataSource(ctx, [
+      { test_run_id: 'run-1', application_dashboard_id: 'ad-1', panel_id: 1, metric_name: '(none) / ERROR', mean: 1, max_value: 2, total: 10 },
+      { test_run_id: 'run-1', application_dashboard_id: 'ad-1', panel_id: 1, metric_name: '(none) / INFO', mean: 9, max_value: 9, total: 90 },
+    ]);
+    const summary = await ctx.service.runSummary('run-1', 'u', []);
+    if (!summary.configured) throw new Error('expected configured');
+    expect(summary.connection).toMatchObject({ levelLabel: 'severity', serviceLabel: 'app_name' });
+    expect(summary.panels[0]!.isLevelPanel).toBe(true);
+    expect(summary.errorRate).toMatchObject({ totalLines: 100, errorLines: 10 });
+  });
+
+  it('falls back to the connection\'s field where the system sets none', async () => {
+    const ctx = build();
+    ctx.sutRepo.findOne.mockResolvedValue({ id: SUT, organization_id: ORG, team_id: null, splunk_level_field: null, splunk_service_field: 'app_name' });
+    routeDataSource(ctx, []);
+    const summary = await ctx.service.runSummary('run-1', 'u', []);
+    if (!summary.configured) throw new Error('expected configured');
+    expect(summary.connection).toMatchObject({ levelLabel: 'log_level', serviceLabel: 'app_name' });
+  });
+
+  it('sets, keeps and clears the system\'s fields', async () => {
+    const ctx = build();
+    ctx.sutRepo.findOne.mockResolvedValue({ id: SUT, organization_id: ORG, team_id: null, splunk_level_field: 'severity', splunk_service_field: null });
+    // An absent key keeps the stored value; an empty one clears it back to the connection's.
+    await expect(ctx.service.setSystemLogFields(SUT, { serviceField: ' app_name ' }, 'u', []))
+      .resolves.toEqual({ levelField: 'severity', serviceField: 'app_name' });
+    await expect(ctx.service.setSystemLogFields(SUT, { levelField: '' }, 'u', []))
+      .resolves.toEqual({ levelField: null, serviceField: 'app_name' });
   });
 });

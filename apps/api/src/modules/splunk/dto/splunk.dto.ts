@@ -100,6 +100,17 @@ export class UpdateSplunkEntityMappingDto extends PartialType(
   OmitType(CreateSplunkEntityMappingDto, ['splunkConfigId', 'systemUnderTestId'] as const),
 ) {}
 
+/** A system's own Splunk log fields. `null` or `''` clears one, so the connection's applies again. */
+export class SplunkSystemLogFieldsDto {
+  @ApiPropertyOptional({ nullable: true, description: 'Field that carries the log level; empty = the connection\'s' })
+  @IsOptional() @IsString() @Matches(/^([A-Za-z_][\w.]*)?$/) @MaxLength(100)
+  levelField?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Field that names the application; empty = the connection\'s' })
+  @IsOptional() @IsString() @Matches(/^([A-Za-z_][\w.]*)?$/) @MaxLength(100)
+  serviceField?: string | null;
+}
+
 export class CopySplunkEntityMappingsDto {
   @ApiProperty({ type: [String] }) @IsArray() @ArrayMaxSize(500) @IsUUID('all', { each: true })
   mappingIds!: string[];
