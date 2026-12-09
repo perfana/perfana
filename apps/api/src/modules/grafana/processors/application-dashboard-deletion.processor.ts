@@ -5,6 +5,7 @@ import IORedis from 'ioredis';
 import { DataSource } from 'typeorm';
 import { ApplicationDashboardsService } from '../application-dashboards.service';
 import { redisConnectionFromConfig } from '../../../config/redis.config';
+import { clearFinishedJob } from '../../../common/utils/clear-finished-job';
 
 export interface ApplicationDashboardDeletionJobData {
   id: string;
@@ -187,10 +188,12 @@ export class ApplicationDashboardDeletionProcessor implements OnModuleInit, OnMo
     );
 
     for (const id of ids) {
+      const jobId = `delete-appdash-${id}`;
+      await clearFinishedJob(this.queue!, jobId);
       await this.queue!.add(
         'delete-application-dashboard',
         { id, deleteFromGrafana, userId: ctx.userId, roles: ctx.roles },
-        { jobId: `delete-appdash-${id}` },
+        { jobId },
       );
     }
 
