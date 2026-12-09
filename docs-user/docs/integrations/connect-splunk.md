@@ -25,10 +25,11 @@ Setting Splunk up has two parts: connect it once for the organization, then choo
 7. Check the two advanced fields:
     - **App** — the search namespace, usually `search`.
     - **Concurrent searches** — how many searches Perfana runs at once. Keep it below the search quota of the token's role; Splunk refuses searches over that limit.
-8. If your organization reaches Splunk through a proxy, turn on **Connect through the organization proxy**.
-9. Click **Test connection**.
+8. Check the two default log fields: **Default field that holds the log level** (`log_level`) and **Default field that names the application** (`service`). They apply to every system that does not set its own; one Splunk usually serves systems with different log formats, so set each system's fields on its configuration page (see [Log fields](#log-fields) below).
+9. If your organization reaches Splunk through a proxy, turn on **Connect through the organization proxy**.
+10. Click **Test connection**.
     Perfana confirms it can reach Splunk with these credentials, or says why it could not.
-10. Click **Add**.
+11. Click **Add**.
     A Splunk card appears on the Integrations page with **Settings** and **Delete** actions.
 
 To change the connection later, open the Splunk card and click **Settings**.
@@ -38,13 +39,15 @@ To change the connection later, open the Splunk card and click **Settings**.
 1. Open the system's configuration (**Systems Under Test** → **Edit Config**) and select the **Splunk** tab.
     The tab appears once a Splunk connection exists.
 2. Select an **environment** and a **workload**. If the organization has more than one Splunk connection, pick one under **Splunk connection**.
-3. Under **Sources**, click **Add source**.
+3. Optional: under **Log fields**, enter the fields this system's events use (see [Log fields](#log-fields)) and click **Save fields**. Leave them empty to use the connection's defaults.
+4. Under **Sources**, click **Add source**.
     Perfana asks Splunk which indexes, sourcetypes and hosts received events in the last 24 hours and shows them as a tree with event counts. Click an entry to fill in the source, or type an **Index**, **Sourcetype** and **Host or pattern** yourself.
     Use a wildcard pattern such as `app-*` for Kubernetes pods and autoscaled hosts, whose names change on every deploy.
-4. Choose what the source **Applies to**: every environment of this system, this environment, or this workload only. Optionally add **Labels** such as `frontend` or `backend`, then click **Add source**.
-5. Under **Panels**, click **Add starter panels**, enter the **Field that holds the log level** (often `log_level`, `level` or `severity`), and click **Add panels**.
+5. Choose what the source **Applies to**: every environment of this system, this environment, or this workload only. Optionally add **Labels** such as `frontend` or `backend`, then click **Add source**.
+    To change a source later, click its pencil icon under **Sources**: the same dialog opens with the source filled in. A change applies to runs collected afterwards; runs already analysed keep what they collected.
+6. Under **Panels**, click **Add starter panels**, enter the **Field that holds the log level** (often `log_level`, `level` or `severity`), and click **Add panels**.
     Perfana adds three panels: **Log events by level**, **Errors by host** and **Exceptions by type**.
-6. Optional: click **Add panel** to write your own. A panel has:
+7. Optional: click **Add panel** to write your own. A panel has:
     - **Filter (SPL)** — start from `$entities`, which stands for the sources mapped above (`$entities[backend]` keeps only sources labelled `backend`). Perfana adds the run's time window and the `timechart` itself, so leave out time modifiers (`earliest`, `latest`, `starttime`, `endtime`) and `| timechart`. Saving a filter whose search terms set a time range is refused.
     - **Value** — `count`, or `avg(field)`, `p95(field)`, `max(field)`, `dc(field)`.
     - **One series per** — a field to split on, such as `log_level` or `host`.
@@ -52,7 +55,7 @@ To change the connection later, open the Splunk card and click **Settings**.
 
     The panel preview shows the search Perfana sends, the series it returns with their totals, and the fields your logs have. An empty preview while the source tree shows events usually means the log-level field has a different name; click a field in the preview to use it.
 
-7. Optional: click **Import dashboard JSON** to turn an existing Splunk dashboard into panels.
+8. Optional: click **Import dashboard JSON** to turn an existing Splunk dashboard into panels.
     In Splunk, open the dashboard, click **Edit**, then **Source**, and copy the JSON, or save it as a file. Only Dashboard Studio dashboards can be imported, not Classic (Simple XML) ones. Paste the JSON or click **Upload .json**, then click **Review panels**.
     Each search becomes one panel:
     - its `index=` terms are replaced by `$entities`, so make sure those indexes are mapped under **Sources**. The dialog warns about an index that is not;
@@ -60,6 +63,14 @@ To change the connection later, open the Splunk card and click **Settings**.
     - a closing `timechart`, `stats`, `top` or `chart … over _time` becomes the panel's **Value** and **One series per**. `stats count` becomes a count per time bucket, and `span=` is dropped because Perfana picks the bucket size.
 
     A search that does more than that, for example `stats … by <id>` followed by more calculations, a subsearch, a macro or a saved report, is not imported; **Show searches not imported** lists each one with the reason. Dashboard tokens such as `$host$` are dropped, and a search used by several visualizations is imported once. The panels are grouped under a Perfana dashboard named after the Splunk dashboard; you can change that name before importing, but not afterwards. A panel whose title already exists starts unticked.
+
+### Log fields
+
+The card's error rate, the per-application table and the sampled error lines read two fields from your events: the one that holds the **log level** and the one that names the **application**. Each system can set its own under **Log fields** on its Splunk tab; an empty field uses the connection's default (`log_level` and `service` unless changed under Integrations). The fields apply to every environment and workload of the system, because a run's sources are searched together and one search can only name one field.
+
+An event without the level field gets its level from its text: a `level=`, `lvl=` or `severity=` pair, or else an upper-case level word such as `ERROR`, `WARN` or `INFO` standing on its own, as in `2026-12-09 14:51:50.579 ERROR ...`. That covers the error rate, the **Applications** table and the log patterns, so logs whose level is only a word in the line still get an error rate. A panel is different: **Log events by level** and any panel that splits by the level field need it as a real Splunk field, so for those ask your Splunk admin for a field extraction on that sourcetype, for example the regex `^\S+ \S+ (?<log_level>[A-Z]+) `. A level panel created before a field change keeps splitting by the old field, so edit its **One series per** to match.
+
+Changed fields apply to runs collected afterwards. Re-evaluate an earlier run with **force refetch** to read it again with the new fields, as long as Splunk still holds its events.
 
 ## Result
 
@@ -69,7 +80,7 @@ New test runs of that workload collect the Splunk panels while the test runs and
 - an **Applications** table: per application its events, errors, error rate against the same application in the baseline runs, and new patterns. Each application also has a tab. A row or a tab narrows the rest of the card to that application. Applications are read from the events' application field, `service` by default;
 - the **top log patterns** of the run, with the ones not seen in the baseline runs marked **NEW**. Splunk has no pattern API, so Perfana groups up to 2,000 sampled error and warning events by shape, and the counts are over that sample. A pattern has no Splunk Web link;
 - the **latest error and warning lines**;
-- each **panel** with its series totals, an **Open in Splunk** link for the run's time window, and a **⋮** menu on each panel with data that opens all of its series in Graphs, Compare or Trends.
+- each **panel** that returned data for the run, with its series totals, an **Open in Splunk** link for the run's time window, and a **⋮** menu on each panel with data that opens all of its series in Graphs, Compare or Trends. Panels without data for the run are hidden; turn on **Show panels without data** above the panels to list them too.
 
 The patterns and lines are stored with the run when it is analysed, so the card keeps them after Splunk's retention has dropped the events. The series are available in Graphs, Trends and Compare, and can be used in SLOs (for example `ERROR count < 10`). ADAPT compares them with the baseline, but it fails a run on a panel only once that panel is classified on the Anomaly Detection card or by an ADAPT template. Until then it reports the panel's changes and never fails the run on them.
 
@@ -85,7 +96,7 @@ Runs that finished before you set this up are not collected automatically. Re-ev
 - *A panel shows no data for a run* — Check that a source is mapped at a level that covers the run's environment and workload, and that the panel is enabled.
 - *A panel's search returns rows in Splunk, but the run collected nothing* — Fixed in Perfana 0.2.97.85. Runs collected before that could drop every row when the Splunk user's time format was not one Perfana could read. Re-evaluate the run with **force refetch** while Splunk still holds the logs for that window. If the panel preview or the worker log says Perfana cannot read `_time`, your Splunk is ignoring the requested time format; send that message to your Perfana administrator.
 - *The last minutes of a run are missing* — Splunk can take minutes to index events under load. Perfana re-reads recent minutes on each collection and again at analysis, so these usually fill in once the run is analysed.
-- *The card says no event of the run carries the level field* — The level panels split by a field your events do not have, so Perfana cannot tell errors apart and shows no error rate. Open the panel preview to see the fields your events carry. Delete the **Log events by level** and **Errors by host** starter panels, add the starter panels again with the right field, then re-analyse the run while Splunk still holds its events.
+- *The card says no event of the run carries the level field* — None of the run's events carry the system's level field or name a level in their text, so Perfana cannot tell errors apart and shows no error rate rather than a misleading 0%. Open a panel preview to see the fields your events carry, set **Field that holds the log level** under [Log fields](#log-fields) to the right one (add a field extraction in Splunk first if the level is only a word in the raw line), make **Log events by level** split by it and **Errors by host** filter on it (for example `$entities log_level=ERROR`), then re-evaluate the run with **force refetch** while Splunk still holds its events.
 
 ## Related
 

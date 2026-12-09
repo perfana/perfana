@@ -15,7 +15,8 @@ import {
   SplunkConfig, SplunkDiscoveredSource, SplunkEntityMapping, SplunkMappingLevel, SplunkPreview, SplunkQuery,
   buildSourceTree, createSplunkMapping, createSplunkQuery, createSplunkStarterQueries, deleteSplunkMapping,
   deleteSplunkQuery, describeMapping, discoverSplunkSources, fetchSplunkConfigs, fetchSplunkMappings,
-  fetchSplunkQueries, previewSplunkQuery, updateSplunkQuery,
+  fetchSplunkQueries, fetchSplunkSystemLogFields, previewSplunkQuery, saveSplunkSystemLogFields, SplunkSystemLogFields,
+  updateSplunkMapping, updateSplunkQuery,
 } from '@/lib/splunk';
 import { getErrorMessage } from '@/lib/errors';
 import ImportSplunkDashboardDialog from './ImportSplunkDashboardDialog';
@@ -44,10 +45,13 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
   const [queries, setQueries] = useState<SplunkQuery[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [sourceDialog, setSourceDialog] = useState(false);
+  // 'new' adds a source; a mapping edits that one.
+  const [sourceDialog, setSourceDialog] = useState<SplunkEntityMapping | 'new' | null>(null);
   const [panelDialog, setPanelDialog] = useState<SplunkQuery | 'new' | null>(null);
   const [starterOpen, setStarterOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  // The system's own log fields; null until loaded. Each field left empty uses the connection's.
+  const [logFields, setLogFields] = useState<SplunkSystemLogFields | null>(null);
 
   const env = selectedEnvironment ?? '';
   const workload = selectedWorkload ?? '';
@@ -81,6 +85,13 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
 
   useEffect(() => { void reload(); }, [reload]);
 
+  useEffect(() => {
+    fetchSplunkSystemLogFields(systemId)
+      .then(setLogFields)
+      // An API older than these fields answers 404: the connection's fields apply, as before.
+      .catch(() => setLogFields({ levelField: null, serviceField: null }));
+  }, [systemId]);
+
   const run = async (fn: () => Promise<unknown>, done?: string) => {
     setError(null);
     try {
@@ -108,6 +119,8 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
   const configLabel = (id: string) => configs.find((c) => c.id === id)?.label ?? 'another connection';
   const scopedQueries = queries.filter((q) => !configId || q.splunkConfigId === configId);
   const scopedMappings = mappings.filter((m) => !configId || m.splunkConfigId === configId);
+  const connection = configs.find((c) => c.id === configId);
+  const effectiveLevelField = logFields?.levelField || connection?.levelField || 'log_level';
 
   return (
     <Paper sx={{ p: 3, mb: 3, mx: 3 }}>
@@ -139,6 +152,16 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
 
       {configId && (
         <>
+          {logFields && (
+            <LogFieldsForm
+              systemId={systemId}
+              systemName={systemName}
+              stored={logFields}
+              connection={connection}
+              onSaved={(saved) => { setLogFields(saved); setNotice('Log fields saved. Runs collected from now on use them; re-analyse an earlier run with a forced re-fetch.'); }}
+              onError={(msg) => setError(msg)}
+            />
+          )}
           {/* --- sources ------------------------------------------------------- */}
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 2, mb: 1 }}>
             <Box>
@@ -147,7 +170,7 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
                 What <code>$entities</code> reads for a run of this workload: system-level sources, plus this environment&apos;s, plus this workload&apos;s.
               </Typography>
             </Box>
-            <Button startIcon={<AddIcon />} variant="outlined" size="small" onClick={() => setSourceDialog(true)}>Add source</Button>
+            <Button startIcon={<AddIcon />} variant="outlined" size="small" onClick={() => setSourceDialog('new')}>Add source</Button>
           </Box>
           {scopedMappings.length === 0 ? (
             <Alert severity="warning" sx={{ mb: 2 }}>
@@ -174,7 +197,12 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
                       </Typography>
                     </TableCell>
                     <TableCell>{m.labels.map((l) => <Chip key={l} size="small" label={l} sx={{ mr: 0.5 }} />)}</TableCell>
-                    <TableCell align="right">
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                      <Tooltip title="Edit this source">
+                        <IconButton size="small" aria-label={`Edit ${describeMapping(m)}`} onClick={() => setSourceDialog(m)}>
+                          <EditIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
                       <Tooltip title="Remove this source">
                         <IconButton
                           size="small"
@@ -255,17 +283,18 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
             </Typography>
           )}
 
-          <AddSourceDialog
-            open={sourceDialog}
+          <SourceDialog
+            target={sourceDialog}
             configId={configId}
             systemId={systemId}
             env={env}
             workload={workload}
-            onClose={() => setSourceDialog(false)}
-            onAdded={() => { setSourceDialog(false); void run(async () => undefined, 'Source mapped'); }}
+            onClose={() => setSourceDialog(null)}
+            onSaved={(edited) => { setSourceDialog(null); void run(async () => undefined, edited ? 'Source updated' : 'Source mapped'); }}
           />
           <StarterDialog
             open={starterOpen}
+            defaultField={effectiveLevelField}
             onClose={() => setStarterOpen(false)}
             onCreate={(levelField) => run(async () => {
               const created = await createSplunkStarterQueries({ ...scope, splunkConfigId: configId, levelField });
@@ -299,10 +328,13 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
 // Add source: pick from what Splunk has (one tstats search), or type a pattern
 // ---------------------------------------------------------------------------
 
-function AddSourceDialog({ open, configId, systemId, env, workload, onClose, onAdded }: {
-  open: boolean; configId: string; systemId: string; env: string; workload: string;
-  onClose: () => void; onAdded: () => void;
+function SourceDialog({ target, configId, systemId, env, workload, onClose, onSaved }: {
+  /** 'new' adds a source; a mapping edits it in place. */
+  target: SplunkEntityMapping | 'new' | null; configId: string; systemId: string; env: string; workload: string;
+  onClose: () => void; onSaved: (edited: boolean) => void;
 }) {
+  const open = target !== null;
+  const editing = target && target !== 'new' ? target : null;
   const [sources, setSources] = useState<SplunkDiscoveredSource[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState('');
@@ -330,9 +362,15 @@ function AddSourceDialog({ open, configId, systemId, env, workload, onClose, onA
 
   useEffect(() => {
     if (!open) return;
-    setFilter(''); setIndexName(''); setSourcetype(''); setHostPattern(''); setLevel('environment'); setLabels(''); setError(null);
+    setFilter('');
+    setIndexName(editing?.indexName ?? '');
+    setSourcetype(editing?.sourcetype ?? '');
+    setHostPattern(editing?.hostPattern ?? '');
+    setLevel(editing?.level ?? 'environment');
+    setLabels(editing?.labels.join(', ') ?? '');
+    setError(null);
     void discover();
-  }, [open, discover]);
+  }, [open, editing, discover]);
 
   const tree = useMemo(() => {
     const f = filter.trim().toLowerCase();
@@ -346,9 +384,9 @@ function AddSourceDialog({ open, configId, systemId, env, workload, onClose, onA
     setSaving(true);
     setError(null);
     try {
-      await createSplunkMapping({
-        splunkConfigId: configId,
-        systemUnderTestId: systemId,
+      // A source in this list applies to the environment and workload on screen, so its scope is
+      // re-derived from them exactly as on create.
+      const fields = {
         level,
         testEnvironment: level === 'sut' ? null : env,
         workload: level === 'workload' ? workload : null,
@@ -356,8 +394,10 @@ function AddSourceDialog({ open, configId, systemId, env, workload, onClose, onA
         sourcetype: sourcetype.trim() || null,
         hostPattern: hostPattern.trim() || null,
         labels: labels.split(',').map((l) => l.trim()).filter(Boolean),
-      });
-      onAdded();
+      };
+      if (editing) await updateSplunkMapping(editing.id, fields);
+      else await createSplunkMapping({ splunkConfigId: configId, systemUnderTestId: systemId, ...fields });
+      onSaved(!!editing);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -367,7 +407,7 @@ function AddSourceDialog({ open, configId, systemId, env, workload, onClose, onA
 
   return (
     <Dialog open={open} onClose={saving ? undefined : onClose} maxWidth="md" fullWidth>
-      <DialogTitle>Add a Splunk source</DialogTitle>
+      <DialogTitle>{editing ? 'Edit Splunk source' : 'Add a Splunk source'}</DialogTitle>
       <DialogContent>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1, mb: 1 }}>
@@ -435,7 +475,7 @@ function AddSourceDialog({ open, configId, systemId, env, workload, onClose, onA
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={saving}>Cancel</Button>
-        <Button variant="contained" onClick={save} disabled={!indexName.trim() || saving}>Add source</Button>
+        <Button variant="contained" onClick={save} disabled={!indexName.trim() || saving}>{editing ? 'Save' : 'Add source'}</Button>
       </DialogActions>
     </Dialog>
   );
@@ -460,12 +500,94 @@ function SourceRow({ depth, label, count, onClick }: { depth: number; label: str
 }
 
 // ---------------------------------------------------------------------------
+// Log fields of this system
+// ---------------------------------------------------------------------------
+
+const FIELD_NAME = /^[A-Za-z_][\w.]*$/;
+
+/**
+ * The system's own level and application fields. One Splunk connection serves systems whose logs name
+ * them differently, so the connection's are only the default; a run's sources are searched together,
+ * which is why there is one pair per system and not one per source.
+ */
+function LogFieldsForm({ systemId, systemName, stored, connection, onSaved, onError }: {
+  systemId: string; systemName: string; stored: SplunkSystemLogFields; connection?: SplunkConfig;
+  onSaved: (saved: SplunkSystemLogFields) => void; onError: (msg: string) => void;
+}) {
+  const [level, setLevel] = useState(stored.levelField ?? '');
+  const [service, setService] = useState(stored.serviceField ?? '');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { setLevel(stored.levelField ?? ''); setService(stored.serviceField ?? ''); }, [stored]);
+
+  const ok = (v: string) => !v.trim() || FIELD_NAME.test(v.trim());
+  const changed = level.trim() !== (stored.levelField ?? '') || service.trim() !== (stored.serviceField ?? '');
+  const connLevel = connection?.levelField || 'log_level';
+  const connService = connection?.serviceField || 'service';
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      onSaved(await saveSplunkSystemLogFields(systemId, { levelField: level.trim() || null, serviceField: service.trim() || null }));
+    } catch (err) {
+      onError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Box sx={{ mt: 2, mb: 3 }}>
+      <Typography variant="subtitle1" fontWeight={600}>Log fields</Typography>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+        The Splunk fields that carry the log level and name the application in {systemName}&apos;s events, for every
+        environment and workload. Empty uses the connection&apos;s. An event without the level field gets its level
+        from its text (<code>level=…</code>, or an upper-case word such as <code>ERROR</code>) for the error rate,
+        the application counts and the patterns; a panel that splits by the level field still needs a real field.
+      </Typography>
+      <Box sx={{ display: 'flex', gap: 2, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        <TextField
+          size="small"
+          label="Field that holds the log level"
+          value={level}
+          onChange={(e) => setLevel(e.target.value)}
+          placeholder={connLevel}
+          error={!ok(level)}
+          helperText={ok(level) ? `Empty: ${connLevel}, from the connection. Events without the field get their level from their text.` : 'A Splunk field name: letters, digits, _ and .'}
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { style: MONO } }}
+          sx={{ minWidth: 260 }}
+        />
+        <TextField
+          size="small"
+          label="Field that names the application"
+          value={service}
+          onChange={(e) => setService(e.target.value)}
+          placeholder={connService}
+          error={!ok(service)}
+          helperText={ok(service) ? `Empty: ${connService}, from the connection` : 'A Splunk field name: letters, digits, _ and .'}
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { style: MONO } }}
+          sx={{ minWidth: 260 }}
+        />
+        <Button variant="outlined" onClick={save} disabled={!changed || !ok(level) || !ok(service) || saving} sx={{ mt: 0.25 }}>
+          Save fields
+        </Button>
+      </Box>
+    </Box>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Starter panels
 // ---------------------------------------------------------------------------
 
-function StarterDialog({ open, onClose, onCreate }: { open: boolean; onClose: () => void; onCreate: (levelField: string) => void }) {
-  const [field, setField] = useState('log_level');
-  useEffect(() => { if (open) setField('log_level'); }, [open]);
+function StarterDialog({ open, defaultField, onClose, onCreate }: {
+  open: boolean;
+  /** The level field this system's runs read, so the level panel is the one the card's error rate uses. */
+  defaultField: string;
+  onClose: () => void;
+  onCreate: (levelField: string) => void;
+}) {
+  const [field, setField] = useState(defaultField);
+  useEffect(() => { if (open) setField(defaultField); }, [open, defaultField]);
   const valid = /^[A-Za-z_][\w.]*$/.test(field);
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>

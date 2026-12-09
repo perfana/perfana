@@ -11,8 +11,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Collapse, Divider, IconButton, Link, Menu,
-  Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Collapse, Divider, FormControlLabel, IconButton, Link, Menu,
+  Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import { ExpandLess, ExpandMore, MoreVert, OpenInNew } from '@mui/icons-material';
 import { authenticatedFetch } from '@/lib/api';
@@ -220,6 +220,9 @@ export default function SplunkCard({ testRun, expanded, onExpand }: SplunkCardPr
   const setBaselinePick = (id: string | null) => setPickState({ runId: testRun.test_run_id, id });
   const [baselineError, setBaselineError] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
+  // Panels with no series for this run are hidden by default: a workload's panel set often covers
+  // applications a given run never exercised, and their empty cards bury the ones that answered.
+  const [showEmptyPanels, setShowEmptyPanels] = useState(false);
   const baselineOptions = useBaselineOptions(testRun, expanded);
   const appLinks = useAppPanelLinks(testRun.test_run_id, expanded ? app : null);
   useEffect(() => { setBaselineError(null); }, [testRun.test_run_id]);
@@ -245,6 +248,8 @@ export default function SplunkCard({ testRun, expanded, onExpand }: SplunkCardPr
 
   const configured = summary?.configured ? summary : null;
   const hasData = !!configured?.panels.some((p) => p.series.length > 0);
+  const emptyPanelCount = configured ? configured.panels.filter((p) => p.series.length === 0).length : 0;
+  const visiblePanels = configured ? configured.panels.filter((p) => showEmptyPanels || p.series.length > 0) : [];
   const rate = configured?.errorRate ?? null;
   const trend = errorRateTrend(rate);
   const errors = configured ? errorEvents(configured.panels) : null;
@@ -402,9 +407,17 @@ export default function SplunkCard({ testRun, expanded, onExpand }: SplunkCardPr
                 {scope && <PatternsSection key={`p-${scope.app ?? ''}`} scope={scope} commentCounts={commentCounts} />}
                 {scope && <SamplesSection key={`s-${scope.app ?? ''}`} samples={scope.samples} app={scope.app} serviceField={serviceField} />}
 
-                <Typography variant="subtitle1" fontWeight={600} sx={{ mt: 3, mb: 1 }}>Panels</Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, mt: 3, mb: 1 }}>
+                  <Typography variant="subtitle1" fontWeight={600}>Panels</Typography>
+                  {emptyPanelCount > 0 && (
+                    <FormControlLabel
+                      control={<Switch size="small" checked={showEmptyPanels} onChange={(e) => setShowEmptyPanels(e.target.checked)} />}
+                      label={<Typography variant="body2">Show panels without data ({emptyPanelCount})</Typography>}
+                    />
+                  )}
+                </Box>
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'repeat(auto-fit, minmax(360px, 1fr))' }, gap: 3 }}>
-                  {configured.panels.map((p) => {
+                  {visiblePanels.map((p) => {
                     const id = panelKey(p);
                     return (
                       <PanelSummary
@@ -1096,10 +1109,13 @@ function BaselinePicker({ summary, options, onPick, reloading, error }: {
 function LevelMissingAlert({ connection }: { connection: Configured['connection'] }) {
   return (
     <Alert severity="warning" sx={{ mb: 2 }}>
-      No event of this run carries the level field <code>{connection?.levelLabel ?? 'level'}</code>, so Perfana cannot
+      No event of this run carries the level field <code>{connection?.levelLabel ?? 'level'}</code> or names a level in
+      its text, so Perfana cannot
       tell errors apart and shows no error rate; the per-application error rates read 0 for the same reason.
-      Set the connection&apos;s level field to the one your events carry (Integrations → Splunk), then recreate the
-      level panels and re-analyse the run.
+      Set <strong>Field that holds the log level</strong> under <strong>Log fields</strong> on this system&apos;s
+      Splunk configuration to a field Splunk extracts from these events; a level that is only a word in the raw line
+      needs a field extraction in Splunk first. Then split the level panel by that field and re-analyse the run with a
+      forced re-fetch.
     </Alert>
   );
 }

@@ -17,6 +17,10 @@ export interface SplunkConfig {
   verifyTls: boolean;
   useProxy: boolean;
   maxConcurrentSearches: number;
+  /** The field that names an application in these logs (default `service`). */
+  serviceField: string;
+  /** The field that carries the log level (default `log_level`); the error rate and per-application counts read it. */
+  levelField: string;
   organizationId: string;
 }
 
@@ -128,6 +132,20 @@ export const discoverSplunkSources = (id: string, hours = 24, refresh = false) =
     'Failed to list Splunk sources',
   );
 
+// --- a system's log fields -----------------------------------------------------
+
+/** A system's own level and application fields; null means the connection's apply. */
+export interface SplunkSystemLogFields {
+  levelField: string | null;
+  serviceField: string | null;
+}
+
+export const fetchSplunkSystemLogFields = (systemId: string) =>
+  call<SplunkSystemLogFields>(`/splunk/systems/${systemId}/log-fields`, 'Failed to read the Splunk log fields');
+
+export const saveSplunkSystemLogFields = (systemId: string, input: SplunkSystemLogFields) =>
+  call<SplunkSystemLogFields>(`/splunk/systems/${systemId}/log-fields`, 'Failed to save the Splunk log fields', { method: 'PUT', ...json(input) });
+
 // --- mappings ----------------------------------------------------------------
 
 export function fetchSplunkMappings(systemId: string, environment?: string, workload?: string) {
@@ -139,6 +157,12 @@ export function fetchSplunkMappings(systemId: string, environment?: string, work
 
 export const createSplunkMapping = (input: Omit<SplunkEntityMapping, 'id'>) =>
   call<SplunkEntityMapping>('/splunk/entities/mappings', 'Failed to map the Splunk source', { method: 'POST', ...json(input) });
+
+/** Edit a source in place; the connection and the system stay. */
+export const updateSplunkMapping = (
+  id: string,
+  input: Partial<Pick<SplunkEntityMapping, 'level' | 'testEnvironment' | 'workload' | 'indexName' | 'sourcetype' | 'hostPattern' | 'labels'>>,
+) => call<SplunkEntityMapping>(`/splunk/entities/mappings/${id}`, 'Failed to update the Splunk source', { method: 'PATCH', ...json(input) });
 
 export const deleteSplunkMapping = (id: string) =>
   call<void>(`/splunk/entities/mappings/${id}`, 'Failed to remove the Splunk mapping', { method: 'DELETE' });

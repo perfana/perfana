@@ -64,6 +64,14 @@ export class SystemUnderTest {
   @Column({ type: 'varchar', length: 20, nullable: true })
   deletion_status?: 'queued' | 'deleting' | 'failed' | null;
 
+  /** Splunk field holding the log level for this system's events; NULL = the connection's (migration 1854). */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  splunk_level_field?: string | null;
+
+  /** Splunk field naming the application in this system's events; NULL = the connection's (migration 1854). */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  splunk_service_field?: string | null;
+
   @CreateDateColumn()
   created_at!: Date;
 

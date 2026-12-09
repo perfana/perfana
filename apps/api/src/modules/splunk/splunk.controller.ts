@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
 import { SplunkService } from './splunk.service';
@@ -6,6 +6,8 @@ import {
   CopySplunkEntityMappingsDto,
   CreateSplunkConfigDto,
   CreateSplunkEntityMappingDto,
+  UpdateSplunkEntityMappingDto,
+  SplunkSystemLogFieldsDto,
   CreateSplunkQueryDto,
   PreviewSplunkQueryDto,
   StarterSplunkQueriesDto,
@@ -81,6 +83,20 @@ export class SplunkController {
     return this.splunk.discoverSources(id, ctx.userId, ctx.roles, Number.isFinite(h) && h > 0 ? Math.min(h, 720) : 24, refresh === 'true');
   }
 
+  // --- a system's log fields ------------------------------------------------
+
+  @Get('systems/:systemId/log-fields')
+  @ApiOperation({ summary: "The system's own Splunk level and application fields; null = the connection's apply" })
+  getSystemLogFields(@Param('systemId', ParseUUIDPipe) systemId: string, @UserCtx() ctx: UserContext) {
+    return this.splunk.getSystemLogFields(systemId, ctx.userId, ctx.roles);
+  }
+
+  @Put('systems/:systemId/log-fields')
+  @ApiOperation({ summary: "Set or clear the system's Splunk level and application fields" })
+  setSystemLogFields(@Param('systemId', ParseUUIDPipe) systemId: string, @Body() dto: SplunkSystemLogFieldsDto, @UserCtx() ctx: UserContext) {
+    return this.splunk.setSystemLogFields(systemId, dto, ctx.userId, ctx.roles);
+  }
+
   // --- entity mappings -------------------------------------------------------
 
   @Get('entities/mappings')
@@ -104,6 +120,13 @@ export class SplunkController {
   @HttpCode(HttpStatus.OK)
   copyMappings(@Body() dto: CopySplunkEntityMappingsDto, @UserCtx() ctx: UserContext) {
     return this.splunk.copyMappings(dto, ctx.userId, ctx.roles);
+  }
+
+  @Patch('entities/mappings/:id')
+  @ApiOperation({ summary: 'Edit a source: level and scope, index, sourcetype, host, labels' })
+  @ApiResponse({ status: 409, description: 'Another source is already mapped like this at that level (nothing returned)' })
+  updateMapping(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateSplunkEntityMappingDto, @UserCtx() ctx: UserContext) {
+    return this.splunk.updateMapping(id, dto, ctx.userId, ctx.roles);
   }
 
   @Delete('entities/mappings/:id')

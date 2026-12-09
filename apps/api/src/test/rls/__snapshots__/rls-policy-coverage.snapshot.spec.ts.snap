@@ -552,6 +552,36 @@ exports[`RLS policy coverage snapshot every owned-resource and policy-bearing ta
     ],
     "rls": true,
   },
+  "splunk_run_patterns": {
+    "force": true,
+    "policies": [
+      "DELETE:rls_splunk_run_patterns_delete",
+      "INSERT:rls_splunk_run_patterns_insert",
+      "SELECT:rls_splunk_run_patterns_select",
+      "UPDATE:rls_splunk_run_patterns_update",
+    ],
+    "rls": true,
+  },
+  "splunk_run_samples": {
+    "force": true,
+    "policies": [
+      "DELETE:rls_splunk_run_samples_delete",
+      "INSERT:rls_splunk_run_samples_insert",
+      "SELECT:rls_splunk_run_samples_select",
+      "UPDATE:rls_splunk_run_samples_update",
+    ],
+    "rls": true,
+  },
+  "splunk_run_services": {
+    "force": true,
+    "policies": [
+      "DELETE:rls_splunk_run_services_delete",
+      "INSERT:rls_splunk_run_services_insert",
+      "SELECT:rls_splunk_run_services_select",
+      "UPDATE:rls_splunk_run_services_update",
+    ],
+    "rls": true,
+  },
   "systems_under_test": {
     "force": true,
     "policies": [

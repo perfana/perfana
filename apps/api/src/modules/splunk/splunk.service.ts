@@ -51,6 +51,8 @@ import {
   FullRunSeriesRow,
   isAdditiveAggregation,
   levelLabelMissing,
+  serviceLevelsKnown,
+  serviceLevelsMissing,
   levelRatio,
   levelTotals,
   mergeLevelLines,
@@ -62,6 +64,8 @@ import {
   CopySplunkEntityMappingsDto,
   CreateSplunkConfigDto,
   CreateSplunkEntityMappingDto,
+  UpdateSplunkEntityMappingDto,
+  SplunkSystemLogFieldsDto,
   CreateSplunkQueryDto,
   PreviewSplunkQueryDto,
   TestSplunkConnectionDto,
@@ -102,6 +106,18 @@ const errMsg = (err: unknown): string =>
  * that same organization, so one tenant can never point its system at another tenant's Splunk
  * credentials. Every resource outside the caller's organizations is a 404, never a 403.
  */
+/** A connection with the system's own log fields in place of its defaults, where the system sets them. */
+export function withSystemLogFields(
+  config: SplunkConfig,
+  sut: Pick<SystemUnderTest, 'splunk_level_field' | 'splunk_service_field'> | null,
+): SplunkConfig {
+  return {
+    ...config,
+    levelField: sut?.splunk_level_field || config.levelField,
+    serviceField: sut?.splunk_service_field || config.serviceField,
+  };
+}
+
 @Injectable()
 export class SplunkService {
   private readonly logger = new Logger(SplunkService.name);
@@ -273,13 +289,33 @@ export class SplunkService {
     return this.mappingsInScope(systemUnderTestId, testEnvironment, workload);
   }
 
+  /** The system's own log fields (null = unset, the connection's apply). */
+  async getSystemLogFields(systemUnderTestId: string, userId: string, roles: string[]) {
+    const sut = await this.loadSut(systemUnderTestId, userId, roles, 'read');
+    return { levelField: sut.splunk_level_field ?? null, serviceField: sut.splunk_service_field ?? null };
+  }
+
+  /**
+   * Set or clear the system's log fields. An absent key keeps the stored value. They apply to runs
+   * collected afterwards; an analysed run needs a force re-fetch to be re-read with them.
+   */
+  async setSystemLogFields(systemUnderTestId: string, dto: SplunkSystemLogFieldsDto, userId: string, roles: string[]) {
+    const sut = await this.loadSut(systemUnderTestId, userId, roles, 'write');
+    const before = { ...sut };
+    if (dto.levelField !== undefined) sut.splunk_level_field = dto.levelField?.trim() || null;
+    if (dto.serviceField !== undefined) sut.splunk_service_field = dto.serviceField?.trim() || null;
+    const saved = await withRequestEm(this.sutRepo).save(sut);
+    this.auditService.logUpdate(before as unknown as OwnedResource, saved as unknown as OwnedResource, {
+      organizationIdOverride: saved.organization_id,
+    });
+    return { levelField: saved.splunk_level_field ?? null, serviceField: saved.splunk_service_field ?? null };
+  }
+
   async createMapping(dto: CreateSplunkEntityMappingDto, userId: string, roles: string[]): Promise<SplunkEntityMapping> {
     const sut = await this.loadSut(dto.systemUnderTestId, userId, roles, 'write');
     await this.requireSameOrgConfig(dto.splunkConfigId, sut, userId, roles);
     const scope = this.levelScope(dto.level, dto.testEnvironment, dto.workload);
-    if (!dto.sourcetype?.trim() && !dto.hostPattern?.trim() && dto.indexName.trim() === '*') {
-      throw new BadRequestException('A mapping of every index with no sourcetype or host would read all of Splunk');
-    }
+    this.refuseReadAll(dto.indexName, dto.sourcetype, dto.hostPattern);
 
     const entity = this.mappingRepo.create({
       splunkConfigId: dto.splunkConfigId,
@@ -298,6 +334,48 @@ export class SplunkService {
     const saved = await this.saveUnique(this.mappingRepo, entity, 'This Splunk source is already mapped at that level');
     this.auditService.logCreate(saved as unknown as OwnedResource, { organizationIdOverride: saved.organizationId });
     return saved;
+  }
+
+  /**
+   * Edit a source in place: its level and scope, index, sourcetype, host and labels. An absent key
+   * keeps the stored value; `null` or `''` clears an optional one. The connection and the system are
+   * fixed. Runs already analysed keep what they collected; the next collection reads the new source.
+   */
+  async updateMapping(id: string, dto: UpdateSplunkEntityMappingDto, userId: string, roles: string[]): Promise<SplunkEntityMapping> {
+    const entity = await withRequestEm(this.mappingRepo).findOne({ where: { id } });
+    if (!entity) throw new NotFoundException('Splunk entity mapping not found');
+    await this.loadSut(entity.systemUnderTestId, userId, roles, 'write', 'Splunk entity mapping not found');
+    const before = { ...entity };
+
+    if (dto.level !== undefined || dto.testEnvironment !== undefined || dto.workload !== undefined) {
+      const level = dto.level ?? entity.level;
+      Object.assign(entity, { level }, this.levelScope(
+        level,
+        dto.testEnvironment !== undefined ? dto.testEnvironment : entity.testEnvironment,
+        dto.workload !== undefined ? dto.workload : entity.workload,
+      ));
+    }
+    if (dto.indexName !== undefined) {
+      if (!dto.indexName.trim()) throw new BadRequestException('A source needs an index');
+      entity.indexName = dto.indexName.trim();
+    }
+    if (dto.sourcetype !== undefined) entity.sourcetype = dto.sourcetype?.trim() || null;
+    if (dto.hostPattern !== undefined) entity.hostPattern = dto.hostPattern?.trim() || null;
+    if (dto.labels !== undefined) entity.labels = dto.labels ?? [];
+    this.refuseReadAll(entity.indexName, entity.sourcetype, entity.hostPattern);
+    entity.updatedBy = userId;
+
+    const saved = await this.saveUnique(this.mappingRepo, entity, 'This Splunk source is already mapped at that level');
+    this.auditService.logUpdate(before as unknown as OwnedResource, saved as unknown as OwnedResource, {
+      organizationIdOverride: saved.organizationId,
+    });
+    return saved;
+  }
+
+  private refuseReadAll(indexName: string, sourcetype?: string | null, hostPattern?: string | null): void {
+    if (!sourcetype?.trim() && !hostPattern?.trim() && indexName.trim() === '*') {
+      throw new BadRequestException('A mapping of every index with no sourcetype or host would read all of Splunk');
+    }
   }
 
   async deleteMapping(id: string, userId: string, roles: string[]): Promise<void> {
@@ -570,7 +648,7 @@ export class SplunkService {
     const queries = await this.enabledQueries(run);
     if (queries.length === 0) return [];
     const mappings = await this.mappingsInScope(run.systemUnderTestId, run.testEnvironment, run.workload);
-    const configById = await this.configsById(queries);
+    const configById = await this.configsById(queries, run.systemUnderTestId);
     const start = run.startTime ? new Date(run.startTime) : null;
     const end = run.endTime ? new Date(run.endTime) : new Date();
     return queries.map((query) => ({
@@ -586,10 +664,16 @@ export class SplunkService {
     return (await withRequestEm(this.queryRepo).find({ where: scope, order: { panelId: 'ASC' } })).filter((q) => q.enabled);
   }
 
-  private async configsById(queries: SplunkQuery[]): Promise<Map<string, SplunkConfig>> {
+  /**
+   * The run's connections, each carrying the run's system's log fields where that system sets them
+   * (migration 1854), so the card, its links and the level panel all read the fields the worker
+   * collected with.
+   */
+  private async configsById(queries: SplunkQuery[], systemUnderTestId: string): Promise<Map<string, SplunkConfig>> {
     const ids = [...new Set(queries.map((q) => q.splunkConfigId))];
     const configs = await withRequestEm(this.configRepo).find({ where: ids.map((id) => ({ id })) });
-    return new Map(configs.map((c) => [c.id, c]));
+    const sut = await withRequestEm(this.sutRepo).findOne({ where: { id: systemUnderTestId } });
+    return new Map(configs.map((c) => [c.id, withSystemLogFields(c, sut)]));
   }
 
   private async buildRunSummary(run: TestRun, baselineParam?: string) {
@@ -597,7 +681,7 @@ export class SplunkService {
     if (queries.length === 0) return { configured: false as const };
 
     const mappings = await this.mappingsInScope(run.systemUnderTestId, run.testEnvironment, run.workload);
-    const configById = await this.configsById(queries);
+    const configById = await this.configsById(queries, run.systemUnderTestId);
     const dashboardIds = [...new Set(queries.map((q) => q.applicationDashboardId).filter((id): id is string => !!id))];
     const start = run.startTime ? new Date(run.startTime) : null;
     const end = run.endTime ? new Date(run.endTime) : new Date();
@@ -631,14 +715,18 @@ export class SplunkService {
       };
     });
     const levelPanel = built.find((p) => p.isLevelPanel && p.series.length > 0);
-    // A level panel whose every series is `(none)`: the level field is on none of the run's events, so
-    // its "0 errors" cannot be told from "no errors", and the card shows no error rate for it.
-    const levelFieldMissing = !!levelPanel && levelLabelMissing(levelPanel.series);
     const baseline = await this.resolveBaseline(run, start, baselineParam);
     const insights = await this.runInsights(run.testRunId, configById, mappings, baseline.testRunIds, start, end);
+    // A level panel answers when its series carry levels. One split by a field the events lack reads
+    // all (none); the per-application snapshot then decides, because it takes a missing field's level
+    // from the event text. Only when neither knows a level is "0 errors" indistinguishable from "no
+    // errors", so the card shows no error rate.
+    const panelKnows = !!levelPanel && !levelLabelMissing(levelPanel.series);
+    const levelFieldMissing = panelKnows ? false
+      : levelPanel ? !serviceLevelsKnown(insights.services) : serviceLevelsMissing(insights.services);
     const errorRate = levelFieldMissing
       ? null
-      : (await this.errorRate(run.testRunId, levelPanel, baseline)) ?? errorRateFromServices(insights.services);
+      : (panelKnows ? await this.errorRate(run.testRunId, levelPanel, baseline) : null) ?? errorRateFromServices(insights.services);
 
     const firstConfig = configById.get(queries[0]!.splunkConfigId);
     // Every mapping of the first connection at once: Splunk ORs their filters.

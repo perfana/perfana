@@ -11,6 +11,8 @@ import {
   isErrorLevel,
   isWarnLevel,
   levelOfLine,
+  levelPairPattern,
+  levelWordPattern,
   lineShape,
   normalizeLevel,
   patternKey,
@@ -928,9 +930,21 @@ export function splunkServiceTotalsSearch(scoped: string, serviceField: string, 
   checkScoped(scoped);
   checkField('service', serviceField);
   checkField('level', levelField);
+  // An event without the level field takes its level from its text, by the same two rules the sampled
+  // lines use (levelOfLine): otherwise logs whose level is only a word in the raw line count every
+  // event as (none) beside error patterns sampled from them.
+  // ponytail: two rex per event over the whole window; skip them for events with the field if that
+  // ever shows in search time.
+  const splRegex = (pattern: string) => pattern.replace(/"/g, '\\"');
   return [
     `search ${scoped}`,
-    `eval perfana_service=${valueOrNone(serviceField)}, perfana_level=${valueOrNone(levelField)}`,
+    `rex field=_raw "(?i)${splRegex(levelPairPattern('?<perfana_pair_level>'))}"`,
+    `rex field=_raw "${splRegex(levelWordPattern('?<perfana_word_level>'))}"`,
+    `eval perfana_service=${valueOrNone(serviceField)}, perfana_level=case(`
+      + `isnotnull(${levelField}) AND ${levelField}!="", ${levelField}, `
+      + 'isnotnull(perfana_pair_level), perfana_pair_level, '
+      + 'isnotnull(perfana_word_level), perfana_word_level, '
+      + `true(), "${NO_SERVICE}")`,
     'stats count by perfana_service, perfana_level',
   ].join(' | ');
 }

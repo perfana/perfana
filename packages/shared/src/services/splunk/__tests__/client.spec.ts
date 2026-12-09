@@ -20,6 +20,7 @@ import {
   buildSplunkOtherSearch,
   splunkPanelPoints,
   splunkServiceTotalsSearch,
+  levelOfLine,
   splunkLinesSearch,
   splunkWebSearchUrl,
   splunkSeriesExpression,
@@ -549,6 +550,20 @@ describe('snapshot SPL', () => {
     const words = splunkLinesSearch({ scoped: '(index="web")', levelField: 'log_level', serviceField: 'service', kind: 'error', words: true, limit: 5, application: 'checkout' });
     expect(words).toContain('search error OR exception OR fatal OR panic');
     expect(words).toContain('search service="checkout"');
+  });
+
+  // Logs whose level is only a word in the raw line used to count every event as (none) beside
+  // error patterns sampled from the same events. The totals fall back to the text, by levelOfLine's rules.
+  it('counts an event without the level field by the level in its text, field first', () => {
+    const totals = splunkServiceTotalsSearch('(index="web")', 'service', 'log_level');
+    const rex = [...totals.matchAll(/rex field=_raw "((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]!.replace(/\\"/g, '"'));
+    expect(rex).toHaveLength(2);
+    const [pair, word] = [new RegExp(rex[0]!.replace('(?i)', ''), 'i'), new RegExp(rex[1]!)];
+    const level = (line: string) => (pair.exec(line)?.groups?.perfana_pair_level ?? word.exec(line)?.groups?.perfana_word_level ?? null);
+    for (const line of ['2026-12-09 14:51:50.579 ERROR orderId="", x', 'level=warn msg=x', '[main] INFO started', 'an error in text']) {
+      expect(level(line)?.toLowerCase() ?? null).toBe(levelOfLine(line));
+    }
+    expect(totals).toContain('perfana_level=case(isnotnull(log_level) AND log_level!="", log_level, isnotnull(perfana_pair_level), perfana_pair_level, isnotnull(perfana_word_level), perfana_word_level, true(), "(none)")');
   });
 
   it('refuses a configured field name that is not a plain identifier', () => {

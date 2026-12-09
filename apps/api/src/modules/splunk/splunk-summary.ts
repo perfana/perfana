@@ -76,6 +76,17 @@ export function levelLabelMissing(series: Array<{ name: string }>): boolean {
   return series.length > 0 && series.every((s) => splunkSeriesBase(s.name) === NO_SERVICE);
 }
 
+/**
+ * The per-application snapshot counted every line under level `(none)`: the connection's level field
+ * is on none of the run's events. Without a level panel this is the only evidence, and the error rate
+ * it would otherwise give is a 0% that means "unknown". Snapshots without level lines (older rows)
+ * cannot tell, so they are not called missing.
+ */
+export function serviceLevelsMissing(services: Array<{ levels: Record<string, number> | null }>): boolean {
+  const levels = services.flatMap((s) => Object.keys(s.levels ?? {}));
+  return levels.length > 0 && levels.every((l) => l === NO_SERVICE);
+}
+
 /** Lines and error lines summed over a level panel's series totals; null when none has a total. */
 export function levelTotals(series: Array<{ name: string; total: number | null }>): { total: number; errors: number } | null {
   let total = 0;
@@ -122,4 +133,9 @@ export function describeMapping(m: { indexName: string; sourcetype?: string | nu
   ]
     .filter((part): part is string => part !== null)
     .join(' ');
+}
+
+/** Some application's lines carry a real level (anything but `(none)`). */
+export function serviceLevelsKnown(services: Array<{ levels: Record<string, number> | null }>): boolean {
+  return services.some((s) => Object.keys(s.levels ?? {}).some((l) => l !== NO_SERVICE));
 }

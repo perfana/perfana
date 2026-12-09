@@ -97,6 +97,8 @@ it('offers no Open-in menu for a panel with no series', async () => {
   // kind: component
   mockSummary.mockResolvedValue({ ...configured, panels: [{ ...configured.panels[0]!, series: [] }] });
   render(<SplunkCard testRun={testRun} expanded onExpand={() => {}} />);
+  // A panel without data is hidden until the switch shows it.
+  fireEvent.click(await screen.findByRole('switch', { name: /Show panels without data/ }));
   expect(await screen.findByText('No data for this run.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Actions for Log events by level' })).not.toBeInTheDocument();
 });

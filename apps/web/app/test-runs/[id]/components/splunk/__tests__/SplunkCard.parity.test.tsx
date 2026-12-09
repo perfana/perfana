@@ -358,3 +358,22 @@ it('reads an older API that answers no patterns, applications or rate, and still
   expect(screen.getByText('No pattern snapshot for this run. Patterns are taken when the run is analysed; re-analyse it while Splunk still holds the window.')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Open in Splunk/ })).toHaveAttribute('href', 'https://splunk.web/search?old=1');
 });
+
+it('hides panels with no data for the run until the switch shows them', async () => {
+  const empty = { ...configured.panels[0]!, panelId: 9, title: 'AVO per minuut', isLevelPanel: false, splitBy: null, series: [] };
+  mockSummary.mockResolvedValue({ ...configured, panels: [...configured.panels, empty] });
+  render(<SplunkCard testRun={testRun} expanded onExpand={() => {}} />);
+  expect(await screen.findByText('Log events by level')).toBeInTheDocument();
+  expect(screen.queryByText('AVO per minuut')).not.toBeInTheDocument();
+  const toggle = screen.getByRole('switch', { name: /Show panels without data \(1\)/ });
+  expect(toggle).not.toBeChecked();
+  fireEvent.click(toggle);
+  expect(screen.getByText('AVO per minuut')).toBeInTheDocument();
+});
+
+it('offers no switch when every panel has data', async () => {
+  mockSummary.mockResolvedValue(configured);
+  render(<SplunkCard testRun={testRun} expanded onExpand={() => {}} />);
+  expect(await screen.findByText('Log events by level')).toBeInTheDocument();
+  expect(screen.queryByRole('switch', { name: /Show panels without data/ })).not.toBeInTheDocument();
+});

@@ -24,11 +24,17 @@ describe('describeMapping', () => {
 describe('toSplunkInput', () => {
   const form = {
     label: ' prod ', host: ' https://s:8089 ', clientUrl: '', apiToken: SPLUNK_MASK, username: '', password: '',
-    splunkApp: '', useProxy: false, maxConcurrentSearches: 2,
+    splunkApp: '', useProxy: false, maxConcurrentSearches: 2, serviceField: ' app_name ', levelField: '',
   };
 
   it('sends a masked credential back as the mask, which the API reads as unchanged', () => {
     expect(toSplunkInput(form)).toMatchObject({ label: 'prod', host: 'https://s:8089', apiToken: SPLUNK_MASK, password: null, clientUrl: null, splunkApp: 'search' });
+  });
+
+  // The connection's level and service fields drive the card's error rate and per-application split;
+  // before they were in the form, no save path could set them.
+  it('sends the level and service fields trimmed, a blank one as its default', () => {
+    expect(toSplunkInput(form)).toMatchObject({ serviceField: 'app_name', levelField: 'log_level' });
   });
 
   it('names the organization only when one is given', () => {
