@@ -268,7 +268,7 @@ export function SplunkFormDialog({
               onChange={(e) => set('levelField', e.target.value)}
               error={!fieldOk(form.levelField)}
               helperText={fieldOk(form.levelField)
-                ? 'e.g. log_level, level or severity. Used by systems that set none of their own.'
+                ? 'e.g. log_level, level or severity. Events without this field get their level from their text (level=… or a word like ERROR), so if your logs have no level field, leave it as is. Used by systems that set none of their own.'
                 : 'A Splunk field name: letters, digits, _ and .'}
               slotProps={{ htmlInput: { style: { fontFamily: 'monospace' } } }}
             />

@@ -552,7 +552,7 @@ function LogFieldsForm({ systemId, systemName, stored, connection, onSaved, onEr
           onChange={(e) => setLevel(e.target.value)}
           placeholder={connLevel}
           error={!ok(level)}
-          helperText={ok(level) ? `Empty: ${connLevel}, from the connection` : 'A Splunk field name: letters, digits, _ and .'}
+          helperText={ok(level) ? `Empty: ${connLevel}, from the connection. Events without the field get their level from their text.` : 'A Splunk field name: letters, digits, _ and .'}
           slotProps={{ inputLabel: { shrink: true }, htmlInput: { style: MONO } }}
           sx={{ minWidth: 260 }}
         />
