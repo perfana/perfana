@@ -63,6 +63,7 @@ import {
   CopySplunkEntityMappingsDto,
   CreateSplunkConfigDto,
   CreateSplunkEntityMappingDto,
+  UpdateSplunkEntityMappingDto,
   CreateSplunkQueryDto,
   PreviewSplunkQueryDto,
   TestSplunkConnectionDto,
@@ -278,9 +279,7 @@ export class SplunkService {
     const sut = await this.loadSut(dto.systemUnderTestId, userId, roles, 'write');
     await this.requireSameOrgConfig(dto.splunkConfigId, sut, userId, roles);
     const scope = this.levelScope(dto.level, dto.testEnvironment, dto.workload);
-    if (!dto.sourcetype?.trim() && !dto.hostPattern?.trim() && dto.indexName.trim() === '*') {
-      throw new BadRequestException('A mapping of every index with no sourcetype or host would read all of Splunk');
-    }
+    this.refuseReadAll(dto.indexName, dto.sourcetype, dto.hostPattern);
 
     const entity = this.mappingRepo.create({
       splunkConfigId: dto.splunkConfigId,
@@ -299,6 +298,48 @@ export class SplunkService {
     const saved = await this.saveUnique(this.mappingRepo, entity, 'This Splunk source is already mapped at that level');
     this.auditService.logCreate(saved as unknown as OwnedResource, { organizationIdOverride: saved.organizationId });
     return saved;
+  }
+
+  /**
+   * Edit a source in place: its level and scope, index, sourcetype, host and labels. An absent key
+   * keeps the stored value; `null` or `''` clears an optional one. The connection and the system are
+   * fixed. Runs already analysed keep what they collected; the next collection reads the new source.
+   */
+  async updateMapping(id: string, dto: UpdateSplunkEntityMappingDto, userId: string, roles: string[]): Promise<SplunkEntityMapping> {
+    const entity = await withRequestEm(this.mappingRepo).findOne({ where: { id } });
+    if (!entity) throw new NotFoundException('Splunk entity mapping not found');
+    await this.loadSut(entity.systemUnderTestId, userId, roles, 'write', 'Splunk entity mapping not found');
+    const before = { ...entity };
+
+    if (dto.level !== undefined || dto.testEnvironment !== undefined || dto.workload !== undefined) {
+      const level = dto.level ?? entity.level;
+      Object.assign(entity, { level }, this.levelScope(
+        level,
+        dto.testEnvironment !== undefined ? dto.testEnvironment : entity.testEnvironment,
+        dto.workload !== undefined ? dto.workload : entity.workload,
+      ));
+    }
+    if (dto.indexName !== undefined) {
+      if (!dto.indexName.trim()) throw new BadRequestException('A source needs an index');
+      entity.indexName = dto.indexName.trim();
+    }
+    if (dto.sourcetype !== undefined) entity.sourcetype = dto.sourcetype?.trim() || null;
+    if (dto.hostPattern !== undefined) entity.hostPattern = dto.hostPattern?.trim() || null;
+    if (dto.labels !== undefined) entity.labels = dto.labels ?? [];
+    this.refuseReadAll(entity.indexName, entity.sourcetype, entity.hostPattern);
+    entity.updatedBy = userId;
+
+    const saved = await this.saveUnique(this.mappingRepo, entity, 'This Splunk source is already mapped at that level');
+    this.auditService.logUpdate(before as unknown as OwnedResource, saved as unknown as OwnedResource, {
+      organizationIdOverride: saved.organizationId,
+    });
+    return saved;
+  }
+
+  private refuseReadAll(indexName: string, sourcetype?: string | null, hostPattern?: string | null): void {
+    if (!sourcetype?.trim() && !hostPattern?.trim() && indexName.trim() === '*') {
+      throw new BadRequestException('A mapping of every index with no sourcetype or host would read all of Splunk');
+    }
   }
 
   async deleteMapping(id: string, userId: string, roles: string[]): Promise<void> {

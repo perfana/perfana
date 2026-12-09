@@ -45,6 +45,7 @@ To change the connection later, open the Splunk card and click **Settings**.
     Perfana asks Splunk which indexes, sourcetypes and hosts received events in the last 24 hours and shows them as a tree with event counts. Click an entry to fill in the source, or type an **Index**, **Sourcetype** and **Host or pattern** yourself.
     Use a wildcard pattern such as `app-*` for Kubernetes pods and autoscaled hosts, whose names change on every deploy.
 4. Choose what the source **Applies to**: every environment of this system, this environment, or this workload only. Optionally add **Labels** such as `frontend` or `backend`, then click **Add source**.
+    To change a source later, click its pencil icon under **Sources**: the same dialog opens with the source filled in. A change applies to runs collected afterwards; runs already analysed keep what they collected.
 5. Under **Panels**, click **Add starter panels**, enter the **Field that holds the log level** (often `log_level`, `level` or `severity`), and click **Add panels**.
     Perfana adds three panels: **Log events by level**, **Errors by host** and **Exceptions by type**.
 6. Optional: click **Add panel** to write your own. A panel has:

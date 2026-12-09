@@ -15,7 +15,7 @@ import {
   SplunkConfig, SplunkDiscoveredSource, SplunkEntityMapping, SplunkMappingLevel, SplunkPreview, SplunkQuery,
   buildSourceTree, createSplunkMapping, createSplunkQuery, createSplunkStarterQueries, deleteSplunkMapping,
   deleteSplunkQuery, describeMapping, discoverSplunkSources, fetchSplunkConfigs, fetchSplunkMappings,
-  fetchSplunkQueries, previewSplunkQuery, updateSplunkQuery,
+  fetchSplunkQueries, previewSplunkQuery, updateSplunkMapping, updateSplunkQuery,
 } from '@/lib/splunk';
 import { getErrorMessage } from '@/lib/errors';
 import ImportSplunkDashboardDialog from './ImportSplunkDashboardDialog';
@@ -44,7 +44,8 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
   const [queries, setQueries] = useState<SplunkQuery[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [sourceDialog, setSourceDialog] = useState(false);
+  // 'new' adds a source; a mapping edits that one.
+  const [sourceDialog, setSourceDialog] = useState<SplunkEntityMapping | 'new' | null>(null);
   const [panelDialog, setPanelDialog] = useState<SplunkQuery | 'new' | null>(null);
   const [starterOpen, setStarterOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -147,7 +148,7 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
                 What <code>$entities</code> reads for a run of this workload: system-level sources, plus this environment&apos;s, plus this workload&apos;s.
               </Typography>
             </Box>
-            <Button startIcon={<AddIcon />} variant="outlined" size="small" onClick={() => setSourceDialog(true)}>Add source</Button>
+            <Button startIcon={<AddIcon />} variant="outlined" size="small" onClick={() => setSourceDialog('new')}>Add source</Button>
           </Box>
           {scopedMappings.length === 0 ? (
             <Alert severity="warning" sx={{ mb: 2 }}>
@@ -174,7 +175,12 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
                       </Typography>
                     </TableCell>
                     <TableCell>{m.labels.map((l) => <Chip key={l} size="small" label={l} sx={{ mr: 0.5 }} />)}</TableCell>
-                    <TableCell align="right">
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                      <Tooltip title="Edit this source">
+                        <IconButton size="small" aria-label={`Edit ${describeMapping(m)}`} onClick={() => setSourceDialog(m)}>
+                          <EditIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
                       <Tooltip title="Remove this source">
                         <IconButton
                           size="small"
@@ -255,14 +261,14 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
             </Typography>
           )}
 
-          <AddSourceDialog
-            open={sourceDialog}
+          <SourceDialog
+            target={sourceDialog}
             configId={configId}
             systemId={systemId}
             env={env}
             workload={workload}
-            onClose={() => setSourceDialog(false)}
-            onAdded={() => { setSourceDialog(false); void run(async () => undefined, 'Source mapped'); }}
+            onClose={() => setSourceDialog(null)}
+            onSaved={(edited) => { setSourceDialog(null); void run(async () => undefined, edited ? 'Source updated' : 'Source mapped'); }}
           />
           <StarterDialog
             open={starterOpen}
@@ -299,10 +305,13 @@ export default function SplunkSection({ systemId, systemName, organizationId, se
 // Add source: pick from what Splunk has (one tstats search), or type a pattern
 // ---------------------------------------------------------------------------
 
-function AddSourceDialog({ open, configId, systemId, env, workload, onClose, onAdded }: {
-  open: boolean; configId: string; systemId: string; env: string; workload: string;
-  onClose: () => void; onAdded: () => void;
+function SourceDialog({ target, configId, systemId, env, workload, onClose, onSaved }: {
+  /** 'new' adds a source; a mapping edits it in place. */
+  target: SplunkEntityMapping | 'new' | null; configId: string; systemId: string; env: string; workload: string;
+  onClose: () => void; onSaved: (edited: boolean) => void;
 }) {
+  const open = target !== null;
+  const editing = target && target !== 'new' ? target : null;
   const [sources, setSources] = useState<SplunkDiscoveredSource[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState('');
@@ -330,9 +339,15 @@ function AddSourceDialog({ open, configId, systemId, env, workload, onClose, onA
 
   useEffect(() => {
     if (!open) return;
-    setFilter(''); setIndexName(''); setSourcetype(''); setHostPattern(''); setLevel('environment'); setLabels(''); setError(null);
+    setFilter('');
+    setIndexName(editing?.indexName ?? '');
+    setSourcetype(editing?.sourcetype ?? '');
+    setHostPattern(editing?.hostPattern ?? '');
+    setLevel(editing?.level ?? 'environment');
+    setLabels(editing?.labels.join(', ') ?? '');
+    setError(null);
     void discover();
-  }, [open, discover]);
+  }, [open, editing, discover]);
 
   const tree = useMemo(() => {
     const f = filter.trim().toLowerCase();
@@ -346,9 +361,9 @@ function AddSourceDialog({ open, configId, systemId, env, workload, onClose, onA
     setSaving(true);
     setError(null);
     try {
-      await createSplunkMapping({
-        splunkConfigId: configId,
-        systemUnderTestId: systemId,
+      // A source in this list applies to the environment and workload on screen, so its scope is
+      // re-derived from them exactly as on create.
+      const fields = {
         level,
         testEnvironment: level === 'sut' ? null : env,
         workload: level === 'workload' ? workload : null,
@@ -356,8 +371,10 @@ function AddSourceDialog({ open, configId, systemId, env, workload, onClose, onA
         sourcetype: sourcetype.trim() || null,
         hostPattern: hostPattern.trim() || null,
         labels: labels.split(',').map((l) => l.trim()).filter(Boolean),
-      });
-      onAdded();
+      };
+      if (editing) await updateSplunkMapping(editing.id, fields);
+      else await createSplunkMapping({ splunkConfigId: configId, systemUnderTestId: systemId, ...fields });
+      onSaved(!!editing);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -367,7 +384,7 @@ function AddSourceDialog({ open, configId, systemId, env, workload, onClose, onA
 
   return (
     <Dialog open={open} onClose={saving ? undefined : onClose} maxWidth="md" fullWidth>
-      <DialogTitle>Add a Splunk source</DialogTitle>
+      <DialogTitle>{editing ? 'Edit Splunk source' : 'Add a Splunk source'}</DialogTitle>
       <DialogContent>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1, mb: 1 }}>
@@ -435,7 +452,7 @@ function AddSourceDialog({ open, configId, systemId, env, workload, onClose, onA
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={saving}>Cancel</Button>
-        <Button variant="contained" onClick={save} disabled={!indexName.trim() || saving}>Add source</Button>
+        <Button variant="contained" onClick={save} disabled={!indexName.trim() || saving}>{editing ? 'Save' : 'Add source'}</Button>
       </DialogActions>
     </Dialog>
   );

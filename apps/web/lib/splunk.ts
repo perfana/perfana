@@ -144,6 +144,12 @@ export function fetchSplunkMappings(systemId: string, environment?: string, work
 export const createSplunkMapping = (input: Omit<SplunkEntityMapping, 'id'>) =>
   call<SplunkEntityMapping>('/splunk/entities/mappings', 'Failed to map the Splunk source', { method: 'POST', ...json(input) });
 
+/** Edit a source in place; the connection and the system stay. */
+export const updateSplunkMapping = (
+  id: string,
+  input: Partial<Pick<SplunkEntityMapping, 'level' | 'testEnvironment' | 'workload' | 'indexName' | 'sourcetype' | 'hostPattern' | 'labels'>>,
+) => call<SplunkEntityMapping>(`/splunk/entities/mappings/${id}`, 'Failed to update the Splunk source', { method: 'PATCH', ...json(input) });
+
 export const deleteSplunkMapping = (id: string) =>
   call<void>(`/splunk/entities/mappings/${id}`, 'Failed to remove the Splunk mapping', { method: 'DELETE' });
 

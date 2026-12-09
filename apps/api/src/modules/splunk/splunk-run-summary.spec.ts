@@ -1,4 +1,4 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { SplunkService } from './splunk.service';
 import { Capability } from '../../constants/capabilities.constants';
 import { loadControlGroupForRun } from '../metrics/control-group-baseline';
@@ -75,7 +75,7 @@ function build(opts: { canAccess?: boolean } = {}) {
   mappingRepo.createQueryBuilder.mockReturnValue(mappingQuery([mapping]));
   queryRepo.find.mockResolvedValue([levelQuery]);
   configRepo.find.mockResolvedValue([config]);
-  return { service, configRepo, queryRepo, testRunRepo, patternRepo, sampleRepo, serviceRepo, dataSource, authz };
+  return { service, configRepo, mappingRepo, queryRepo, testRunRepo, patternRepo, sampleRepo, serviceRepo, dataSource, authz };
 }
 
 /** ds_metrics answers for the run and baseline runs alike; the run window is the same for every run. */
@@ -299,5 +299,40 @@ describe('SplunkService connection fields', () => {
     const ctx = build();
     (ctx.authz.getCapabilities as jest.Mock).mockResolvedValueOnce([]);
     await expect(ctx.service.createConfig({ label: 'a', host: 'https://splunk.example.com:8089', apiToken: 't' }, 'u', [])).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('SplunkService editing a source', () => {
+  it('changes only the keys sent, and moves the scope with the level', async () => {
+    const ctx = build();
+    ctx.mappingRepo.findOne.mockResolvedValue({ ...mapping });
+    const saved = await ctx.service.updateMapping('m1', { level: 'workload', workload: 'load', sourcetype: ' log4j ', hostPattern: null }, 'u', []);
+    expect(saved).toMatchObject({
+      level: 'workload', testEnvironment: 'acc', workload: 'load', indexName: 'app', sourcetype: 'log4j', hostPattern: null, updatedBy: 'u',
+    });
+  });
+
+  it('clears environment and workload when the source goes up to the whole system', async () => {
+    const ctx = build();
+    ctx.mappingRepo.findOne.mockResolvedValue({ ...mapping });
+    const saved = await ctx.service.updateMapping('m1', { level: 'sut' }, 'u', []);
+    expect(saved).toMatchObject({ level: 'sut', testEnvironment: null, workload: null });
+  });
+
+  it('refuses an edit that would read every index of Splunk, and an empty index', async () => {
+    const ctx = build();
+    ctx.mappingRepo.findOne.mockResolvedValue({ ...mapping });
+    await expect(ctx.service.updateMapping('m1', { indexName: '*', hostPattern: '' }, 'u', [])).rejects.toBeInstanceOf(BadRequestException);
+    ctx.mappingRepo.findOne.mockResolvedValue({ ...mapping });
+    await expect(ctx.service.updateMapping('m1', { indexName: '  ' }, 'u', [])).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('answers 409 when the edit collides with another source, and 404 for an unknown one', async () => {
+    const ctx = build();
+    ctx.mappingRepo.findOne.mockResolvedValue({ ...mapping });
+    ctx.mappingRepo.save.mockRejectedValueOnce(Object.assign(new Error('dup'), { code: '23505' }));
+    await expect(ctx.service.updateMapping('m1', { indexName: 'other' }, 'u', [])).rejects.toBeInstanceOf(ConflictException);
+    ctx.mappingRepo.findOne.mockResolvedValue(null);
+    await expect(ctx.service.updateMapping('nope', { indexName: 'x' }, 'u', [])).rejects.toBeInstanceOf(NotFoundException);
   });
 });

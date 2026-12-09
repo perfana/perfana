@@ -6,6 +6,7 @@ import {
   CopySplunkEntityMappingsDto,
   CreateSplunkConfigDto,
   CreateSplunkEntityMappingDto,
+  UpdateSplunkEntityMappingDto,
   CreateSplunkQueryDto,
   PreviewSplunkQueryDto,
   StarterSplunkQueriesDto,
@@ -104,6 +105,13 @@ export class SplunkController {
   @HttpCode(HttpStatus.OK)
   copyMappings(@Body() dto: CopySplunkEntityMappingsDto, @UserCtx() ctx: UserContext) {
     return this.splunk.copyMappings(dto, ctx.userId, ctx.roles);
+  }
+
+  @Patch('entities/mappings/:id')
+  @ApiOperation({ summary: 'Edit a source: level and scope, index, sourcetype, host, labels' })
+  @ApiResponse({ status: 409, description: 'Another source is already mapped like this at that level (nothing returned)' })
+  updateMapping(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateSplunkEntityMappingDto, @UserCtx() ctx: UserContext) {
+    return this.splunk.updateMapping(id, dto, ctx.userId, ctx.roles);
   }
 
   @Delete('entities/mappings/:id')

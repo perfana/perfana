@@ -95,6 +95,11 @@ export class CreateSplunkEntityMappingDto {
   labels?: string[];
 }
 
+/** The connection and the system stay; a source moves to another system by delete and re-add. */
+export class UpdateSplunkEntityMappingDto extends PartialType(
+  OmitType(CreateSplunkEntityMappingDto, ['splunkConfigId', 'systemUnderTestId'] as const),
+) {}
+
 export class CopySplunkEntityMappingsDto {
   @ApiProperty({ type: [String] }) @IsArray() @ArrayMaxSize(500) @IsUUID('all', { each: true })
   mappingIds!: string[];
