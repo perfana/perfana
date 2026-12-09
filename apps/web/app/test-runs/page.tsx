@@ -18,6 +18,7 @@ import { Share, Business, CloudUpload, Add } from '@mui/icons-material';
 import { RefreshMissingDataDialog } from '@/components/dialogs/RefreshSourcesDialog';
 import { JtlUploadDialog } from '@/components/dialogs/JtlUploadDialog';
 import { ManualTestRunDialog } from '@/components/dialogs/ManualTestRunDialog';
+import { env } from '@/lib/env';
 import { useOrganizationContext } from '@/lib/contexts/organization-context';
 import { NoOrganizationMembership } from '@/components/NoOrganizationMembership';
 import { NoOrganizationsExist } from '@/components/NoOrganizationsExist';
@@ -177,14 +178,16 @@ export default function TestRunsPage() {
           >
             New Test Run
           </Button>
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<CloudUpload />}
-            onClick={() => setUploadDialogOpen(true)}
-          >
-            Upload JTL
-          </Button>
+          {env.JTL_UPLOAD_ENABLED && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<CloudUpload />}
+              onClick={() => setUploadDialogOpen(true)}
+            >
+              Upload JTL
+            </Button>
+          )}
           {hasActiveFilters && (
             <Tooltip title="Share filtered view">
               <IconButton onClick={handleShareFilters}>
@@ -306,13 +309,15 @@ export default function TestRunsPage() {
         availableSources={availableSources}
       />
 
-      {/* JTL Upload Dialog */}
-      <JtlUploadDialog
-        open={uploadDialogOpen}
-        onClose={() => setUploadDialogOpen(false)}
-        onSuccess={loadTestRuns}
-        filterOptions={filterOptions}
-      />
+      {/* JTL Upload Dialog (behind NEXT_PUBLIC_JTL_UPLOAD_ENABLED) */}
+      {env.JTL_UPLOAD_ENABLED && (
+        <JtlUploadDialog
+          open={uploadDialogOpen}
+          onClose={() => setUploadDialogOpen(false)}
+          onSuccess={loadTestRuns}
+          filterOptions={filterOptions}
+        />
+      )}
 
       {/* New manual test run: starts with the list's current filters */}
       <ManualTestRunDialog
