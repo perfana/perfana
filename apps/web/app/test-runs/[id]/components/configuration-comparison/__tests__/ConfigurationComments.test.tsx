@@ -5,7 +5,7 @@
 // matching `heap.max.extra` — says when the key is not in the comparison, and "Show all" brings
 // back the user's own filters untouched; a root comment records that item's comparison, capped;
 // Restore view selects the recorded run with an Undo, waits for the run list, and says when the run
-// is gone; fails_when=the filter writes keyFilter/statusFilters or matches by substring, the item
+// is gone; fails_when=the filter writes keyFilter/statusView or matches by substring, the item
 // key gains the tags, the capture ignores the anchor, or the replay clears the picker for a missing
 // run; why_new=new card behaviour; seam=the comments context and the card's data hook are mocked at
 // their modules; no_claim=the drawer's posting path (comments.test.tsx) and the API's checks.
@@ -60,8 +60,10 @@ function data(over: Record<string, unknown> = {}) {
     selectedRelatedTestRun: 'App-00006',
     selectedConfigLoading: false,
     handleRelatedTestRunChange: jest.fn(),
-    statusFilters: ['changed', 'new'],
-    setStatusFilters: jest.fn(),
+    statusView: 'attention',
+    setStatusView: jest.fn(),
+    includeIgnored: false,
+    setIncludeIgnored: jest.fn(),
     expectedChangesLoading: false,
     toggleExpectedConfigChange: jest.fn(),
     configComparisons: comparisons,
@@ -148,7 +150,8 @@ describe('Configuration card comment filter', () => {
     expect(screen.queryByTestId('comment-filter-chip')).not.toBeInTheDocument();
     expect(rowKeys()).toEqual(['config:heap.max', 'config:heap.max.extra']);
     const d = configData as Record<string, jest.Mock>;
-    expect(d.setStatusFilters).not.toHaveBeenCalled();
+    expect(d.setStatusView).not.toHaveBeenCalled();
+    expect(d.setIncludeIgnored).not.toHaveBeenCalled();
     expect(d.setKeyFilter).not.toHaveBeenCalled();
     expect(d.setSelectedTags).not.toHaveBeenCalled();
   });

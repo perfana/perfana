@@ -62,17 +62,21 @@ export interface ConfigComparison {
 }
 
 /**
- * Status filter options for the configuration comparison table
+ * The status view: one choice at a time. Ignored changes are not a view. They are a separate toggle,
+ * because a flagged row is still a change and only its visibility differs.
  */
-export const STATUS_FILTER_OPTIONS = [
-  { value: 'changed', label: 'Changes', color: 'warning' as const },
-  { value: 'expected', label: 'Ignored Changes', color: 'info' as const },
-  { value: 'new', label: 'New', color: 'success' as const },
-  { value: 'removed', label: 'Removed', color: 'error' as const },
-  { value: 'same', label: 'Unchanged', color: 'default' as const },
-] as const;
+export type StatusView = 'attention' | 'all' | 'changed' | 'new' | 'removed' | 'same';
 
-export type StatusFilterOption = typeof STATUS_FILTER_OPTIONS[number];
+export const DEFAULT_STATUS_VIEW: StatusView = 'attention';
+
+export const STATUS_VIEW_OPTIONS: { value: StatusView; label: string; tooltip: string }[] = [
+  { value: 'attention', label: 'Needs attention', tooltip: 'Changed, new and removed items that are not ignored' },
+  { value: 'all', label: 'All', tooltip: 'Every item. Ignored changes appear only when the toggle is on' },
+  { value: 'changed', label: 'Changed', tooltip: 'Values that differ from the baseline' },
+  { value: 'new', label: 'New', tooltip: 'In this run but not in the baseline' },
+  { value: 'removed', label: 'Removed', tooltip: 'In the baseline but not in this run' },
+  { value: 'same', label: 'Unchanged', tooltip: 'Same value as the baseline' },
+];
 
 /**
  * Props for the ConfigDiffTable component
