@@ -540,8 +540,9 @@ function LogFieldsForm({ systemId, systemName, stored, connection, onSaved, onEr
       <Typography variant="subtitle1" fontWeight={600}>Log fields</Typography>
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
         The Splunk fields that carry the log level and name the application in {systemName}&apos;s events, for every
-        environment and workload. Empty uses the connection&apos;s. A level that is only a word inside the raw line is
-        not a field: add a field extraction for it in Splunk first.
+        environment and workload. Empty uses the connection&apos;s. An event without the level field gets its level
+        from its text (<code>level=…</code>, or an upper-case word such as <code>ERROR</code>) for the error rate,
+        the application counts and the patterns; a panel that splits by the level field still needs a real field.
       </Typography>
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <TextField

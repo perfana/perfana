@@ -163,6 +163,22 @@ describe('SplunkService run summary: error rate and level field', () => {
     expect(summary.errorRate).toBeNull();
   });
 
+  // The snapshot reads a missing field's level from the event text, so a level panel split by that
+  // field reading only (none) no longer means the levels are unknown.
+  it('takes the error rate from the snapshot when the level panel reads only (none) but the snapshot knows levels', async () => {
+    const ctx = build();
+    routeDataSource(ctx, [
+      { test_run_id: 'run-1', application_dashboard_id: 'ad-1', panel_id: 1, metric_name: '(none) / (none)', mean: 4, max_value: 9, total: 400 },
+    ]);
+    ctx.serviceRepo.find.mockResolvedValue([
+      { testRunId: 'run-1', service: '(none)', splunkConfigId: CFG, totalLines: '400', errorLines: '20', warnLines: '0', levelLines: { info: 380, error: 20 } },
+    ]);
+    const summary = await ctx.service.runSummary('run-1', 'u', []);
+    if (!summary.configured) throw new Error('expected configured');
+    expect(summary.levelFieldMissing).toBe(false);
+    expect(summary.errorRate).toMatchObject({ totalLines: 400, errorLines: 20, errorRatePct: 5 });
+  });
+
   it('without a level panel, takes the error rate from the per-application snapshot', async () => {
     const ctx = build();
     ctx.queryRepo.find.mockResolvedValue([{ ...levelQuery, splitBy: null }]);

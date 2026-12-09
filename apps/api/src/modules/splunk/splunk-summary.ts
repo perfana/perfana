@@ -134,3 +134,8 @@ export function describeMapping(m: { indexName: string; sourcetype?: string | nu
     .filter((part): part is string => part !== null)
     .join(' ');
 }
+
+/** Some application's lines carry a real level (anything but `(none)`). */
+export function serviceLevelsKnown(services: Array<{ levels: Record<string, number> | null }>): boolean {
+  return services.some((s) => Object.keys(s.levels ?? {}).some((l) => l !== NO_SERVICE));
+}

@@ -1109,7 +1109,8 @@ function BaselinePicker({ summary, options, onPick, reloading, error }: {
 function LevelMissingAlert({ connection }: { connection: Configured['connection'] }) {
   return (
     <Alert severity="warning" sx={{ mb: 2 }}>
-      No event of this run carries the level field <code>{connection?.levelLabel ?? 'level'}</code>, so Perfana cannot
+      No event of this run carries the level field <code>{connection?.levelLabel ?? 'level'}</code> or names a level in
+      its text, so Perfana cannot
       tell errors apart and shows no error rate; the per-application error rates read 0 for the same reason.
       Set <strong>Field that holds the log level</strong> under <strong>Log fields</strong> on this system&apos;s
       Splunk configuration to a field Splunk extracts from these events; a level that is only a word in the raw line
