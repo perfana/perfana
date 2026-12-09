@@ -67,4 +67,9 @@ describe('ConfigDiffTable diff links', () => {
     renderRow(['bitbucket'], { currentValue: 'bbb222' });
     expect(screen.queryByText(/View diff on/)).not.toBeInTheDocument();
   });
+
+  it('shows no link for a key that is not http or https', () => {
+    renderRow(['github'], { key: 'javascript:alert(1)//' });
+    expect(screen.queryByText(/View diff on/)).not.toBeInTheDocument();
+  });
 });

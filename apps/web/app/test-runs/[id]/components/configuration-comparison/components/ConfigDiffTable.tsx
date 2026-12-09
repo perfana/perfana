@@ -104,6 +104,16 @@ const diffProviderOf = (tags: string[] | undefined): DiffProvider | null => {
   return null;
 };
 
+/** Only an http(s) key may become a link: a `javascript:` key would run script when clicked. */
+const isWebUrl = (value: string): boolean => {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Diff page comparing two values of a repository. GitHub takes `previous...current`. Bitbucket Data
  * Center's compare page takes the current value as `sourceBranch` and the previous one as `targetBranch`.
@@ -146,7 +156,7 @@ function ConfigDiffRow({
   const config = testRunConfigs.find(c => c.key === comparison.key);
   const hasValuesDiff = comparison.currentValue !== comparison.previousValue && comparison.previousValue !== null;
   const diffProvider = diffProviderOf(config?.tags);
-  const diffUrl = diffProvider && hasValuesDiff && comparison.previousValue !== null && comparison.currentValue !== null
+  const diffUrl = diffProvider && isWebUrl(comparison.key) && hasValuesDiff && comparison.previousValue !== null && comparison.currentValue !== null
     ? repoDiffUrl(diffProvider, comparison.key, comparison.previousValue, comparison.currentValue)
     : null;
 
