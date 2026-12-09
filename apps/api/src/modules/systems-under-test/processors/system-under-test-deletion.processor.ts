@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Queue, Worker, Job } from 'bullmq';
+import { clearFinishedJob } from '../../../common/utils/clear-finished-job';
 import IORedis from 'ioredis';
 import { DataSource } from 'typeorm';
 import { DeleteSystemUnderTestHandler } from '../handlers/delete-system-under-test.handler';
@@ -171,10 +172,12 @@ export class SystemUnderTestDeletionProcessor implements OnModuleInit, OnModuleD
     // rather than from whenever the worker picks the job up.
     await this.setDeletionStatus(id, 'queued');
 
+    const jobId = `delete-sut-${id}`;
+    await clearFinishedJob(this.queue!, jobId);
     await this.queue!.add(
       'delete-system-under-test',
       { id, userId },
-      { jobId: `delete-sut-${id}` },
+      { jobId },
     );
 
     this.logger.log(`Queued system under test ${id} for deletion by ${userId}`);

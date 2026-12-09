@@ -15,13 +15,13 @@ describe('ApplicationDashboardDeletionProcessor', () => {
   let processor: ApplicationDashboardDeletionProcessor;
   let dataSource: { query: jest.Mock };
   let dashboardsService: { delete: jest.Mock };
-  let queue: { add: jest.Mock };
+  let queue: { add: jest.Mock; getJob: jest.Mock };
 
   const ctx = { userId: 'user-1', roles: ['user'] };
 
   beforeEach(() => {
     dashboardsService = { delete: jest.fn().mockResolvedValue({ deletedFromGrafana: false }) };
-    queue = { add: jest.fn().mockResolvedValue({ id: 'job-1' }) };
+    queue = { add: jest.fn().mockResolvedValue({ id: 'job-1' }), getJob: jest.fn().mockResolvedValue(undefined) };
 
     dataSource = { query: jest.fn().mockResolvedValue(undefined) };
 

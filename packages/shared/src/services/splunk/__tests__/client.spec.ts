@@ -459,15 +459,29 @@ describe('per-application panel SPL', () => {
 
   it('names a series per application and split level, capped with OTHER on the timechart', () => {
     const s = buildSplunkPanelSearch({ ...base, aggregation: 'count', splitBy: 'log_level' }, 'FILTER', 60);
-    expect(s.startsWith('search FILTER | eval perfana_series=')).toBe(true);
-    expect(s).toContain('" / " .');
+    expect(s.startsWith('search FILTER | rex field=_raw ')).toBe(true);
+    // Split by the level field: the series reads the level with its text fallback, not the bare field.
+    expect(s).toContain('" / " . if(isnull(perfana_level)');
+    expect(s).toContain('eval perfana_level=case(isnotnull(log_level) AND log_level!="", log_level, ');
     expect(s).toContain('timechart span=60s count by perfana_series limit=20 useother=t');
   });
 
   it('error_rate averages 100/0 per event, pooled, with no OTHER', () => {
     const s = buildSplunkPanelSearch({ ...base, aggregation: 'error_rate' }, 'FILTER', 60);
-    expect(s).toContain('perfana_error=if(in(lower(trim(log_level)), "error"');
+    // An event without the level field takes its level from its text (`… ERROR …`), as the snapshot does.
+    expect(s).toContain('isnotnull(perfana_word_level), perfana_word_level');
+    expect(s).toContain('perfana_error=if(in(lower(trim(perfana_level)), "error"');
     expect(s).toContain('timechart span=60s avg(perfana_error) by perfana_series limit=20 useother=f');
+  });
+
+  it('leaves a panel that does not read the level free of the rex steps', () => {
+    expect(buildSplunkPanelSearch({ ...base, aggregation: 'count', splitBy: 'host' }, 'FILTER', 60)).not.toContain('rex ');
+  });
+
+  it('folds OTHER per level with the same text fallback', () => {
+    const s = buildSplunkOtherSearch({ ...base, aggregation: 'count', splitBy: 'log_level' }, 'FILTER', 60, ['a / ERROR']);
+    expect(s).toContain('rex field=_raw ');
+    expect(s).toContain('eval perfana_series="OTHER / " . if(isnull(perfana_level)');
   });
 
   it('narrows to one application when asked', () => {
