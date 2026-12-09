@@ -7,6 +7,7 @@ import { ValidationException } from '../../../common/exceptions/business.excepti
 import { UuidValidationPipe } from '../../../common/pipes';
 import { UserCtx, UserContext } from '../../../common/decorators/user-context.decorator';
 import { BulkDeleteTestRunsDto } from '../dto/bulk-delete-test-runs.dto';
+import { ManualTestRunDto } from '../dto/manual-test-run.dto';
 import { TestRunDeletionProcessor } from '../processors/test-run-deletion.processor';
 
 /** postgres `integer` upper bound — `test_runs.ramp_up` / `ramp_down` are int4. */
@@ -200,6 +201,22 @@ export class TestRunsController {
       ids: idsToQueue,
       ...(alreadyQueued.length > 0 ? { skipped: alreadyQueued } : {}),
     };
+  }
+
+  @Post('manual')
+  @ApiOperation({
+    summary: 'Create a test run that was started without perfana-cli',
+    description: 'Creates a running test run for a system, environment and workload that may not exist yet. It starts now, or with the startTime and endTime given (a test that already ran). Auto-config picks it up on its next pass (within about two minutes).',
+  })
+  @ApiBody({ type: ManualTestRunDto })
+  @ApiResponse({ status: 201, description: 'Test run created' })
+  @ApiResponse({ status: 400, description: 'Invalid request, or the caller has no organization' })
+  @ApiResponse({ status: 403, description: 'The caller lacks test-run:update in the organization, or the API key belongs to another one' })
+  async createManual(
+    @Body() dto: ManualTestRunDto,
+    @UserCtx() ctx: UserContext,
+  ) {
+    return this.testRunsService.createManualTestRun(dto, ctx.userId, ctx.roles, ctx.organizationId);
   }
 
   @Get(':testRunId')

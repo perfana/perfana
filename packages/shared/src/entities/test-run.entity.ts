@@ -151,6 +151,13 @@ export class TestRun {
   @Column('jsonb', { name: 'additional_sut_monitoring', nullable: true })
   additionalSutMonitoring?: AdditionalSutMonitoring[] | null;
 
+  /**
+   * Migration 1853. A manual run is held from stale detection until grafana-sync's auto-config pass
+   * has processed it; see TestRunsStaleDetectionService.
+   */
+  @Column({ name: 'auto_config_pending', type: 'boolean', default: false })
+  autoConfigPending!: boolean;
+
   @Column('jsonb', { name: 'deep_links', nullable: true })
   deepLinks?: DeepLinksCollection;
 

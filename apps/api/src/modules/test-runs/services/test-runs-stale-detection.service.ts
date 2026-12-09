@@ -11,6 +11,12 @@ import { mapEntityToTestRun } from '../handlers/entity-mapper';
 import { AuthorizationService } from '../../../common/services/authorization.service';
 import { withOrgFilter } from '../../../common/utils/with-org-filter';
 
+/**
+ * How long a manual run waits for grafana-sync's auto-config pass before stale detection completes
+ * it anyway. The pass runs every two minutes, so this is several missed passes, not one slow one.
+ */
+const AUTO_CONFIG_WAIT_MINUTES = 10;
+
 @Injectable()
 export class TestRunsStaleDetectionService {
   private readonly logger = new Logger(TestRunsStaleDetectionService.name);
@@ -37,14 +43,17 @@ export class TestRunsStaleDetectionService {
     try {
       const staleThresholdDate = new Date(Date.now() - this.staleTimeoutMinutes * 60 * 1000);
 
-      // Find incomplete test runs that haven't been updated in a while and aren't already marked as stale
+      const autoConfigWaitDate = new Date(Date.now() - AUTO_CONFIG_WAIT_MINUTES * 60 * 1000);
+      const open = { completed: false, isStale: false, abort: false };
+
+      // Find incomplete test runs that haven't been updated in a while and aren't already marked as stale.
+      // A manual run autoconfig has not reached yet is held until the wait is over; grafana-sync clears
+      // auto_config_pending after the run's pass, which also bumps updatedAt, so the quiet period starts then.
       const staleTestRuns = await withRequestEm(this.testRunRepo).find({
-        where: {
-          completed: false,
-          isStale: false,
-          abort: false,
-          updatedAt: LessThan(staleThresholdDate),
-        },
+        where: [
+          { ...open, autoConfigPending: false, updatedAt: LessThan(staleThresholdDate) },
+          { ...open, autoConfigPending: true, updatedAt: LessThan(autoConfigWaitDate) },
+        ],
         select: ['id', 'testRunId', 'systemUnderTestId', 'testEnvironment', 'workload', 'startTime', 'endTime', 'updatedAt'],
       });
 

@@ -63,7 +63,19 @@ export class AutoConfigService {
 
       const { testRuns, profiles, dashboards, benchmarks, groupingRules } = context;
       for (const testRun of testRuns) {
-        await this.processTestRun(testRun, profiles, dashboards, benchmarks, groupingRules);
+        const processed = await this.processTestRun(
+          testRun,
+          profiles,
+          dashboards,
+          benchmarks,
+          groupingRules,
+        );
+        // A manual run is held from stale detection (and so from analysis) until this pass has seen
+        // it. Released only when the pass succeeded: a run whose pass threw keeps the hold, and the
+        // API's fallback completes it after its wait rather than on the next quiet period.
+        if (processed && testRun.autoConfigPending) {
+          await this.testRunFinderService.markAutoConfigApplied(testRun.id);
+        }
       }
     } finally {
       this.logger.log('AutoConfig processing end');
@@ -126,14 +138,17 @@ export class AutoConfigService {
     return { testRuns, profiles, dashboards, benchmarks, groupingRules };
   }
 
-  /** Process a single test run */
+  /**
+   * Process a single test run. Returns false when any step threw: the error is logged here, so the
+   * caller needs the result to decide whether the run's auto-config hold may be released.
+   */
   private async processTestRun(
     testRun: TestRun,
     profiles: any[],
     autoConfigDashboards: ProfileGrafanaDashboard[],
     profileBenchmarks: ProfileBenchmark[],
     groupingRules: ProfileGroupingRuleRow[],
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       // Tags and organization, failing closed on a missing organization: one rule, shared with the
       // API's golden-path applier for profile compare-config templates.
@@ -186,8 +201,10 @@ export class AutoConfigService {
           groupingRules,
         );
       }
+      return true;
     } catch (error) {
       this.logger.error(`Error processing test run: ${testRun.testRunId}`, error);
+      return false;
     }
   }
 

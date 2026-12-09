@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.147] - 2026-12-09
+
+### Added
+- **A manual test run can record a start and end time.** The *Create test run* dialog takes an optional start and end (a test that already ran). With neither, the run starts now, as before. With both, the planned duration is taken from the window. The API refuses a window that ends in the future, ends before it starts, or lasts longer than a week, before it reserves a run id.
+- **A manual test run is analysed after auto-config has seen it.** Stale detection held every run until its quiet period passed, so analysis could start before grafana-sync had created the dashboards and SLOs for its tags. A manual run now waits for grafana-sync's next auto-config pass (`test_runs.auto_config_pending`, migration 1853). If that pass never comes, the run is closed and analysed after 10 minutes.
+
+### Fixed
+- **A run created with a backdated end is recorded with that end.** The create path always wrote the end as now, so a run given an end time in the past was stored as ending now. The CLI's first create goes through the same path, but it sends an end of now, so its behaviour is unchanged.
+- **Auto-config picks up runs whose end is in the past.** The grafana-sync finder selected runs by end time only, so a backdated run was never configured. It now also selects runs created in the last five minutes.
+
 ## [0.2.97.146] - 2026-12-08
 
 ### Fixed

@@ -425,7 +425,9 @@ export class TestRunsMutationService {
 
     const result = existingTestRun
       ? await this.updateTestRunHandler.execute(UpdateTestRunCommand.fromParams({ ...common, endTime: d.end ? new Date(d.end) : new Date() }), context)
-      : await this.createTestRunHandler.execute(CreateTestRunCommand.fromUpdateDto({ ...common, startTime: d.start ? new Date(d.start) : new Date(), endTime: new Date() }), context);
+      // A creating call may now name a past end (a backdated manual run). A future one, such as a CLI
+      // whose clock runs ahead, is still recorded as now, as it was before the end was honoured.
+      : await this.createTestRunHandler.execute(CreateTestRunCommand.fromUpdateDto({ ...common, startTime: d.start ? new Date(d.start) : new Date(), endTime: d.end && new Date(d.end).getTime() <= Date.now() ? new Date(d.end) : new Date() }), context);
 
     if (!result.success || !result.data) {
       throw new DatabaseException(`Failed to ${existingTestRun ? 'update' : 'create'} test run`);

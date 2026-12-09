@@ -14,9 +14,10 @@ import {
   Button,
   Snackbar,
 } from '@mui/material';
-import { Share, Business, CloudUpload } from '@mui/icons-material';
+import { Share, Business, CloudUpload, Add } from '@mui/icons-material';
 import { RefreshMissingDataDialog } from '@/components/dialogs/RefreshSourcesDialog';
 import { JtlUploadDialog } from '@/components/dialogs/JtlUploadDialog';
+import { ManualTestRunDialog } from '@/components/dialogs/ManualTestRunDialog';
 import { useOrganizationContext } from '@/lib/contexts/organization-context';
 import { NoOrganizationMembership } from '@/components/NoOrganizationMembership';
 import { NoOrganizationsExist } from '@/components/NoOrganizationsExist';
@@ -46,6 +47,7 @@ import {
 export default function TestRunsPage() {
   const [snackbar, setSnackbar] = useState<SnackbarState>({ open: false, message: '' });
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
+  const [manualRunDialogOpen, setManualRunDialogOpen] = useState(false);
   const { currentOrganizationId, isReady, isSelectorReadOnly, hasNoOrganizations, isAdmin, organizations } = useOrganizationContext();
 
   const handleSnackbar = useCallback((state: SnackbarState) => setSnackbar(state), []);
@@ -167,6 +169,14 @@ export default function TestRunsPage() {
           Test Runs
         </Typography>
         <Box display="flex" gap={1} alignItems="center">
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<Add />}
+            onClick={() => setManualRunDialogOpen(true)}
+          >
+            New Test Run
+          </Button>
           <Button
             variant="outlined"
             size="small"
@@ -302,6 +312,18 @@ export default function TestRunsPage() {
         onClose={() => setUploadDialogOpen(false)}
         onSuccess={loadTestRuns}
         filterOptions={filterOptions}
+      />
+
+      {/* New manual test run: starts with the list's current filters */}
+      <ManualTestRunDialog
+        open={manualRunDialogOpen}
+        onClose={() => setManualRunDialogOpen(false)}
+        onCreated={() => {
+          loadTestRuns();
+          handleSnackbar({ open: true, message: 'Test run created. Auto-config applies within about two minutes.' });
+        }}
+        organizationId={currentOrganizationId}
+        initial={{ system: systemFilter, environment: environmentFilter, workload: workloadFilter }}
       />
     </Box>
   );
