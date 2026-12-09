@@ -544,8 +544,10 @@ export class ReportDataFetcherService {
 
   /**
    * Whether another run of the same system and environment overlaps `window`. The 1-minute
-   * aggregates are keyed by system and environment, not by run or workload, so such a run's
-   * samples would be averaged into this one's chart: the caller draws no chart instead.
+   * aggregates are keyed by system NAME and environment, not by run, workload or organization,
+   * so such a run's samples would be averaged into this one's chart: the caller draws no chart
+   * instead. Matched by name across all organizations, because a system name is unique only
+   * within one and another tenant's same-named system lands in the same aggregate rows.
    */
   private async overlappingRunExists(
     testRunId: string,
@@ -553,11 +555,13 @@ export class ReportDataFetcherService {
     testEnvironment: string,
     window: { from: Date; to: Date },
   ): Promise<boolean> {
-    // No org filter: the answer is a boolean about the same system the caller already saw,
-    // and a run hidden by the filter would still be inside the aggregate.
+    // No org filter, on purpose: a run the filter hides is still inside the aggregate. Only a
+    // boolean leaves this method, never anything about the other run.
     const rows: unknown[] = await withRequestEm(this.testRunRepo).query(
       `SELECT 1 FROM test_runs o
-        WHERE o.system_under_test_id = $1
+         JOIN systems_under_test os ON os.id = o.system_under_test_id
+         JOIN systems_under_test mine ON mine.name = os.name
+        WHERE mine.id = $1
           AND o.test_environment = $2
           AND o.test_run_id <> $3
           AND o.start_time < $5::timestamptz

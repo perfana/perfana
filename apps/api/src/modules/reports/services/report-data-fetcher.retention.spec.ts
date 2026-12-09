@@ -110,6 +110,8 @@ describe('ReportDataFetcherService on a run past samples retention', () => {
     expect(sqls(repo).some((x) => x.includes('transactions_1m'))).toBe(false);
     const probe = repo.query.mock.calls.find((c: unknown[]) => (c[0] as string).includes('FROM test_runs o'));
     expect(probe[1].slice(0, 3)).toEqual(['sut-1', 'acc', 'run-1']);
+    // By system NAME: the aggregate cannot tell another organization's same-named system apart.
+    expect(probe[0]).toContain('mine.name = os.name');
   });
 
   it('lists scenarios from the rollup', async () => {
