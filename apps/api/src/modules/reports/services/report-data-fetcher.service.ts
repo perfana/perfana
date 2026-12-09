@@ -181,6 +181,22 @@ export function selectorsFromPresetSeries(
   return panels;
 }
 
+/**
+ * The bounds of a run in a 1-minute aggregate keyed by system and environment rather than by
+ * run: the run's own start (floored to its minute bucket) to its end. Never the padded window the
+ * raw reads use for chunk locks, which would pull in a neighbouring run of the same system.
+ * null when the run has no end yet.
+ */
+function caggRunWindow(
+  start: Date | string | null | undefined,
+  end: Date | string | null | undefined,
+): { from: Date; to: Date } | null {
+  if (!start || !end) return null;
+  const from = new Date(start);
+  from.setUTCSeconds(0, 0);
+  return { from, to: new Date(end) };
+}
+
 @Injectable()
 export class ReportDataFetcherService {
   private readonly logger = new Logger(ReportDataFetcherService.name);
@@ -343,6 +359,9 @@ export class ReportDataFetcherService {
     includeChildRequests: boolean = false,
   ): Promise<ScenarioData | null> {
     try {
+      if (testRun.samplesPurgedAt) {
+        return await this.getScenarioDataFromRollup(testRun, scenarioName, userId, roles, includeChildRequests);
+      }
       // The run window, from the entity already in hand. Not optional: without it each
       // of these two reads locks every chunk of `transactions`. See @perfana/shared/database/run-window.
       const time = timeBoundsSql(analysisBoundsFromEntity(testRun), 'txn.time', 3);
@@ -420,6 +439,137 @@ export class ReportDataFetcherService {
       this.logger.error(`Failed to fetch scenario data for ${scenarioName}:`, error);
       return null;
     }
+  }
+
+  /**
+   * getScenarioDataFromDatabase for a run whose raw samples data retention removed.
+   *
+   * The table reads the transaction rollup's full-run rows (`ramp_up_excluded = false`, the
+   * same padded window the raw read covers), so p95/p99 are t-digest approximations rather
+   * than exact. The chart reads `transactions_1m`, which outlives the samples until
+   * AGGREGATE_RETENTION_DAYS; once that is gone too the series is empty and the renderer
+   * draws no chart. The aggregate is keyed by system and environment, not by run, so its
+   * bounds are the run's own window (`caggRunWindow`), passed as bind parameters, and it is not
+   * read at all when another run of that system and environment overlaps it.
+   */
+  private async getScenarioDataFromRollup(
+    testRun: TestRun,
+    scenarioName: string,
+    userId: string,
+    roles: string[],
+    includeChildRequests: boolean,
+  ): Promise<ScenarioData | null> {
+    const em = withRequestEm(this.testRunRepo);
+    const orgFilter = await this.resolveOrgFilter(userId, roles, 3, 'tr');
+    const transactions: TransactionRow[] = await em.query(
+      `SELECT
+         s.transaction_name,
+         ROUND(s.avg_response_time::numeric, 2)                 AS avg_ms,
+         ROUND(approx_percentile(0.95, s.pct_agg)::numeric, 2)  AS p95_ms,
+         ROUND(approx_percentile(0.99, s.pct_agg)::numeric, 2)  AS p99_ms,
+         s.passed_count                                         AS pass,
+         s.failed_count                                         AS fail,
+         s.total_count                                          AS total
+       FROM test_run_transaction_stats s
+       JOIN test_runs tr ON tr.test_run_id = s.test_run_id
+       WHERE s.test_run_id = $1
+         AND s.scenario_name = $2
+         AND s.ramp_up_excluded = false
+         AND s.total_count > 0
+         ${orgFilter.clause}
+       ORDER BY s.transaction_name`,
+      [testRun.testRunId, scenarioName, ...orgFilter.params],
+    );
+    if (transactions.length === 0) return null;
+
+    const window = caggRunWindow(testRun.startTime, testRun.endTime);
+    const timeSeries = window && !(await this.overlappingRunExists(
+      testRun.testRunId, testRun.systemUnderTestId, testRun.testEnvironment, window))
+      ? await em.query(
+        `SELECT c.transaction_name,
+                c.bucket AS time_bucket,
+                SUM(c.avg_rt * c.n) / NULLIF(SUM(c.n), 0) AS avg_response_time
+           FROM transactions_1m c
+           JOIN systems_under_test sut ON sut.name = c.system_under_test
+          WHERE sut.id = $1
+            AND c.test_environment = $2
+            AND c.scenario_name = $3
+            AND c.bucket >= $4::timestamptz
+            AND c.bucket <  $5::timestamptz
+          GROUP BY 1, 2
+          ORDER BY 1, 2`,
+        [testRun.systemUnderTestId, testRun.testEnvironment, scenarioName, window.from, window.to],
+      )
+      : [];
+
+    const childrenByTransaction = includeChildRequests
+      ? await this.getChildRequestsByTransaction(testRun, scenarioName, userId, roles)
+      : new Map<string, ReportTransaction[]>();
+
+    return {
+      scenario: scenarioName,
+      transactions: transactions.map((txn: TransactionRow) => {
+        const total = Number(txn.total) || 0;
+        const fail = Number(txn.fail) || 0;
+        return {
+          name: txn.transaction_name,
+          avgMs: Number(txn.avg_ms) || 0,
+          p95Ms: Number(txn.p95_ms) || 0,
+          p99Ms: Number(txn.p99_ms) || 0,
+          pass: Number(txn.pass) || 0,
+          fail,
+          errPct: total > 0 ? (fail / total) * 100 : 0,
+          ...(childrenByTransaction.has(txn.transaction_name)
+            ? { children: childrenByTransaction.get(txn.transaction_name) }
+            : {}),
+        };
+      }),
+      timeSeries,
+    };
+  }
+
+  /**
+   * Whether data retention removed this run's raw samples. Such a run is read from the
+   * transaction rollup instead of `transactions` / `requests_raw`, which hold nothing for it.
+   */
+  private async samplesPurged(testRunId: string, userId: string, roles: string[]): Promise<boolean> {
+    const orgFilter = await this.resolveOrgFilter(userId, roles, 2, 'tr');
+    const rows: Array<{ purged: boolean }> = await withRequestEm(this.testRunRepo).query(
+      `SELECT tr.samples_purged_at IS NOT NULL AS purged FROM test_runs tr
+        WHERE tr.test_run_id = $1 ${orgFilter.clause}`,
+      [testRunId, ...orgFilter.params],
+    );
+    return rows[0]?.purged === true;
+  }
+
+  /**
+   * Whether another run of the same system and environment overlaps `window`. The 1-minute
+   * aggregates are keyed by system NAME and environment, not by run, workload or organization,
+   * so such a run's samples would be averaged into this one's chart: the caller draws no chart
+   * instead. Matched by name across all organizations, because a system name is unique only
+   * within one and another tenant's same-named system lands in the same aggregate rows.
+   */
+  private async overlappingRunExists(
+    testRunId: string,
+    systemUnderTestId: string,
+    testEnvironment: string,
+    window: { from: Date; to: Date },
+  ): Promise<boolean> {
+    // No org filter, on purpose: a run the filter hides is still inside the aggregate. Only a
+    // boolean leaves this method, never anything about the other run.
+    const rows: unknown[] = await withRequestEm(this.testRunRepo).query(
+      `SELECT 1 FROM test_runs o
+         JOIN systems_under_test os ON os.id = o.system_under_test_id
+         JOIN systems_under_test mine ON mine.name = os.name
+        WHERE mine.id = $1
+          AND o.test_environment = $2
+          AND o.test_run_id <> $3
+          AND o.start_time < $5::timestamptz
+          AND COALESCE(o.end_time, now()) > $4::timestamptz
+        LIMIT 1`,
+      [systemUnderTestId, testEnvironment, testRunId, window.from, window.to],
+    );
+    return rows.length > 0;
   }
 
   /**
@@ -578,6 +728,8 @@ export class ReportDataFetcherService {
     const chains = new Map<string, { chain: ControllerRef[]; firstSeen: number }>();
     if (transactionNames.length === 0) return chains;
     try {
+      // The chains exist only in `requests_raw`; without them the tables are flat, as below.
+      if (await this.samplesPurged(testRunId, userId, roles)) return chains;
       // The LIMIT inside the lateral bounds rows *returned*, not chunks locked, so the
       // run window is still needed — one extra PK read. See @perfana/shared/database/run-window.
       const time = timeBoundsSql(
@@ -666,6 +818,20 @@ export class ReportDataFetcherService {
     roles: string[] = [],
   ): Promise<string[]> {
     try {
+      if (testRun.samplesPurgedAt) {
+        const orgFilter = await this.resolveOrgFilter(userId, roles, 2, 'tr');
+        const rows: Array<{ scenario_name: string }> = await withRequestEm(this.testRunRepo).query(
+          `SELECT DISTINCT s.scenario_name
+           FROM test_run_transaction_stats s
+           JOIN test_runs tr ON tr.test_run_id = s.test_run_id
+           WHERE s.test_run_id = $1
+             AND s.scenario_name <> ''
+             ${orgFilter.clause}
+           ORDER BY s.scenario_name`,
+          [testRun.testRunId, ...orgFilter.params],
+        );
+        return rows.map((r) => r.scenario_name);
+      }
       // Bounded from the entity in hand; see @perfana/shared/database/run-window.
       const time = timeBoundsSql(analysisBoundsFromEntity(testRun), 'txn.time', 2);
       const orgFilter = await this.resolveOrgFilter(userId, roles, time.nextIndex, 'tr');
@@ -898,6 +1064,9 @@ export class ReportDataFetcherService {
     userId: string = '',
     roles: string[] = [],
   ): Promise<{ time: Date; value: number }[]> {
+    if (await this.samplesPurged(testRunId, userId, roles)) {
+      return this.getAggregatedSeriesFromCagg(testRunId, metric, stat, excludeRampUp, userId, roles);
+    }
     // Built by the shared helper rather than `($n IS NULL OR …)`: that spelling folds to
     // TRUE at plan time when the bound is null, which is the shape #674 exists to remove,
     // and it is invisible to the `= false OR` grep the docs tell the next reader to run.
@@ -947,6 +1116,67 @@ export class ReportDataFetcherService {
   }
 
   /**
+   * getAggregatedSeries for a run past samples retention, from the 1-minute aggregates, which
+   * outlive the samples until AGGREGATE_RETENTION_DAYS. Same 1-minute buckets as the raw read;
+   * percentiles come from the aggregate's sketch, so they are approximate. Empty once the
+   * aggregates are gone too. Keyed by system and environment, so bounded by the run's own
+   * window, never the padded lock window.
+   */
+  private async getAggregatedSeriesFromCagg(
+    testRunId: string,
+    metric: 'transaction_response_time' | 'request_response_time' | 'error_percentage',
+    stat: 'avg' | 'p50' | 'p90' | 'p95' | 'p99' | 'max',
+    excludeRampUp: boolean,
+    userId: string,
+    roles: string[],
+  ): Promise<{ time: Date; value: number }[]> {
+    const em = withRequestEm(this.testRunRepo);
+    const orgFilter = await this.resolveOrgFilter(userId, roles, 2, 'tr');
+    const run = (await em.query(
+      `SELECT tr.system_under_test_id, tr.test_environment, tr.start_time, tr.end_time, tr.ramp_up, tr.ramp_down
+         FROM test_runs tr WHERE tr.test_run_id = $1 ${orgFilter.clause}`,
+      [testRunId, ...orgFilter.params],
+    ))[0];
+    if (!run) return [];
+    let window = caggRunWindow(run.start_time, run.end_time);
+    if (window && excludeRampUp) {
+      const b = analysisBoundsFromRow(run, true);
+      // Unpadded only when the offsets apply; otherwise the run window above stands.
+      window = {
+        from: b.startCutoff && b.startCutoff > window.from ? b.startCutoff : window.from,
+        to: b.endCutoff && b.endCutoff < window.to ? b.endCutoff : window.to,
+      };
+    }
+    if (!window) return [];
+    if (await this.overlappingRunExists(testRunId, run.system_under_test_id, run.test_environment, window)) {
+      return [];
+    }
+
+    const pct = (p: number) => `approx_percentile(${p}, rollup(c.pct_agg))`;
+    const valueExpr = metric === 'error_percentage'
+      ? 'SUM(c.n_err)::numeric / NULLIF(SUM(c.n), 0) * 100'
+      : ({
+        avg: 'SUM(c.avg_rt * c.n) / NULLIF(SUM(c.n), 0)',
+        p50: pct(0.5), p90: pct(0.9), p95: pct(0.95), p99: pct(0.99),
+        max: 'MAX(c.max_rt)',
+      } as const)[stat];
+    const table = metric === 'transaction_response_time' ? 'transactions_1m' : 'requests_raw_1m';
+    const rows: Array<{ time: string; value: string | null }> = await em.query(
+      `SELECT c.bucket AS time, ROUND((${valueExpr})::numeric, 2) AS value
+         FROM ${table} c
+         JOIN systems_under_test sut ON sut.name = c.system_under_test
+        WHERE sut.id = $1
+          AND c.test_environment = $2
+          AND c.bucket >= $3::timestamptz
+          AND c.bucket <  $4::timestamptz
+        GROUP BY 1
+        ORDER BY 1`,
+      [run.system_under_test_id, run.test_environment, window.from, window.to],
+    );
+    return rows.map((r) => ({ time: new Date(r.time), value: r.value == null ? 0 : Number(r.value) }));
+  }
+
+  /**
    * Run-wide scalar aggregate across ALL transactions for the comparison table
    * (single row, no GROUP BY).
    */
@@ -955,6 +1185,38 @@ export class ReportDataFetcherService {
     userId: string = '',
     roles: string[] = [],
   ): Promise<{ avg: number | null; p90: number | null; p95: number | null; p99: number | null; pass: number; fail: number }> {
+    // A run past samples retention rolls up its stored digests instead: the full-run rows,
+    // the same padded window the raw read covers, with approximate rather than exact percentiles.
+    if (await this.samplesPurged(testRunId, userId, roles)) {
+      const orgFilter = await this.resolveOrgFilter(userId, roles, 2, 'tr');
+      const rows: Array<Record<string, string | null>> = await withRequestEm(this.testRunRepo).query(
+        `WITH agg AS (
+           SELECT rollup(s.pct_agg) AS pct_agg,
+                  SUM(s.avg_response_time * s.total_count) / NULLIF(SUM(s.total_count), 0) AS avg,
+                  SUM(s.passed_count) AS pass,
+                  SUM(s.failed_count) AS fail
+           FROM test_run_transaction_stats s
+           JOIN test_runs tr ON tr.test_run_id = s.test_run_id
+           WHERE s.test_run_id = $1
+             AND s.ramp_up_excluded = false
+             AND s.total_count > 0
+             ${orgFilter.clause}
+         )
+         SELECT ROUND(a.avg::numeric, 2) AS avg,
+                ROUND(approx_percentile(0.90, a.pct_agg)::numeric, 2) AS p90,
+                ROUND(approx_percentile(0.95, a.pct_agg)::numeric, 2) AS p95,
+                ROUND(approx_percentile(0.99, a.pct_agg)::numeric, 2) AS p99,
+                a.pass, a.fail
+         FROM agg a`,
+        [testRunId, ...orgFilter.params],
+      );
+      const r = rows[0] ?? {};
+      const num = (v: string | null | undefined) => (v == null ? null : Number(v));
+      return {
+        avg: num(r.avg), p90: num(r.p90), p95: num(r.p95), p99: num(r.p99),
+        pass: Number(r.pass ?? 0), fail: Number(r.fail ?? 0),
+      };
+    }
     // Bounded; see @perfana/shared/database/run-window.
     const time = timeBoundsSql(
       await this.getAnalysisWindowBounds(testRunId, false, userId, roles), 't.time', 2);
@@ -1187,7 +1449,16 @@ export class ReportDataFetcherService {
         ORDER BY t.scenario_name, t.transaction_name
       `;
 
-      const allTransactions: ApdexTransactionRow[] = await withRequestEm(this.testRunRepo).query(allTransactionsQuery, queryParams);
+      // A run past samples retention has no raw rows: both statements read the transaction
+      // rollup instead, which holds the same window (`ramp_up_excluded` is the toggle).
+      const purged = Boolean(testRun.samplesPurgedAt);
+      const rollup = purged
+        ? await this.getApdexRowsFromRollup(testRunId, excludeRampUp, userId, roles)
+        : null;
+
+      const allTransactions: ApdexTransactionRow[] = rollup
+        ? rollup.transactions
+        : await withRequestEm(this.testRunRepo).query(allTransactionsQuery, queryParams);
 
       if (!allTransactions || allTransactions.length === 0) {
         return null;
@@ -1196,7 +1467,7 @@ export class ReportDataFetcherService {
       // A percentile of a whole scope cannot be derived from its parts, so this reads the rows
       // again. Same window and filters as above, so the two statements describe the same
       // executions. The scenario key matches the `|| 'Unknown'` grouping further down.
-      const percentileRows: ApdexPercentileRow[] = await withRequestEm(this.testRunRepo).query(
+      const percentileRows: ApdexPercentileRow[] = rollup ? rollup.percentiles : await withRequestEm(this.testRunRepo).query(
         `
         SELECT
           COALESCE(NULLIF(t.scenario_name, ''), 'Unknown') AS scenario,
@@ -1248,6 +1519,9 @@ export class ReportDataFetcherService {
 
       // Fetch peak throughput metrics (transactions/sec and requests/sec) with organization filtering
       const throughputStats = await this.getThroughputStatsForReport(testRunId, excludeRampUp, bounds, userId, roles);
+      // A purged run's throughput comes only from the aggregates; once they are gone too a
+      // zero is "unknown", and printing 0 beside thousands of executions would be wrong.
+      const peak = (v: number | undefined) => (testRun.samplesPurgedAt && !v ? null : v || 0);
 
       // Fetch virtual user stats (peak active users) with organization filtering
       const virtualUserStats = await this.getVirtualUserStatsForReport(testRunId, excludeRampUp, bounds, userId, roles);
@@ -1314,8 +1588,8 @@ export class ReportDataFetcherService {
         scenarios[scenarioName] = {
           scenario: scenarioName,
           summary: {
-            peakTxnsPerSec: scenarioThroughput?.peak_transactions_per_second || 0,
-            peakReqsPerSec: scenarioThroughput?.peak_requests_per_second || 0,
+            peakTxnsPerSec: peak(scenarioThroughput?.peak_transactions_per_second),
+            peakReqsPerSec: peak(scenarioThroughput?.peak_requests_per_second),
             peakVu: scenarioVirtualUsers?.peak_active_threads || 0,
             avgVu: scenarioVirtualUsers?.avg_active_threads || 0,
             errors: errorRate,
@@ -1330,8 +1604,8 @@ export class ReportDataFetcherService {
 
       return {
         overall: {
-          peakTxnsPerSec: throughputStats.overall.peak_transactions_per_second,
-          peakReqsPerSec: throughputStats.overall.peak_requests_per_second,
+          peakTxnsPerSec: peak(throughputStats.overall.peak_transactions_per_second),
+          peakReqsPerSec: peak(throughputStats.overall.peak_requests_per_second),
           peakActiveUsers: virtualUserStats.overall.peak_active_threads,
           avgActiveUsers: virtualUserStats.overall.avg_active_threads,
           errorRate: overallErrorRate,
@@ -1349,6 +1623,80 @@ export class ReportDataFetcherService {
       this.logger.error(`Failed to fetch Apdex data from database:`, error);
       return null;
     }
+  }
+
+  /**
+   * getApdexDataFromDatabase's two raw statements, answered from the transaction rollup for a
+   * run whose samples data retention removed. Same row shapes, so the scoring below is shared.
+   *
+   * Satisfied and tolerating counts come from the stored digest's percentile rank at T and 4T,
+   * the way the Performance Analysis card scores Apdex (`apdexScoreSql`), so they are
+   * approximate where the raw path counts exactly. Scope percentiles merge the digests.
+   */
+  private async getApdexRowsFromRollup(
+    testRunId: string,
+    excludeRampUp: boolean,
+    userId: string,
+    roles: string[],
+  ): Promise<{ transactions: ApdexTransactionRow[]; percentiles: ApdexPercentileRow[] }> {
+    const em = withRequestEm(this.testRunRepo);
+    const orgFilter = await this.resolveOrgFilter(userId, roles, 3, 'tr');
+    const params = [testRunId, excludeRampUp, ...orgFilter.params];
+    // NaN (an empty digest) reads as "everything at or under", the card's convention.
+    const rank = (v: string) =>
+      `LEAST(1.0, COALESCE(NULLIF(approx_percentile_rank(${v}, s.pct_agg), 'NaN'), 1.0))`;
+    const threshold = 'COALESCE(wtat.apdex_threshold, wat.apdex_threshold, 500)';
+
+    const transactions: ApdexTransactionRow[] = await em.query(
+      `SELECT
+         s.transaction_name,
+         NULLIF(s.scenario_name, '') AS scenario_name,
+         s.total_count  AS total,
+         s.passed_count AS pass,
+         s.failed_count AS fail,
+         ROUND(s.avg_response_time::numeric, 2) AS avg_ms,
+         ROUND(approx_percentile(0.95, s.pct_agg)::numeric, 2) AS p95_ms,
+         ROUND(approx_percentile(0.99, s.pct_agg)::numeric, 2) AS p99_ms,
+         ${threshold} AS active_threshold,
+         ROUND(s.total_count * ${rank(`(${threshold})::double precision`)})::bigint AS satisfied,
+         ROUND(s.total_count * (${rank(`(${threshold} * 4)::double precision`)}
+                               - ${rank(`(${threshold})::double precision`)}))::bigint AS tolerating
+       FROM test_run_transaction_stats s
+       JOIN test_runs tr ON tr.test_run_id = s.test_run_id
+       LEFT JOIN workload_apdex_thresholds wat
+         ON wat.system_under_test_id = s.system_under_test_id
+         AND wat.test_environment = s.test_environment
+         AND wat.workload = s.workload
+       LEFT JOIN workload_transaction_apdex_thresholds wtat
+         ON wtat.system_under_test_id = s.system_under_test_id
+         AND wtat.test_environment = s.test_environment
+         AND wtat.workload = s.workload
+         AND wtat.transaction_name = s.transaction_name
+       WHERE s.test_run_id = $1
+         AND s.ramp_up_excluded = $2
+         AND s.total_count > 0
+         ${orgFilter.clause}
+       ORDER BY s.scenario_name, s.transaction_name`,
+      params,
+    );
+
+    const percentiles: ApdexPercentileRow[] = await em.query(
+      `SELECT
+         COALESCE(NULLIF(s.scenario_name, ''), 'Unknown') AS scenario,
+         GROUPING(COALESCE(NULLIF(s.scenario_name, ''), 'Unknown')) AS is_overall,
+         ROUND(approx_percentile(0.95, rollup(s.pct_agg))::numeric, 2) AS p95_ms,
+         ROUND(approx_percentile(0.99, rollup(s.pct_agg))::numeric, 2) AS p99_ms
+       FROM test_run_transaction_stats s
+       JOIN test_runs tr ON tr.test_run_id = s.test_run_id
+       WHERE s.test_run_id = $1
+         AND s.ramp_up_excluded = $2
+         AND s.total_count > 0
+         ${orgFilter.clause}
+       GROUP BY GROUPING SETS ((COALESCE(NULLIF(s.scenario_name, ''), 'Unknown')), ())`,
+      params,
+    );
+
+    return { transactions, percentiles };
   }
 
   /**
@@ -3143,8 +3491,15 @@ export class ReportDataFetcherService {
       // single `ANY(...)` read, and an unbounded one locks every chunk of `transactions`
       // (see @perfana/shared/database/run-window). The span is wider than either run, which costs a
       // chunk or two of locks and nothing in correctness: `test_run_id` still selects.
+      // Either run may be past samples retention — a baseline is usually the older of the two.
+      // Such a run is read from its full-run rollup rows, whose percentiles are approximate, and
+      // is left out of the raw read's window, which would otherwise reach back to it for nothing.
+      const runIds = [currentRunId, baselineRunId];
+      const purged = await Promise.all(runIds.map((id) => this.samplesPurged(id, opts.userId, opts.roles)));
+      const rawIds = runIds.filter((_, i) => !purged[i]);
+      const rollupIds = runIds.filter((_, i) => purged[i]);
       const time = timeBoundsSql(
-        spanBounds(await Promise.all([currentRunId, baselineRunId].map((id) =>
+        spanBounds(await Promise.all(rawIds.map((id) =>
           this.getAnalysisWindowBounds(id, false, opts.userId, opts.roles)))),
         'txn.time',
         2,
@@ -3177,8 +3532,31 @@ export class ReportDataFetcherService {
         p90_ms: string | null;
         p95_ms: string | null;
         p99_ms: string | null;
-      }> = await withRequestEm(this.testRunRepo).query(
-        query, [[currentRunId, baselineRunId], ...time.params, ...orgFilter.params]);
+      }> = [];
+      if (rawIds.length > 0) {
+        allRows.push(...await withRequestEm(this.testRunRepo).query(
+          query, [rawIds, ...time.params, ...orgFilter.params]));
+      }
+      if (rollupIds.length > 0) {
+        const rollupOrg = await this.resolveOrgFilter(opts.userId, opts.roles, 2, 'tr');
+        allRows.push(...await withRequestEm(this.testRunRepo).query(
+          `SELECT
+             s.test_run_id,
+             NULLIF(s.scenario_name, '') AS scenario_name,
+             s.transaction_name,
+             ROUND(s.avg_response_time::numeric, 2) AS avg_ms,
+             ROUND(approx_percentile(0.90, s.pct_agg)::numeric, 2) AS p90_ms,
+             ROUND(approx_percentile(0.95, s.pct_agg)::numeric, 2) AS p95_ms,
+             ROUND(approx_percentile(0.99, s.pct_agg)::numeric, 2) AS p99_ms
+           FROM test_run_transaction_stats s
+           JOIN test_runs tr ON tr.test_run_id = s.test_run_id
+           WHERE s.test_run_id = ANY($1)
+             AND s.ramp_up_excluded = false
+             AND s.total_count > 0
+             ${rollupOrg.clause}
+           ORDER BY 2, 3`,
+          [rollupIds, ...rollupOrg.params]));
+      }
       if (allRows.length === 0) return null;
 
       const key = (r: { scenario_name?: string | null; transaction_name: string }) =>

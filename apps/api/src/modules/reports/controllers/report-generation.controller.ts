@@ -1017,8 +1017,6 @@ export class ReportGenerationController {
         );
       }
 
-      await this.reportGenerationService.assertRunNotPurgedForRetry(report.test_run_id);
-
       // Reset status to pending for retry
       await this.reportGenerationService.updateStatus(reportId, 'pending');
       await this.reportGenerationService.incrementRetryCount(reportId);

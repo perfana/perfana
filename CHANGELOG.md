@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.151] - 2026-12-09
+
+### Changed
+- **Reports work on a run past data retention.** Generating, previewing and retrying a report no longer answers 409 for a run whose raw samples or metric series were removed. Transaction response times, Apdex, run-wide scalars and the run-wide baseline comparison read the stored transaction statistics (approximate percentiles) for a samples-purged run, and their charts read the 1-minute aggregates until `AGGREGATE_RETENTION_DAYS` passes. Error Analysis is replaced by a note, and the sections that lost something end with one. Peak throughput reads "—" rather than 0 once the aggregates are gone too. The **Generate New Report** button is no longer disabled on such a run.
+
 ## [0.2.97.150] - 2026-12-09
 
 ### Fixed

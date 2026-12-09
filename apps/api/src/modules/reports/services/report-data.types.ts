@@ -146,8 +146,9 @@ export interface ScenarioData {
 export interface ApdexScenarioData {
   scenario: string;
   summary: {
-    peakTxnsPerSec: number;
-    peakReqsPerSec: number;
+    /** null when the run's samples and aggregates are both gone: unknown, not zero. */
+    peakTxnsPerSec: number | null;
+    peakReqsPerSec: number | null;
     peakVu: number;
     avgVu?: number;
     errors: number;
@@ -161,8 +162,9 @@ export interface ApdexScenarioData {
 
 /** Overall Apdex metrics */
 export interface ApdexOverallData {
-  peakTxnsPerSec: number;
-  peakReqsPerSec: number;
+  /** null when the run's samples and aggregates are both gone: unknown, not zero. */
+  peakTxnsPerSec: number | null;
+  peakReqsPerSec: number | null;
   peakActiveUsers: number;
   avgActiveUsers: number;
   errorRate: number;

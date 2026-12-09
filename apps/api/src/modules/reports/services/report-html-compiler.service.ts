@@ -38,6 +38,7 @@ import { LokiLogsRenderer } from '../renderers/loki-logs-renderer';
 import { ElasticsearchLogsRenderer } from '../renderers/elasticsearch-logs-renderer';
 import { PlaceholderRenderer } from '../renderers/placeholder-renderer';
 import { IndexRenderer } from '../renderers/index-renderer';
+import { applyRetentionNotice, retentionNotice } from '../renderers/retention-notice';
 import { REPORT_DETAILS_CSS, REPORT_GROUP_FILTER_CSS } from '../renderers/report-style';
 import { CHART_HOVER_CSS } from '../renderers/chart-tokens';
 import { t, reportLanguage, reportLocale } from '../renderers/i18n';
@@ -335,16 +336,25 @@ export class ReportHtmlCompilerService {
       const section = resolvedSections[i]!;
       onProgress?.(i, sortedSections.length, authored.title || this.utils.getSectionTitle(authored.type));
       try {
-        const sectionHtml = await this.renderSection(
-          section,
-          testRun,
-          report,
-          userId,
-          roles,
-          anchors,
+        // A run past data retention keeps its stored results; a section that reads raw data
+        // either falls back to them (and says so) or has nothing left and is replaced outright.
+        const notice = retentionNotice(section.type, testRun);
+        const sectionTitle = section.title || this.utils.displaySectionTitle(section.type);
+        const sectionHtml = notice?.replace
+          ? applyRetentionNotice('', sectionTitle, notice)
+          : await this.renderSection(
+            section,
+            testRun,
+            report,
+            userId,
+            roles,
+            anchors,
+            authored,
+          );
+        renderedSections.push(withAnchor(
           authored,
-        );
-        renderedSections.push(withAnchor(authored, sectionHtml));
+          notice && !notice.replace ? applyRetentionNotice(sectionHtml, sectionTitle, notice) : sectionHtml,
+        ));
       } catch (error) {
         this.logger.warn(
           `Failed to render section ${section.type}: ${(error as Error).message}`,

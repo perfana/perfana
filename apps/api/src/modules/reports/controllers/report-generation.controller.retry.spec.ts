@@ -1,4 +1,4 @@
-import { ConflictException, HttpException } from '@nestjs/common';
+import { HttpException } from '@nestjs/common';
 import { ReportGenerationController } from './report-generation.controller';
 
 /**
@@ -17,7 +17,6 @@ describe('ReportGenerationController.retryGeneration', () => {
       updateStatus: jest.fn().mockResolvedValue(undefined),
       incrementRetryCount: jest.fn().mockResolvedValue(undefined),
       updateJobId: jest.fn().mockResolvedValue(undefined),
-      assertRunNotPurgedForRetry: jest.fn().mockResolvedValue(undefined),
     };
     const htmlGenerationProcessor = {
       isAvailable: jest.fn().mockReturnValue(true),
@@ -50,18 +49,5 @@ describe('ReportGenerationController.retryGeneration', () => {
     await controller.retryGeneration('r1', ctx);
 
     expect(reportGenerationService.updateStatus).toHaveBeenCalledWith('r1', 'pending');
-  });
-
-  it('passes a data-retention 409 through, before the status moves', async () => {
-    const { controller, reportGenerationService } = setup('tpl-1');
-    reportGenerationService.assertRunNotPurgedForRetry.mockRejectedValue(
-      new ConflictException('Test run t1 cannot be reported on'),
-    );
-
-    const error = await controller.retryGeneration('r1', ctx).catch((e: unknown) => e);
-
-    expect((error as HttpException).getStatus()).toBe(409);
-    expect(reportGenerationService.assertRunNotPurgedForRetry).toHaveBeenCalledWith('t1');
-    expect(reportGenerationService.updateStatus).not.toHaveBeenCalled();
   });
 });
