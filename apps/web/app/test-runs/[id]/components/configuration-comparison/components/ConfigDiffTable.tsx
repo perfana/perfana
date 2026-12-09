@@ -11,6 +11,7 @@ import {
   Flag,
   FlagOutlined,
   GitHub,
+  OpenInNew,
 } from '@mui/icons-material';
 import { ConfigDiffTableProps, ConfigComparison } from '../types';
 import { getEffectiveTags } from '../utils/comparison-formatters';
@@ -90,6 +91,35 @@ const getStatusLabel = (status: string): string => {
   }
 };
 
+type DiffProvider = 'github' | 'bitbucket';
+
+/**
+ * The repository host an item's diff link goes to, read from its tag. A `github` or `bitbucket`
+ * tag means the item's key is the repository URL and its values are commits or tags.
+ */
+const diffProviderOf = (tags: string[] | undefined): DiffProvider | null => {
+  const lower = (tags ?? []).map(tag => tag.toLowerCase());
+  if (lower.includes('github')) return 'github';
+  if (lower.includes('bitbucket')) return 'bitbucket';
+  return null;
+};
+
+/**
+ * Diff page comparing two values of a repository. GitHub takes `previous...current`. Bitbucket Data
+ * Center's compare page takes the current value as `sourceBranch` and the previous one as `targetBranch`.
+ */
+// ponytail: Bitbucket Cloud (bitbucket.org) uses a different compare URL; a tagged Cloud key gets the Data Center form and will not resolve. Add a Cloud branch when one is needed.
+const repoDiffUrl = (provider: DiffProvider, repo: string, previous: string, current: string): string => {
+  const base = repo.replace(/\/+$/, '');
+  if (provider === 'github') {
+    return `${base}/compare/${encodeURIComponent(previous)}...${encodeURIComponent(current)}`;
+  }
+  const query = new URLSearchParams({ sourceBranch: current, targetBranch: previous });
+  return `${base}/compare/diff?${query}`;
+};
+
+const DIFF_PROVIDER_NAME: Record<DiffProvider, string> = { github: 'GitHub', bitbucket: 'Bitbucket' };
+
 interface ConfigDiffRowProps {
   comparison: ConfigComparison;
   index: number;
@@ -114,8 +144,11 @@ function ConfigDiffRow({
   const anchor = commentCounts ? configCommentAnchor(comparison.key) : null;
   const effectiveTags = getEffectiveTags(comparison);
   const config = testRunConfigs.find(c => c.key === comparison.key);
-  const hasGitHubTag = config?.tags?.some(tag => tag.toLowerCase() === 'github');
   const hasValuesDiff = comparison.currentValue !== comparison.previousValue && comparison.previousValue !== null;
+  const diffProvider = diffProviderOf(config?.tags);
+  const diffUrl = diffProvider && hasValuesDiff && comparison.previousValue !== null && comparison.currentValue !== null
+    ? repoDiffUrl(diffProvider, comparison.key, comparison.previousValue, comparison.currentValue)
+    : null;
 
   return (
     <Box
@@ -237,7 +270,7 @@ function ConfigDiffRow({
             >
               {comparison.currentValue}
             </Typography>
-            {hasGitHubTag && hasValuesDiff && (
+            {diffUrl && diffProvider && (
               <Box
                 sx={{
                   display: 'flex',
@@ -254,17 +287,17 @@ function ConfigDiffRow({
                       backgroundColor: 'action.hover',
                     },
                   }}
-                  href={`${comparison.key}/compare/${comparison.previousValue}...${comparison.currentValue}`}
+                  href={diffUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   component="a"
-                  title="View diff in GitHub"
+                  title={`View diff in ${DIFF_PROVIDER_NAME[diffProvider]}`}
                 >
-                  <GitHub sx={{ fontSize: '14px' }} />
+                  {diffProvider === 'github' ? <GitHub sx={{ fontSize: '14px' }} /> : <OpenInNew sx={{ fontSize: '14px' }} />}
                 </IconButton>
                 <Typography
                   component="a"
-                  href={`${comparison.key}/compare/${comparison.previousValue}...${comparison.currentValue}`}
+                  href={diffUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   sx={{
@@ -276,7 +309,7 @@ function ConfigDiffRow({
                     },
                   }}
                 >
-                  View diff on GitHub
+                  {`View diff on ${DIFF_PROVIDER_NAME[diffProvider]}`}
                 </Typography>
               </Box>
             )}
