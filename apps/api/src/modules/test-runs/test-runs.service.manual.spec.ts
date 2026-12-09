@@ -164,6 +164,13 @@ describe('TestRunsService.createManualTestRun', () => {
       expect(mutation.initTest).not.toHaveBeenCalled();
     });
 
+    it('refuses a window that rounds to no whole second', async () => {
+      await expect(
+        service.createManualTestRun({ ...windowDto, endTime: '2026-12-08T09:00:00.400Z' }, userId, roles, orgId),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(mutation.initTest).not.toHaveBeenCalled();
+    });
+
     it('refuses an end in the future, beyond the clock-skew allowance', async () => {
       await expect(
         service.createManualTestRun({ ...windowDto, endTime: '2026-12-09T10:05:00.000Z' }, userId, roles, orgId),

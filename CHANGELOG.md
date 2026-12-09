@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **A run created with a backdated end is recorded with that end.** The create path always wrote the end as now, so a run given an end time in the past was stored as ending now. The CLI's first create goes through the same path, but it sends an end of now, so its behaviour is unchanged.
 - **Auto-config picks up runs whose end is in the past.** The grafana-sync finder selected runs by end time only, so a backdated run was never configured. It now also selects runs created in the last five minutes.
 
+## [0.2.97.146] - 2026-12-08
+
 ### Fixed
 - **Organization and team cards show their real member and team counts.** The Settings organization card always read *0 members, 0 teams* and the team card *0 members*, because neither page passed the counts down. The list endpoints now return `member_count` (one grouped count per list, `OrganizationsService.findAll`, `TeamsService.findAll` / `findByOrganization`), and the organization card's team count comes from the teams the list already returns.
 - **API keys show their creation and expiry dates.** The list and single-key reads returned the camelCase entity (`validUntil`, `createdAt`, `lastUsed`) while the client reads snake_case, so *Create* and *Expires* both showed *N/A*. Every key read and the create response now go through one mapper (`toApiKeyResponse`, `api-keys.controller.ts`).

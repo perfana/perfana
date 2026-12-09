@@ -46,6 +46,16 @@ A test run reaches Perfana in two parts. The **run itself** (system, environment
 **Result**
 Your load-test tool now creates a Perfana run on every execution, with metrics collected and analysis run on completion. The first run also creates the system under test, which you can then configure — see [Create a system under test](../configuration/create-system-under-test.md). This call is the building block for a CI performance gate: your pipeline can fail the build when Perfana reports a regression. See [Run Perfana from a CI pipeline](../automation/ci-recipes.md).
 
+**Create a run from the Test Runs page**
+
+If the test was started without perfana-cli and you do not want to script the API call, use **New Test Run** on the Test Runs page:
+
+- Choose the **system under test**, **test environment** and **workload**. A name that does not exist yet is created. The dropdowns offer the combinations that already exist, starting from the list's current filters.
+- Give at least one **tag**. Tags choose the profiles whose dashboards, SLOs and compare settings Perfana applies to the run.
+- Either leave the run to **start now** with a planned duration, or give a **start and end time** to record a test that already ran. With both times, the duration is taken from them. A window may not end in the future or last longer than a week.
+
+Perfana applies the auto-config for the run's tags on its next pass, within about two minutes. The run is analysed after that pass has seen it. If the pass never reaches the run, Perfana closes and analyses it 10 minutes after its last update.
+
 **Tip — see a populated run fast**
 If you want to explore a fully populated run before writing any integration code, clone the **perfana-demo** repository and run `npm run seed`. It loads example runs you can browse immediately.
 

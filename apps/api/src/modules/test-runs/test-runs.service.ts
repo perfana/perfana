@@ -451,6 +451,10 @@ export class TestRunsService {
         throw new BadRequestException('endTime must be after startTime');
       }
       plannedDuration = Math.round((end.getTime() - start.getTime()) / 1000);
+      // The DTO's @Min(1) only sees a duration the caller typed, not one derived here.
+      if (plannedDuration < 1) {
+        throw new BadRequestException('The test window must last at least one second');
+      }
       if (plannedDuration > MAX_PLANNED_DURATION_SECONDS) {
         throw new BadRequestException('The test window cannot be longer than one week');
       }
