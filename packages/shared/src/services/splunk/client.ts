@@ -691,6 +691,32 @@ function levelIn(levelField: string, levels: readonly string[]): string {
   return `in(lower(trim(${levelField})), ${levels.map(splQuote).join(', ')})`;
 }
 
+/** The field the level-with-text-fallback steps below write. */
+const LEVEL_OF_EVENT = 'perfana_level';
+
+/**
+ * SPL steps that write LEVEL_OF_EVENT: the level field when an event carries it, else the level read
+ * from its text by the same two rules the sampled lines use (levelOfLine), else NO_SERVICE. Without
+ * the fallback, logs whose level is only a word in the raw line (`… 14:11:26.302 ERROR …`) count every
+ * event as (none), so error panels read zero beside sampled ERROR lines.
+ *
+ * ponytail: two rex per event over the window; skip them for events with the field if that ever
+ * shows in search time.
+ */
+function levelOfEventSteps(levelField: string): string[] {
+  checkField('level', levelField);
+  const splRegex = (pattern: string) => pattern.replace(/"/g, '\\"');
+  return [
+    `rex field=_raw "(?i)${splRegex(levelPairPattern('?<perfana_pair_level>'))}"`,
+    `rex field=_raw "${splRegex(levelWordPattern('?<perfana_word_level>'))}"`,
+    `eval ${LEVEL_OF_EVENT}=case(`
+      + `isnotnull(${levelField}) AND ${levelField}!="", ${levelField}, `
+      + 'isnotnull(perfana_pair_level), perfana_pair_level, '
+      + 'isnotnull(perfana_word_level), perfana_word_level, '
+      + `true(), "${NO_SERVICE}")`,
+  ];
+}
+
 /**
  * The eval expression of a series name. One per application (the service field, NO_SERVICE when
  * missing); split by another field, `<application> / <split value>`; split by the service field
@@ -765,17 +791,29 @@ function panelShape(panel: SplunkPanelQuery): PanelShape {
  * carry the lines. Per-application error_rate panels have one series per application, so the cap
  * rarely binds; reconsider if a deployment has more applications than max_series.
  */
+/** Whether a panel reads the level: error_rate, or a split by the level field. */
+function readsLevel(shape: PanelShape): boolean {
+  return shape.isRate || (!!shape.splitBy && shape.splitBy === shape.levelField && shape.splitBy !== shape.serviceField);
+}
+
+/** The split field as searched: the level-with-fallback in place of the level field itself. */
+function seriesSplit(shape: PanelShape): string | null {
+  return readsLevel(shape) && shape.splitBy === shape.levelField ? LEVEL_OF_EVENT : shape.splitBy;
+}
+
 export function buildSplunkPanelSearch(panel: SplunkPanelQuery, filter: string, bucketSeconds: number, application?: string | null): string {
   const shape = panelShape(panel);
   const span = Math.max(1, Math.round(bucketSeconds));
   const parts = [`search ${filter}`];
   if (application !== undefined && application !== null) parts.push(`search ${shape.serviceField}=${splQuote(application)}`);
+  if (readsLevel(shape)) parts.push(...levelOfEventSteps(shape.levelField));
+  const splitBy = seriesSplit(shape);
   if (shape.isRate) {
     // 100 for an error-level line, 0 otherwise: the average per bucket is 100 x errors / lines, pooled.
-    parts.push(`eval perfana_series=${splunkSeriesExpression(shape.serviceField, shape.splitBy)}, perfana_error=if(${levelIn(shape.levelField, SPLUNK_ERROR_LEVELS)}, 100, 0)`);
+    parts.push(`eval perfana_series=${splunkSeriesExpression(shape.serviceField, splitBy)}, perfana_error=if(${levelIn(LEVEL_OF_EVENT, SPLUNK_ERROR_LEVELS)}, 100, 0)`);
     parts.push(`timechart span=${span}s avg(perfana_error) by perfana_series limit=${shape.maxSeries} useother=f`);
   } else {
-    parts.push(`eval perfana_series=${splunkSeriesExpression(shape.serviceField, shape.splitBy)}`);
+    parts.push(`eval perfana_series=${splunkSeriesExpression(shape.serviceField, splitBy)}`);
     // Only an additive aggregation has an OTHER: the rest of a max or an average is not a sum of anything.
     parts.push(`timechart span=${span}s ${shape.aggregation} by perfana_series limit=${shape.maxSeries} useother=${shape.additive ? 't' : 'f'}`);
   }
@@ -789,11 +827,13 @@ export function buildSplunkPanelSearch(panel: SplunkPanelQuery, filter: string, 
 export function buildSplunkOtherSearch(panel: SplunkPanelQuery, filter: string, bucketSeconds: number, keptSeries: readonly string[]): string {
   const shape = panelShape(panel);
   const span = Math.max(1, Math.round(bucketSeconds));
+  const splitBy = seriesSplit(shape);
   return [
     `search ${filter}`,
-    `eval perfana_series=${splunkSeriesExpression(shape.serviceField, shape.splitBy)}`,
+    ...(readsLevel(shape) ? levelOfEventSteps(shape.levelField) : []),
+    `eval perfana_series=${splunkSeriesExpression(shape.serviceField, splitBy)}`,
     `where NOT in(perfana_series, ${keptSeries.map(splQuote).join(', ')})`,
-    `eval perfana_series="OTHER${SPLUNK_APP_SEPARATOR}" . ${valueOrNone(shape.splitBy ?? shape.levelField)}`,
+    `eval perfana_series="OTHER${SPLUNK_APP_SEPARATOR}" . ${valueOrNone(splitBy ?? shape.levelField)}`,
     `timechart span=${span}s ${shape.aggregation} by perfana_series limit=100 useother=f`,
   ].join(' | ');
 }
@@ -929,23 +969,11 @@ export function splunkLinesSearch(q: {
 export function splunkServiceTotalsSearch(scoped: string, serviceField: string, levelField: string): string {
   checkScoped(scoped);
   checkField('service', serviceField);
-  checkField('level', levelField);
-  // An event without the level field takes its level from its text, by the same two rules the sampled
-  // lines use (levelOfLine): otherwise logs whose level is only a word in the raw line count every
-  // event as (none) beside error patterns sampled from them.
-  // ponytail: two rex per event over the whole window; skip them for events with the field if that
-  // ever shows in search time.
-  const splRegex = (pattern: string) => pattern.replace(/"/g, '\\"');
   return [
     `search ${scoped}`,
-    `rex field=_raw "(?i)${splRegex(levelPairPattern('?<perfana_pair_level>'))}"`,
-    `rex field=_raw "${splRegex(levelWordPattern('?<perfana_word_level>'))}"`,
-    `eval perfana_service=${valueOrNone(serviceField)}, perfana_level=case(`
-      + `isnotnull(${levelField}) AND ${levelField}!="", ${levelField}, `
-      + 'isnotnull(perfana_pair_level), perfana_pair_level, '
-      + 'isnotnull(perfana_word_level), perfana_word_level, '
-      + `true(), "${NO_SERVICE}")`,
-    'stats count by perfana_service, perfana_level',
+    ...levelOfEventSteps(levelField),
+    `eval perfana_service=${valueOrNone(serviceField)}`,
+    `stats count by perfana_service, ${LEVEL_OF_EVENT}`,
   ].join(' | ');
 }
 

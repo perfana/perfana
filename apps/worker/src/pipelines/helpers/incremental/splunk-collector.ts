@@ -460,3 +460,68 @@ export class SplunkCollector {
     return this.db.query<SplunkQueryRow>(sql + ' ORDER BY q.panel_id', params);
   }
 }
+
+/** Anything with a raw query: the worker's database service, or a transaction's EntityManager in a test. */
+interface Queryable {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  query(sql: string, params?: unknown[]): Promise<any>;
+}
+
+/**
+ * After a successful whole-window Splunk re-fetch, delete the series the re-fetch no longer produces.
+ *
+ * ds_metrics is written by an upsert, so a series renamed by a changed panel search, split field, level
+ * field or service field kept its old rows beside the new ones, and the card drew both (`checkout / (none)`
+ * beside `checkout / ERROR`, counting the same lines twice). A force re-fetch never deleted them: it keeps
+ * every non-perf-test row, because Perfana keeps a source's metrics after the source has dropped them.
+ *
+ * So a row goes only when the re-fetch rewrote ITS panel at ITS timestamp and not its series. Where
+ * Splunk's retention has dropped part of the window nothing was rewritten, the EXISTS fails, and the old
+ * rows stay. `since` is read from the database clock before the re-fetch starts, so it compares against
+ * the upsert's own `updated_at = CURRENT_TIMESTAMP`.
+ *
+ * The DELETE is bounded by the time span of the rows the re-fetch wrote. Those chunks were decompressed
+ * before the re-fetch (or by its upsert), so this predicate (not on `test_run_id` alone) reaches no
+ * compressed chunk, and the bound keeps the lock set to the run's own chunks.
+ */
+export async function sweepStaleSplunkSeries(
+  db: Queryable,
+  args: { testRunId: string; splunkConfigId: string; since: Date; from: Date; to: Date },
+): Promise<number> {
+  const dashboards: Array<{ id: string }> = await db.query(
+    `SELECT DISTINCT application_dashboard_id AS id FROM splunk_queries
+      WHERE splunk_config_id = $1 AND application_dashboard_id IS NOT NULL`,
+    [args.splunkConfigId],
+  );
+  if (dashboards.length === 0) {return 0;}
+  const ids = dashboards.map((d) => d.id);
+
+  // Buckets sit on the epoch grid, so the first can start before the run: read the fresh span padded an
+  // hour each side (the run-window pad), then delete only inside what was actually rewritten.
+  const padMs = 60 * 60 * 1000;
+  const span: Array<{ lo: Date | null; hi: Date | null }> = await db.query(
+    `SELECT MIN(time) AS lo, MAX(time) AS hi FROM ds_metrics
+      WHERE test_run_id = $1 AND application_dashboard_id = ANY($2::uuid[])
+        AND time >= $3 AND time <= $4 AND updated_at >= $5`,
+    [args.testRunId, ids, new Date(args.from.getTime() - padMs), new Date(args.to.getTime() + padMs), args.since],
+  );
+  const lo = span[0]?.lo;
+  const hi = span[0]?.hi;
+  if (!lo || !hi) {return 0;}
+
+  const deleted: Array<{ n: number }> = await db.query(
+    `WITH d AS (
+       DELETE FROM ds_metrics m
+        WHERE m.test_run_id = $1 AND m.application_dashboard_id = ANY($2::uuid[])
+          AND m.time >= $3 AND m.time <= $4 AND m.updated_at < $5
+          AND EXISTS (SELECT 1 FROM ds_metrics f
+                       WHERE f.test_run_id = m.test_run_id
+                         AND f.application_dashboard_id = m.application_dashboard_id
+                         AND f.panel_id = m.panel_id AND f.time = m.time
+                         AND f.time >= $3 AND f.time <= $4 AND f.updated_at >= $5)
+       RETURNING 1)
+     SELECT count(*)::int AS n FROM d`,
+    [args.testRunId, ids, lo, hi, args.since],
+  );
+  return deleted[0]?.n ?? 0;
+}

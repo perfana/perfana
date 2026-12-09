@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.152] - 2026-12-09
+
+### Fixed
+- **Deleting a system, test run or application dashboard that was deleted once before works again.** A SUT import keeps ids, so an entity deleted earlier and imported again had its delete silently dropped: the queue still held the old finished job under the same job id, BullMQ ignores an add for an id it holds, and the row stayed `queued` with nothing logged. All three deletion queues now remove a finished (completed or failed) job of that id before queueing; a job still waiting or running is left alone, so a double click is still one delete.
+- **A Splunk force re-fetch re-takes the card's snapshot.** The per-application table, sampled lines and patterns kept what the run's first analysis stored, so a changed level or application field never reached them. The Loki and Elasticsearch re-fetches already did this.
+- **A Splunk force re-fetch removes the series it no longer produces.** Splunk series are upserted, so a series renamed by a changed search, split field or level field kept its old rows beside the new ones and was counted twice. After a clean re-fetch, a row is deleted only where the re-fetch rewrote its panel at its timestamp under other names; buckets Splunk no longer holds keep their stored rows.
+
+### Changed
+- **Splunk panels read the level from the event text when the level field is missing.** An error rate panel, a panel split by the level field, and its OTHER series now use the same rules as the per-application totals: the level field, else a `level=` / `lvl=` / `severity=` pair, else a standalone level word such as `ERROR`. Logs whose level is only a word in the line no longer count every event as `(none)` in those panels. Analysed runs need a force re-fetch to pick it up.
+
 ## [0.2.97.151] - 2026-12-09
 
 ### Changed

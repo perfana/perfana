@@ -18,6 +18,8 @@ import { getRedisPool } from '../config/redis-pool.js';
 import { JobLockService } from '../services/JobLockService.js';
 import { getCollectableElasticsearchConfigIds, getCollectableLokiConfigIds, getCollectableSplunkConfigIds } from '../services/collectable-sources.js';
 import { snapshotLokiInsights } from '../pipelines/helpers/loki-insights.js';
+import { snapshotSplunkInsights } from '../pipelines/helpers/splunk-insights.js';
+import { sweepStaleSplunkSeries } from '../pipelines/helpers/incremental/splunk-collector.js';
 import { snapshotElasticsearchInsights } from '../pipelines/helpers/elasticsearch-insights.js';
 import { ProgressReporter } from '../services/ProgressReporter.js';
 import { HEAVY_STAGE_MAX_WAIT_MS } from '../services/HeavyStageMutex.js';
@@ -763,6 +765,8 @@ export function simpleOrchestrateReevaluateBatchWorker() {
                   const dtData = result.data as Record<string, unknown>;
                   dataPoints = (dtData?.totalMetrics ?? dtData?.totalDataPoints ?? dtData?.metricsCollected ?? 0) as number;
                 } else if (status.source_type === 'splunk') {
+                  // Database clock, so it compares against the upsert's own updated_at.
+                  const [{ now: refetchSince }] = await db.query<{ now: Date }>('SELECT clock_timestamp() AS now');
                   const result = await incrementalPipeline.execute({
                     testRunId,
                     fromTime,
@@ -792,6 +796,25 @@ export function simpleOrchestrateReevaluateBatchWorker() {
                   // and Dynatrace stages (worker CLAUDE.md, "Gap-filling a completed run").
                   if (status.source_id && statuses.length > 0) {
                     await db.updateCollectedRanges(testRunId, 'splunk', status.source_id, { from: fromTime, to: toTime });
+                  }
+                  // Series the re-fetch no longer produces (a renamed split, a changed level field) would
+                  // otherwise sit beside their replacements forever. Only after a clean re-fetch: every
+                  // failure above has thrown already. Best-effort: a failed sweep leaves the old rows.
+                  if (status.source_id) {
+                    try {
+                      const swept = await sweepStaleSplunkSeries(db, { testRunId, splunkConfigId: status.source_id, since: refetchSince, from: fromTime, to: toTime });
+                      if (swept > 0) {logger.info(`    Splunk: removed ${swept} row(s) of series the re-fetch no longer produces for ${testRunId}`);}
+                    } catch (sweepErr) {
+                      logger.warn(`    Splunk stale-series sweep for ${testRunId} failed, old series kept: ${sweepErr instanceof Error ? sweepErr.message : sweepErr}`);
+                    }
+                  }
+                  // A re-fetch re-reads the window, so it re-takes the card's snapshot too, as the Loki
+                  // and Elasticsearch branches do. Without it the per-application totals, samples and
+                  // patterns kept the first analysis's field settings. Best-effort.
+                  const run = await db.getTestRunByTestRunId(testRunId);
+                  if (run) {
+                    await snapshotSplunkInsights(db, logger, run).catch((snapErr: unknown) =>
+                      logger.warn(`    Splunk snapshot for ${testRunId} failed: ${snapErr instanceof Error ? snapErr.message : snapErr}`));
                   }
                 } else if (status.source_type === 'loki') {
                   // The Splunk branch with the nouns changed: a failed or partial re-fetch throws
