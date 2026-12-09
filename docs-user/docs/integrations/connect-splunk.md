@@ -72,7 +72,7 @@ New test runs of that workload collect the Splunk panels while the test runs and
 - an **Applications** table: per application its events, errors, error rate against the same application in the baseline runs, and new patterns. Each application also has a tab. A row or a tab narrows the rest of the card to that application. Applications are read from the events' application field, `service` by default;
 - the **top log patterns** of the run, with the ones not seen in the baseline runs marked **NEW**. Splunk has no pattern API, so Perfana groups up to 2,000 sampled error and warning events by shape, and the counts are over that sample. A pattern has no Splunk Web link;
 - the **latest error and warning lines**;
-- each **panel** with its series totals, an **Open in Splunk** link for the run's time window, and a **⋮** menu on each panel with data that opens all of its series in Graphs, Compare or Trends.
+- each **panel** that returned data for the run, with its series totals, an **Open in Splunk** link for the run's time window, and a **⋮** menu on each panel with data that opens all of its series in Graphs, Compare or Trends. Panels without data for the run are hidden; turn on **Show panels without data** above the panels to list them too.
 
 The patterns and lines are stored with the run when it is analysed, so the card keeps them after Splunk's retention has dropped the events. The series are available in Graphs, Trends and Compare, and can be used in SLOs (for example `ERROR count < 10`). ADAPT compares them with the baseline, but it fails a run on a panel only once that panel is classified on the Anomaly Detection card or by an ADAPT template. Until then it reports the panel's changes and never fails the run on them.
 
