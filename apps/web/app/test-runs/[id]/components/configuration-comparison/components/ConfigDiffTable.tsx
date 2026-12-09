@@ -18,6 +18,7 @@ import { getEffectiveTags } from '../utils/comparison-formatters';
 import type { CommentItemCounts } from '@/lib/test-run-comments';
 import RowCommentButton from '../../comments/RowCommentButton';
 import { configCommentAnchor } from '../hooks/useConfigComments';
+import { CopyButton } from '@/components/ui/copy-button';
 
 /**
  * Get background color for a comparison row based on status
@@ -128,7 +129,62 @@ const repoDiffUrl = (provider: DiffProvider, repo: string, previous: string, cur
   return `${base}/compare/diff?${query}`;
 };
 
+/** The commit page for one SHA. GitHub is `/commit/<sha>`; Bitbucket Data Center is `/commits/<sha>`. */
+const repoCommitUrl = (provider: DiffProvider, repo: string, sha: string): string => {
+  const base = repo.replace(/\/+$/, '');
+  return provider === 'github'
+    ? `${base}/commit/${encodeURIComponent(sha)}`
+    : `${base}/commits/${encodeURIComponent(sha)}`;
+};
+
 const DIFF_PROVIDER_NAME: Record<DiffProvider, string> = { github: 'GitHub', bitbucket: 'Bitbucket' };
+
+interface ValueTextProps {
+  value: string;
+  /** The commit page for this value, when the row is a tagged repository. */
+  href: string | null;
+  provider: DiffProvider | null;
+  sx: { color: string; textDecoration?: string };
+}
+
+/** A config value in monospace. With a commit link, the SHA opens that commit in a new tab. */
+function ValueText({ value, href, provider, sx }: ValueTextProps) {
+  const textStyle = {
+    fontFamily: 'monospace',
+    fontSize: '0.875rem',
+    wordBreak: 'break-all' as const,
+    lineHeight: 1.4,
+    whiteSpace: 'pre-wrap' as const,
+    flex: 1,
+    minWidth: 0,
+    ...sx,
+  };
+  if (!href || !provider) {
+    return (
+      <Typography variant="body2" sx={textStyle}>
+        {value}
+      </Typography>
+    );
+  }
+  return (
+    <Typography
+      variant="body2"
+      component="a"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={`Open commit in ${DIFF_PROVIDER_NAME[provider]}`}
+      sx={{
+        ...textStyle,
+        color: 'primary.main',
+        textDecoration: 'underline',
+        '&:hover': { textDecoration: 'none' },
+      }}
+    >
+      {value}
+    </Typography>
+  );
+}
 
 interface ConfigDiffRowProps {
   comparison: ConfigComparison;
@@ -156,9 +212,14 @@ function ConfigDiffRow({
   const config = testRunConfigs.find(c => c.key === comparison.key);
   const hasValuesDiff = comparison.currentValue !== comparison.previousValue && comparison.previousValue !== null;
   const diffProvider = diffProviderOf(config?.tags);
-  const diffUrl = diffProvider && isWebUrl(comparison.key) && hasValuesDiff && comparison.previousValue !== null && comparison.currentValue !== null
-    ? repoDiffUrl(diffProvider, comparison.key, comparison.previousValue, comparison.currentValue)
+  // A key that is not http(s) gets no links at all: the commit links and the diff link share the repo URL.
+  const linkProvider = isWebUrl(comparison.key) ? diffProvider : null;
+  const diffUrl = linkProvider && hasValuesDiff && comparison.previousValue !== null && comparison.currentValue !== null
+    ? repoDiffUrl(linkProvider, comparison.key, comparison.previousValue, comparison.currentValue)
     : null;
+  const commitUrl = (sha: string): string | null => (linkProvider ? repoCommitUrl(linkProvider, comparison.key, sha) : null);
+  const previousCommitUrl = comparison.previousValue !== null ? commitUrl(comparison.previousValue) : null;
+  const currentCommitUrl = comparison.currentValue !== null ? commitUrl(comparison.currentValue) : null;
 
   return (
     <Box
@@ -236,20 +297,18 @@ function ConfigDiffRow({
       {/* Baseline Value Column */}
       <Box sx={{ p: 2, borderRight: '1px solid', borderColor: 'divider' }}>
         {comparison.previousValue !== null ? (
-          <Typography
-            variant="body2"
-            sx={{
-              fontFamily: 'monospace',
-              color: comparison.status === 'removed' ? 'text.disabled' : 'text.secondary',
-              fontSize: '0.875rem',
-              wordBreak: 'break-all',
-              lineHeight: 1.4,
-              whiteSpace: 'pre-wrap',
-              textDecoration: comparison.status === 'removed' ? 'line-through' : 'none',
-            }}
-          >
-            {comparison.previousValue}
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5 }}>
+            <ValueText
+              value={comparison.previousValue}
+              href={previousCommitUrl}
+              provider={linkProvider}
+              sx={{
+                color: comparison.status === 'removed' ? 'text.disabled' : 'text.secondary',
+                textDecoration: comparison.status === 'removed' ? 'line-through' : 'none',
+              }}
+            />
+            <CopyButton text={comparison.previousValue} title="Copy baseline value" fontSize={14} />
+          </Box>
         ) : (
           <Typography
             variant="body2"
@@ -267,19 +326,15 @@ function ConfigDiffRow({
       <Box sx={{ p: 2, borderRight: '1px solid', borderColor: 'divider' }}>
         {comparison.currentValue !== null ? (
           <Box>
-            <Typography
-              variant="body2"
-              sx={{
-                fontFamily: 'monospace',
-                color: 'text.primary',
-                fontSize: '0.875rem',
-                wordBreak: 'break-all',
-                lineHeight: 1.4,
-                whiteSpace: 'pre-wrap',
-              }}
-            >
-              {comparison.currentValue}
-            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5 }}>
+              <ValueText
+                value={comparison.currentValue}
+                href={currentCommitUrl}
+                provider={linkProvider}
+                sx={{ color: 'text.primary' }}
+              />
+              <CopyButton text={comparison.currentValue} title="Copy current value" fontSize={14} />
+            </Box>
             {diffUrl && diffProvider && (
               <Box
                 sx={{
