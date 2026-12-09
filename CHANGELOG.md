@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.148] - 2026-12-09
+
+### Added
+- **Copy buttons on configuration values.** Each baseline and current value in the Environment Configuration comparison has a copy button, so a value can go to the clipboard in one click.
+- **Commit links for GitHub and Bitbucket tagged values.** On an item tagged `github` or `bitbucket`, the SHA opens that commit in a new tab: `/commit/<sha>` on GitHub, `/commits/<sha>` on Bitbucket Data Center. Keys that are not http(s) get no links.
+
+### Changed
+- **The configuration status filter shows one view at a time.** The multi-select is replaced by Needs attention (the default), All, Changed, New, Removed and Unchanged, each with a count that follows the key and tag filters. Removed items are now visible by default, where they were hidden before.
+- **Ignored changes have their own switch.** *Include ignored changes* shows each ignored row in its own view. *Reset view* returns to the default, and a summary line states what is shown and what is hidden.
+
 ## [0.2.97.147] - 2026-12-09
 
 ### Added
