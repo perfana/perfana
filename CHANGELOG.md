@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.150] - 2026-12-09
+
+### Fixed
+- **The User guide coverage check passes again.** The Elasticsearch card, configuration tab and integration (#841) had a user-guide page but no entries in `docs-user/coverage.yml`, so the check failed on every pull request that touched `docs-user/`. They are now mapped to `integrations/connect-elasticsearch.md`, the same way as Splunk and Loki.
+
 ## [0.2.97.149] - 2026-12-09
 
 ### Added

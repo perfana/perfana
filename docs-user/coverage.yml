@@ -48,6 +48,7 @@ cards:
   deep-links: test-runs/results-cards.md
   distributed-tracing: test-runs/tracing-card.md
   dynatrace: test-runs/dynatrace-card.md
+  elasticsearch: integrations/connect-elasticsearch.md#result
   events: test-runs/results-cards.md#events
   graphs: test-runs/graphs.md
   header: test-runs/read-a-run.md
@@ -71,6 +72,7 @@ config_sections:
   DistributedTracingSection: integrations/connect-tracing.md
   DynatraceDeeplinkSection: configuration/dynatrace-mapping.md
   DynatraceSection: configuration/dynatrace-mapping.md
+  ElasticsearchSection: integrations/connect-elasticsearch.md#choose-documents-and-panels-for-a-system
   LokiSection: integrations/connect-loki.md#choose-log-streams-and-panels-for-a-system
   NotificationsSection: configuration/notifications.md
   PyroscopeSection: integrations/connect-pyroscope.md
@@ -83,6 +85,7 @@ config_sections:
 integrations:
   Confluence: integrations/connect-confluence.md
   Dynatrace: integrations/connect-dynatrace.md
+  Elasticsearch: integrations/connect-elasticsearch.md
   Grafana: integrations/connect-grafana.md
   Loki: integrations/connect-loki.md
   Pyroscope: integrations/connect-pyroscope.md
