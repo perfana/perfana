@@ -17,6 +17,10 @@ export interface SplunkConfig {
   verifyTls: boolean;
   useProxy: boolean;
   maxConcurrentSearches: number;
+  /** The field that names an application in these logs (default `service`). */
+  serviceField: string;
+  /** The field that carries the log level (default `log_level`); the error rate and per-application counts read it. */
+  levelField: string;
   organizationId: string;
 }
 

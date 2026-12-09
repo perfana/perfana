@@ -175,6 +175,34 @@ describe('SplunkService run summary: error rate and level field', () => {
     if (!summary.configured) throw new Error('expected configured');
     expect(summary.errorRate).toMatchObject({ totalLines: 100, errorLines: 10, errorRatePct: 10, baseline: null });
   });
+
+  // A panel split by another field than the connection's level field is no level panel, and a
+  // snapshot that counted every line at (none) used to come out as a 0% error rate.
+  it('without a level panel, says the level field is missing when the snapshot counted only (none)', async () => {
+    const ctx = build();
+    ctx.queryRepo.find.mockResolvedValue([{ ...levelQuery, splitBy: 'severity' }]);
+    routeDataSource(ctx, []);
+    ctx.serviceRepo.find.mockResolvedValue([
+      { testRunId: 'run-1', service: '(none)', splunkConfigId: CFG, totalLines: '2067340', errorLines: '0', warnLines: '0', levelLines: { '(none)': 2067340 } },
+    ]);
+    const summary = await ctx.service.runSummary('run-1', 'u', []);
+    if (!summary.configured) throw new Error('expected configured');
+    expect(summary.levelFieldMissing).toBe(true);
+    expect(summary.errorRate).toBeNull();
+  });
+
+  it('without a level panel, keeps the snapshot error rate when some line carries a level', async () => {
+    const ctx = build();
+    ctx.queryRepo.find.mockResolvedValue([{ ...levelQuery, splitBy: null }]);
+    routeDataSource(ctx, []);
+    ctx.serviceRepo.find.mockResolvedValue([
+      { testRunId: 'run-1', service: 'api', splunkConfigId: CFG, totalLines: '100', errorLines: '0', warnLines: '0', levelLines: { '(none)': 90, info: 10 } },
+    ]);
+    const summary = await ctx.service.runSummary('run-1', 'u', []);
+    if (!summary.configured) throw new Error('expected configured');
+    expect(summary.levelFieldMissing).toBe(false);
+    expect(summary.errorRate).toMatchObject({ totalLines: 100, errorLines: 0, errorRatePct: 0 });
+  });
 });
 
 describe('SplunkService run summary: patterns and applications', () => {

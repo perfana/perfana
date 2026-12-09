@@ -25,10 +25,13 @@ Setting Splunk up has two parts: connect it once for the organization, then choo
 7. Check the two advanced fields:
     - **App** — the search namespace, usually `search`.
     - **Concurrent searches** — how many searches Perfana runs at once. Keep it below the search quota of the token's role; Splunk refuses searches over that limit.
-8. If your organization reaches Splunk through a proxy, turn on **Connect through the organization proxy**.
-9. Click **Test connection**.
+8. Check the two log fields:
+    - **Field that holds the log level** — default `log_level`. The card's error rate and the per-application error counts read it. It must be a field Splunk extracts: a level that is only a word inside the raw line, such as `2026-12-09 14:51:50.579 ERROR ...`, is not one. Add a field extraction for it in Splunk first, for example the regex `^\S+ \S+ (?<log_level>[A-Z]+) ` on that sourcetype.
+    - **Field that names the application** — default `service`, for example `app` or `app_name`. It splits the card per application.
+9. If your organization reaches Splunk through a proxy, turn on **Connect through the organization proxy**.
+10. Click **Test connection**.
     Perfana confirms it can reach Splunk with these credentials, or says why it could not.
-10. Click **Add**.
+11. Click **Add**.
     A Splunk card appears on the Integrations page with **Settings** and **Delete** actions.
 
 To change the connection later, open the Splunk card and click **Settings**.
@@ -85,7 +88,7 @@ Runs that finished before you set this up are not collected automatically. Re-ev
 - *A panel shows no data for a run* — Check that a source is mapped at a level that covers the run's environment and workload, and that the panel is enabled.
 - *A panel's search returns rows in Splunk, but the run collected nothing* — Fixed in Perfana 0.2.97.85. Runs collected before that could drop every row when the Splunk user's time format was not one Perfana could read. Re-evaluate the run with **force refetch** while Splunk still holds the logs for that window. If the panel preview or the worker log says Perfana cannot read `_time`, your Splunk is ignoring the requested time format; send that message to your Perfana administrator.
 - *The last minutes of a run are missing* — Splunk can take minutes to index events under load. Perfana re-reads recent minutes on each collection and again at analysis, so these usually fill in once the run is analysed.
-- *The card says no event of the run carries the level field* — The level panels split by a field your events do not have, so Perfana cannot tell errors apart and shows no error rate. Open the panel preview to see the fields your events carry. Delete the **Log events by level** and **Errors by host** starter panels, add the starter panels again with the right field, then re-analyse the run while Splunk still holds its events.
+- *The card says no event of the run carries the level field* — None of the run's events carry the connection's **Field that holds the log level**, so Perfana cannot tell errors apart and shows no error rate rather than a misleading 0%. Open a panel preview to see the fields your events carry. If the level is only a word in the raw line, add a field extraction for it in Splunk first. Then open the Splunk card on the Integrations page, click **Settings** and set **Field that holds the log level** to that field. Edit **Log events by level** so **One series per** is the same field (the error rate reads the panel that splits by it), and change the filter of **Errors by host** to match, for example `$entities log_level=ERROR`. Changing the field does not update runs that were already analysed: re-evaluate the run with **force refetch** while Splunk still holds its events.
 
 ## Related
 

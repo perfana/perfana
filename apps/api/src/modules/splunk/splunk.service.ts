@@ -51,6 +51,7 @@ import {
   FullRunSeriesRow,
   isAdditiveAggregation,
   levelLabelMissing,
+  serviceLevelsMissing,
   levelRatio,
   levelTotals,
   mergeLevelLines,
@@ -631,11 +632,12 @@ export class SplunkService {
       };
     });
     const levelPanel = built.find((p) => p.isLevelPanel && p.series.length > 0);
-    // A level panel whose every series is `(none)`: the level field is on none of the run's events, so
-    // its "0 errors" cannot be told from "no errors", and the card shows no error rate for it.
-    const levelFieldMissing = !!levelPanel && levelLabelMissing(levelPanel.series);
     const baseline = await this.resolveBaseline(run, start, baselineParam);
     const insights = await this.runInsights(run.testRunId, configById, mappings, baseline.testRunIds, start, end);
+    // The level field is on none of the run's events, so "0 errors" cannot be told from "no errors" and
+    // the card shows no error rate. A level panel decides when there is one; without it (no panel splits
+    // by the level field) the per-application snapshot does, or its 0 error lines read as a 0% rate.
+    const levelFieldMissing = levelPanel ? levelLabelMissing(levelPanel.series) : serviceLevelsMissing(insights.services);
     const errorRate = levelFieldMissing
       ? null
       : (await this.errorRate(run.testRunId, levelPanel, baseline)) ?? errorRateFromServices(insights.services);

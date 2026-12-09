@@ -27,12 +27,17 @@ interface FormState {
   splunkApp: string;
   useProxy: boolean;
   maxConcurrentSearches: number;
+  serviceField: string;
+  levelField: string;
 }
 
 const EMPTY: FormState = {
   label: '', host: '', clientUrl: '', apiToken: '', username: '', password: '', splunkApp: 'search', useProxy: false,
-  maxConcurrentSearches: 2,
+  maxConcurrentSearches: 2, serviceField: 'service', levelField: 'log_level',
 };
+
+/** What the API accepts for a field name: the value reaches SPL as an identifier. */
+export const SPLUNK_FIELD_NAME = /^[A-Za-z_][\w.]*$/;
 
 function formFrom(c: SplunkConfig): FormState {
   return {
@@ -45,6 +50,8 @@ function formFrom(c: SplunkConfig): FormState {
     splunkApp: c.splunkApp,
     useProxy: c.useProxy,
     maxConcurrentSearches: c.maxConcurrentSearches,
+    serviceField: c.serviceField ?? 'service',
+    levelField: c.levelField ?? 'log_level',
   };
 }
 
@@ -60,6 +67,8 @@ export function toSplunkInput(form: FormState, organizationId?: string | null): 
     splunkApp: form.splunkApp.trim() || 'search',
     useProxy: form.useProxy,
     maxConcurrentSearches: form.maxConcurrentSearches,
+    serviceField: form.serviceField.trim() || 'service',
+    levelField: form.levelField.trim() || 'log_level',
     ...(organizationId ? { organizationId } : {}),
   };
 }
@@ -159,7 +168,9 @@ export function SplunkFormDialog({
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
   const hostChanged = !!editing && form.host.trim() !== editing.host;
   const hasCredentials = !!form.apiToken.trim() || (!!form.username.trim() && !!form.password);
-  const canSave = !!form.label.trim() && !!form.host.trim() && hasCredentials && busy === null;
+  const fieldOk = (v: string) => !v.trim() || SPLUNK_FIELD_NAME.test(v.trim());
+  const fieldsOk = fieldOk(form.serviceField) && fieldOk(form.levelField);
+  const canSave = !!form.label.trim() && !!form.host.trim() && hasCredentials && fieldsOk && busy === null;
 
   const runTest = async () => {
     setBusy('test');
@@ -249,6 +260,34 @@ export function SplunkFormDialog({
               slotProps={{ htmlInput: { min: 1, max: 20 } }}
             />
           </Box>
+          <Box sx={{ display: 'flex', gap: 2 }}>
+            <TextField
+              label="Field that holds the log level"
+              fullWidth
+              value={form.levelField}
+              onChange={(e) => set('levelField', e.target.value)}
+              error={!fieldOk(form.levelField)}
+              helperText={fieldOk(form.levelField)
+                ? 'A field Splunk extracts, e.g. log_level, level or severity. The error rate and per-application error counts read it.'
+                : 'A Splunk field name: letters, digits, _ and .'}
+              slotProps={{ htmlInput: { style: { fontFamily: 'monospace' } } }}
+            />
+            <TextField
+              label="Field that names the application"
+              fullWidth
+              value={form.serviceField}
+              onChange={(e) => set('serviceField', e.target.value)}
+              error={!fieldOk(form.serviceField)}
+              helperText={fieldOk(form.serviceField)
+                ? 'e.g. service, app or app_name. Splits the card per application.'
+                : 'A Splunk field name: letters, digits, _ and .'}
+              slotProps={{ htmlInput: { style: { fontFamily: 'monospace' } } }}
+            />
+          </Box>
+          <Typography variant="caption" color="text.secondary">
+            A level that is only a word inside the raw line is not a field: add a field extraction for it in Splunk first.
+            A changed field applies to runs analysed afterwards; re-analyse a finished run with a forced re-fetch.
+          </Typography>
           <FormControlLabel
             control={<Switch checked={form.useProxy} onChange={(e) => set('useProxy', e.target.checked)} disabled={!proxyConfigured && !form.useProxy} />}
             label={proxyConfigured ? 'Connect through the organization proxy' : 'Connect through the organization proxy (no proxy configured)'}
@@ -302,6 +341,8 @@ export function SplunkExpandedContent({ config }: { config: SplunkConfig }) {
         <Chip size="small" variant="outlined" label={config.apiToken ? 'Token' : 'Username and password'} />
         <Chip size="small" variant="outlined" label={`App: ${config.splunkApp}`} />
         <Chip size="small" variant="outlined" label={`${config.maxConcurrentSearches} concurrent searches`} />
+        <Chip size="small" variant="outlined" label={`Level field: ${config.levelField ?? 'log_level'}`} />
+        <Chip size="small" variant="outlined" label={`Application field: ${config.serviceField ?? 'service'}`} />
         {config.useProxy && <Chip size="small" variant="outlined" label="Via proxy" />}
       </Box>
     </Box>

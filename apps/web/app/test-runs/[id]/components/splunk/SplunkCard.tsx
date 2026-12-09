@@ -1098,8 +1098,10 @@ function LevelMissingAlert({ connection }: { connection: Configured['connection'
     <Alert severity="warning" sx={{ mb: 2 }}>
       No event of this run carries the level field <code>{connection?.levelLabel ?? 'level'}</code>, so Perfana cannot
       tell errors apart and shows no error rate; the per-application error rates read 0 for the same reason.
-      Set the connection&apos;s level field to the one your events carry (Integrations → Splunk), then recreate the
-      level panels and re-analyse the run.
+      Set <strong>Field that holds the log level</strong> on the connection (Integrations → Splunk → edit) to a field
+      Splunk extracts from these events; a level that is only a word in the raw line needs a field extraction in
+      Splunk first. Then split the level panel by that field (system configuration → Splunk) and re-analyse the run
+      with a forced re-fetch.
     </Alert>
   );
 }
