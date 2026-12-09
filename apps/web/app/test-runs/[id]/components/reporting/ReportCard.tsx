@@ -119,8 +119,6 @@ export interface ReportCardProps {
   onExpand: () => void;
   /** Callback when Generate Report button is clicked */
   onGenerateReport?: () => void;
-  /** Set when the run can no longer be reported on; disables Generate with this as its tooltip. */
-  generateDisabledReason?: string;
   /** Callback when View Report is clicked */
   _onViewReport?: (reportId: string) => void;
   /** Callback for snackbar notifications */
@@ -141,7 +139,6 @@ export function ReportCard({
   expanded,
   onExpand,
   onGenerateReport,
-  generateDisabledReason,
   _onViewReport,
   onSnackbar,
   className,
@@ -579,12 +576,11 @@ export function ReportCard({
           </Tooltip>
 
           {/* Generate Report Button */}
-          <Tooltip title={generateDisabledReason ?? 'Generate New Report'}>
+          <Tooltip title="Generate New Report">
             <span>
             <IconButton
               color="primary"
               onClick={onGenerateReport}
-              disabled={!!generateDisabledReason}
               sx={{
                 border: '1px solid',
                 borderColor: 'divider',
