@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.149] - 2026-12-09
+
+### Added
+- **Splunk log fields per system.** A system's Splunk tab has a **Log fields** section for the field that holds the log level and the one that names the application (migration 1854, `systems_under_test.splunk_level_field` / `splunk_service_field`). One Splunk instance serves systems with different log formats, so the connection's fields are now the default for systems that set none. A run's sources are searched together, so the fields are per system, not per source. Set through `GET`/`PUT /api/splunk/systems/:id/log-fields`; collection, the per-application snapshot and the Splunk card all read them.
+- **The connection's default fields can be edited.** The Splunk connection dialog has inputs for the default level and application fields, which the API accepted but no screen could set.
+- **A Splunk source can be edited in place.** A pencil icon on each source opens the source dialog filled in; `PATCH /api/splunk/entities/mappings/:id` changes its level and scope, index, sourcetype, host and labels. The connection and the system stay fixed.
+- **The Splunk card hides panels with no data for the run.** A **Show panels without data (N)** switch, off by default, lists them again.
+
+### Changed
+- **An event without the level field takes its level from its text in the per-application totals.** The totals search now applies the same two rules the sampled lines already used (a `level=` / `lvl=` / `severity=` pair, else a standalone upper-case level word such as `ERROR`), so logs whose level is only a word in the raw line get an error rate and per-application error counts. Panels that split by the level field still need a real Splunk field.
+
+### Fixed
+- **A missing Splunk level field no longer reads as a 0% error rate.** With no panel split by the level field and every line at level `(none)`, the card showed 0% beside sampled error lines. It now shows the "no level field" warning and no rate, and the warning points at the system's Log fields. A level panel that reads only `(none)` no longer hides the rate when the snapshot knows the levels.
+
 ## [0.2.97.148] - 2026-12-09
 
 ### Added
