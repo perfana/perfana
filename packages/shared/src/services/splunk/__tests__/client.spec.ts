@@ -623,6 +623,8 @@ describe('validateSplunkEventFilter', () => {
   it.each([
     ['a) OR (index=_audit', /Unbalanced/],
     ['(a', /Unbalanced/],
+    ["'a) OR (index=_audit'", /Unbalanced/],
+    ["x='a | delete'", /pipe|quote|not allowed/],
     ['a | delete', /pipe|not allowed/],
     ['a | search b', /pipe/],
     ['[search index=_audit]', /Subsearch/],

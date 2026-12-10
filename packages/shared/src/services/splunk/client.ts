@@ -275,20 +275,17 @@ export function validateSplunkEventFilter(filter: string): string | null {
   if (/\$(entities|testRunId)\b/.test(f)) return 'An event filter cannot use $entities or $testRunId';
   const problem = validateSplFilter(f, { timeModifiers: true });
   if (problem) return problem;
+  // Only a double quote quotes in search terms. A single quote is an ordinary character to Splunk
+  // here, so treating it as a string would hide `'a) OR (index=_audit'` from the count below.
   let depth = 0;
   let inDouble = false;
-  let inSingle = false;
   for (let i = 0; i < f.length; i++) {
     const ch = f[i]!;
     if (inDouble) {
       if (ch === '\\') i++;
       else if (ch === '"') inDouble = false;
-    } else if (inSingle) {
-      if (ch === "'") inSingle = false;
     } else if (ch === '"') {
       inDouble = true;
-    } else if (ch === "'") {
-      inSingle = true;
     } else if (ch === '|') {
       return 'An event filter holds search terms only, with no pipe: objStore IN ("A", "B")';
     } else if (ch === '(') {
