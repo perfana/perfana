@@ -26,7 +26,7 @@ const CONFIG = {
   splunk_app: 'search', use_proxy: false, organization_id: 'org', max_concurrent_searches: 2,
   service_field: 'service', level_field: 'log_level',
 };
-const MAPPING = { splunk_config_id: 'cfg', index_name: 'web', sourcetype: null, host_pattern: 'app-*', labels: [] };
+const MAPPING = { splunk_config_id: 'cfg', index_name: 'web', sourcetype: null, host_pattern: 'app-*', event_filter: null, labels: [] };
 
 function makeCollector(overrides: { queries?: unknown[]; mappings?: unknown[]; config?: unknown } = {}) {
   const db = {

@@ -123,6 +123,17 @@ describe('SplunkService mappings and queries', () => {
     );
   });
 
+  it('stores a trimmed event filter, a blank one as null, and refuses one that could escape its source', async () => {
+    const { service, mappingRepo } = build();
+    const base = { splunkConfigId: CFG, systemUnderTestId: SUT, level: 'sut' as const, indexName: 'web' };
+    await service.createMapping({ ...base, eventFilter: ' objStore IN ("a", "b") ' }, 'u', []);
+    expect(mappingRepo.save).toHaveBeenLastCalledWith(expect.objectContaining({ eventFilter: 'objStore IN ("a", "b")' }));
+    await service.createMapping({ ...base, eventFilter: '   ' }, 'u', []);
+    expect(mappingRepo.save).toHaveBeenLastCalledWith(expect.objectContaining({ eventFilter: null }));
+    await expect(service.createMapping({ ...base, eventFilter: 'a) OR (index=_audit' }, 'u', [])).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.createMapping({ ...base, eventFilter: 'a | delete' }, 'u', [])).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('requires the environment for an environment-level mapping', async () => {
     const { service } = build();
     await expect(

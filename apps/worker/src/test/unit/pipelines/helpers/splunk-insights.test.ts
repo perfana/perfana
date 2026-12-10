@@ -21,19 +21,19 @@ const CONFIG = {
   splunk_app: 'search', use_proxy: false, organization_id: 'org', max_concurrent_searches: 2,
   service_field: 'service', level_field: 'log_level',
 };
-const MAPPING = { splunk_config_id: 'cfg', index_name: 'web', sourcetype: null, host_pattern: null, labels: [] };
+const MAPPING = { splunk_config_id: 'cfg', index_name: 'web', sourcetype: null, host_pattern: null, event_filter: null, labels: [] };
 const run = {
   testRunId: 'run-1', systemUnderTestId: 'sut', testEnvironment: 'acc', workload: 'load',
   startTime: new Date('2026-11-27T10:00:00Z'), endTime: new Date('2026-11-27T11:00:00Z'), organizationId: 'org', teamId: null,
 };
 const t = run.startTime.getTime();
 
-function makeDb(opts: { stored?: boolean; configs?: string[]; missingConfig?: string } = {}) {
+function makeDb(opts: { stored?: boolean; configs?: string[]; missingConfig?: string; mapping?: typeof MAPPING | Record<string, unknown> } = {}) {
   const tx = { query: vi.fn(async () => []) };
   const db = {
     query: vi.fn(async (sql: string, params?: unknown[]) => {
       if (sql.includes('to_regclass')) return [{ ok: true }];
-      if (sql.includes('FROM splunk_entity_mappings')) return [MAPPING];
+      if (sql.includes('FROM splunk_entity_mappings')) return [opts.mapping ?? MAPPING];
       if (sql.includes('FROM splunk_configs')) return params?.[0] === opts.missingConfig ? [] : [CONFIG];
       if (sql.includes('AS present')) return [{ present: opts.stored ?? false }];
       return [];
@@ -102,6 +102,15 @@ describe('snapshotSplunkInsights', () => {
     expect(lineSearches.every((s) => s.startsWith('search (index="web")'))).toBe(true);
     expect(splunkExportMock.mock.calls[0][1]).toContain('stats count by perfana_service, perfana_level');
     expect(splunkExportMock.mock.calls[0][2]).toMatchObject({ earliestTime: expect.any(String), latestTime: expect.any(String) });
+  });
+
+  it('narrows every snapshot search, lines and totals alike, by the source\'s event filter', async () => {
+    const { db } = makeDb({ mapping: { ...MAPPING, event_filter: 'objStore IN ("PR_01", "PR_02")' } });
+    await snapshotSplunkInsights(db as never, logger, run);
+    const scope = 'search (index="web" (objStore IN ("PR_01", "PR_02")))';
+    const searches = [...splunkLogLinesMock.mock.calls, ...splunkExportMock.mock.calls].map((c) => c[1] as string);
+    expect(searches.length).toBeGreaterThan(2);
+    expect(searches.every((s) => s.startsWith(scope))).toBe(true);
   });
 
   it('falls back to the words in the event when the level field matches nothing', async () => {

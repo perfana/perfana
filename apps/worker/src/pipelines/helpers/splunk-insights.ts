@@ -157,7 +157,7 @@ export async function snapshotSplunkInsights(
     const opts = { dispatcher, timeoutMs: REQUEST_TIMEOUT_MS };
     const mappings: SplunkEntityMappingLike[] = allMappings
       .filter((m) => m.splunk_config_id === configId)
-      .map((m) => ({ indexName: m.index_name, sourcetype: m.sourcetype, hostPattern: m.host_pattern, labels: m.labels }));
+      .map((m) => ({ indexName: m.index_name, sourcetype: m.sourcetype, hostPattern: m.host_pattern, eventFilter: m.event_filter, labels: m.labels }));
     // The mapped sources, OR-ed: the one scope every search of this connection runs under.
     const scoped = buildEntitiesClause(mappings);
     if (scoped === null) {continue;}

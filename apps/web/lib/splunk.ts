@@ -49,6 +49,8 @@ export interface SplunkEntityMapping {
   indexName: string;
   sourcetype: string | null;
   hostPattern: string | null;
+  /** Search terms that narrow the source to some of its events; null = every event. */
+  eventFilter?: string | null;
   labels: string[];
 }
 
@@ -161,7 +163,7 @@ export const createSplunkMapping = (input: Omit<SplunkEntityMapping, 'id'>) =>
 /** Edit a source in place; the connection and the system stay. */
 export const updateSplunkMapping = (
   id: string,
-  input: Partial<Pick<SplunkEntityMapping, 'level' | 'testEnvironment' | 'workload' | 'indexName' | 'sourcetype' | 'hostPattern' | 'labels'>>,
+  input: Partial<Pick<SplunkEntityMapping, 'level' | 'testEnvironment' | 'workload' | 'indexName' | 'sourcetype' | 'hostPattern' | 'eventFilter' | 'labels'>>,
 ) => call<SplunkEntityMapping>(`/splunk/entities/mappings/${id}`, 'Failed to update the Splunk source', { method: 'PATCH', ...json(input) });
 
 export const deleteSplunkMapping = (id: string) =>
@@ -235,8 +237,13 @@ export function buildSourceTree(sources: SplunkDiscoveredSource[]): SourceTreeIn
 }
 
 /** Label for a mapping row: what it reads, in Splunk's own terms. */
-export function describeMapping(m: Pick<SplunkEntityMapping, 'indexName' | 'sourcetype' | 'hostPattern'>): string {
-  return [`index=${m.indexName}`, m.sourcetype && `sourcetype=${m.sourcetype}`, m.hostPattern && `host=${m.hostPattern}`]
+export function describeMapping(m: Pick<SplunkEntityMapping, 'indexName' | 'sourcetype' | 'hostPattern' | 'eventFilter'>): string {
+  return [
+    `index=${m.indexName}`,
+    m.sourcetype && `sourcetype=${m.sourcetype}`,
+    m.hostPattern && `host=${m.hostPattern}`,
+    m.eventFilter?.trim() && `(${m.eventFilter.trim()})`,
+  ]
     .filter(Boolean)
     .join(' ');
 }

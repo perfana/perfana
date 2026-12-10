@@ -91,6 +91,7 @@ export interface SplunkMappingRow {
   index_name: string;
   sourcetype: string | null;
   host_pattern: string | null;
+  event_filter: string | null;
   labels: string[];
 }
 
@@ -177,7 +178,7 @@ export async function loadSplunkMappings(
   testRun: { systemUnderTestId: string; testEnvironment: string; workload: string },
 ): Promise<SplunkMappingRow[]> {
   return db.query<SplunkMappingRow>(
-    `SELECT splunk_config_id, index_name, sourcetype, host_pattern, labels
+    `SELECT splunk_config_id, index_name, sourcetype, host_pattern, event_filter, labels
        FROM splunk_entity_mappings
       WHERE system_under_test_id = $1
         AND (level = 'sut'
@@ -353,6 +354,7 @@ export class SplunkCollector {
       indexName: m.index_name,
       sourcetype: m.sourcetype,
       hostPattern: m.host_pattern,
+      eventFilter: m.event_filter,
       labels: m.labels,
     }));
     const serviceField = config.service_field || 'service';

@@ -341,6 +341,7 @@ function SourceDialog({ target, configId, systemId, env, workload, onClose, onSa
   const [indexName, setIndexName] = useState('');
   const [sourcetype, setSourcetype] = useState('');
   const [hostPattern, setHostPattern] = useState('');
+  const [eventFilter, setEventFilter] = useState('');
   // Environment by default: test environments usually have their own hosts and workloads share them.
   const [level, setLevel] = useState<SplunkMappingLevel>('environment');
   const [labels, setLabels] = useState('');
@@ -366,6 +367,7 @@ function SourceDialog({ target, configId, systemId, env, workload, onClose, onSa
     setIndexName(editing?.indexName ?? '');
     setSourcetype(editing?.sourcetype ?? '');
     setHostPattern(editing?.hostPattern ?? '');
+    setEventFilter(editing?.eventFilter ?? '');
     setLevel(editing?.level ?? 'environment');
     setLabels(editing?.labels.join(', ') ?? '');
     setError(null);
@@ -393,6 +395,7 @@ function SourceDialog({ target, configId, systemId, env, workload, onClose, onSa
         indexName: indexName.trim(),
         sourcetype: sourcetype.trim() || null,
         hostPattern: hostPattern.trim() || null,
+        eventFilter: eventFilter.trim() || null,
         labels: labels.split(',').map((l) => l.trim()).filter(Boolean),
       };
       if (editing) await updateSplunkMapping(editing.id, fields);
@@ -455,6 +458,17 @@ function SourceDialog({ target, configId, systemId, env, workload, onClose, onSa
             slotProps={{ htmlInput: { style: MONO } }}
           />
         </Box>
+        <TextField
+          size="small"
+          fullWidth
+          sx={{ mt: 2 }}
+          label="Event filter (optional)"
+          value={eventFilter}
+          onChange={(e) => setEventFilter(e.target.value)}
+          placeholder='objStore IN ("store-a", "store-b")'
+          helperText="Search terms that keep only some events of this source. Every panel and the card's log lines, patterns and applications follow it. No pipes."
+          slotProps={{ htmlInput: { style: MONO } }}
+        />
         <FormControl sx={{ mt: 2 }}>
           <FormLabel id="splunk-level-label">Applies to</FormLabel>
           <RadioGroup row aria-labelledby="splunk-level-label" value={level} onChange={(e) => setLevel(e.target.value as SplunkMappingLevel)}>
