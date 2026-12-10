@@ -4,6 +4,7 @@ import { DataSource, In, IsNull, LessThan, Not, Repository } from 'typeorm';
 import { OwnedResource } from '@perfana/shared';
 import {
   buildEntitiesClause,
+  validateSplunkEventFilter,
   buildSplunkPanelSearch,
   checkField,
   NO_SERVICE,
@@ -325,6 +326,7 @@ export class SplunkService {
       indexName: dto.indexName.trim(),
       sourcetype: dto.sourcetype?.trim() || null,
       hostPattern: dto.hostPattern?.trim() || null,
+      eventFilter: this.eventFilter(dto.eventFilter),
       labels: dto.labels ?? [],
       organizationId: sut.organization_id,
       teamId: sut.team_id,
@@ -361,6 +363,7 @@ export class SplunkService {
     }
     if (dto.sourcetype !== undefined) entity.sourcetype = dto.sourcetype?.trim() || null;
     if (dto.hostPattern !== undefined) entity.hostPattern = dto.hostPattern?.trim() || null;
+    if (dto.eventFilter !== undefined) entity.eventFilter = this.eventFilter(dto.eventFilter);
     if (dto.labels !== undefined) entity.labels = dto.labels ?? [];
     this.refuseReadAll(entity.indexName, entity.sourcetype, entity.hostPattern);
     entity.updatedBy = userId;
@@ -370,6 +373,14 @@ export class SplunkService {
       organizationIdOverride: saved.organizationId,
     });
     return saved;
+  }
+
+  /** A source's event filter, trimmed, `null` when blank; a 400 when it could escape its clause. */
+  private eventFilter(value: string | null | undefined): string | null {
+    const filter = value?.trim() || null;
+    const problem = filter ? validateSplunkEventFilter(filter) : null;
+    if (problem) throw new BadRequestException(`Event filter: ${problem}`);
+    return filter;
   }
 
   private refuseReadAll(indexName: string, sourcetype?: string | null, hostPattern?: string | null): void {
@@ -427,6 +438,7 @@ export class SplunkService {
           indexName: source.indexName,
           sourcetype: source.sourcetype,
           hostPattern: source.hostPattern,
+          eventFilter: source.eventFilter,
           labels: source.labels,
         },
         userId,
@@ -752,6 +764,7 @@ export class SplunkService {
         indexName: m.indexName,
         sourcetype: m.sourcetype,
         hostPattern: m.hostPattern,
+        eventFilter: m.eventFilter ?? null,
         labels: m.labels,
         selector: describeMapping(m),
         exploreUrl: this.sourceLink(configById.get(m.splunkConfigId), m, start, end),

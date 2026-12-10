@@ -8,7 +8,7 @@ import { SplunkConfig } from './splunk-config.entity';
  */
 @Entity('splunk_entity_mappings')
 export class SplunkEntityMapping {
-  static auditableFields = ['splunkConfigId', 'systemUnderTestId', 'testEnvironment', 'workload', 'level', 'indexName', 'sourcetype', 'hostPattern', 'labels'] as const;
+  static auditableFields = ['splunkConfigId', 'systemUnderTestId', 'testEnvironment', 'workload', 'level', 'indexName', 'sourcetype', 'hostPattern', 'eventFilter', 'labels'] as const;
 
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -37,6 +37,14 @@ export class SplunkEntityMapping {
   /** Exact host or Splunk wildcard (app-*). NULL = any host in the index/sourcetype. */
   @Column({ name: 'host_pattern', type: 'varchar', length: 500, nullable: true })
   hostPattern?: string | null;
+
+  /**
+   * Search terms that narrow the source to some of its events (`objStore IN ("A", "B")`), AND-ed inside
+   * its `$entities` clause, so every panel and snapshot section follows it. Checked by
+   * validateSplunkEventFilter. NULL = every event.
+   */
+  @Column({ name: 'event_filter', type: 'text', nullable: true })
+  eventFilter?: string | null;
 
   @Column({ type: 'text', array: true, default: () => "'{}'" })
   labels!: string[];

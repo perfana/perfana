@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.153] - 2026-12-10
+
+### Added
+- **A Splunk source can carry an event filter.** An index that holds many applications' events can now be narrowed per source with search terms, such as `objStore IN ("store-a", "store-b")` (the **Event filter** field in a source's dialog). The filter is AND-ed inside that source's own `$entities` clause, so every panel and the card's latest log lines, top patterns and applications table follow it, and nothing can read outside the mapped index. It is refused with a 400 when it holds a pipe, a subsearch, a macro, a time modifier, `$entities` or unbalanced parentheses, since a stray `)` would close the source's clause. Migration 1855 adds the nullable `splunk_entity_mappings.event_filter`; an empty filter reads every event, as before.
+
 ## [0.2.97.152] - 2026-12-09
 
 ### Fixed

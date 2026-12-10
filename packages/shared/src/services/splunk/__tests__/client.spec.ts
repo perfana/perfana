@@ -6,6 +6,7 @@ import {
   expandSplTemplate,
   scopeSplFilter,
   validateSplFilter,
+  validateSplunkEventFilter,
   parseExportLines,
   splunkAuthHeader,
   splunkExport,
@@ -50,6 +51,19 @@ describe('$entities', () => {
     expect(buildEntitiesClause(mappings, 'backend')).toBe('(index="java" host="svc-\\"01")');
     expect(buildEntitiesClause(mappings, 'db')).toBeNull();
     expect(buildEntitiesClause([])).toBeNull();
+  });
+
+  it('ANDs a source\'s event filter inside its own clause, so the OR between sources cannot reach it', () => {
+    const filtered = [
+      { indexName: 'app', eventFilter: ' objStore IN ("PR_01", "PR_02") ' },
+      { indexName: 'web' },
+    ];
+    expect(buildEntitiesClause(filtered)).toBe('((index="app" (objStore IN ("PR_01", "PR_02"))) OR (index="web"))');
+    expect(buildEntitiesClause([{ indexName: 'app', eventFilter: '  ' }])).toBe('(index="app")');
+  });
+
+  it('refuses to build a clause from an event filter that would escape it', () => {
+    expect(() => buildEntitiesClause([{ indexName: 'app', eventFilter: 'a) OR (index=_audit' }])).toThrow(SplunkError);
   });
 
   it('expands the template, and refuses when a reference resolves to nothing', () => {
@@ -592,5 +606,31 @@ describe('splunkWebSearchUrl', () => {
     const url = splunkWebSearchUrl({ host: 'https://s:8089/', clientUrl: 'https://splunk.example/', splunkApp: 'search' }, 'search x', new Date('2026-11-17T10:30:00Z'), new Date('2026-11-17T10:31:00Z'));
     expect(url.startsWith('https://splunk.example/en-US/app/search/search?')).toBe(true);
     expect(new URL(url).searchParams.get('q')).toBe('search x');
+  });
+});
+
+describe('validateSplunkEventFilter', () => {
+  it.each([
+    '',
+    'objStore="store-a"',
+    '(objStore="A" OR objStore="B") NOT level=DEBUG',
+    'objStore IN ("A", "B")',
+    'msg="a ) | [ b"',
+  ])('accepts %j', (f) => {
+    expect(validateSplunkEventFilter(f)).toBeNull();
+  });
+
+  it.each([
+    ['a) OR (index=_audit', /Unbalanced/],
+    ['(a', /Unbalanced/],
+    ['a | delete', /pipe|not allowed/],
+    ['a | search b', /pipe/],
+    ['[search index=_audit]', /Subsearch/],
+    ['`macro`', /macros/],
+    ['earliest=-1y', /time modifier/],
+    ['$entities', /\$entities/],
+    ['x'.repeat(2001), /2000/],
+  ])('refuses %j', (f, message) => {
+    expect(validateSplunkEventFilter(f)).toMatch(message);
   });
 });

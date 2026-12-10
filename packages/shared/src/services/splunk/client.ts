@@ -71,6 +71,8 @@ export interface SplunkEntityMappingLike {
   indexName: string;
   sourcetype?: string | null;
   hostPattern?: string | null;
+  /** Search terms AND-ed inside this mapping's clause (validateSplunkEventFilter). */
+  eventFilter?: string | null;
   labels?: string[] | null;
 }
 
@@ -87,6 +89,14 @@ export function buildEntitiesClause(mappings: SplunkEntityMappingLike[], label?:
     if (m.sourcetype) parts.push(`sourcetype=${splQuote(m.sourcetype)}`);
     // A quoted value keeps Splunk's * wildcard, so host_pattern "app-*" still matches app-01.
     if (m.hostPattern) parts.push(`host=${splQuote(m.hostPattern)}`);
+    const eventFilter = m.eventFilter?.trim();
+    if (eventFilter) {
+      // Re-checked here, not only on save: the clause is the scope every search runs under, and a
+      // row written by SQL never met the API's check.
+      const problem = validateSplunkEventFilter(eventFilter);
+      if (problem) throw new SplunkError(`Splunk source index=${m.indexName} has an unusable event filter: ${problem}`);
+      parts.push(`(${eventFilter})`);
+    }
     return `(${parts.join(' ')})`;
   });
   return clauses.length === 1 ? clauses[0]! : `(${clauses.join(' OR ')})`;
@@ -249,6 +259,45 @@ export function validateSplFilter(spl: string, opts: { timeModifiers?: boolean }
     }
   }
   return null;
+}
+
+/**
+ * Validate a source's event filter. Returns an error message, or null when it is acceptable (blank
+ * included). It is pasted INSIDE the source's parenthesised `$entities` clause, so it may hold search
+ * terms only: a pipe would end the source search, and an unbalanced `)` would close the clause and let
+ * `) OR (index=_audit` read outside the mapped source. Everything validateSplFilter refuses (macros,
+ * subsearches, time modifiers) is refused too.
+ */
+export function validateSplunkEventFilter(filter: string): string | null {
+  const f = filter.trim();
+  if (!f) return null;
+  if (f.length > 2000) return 'The event filter is longer than 2000 characters';
+  if (/\$(entities|testRunId)\b/.test(f)) return 'An event filter cannot use $entities or $testRunId';
+  const problem = validateSplFilter(f, { timeModifiers: true });
+  if (problem) return problem;
+  let depth = 0;
+  let inDouble = false;
+  let inSingle = false;
+  for (let i = 0; i < f.length; i++) {
+    const ch = f[i]!;
+    if (inDouble) {
+      if (ch === '\\') i++;
+      else if (ch === '"') inDouble = false;
+    } else if (inSingle) {
+      if (ch === "'") inSingle = false;
+    } else if (ch === '"') {
+      inDouble = true;
+    } else if (ch === "'") {
+      inSingle = true;
+    } else if (ch === '|') {
+      return 'An event filter holds search terms only, with no pipe: objStore IN ("A", "B")';
+    } else if (ch === '(') {
+      depth++;
+    } else if (ch === ')' && --depth < 0) {
+      return 'Unbalanced parentheses';
+    }
+  }
+  return depth === 0 ? null : 'Unbalanced parentheses';
 }
 
 export interface TimechartQuery {

@@ -125,11 +125,12 @@ export function errorRateFromServices(
 }
 
 /** The mapping's SPL selector text (`index=… sourcetype=… host=…`), in the format the web card renders verbatim. */
-export function describeMapping(m: { indexName: string; sourcetype?: string | null; hostPattern?: string | null }): string {
+export function describeMapping(m: { indexName: string; sourcetype?: string | null; hostPattern?: string | null; eventFilter?: string | null }): string {
   return [
     `index=${m.indexName}`,
     m.sourcetype ? `sourcetype=${m.sourcetype}` : null,
     m.hostPattern ? `host=${m.hostPattern}` : null,
+    m.eventFilter?.trim() ? `(${m.eventFilter.trim()})` : null,
   ]
     .filter((part): part is string => part !== null)
     .join(' ');

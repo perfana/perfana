@@ -20,7 +20,7 @@ jest.mock('@/lib/splunk', () => ({
 const props = { systemId: 'sut-1', systemName: 'my-sut', organizationId: 'org-1', selectedEnvironment: 'prod', selectedWorkload: 'peak' };
 const mapping = {
   id: 'm-1', splunkConfigId: 'cfg-1', systemUnderTestId: 'sut-1', level: 'environment', testEnvironment: 'prod', workload: null,
-  indexName: 'app', sourcetype: null, hostPattern: 'be-*', labels: ['backend'],
+  indexName: 'app', sourcetype: null, hostPattern: 'be-*', eventFilter: 'objStore="a"', labels: ['backend'],
 };
 
 it('edits a source in place, opening on its stored values', async () => {
@@ -30,19 +30,22 @@ it('edits a source in place, opening on its stored values', async () => {
   jest.mocked(splunk.updateSplunkMapping).mockResolvedValue({} as never);
 
   render(<SplunkSection {...props} />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Edit index=app host=be-*' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit index=app host=be-* (objStore="a")' }));
 
   expect(await screen.findByText('Edit Splunk source')).toBeInTheDocument();
   expect(screen.getByLabelText(/Host or pattern/)).toHaveValue('be-*');
   expect(screen.getByLabelText(/Labels/)).toHaveValue('backend');
+  expect(screen.getByLabelText(/Event filter/)).toHaveValue('objStore="a"');
 
   await userEvent.type(screen.getByLabelText(/Sourcetype/), 'log4j');
+  await userEvent.clear(screen.getByLabelText(/Event filter/));
+  await userEvent.type(screen.getByLabelText(/Event filter/), 'objStore IN ("a", "b")');
   await userEvent.click(screen.getByRole('radio', { name: /Workload peak only/ }));
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
   await waitFor(() => expect(splunk.updateSplunkMapping).toHaveBeenCalledWith('m-1', {
     level: 'workload', testEnvironment: 'prod', workload: 'peak',
-    indexName: 'app', sourcetype: 'log4j', hostPattern: 'be-*', labels: ['backend'],
+    indexName: 'app', sourcetype: 'log4j', hostPattern: 'be-*', eventFilter: 'objStore IN ("a", "b")', labels: ['backend'],
   }));
   expect(splunk.createSplunkMapping).not.toHaveBeenCalled();
 });

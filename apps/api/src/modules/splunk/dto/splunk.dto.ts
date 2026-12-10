@@ -90,6 +90,13 @@ export class CreateSplunkEntityMappingDto {
   @IsOptional() @IsString() @MaxLength(500)
   hostPattern?: string | null;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Search terms that narrow the source to some of its events, e.g. objStore IN ("A", "B"). No pipes. Empty = every event.',
+  })
+  @IsOptional() @IsString() @MaxLength(2000)
+  eventFilter?: string | null;
+
   @ApiPropertyOptional({ type: [String] })
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(50, { each: true })
   labels?: string[];
