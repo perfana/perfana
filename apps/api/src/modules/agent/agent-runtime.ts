@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { LanguageModel, ToolSet } from 'ai';
 import { isIP } from 'node:net';
-import { createGuardedLookup, isBlockedAddress } from '../notifications/webhook-target-guard';
+import { BlockedWebhookTargetError, createGuardedLookup, isBlockedAddress } from '../notifications/webhook-target-guard';
 import { isHostAllowlisted, normalizeHostname, parseAllowedHosts } from '../../common/security';
 import type { AgentConfig } from './agent-config';
 
@@ -65,6 +65,25 @@ export function refusedModelTarget(url: string, allowed: string[]): string | nul
     return `${host} is a private or internal address. An administrator can allow it by adding it to AGENT_MODEL_ALLOWED_HOSTS.`;
   }
   return null;
+}
+
+const NETWORK_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH']);
+const UNREACHABLE = 'The configured model endpoint is not reachable or not allowed. An administrator can check the API log.';
+
+/**
+ * The error text a chat user may see. A refused or unreachable model endpoint is reported generically:
+ * its message names the address a host resolved to, which would make the base URL setting an internal
+ * DNS and port oracle for an organization admin. The full error is logged server-side by the caller.
+ */
+export function agentErrorForClient(err: unknown, fallback: string): string {
+  for (let e: unknown = err, depth = 0; e && depth < 5; e = (e as { cause?: unknown }).cause, depth++) {
+    if (e instanceof BlockedWebhookTargetError) return UNREACHABLE;
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === 'string' && NETWORK_CODES.has(code)) return UNREACHABLE;
+    const msg = e instanceof Error ? e.message : '';
+    if (/private or internal address|\b\d{1,3}(\.\d{1,3}){3}\b/.test(msg)) return UNREACHABLE;
+  }
+  return err instanceof Error ? err.message : fallback;
 }
 
 export interface AgentRun {

@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.160] - 2026-12-12
+
+### Security
+- **Ask Perfana no longer shows a chat user the address a model endpoint resolved to.** When a chat could not start, or failed mid-stream, the API returned the raw error, and a refused or unreachable `openai-compatible` base URL names the address its host resolved to (or the port that refused the connection). An organization admin could use the base URL setting to probe the API's internal network that way. Such errors now read "The configured model endpoint is not reachable or not allowed"; the full error is still in the API log. Other model errors, such as an invalid API key, still reach the user unchanged.
+
 ## [0.2.97.159] - 2026-12-12
 
 ### Added
