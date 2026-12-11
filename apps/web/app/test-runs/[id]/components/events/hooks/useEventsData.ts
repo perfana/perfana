@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { fetchEventsByTestRun, PerfanaEvent } from '@/lib/events';
+import type { TestRun } from '@/types/test-runs';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
 interface UseEventsDataReturn {
   events: PerfanaEvent[];
@@ -10,15 +12,16 @@ interface UseEventsDataReturn {
   refetch: () => void;
 }
 
-export function useEventsData(testRunId: string): UseEventsDataReturn {
+export function useEventsData(testRunId: string, testRun?: TestRun | null): UseEventsDataReturn {
   const [events, setEvents] = useState<PerfanaEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadEvents = useCallback(async () => {
+  // A silent load keeps the list on screen while a live run's analysis moves on.
+  const loadEvents = useCallback(async (silent = false) => {
     if (!testRunId) return;
 
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
 
     try {
@@ -30,7 +33,7 @@ export function useEventsData(testRunId: string): UseEventsDataReturn {
         : 'Failed to load events';
       setError(message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [testRunId]);
 
@@ -38,5 +41,9 @@ export function useEventsData(testRunId: string): UseEventsDataReturn {
     loadEvents();
   }, [loadEvents]);
 
-  return { events, loading, error, refetch: loadEvents };
+  useTestRunChange(testRun, () => {
+    loadEvents(true);
+  });
+
+  return { events, loading, error, refetch: () => loadEvents() };
 }

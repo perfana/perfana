@@ -162,7 +162,7 @@ export default function TestRunDetailsPage() {
 
   // One fetch for the page: the Events card and the Graphs card's markers read the same list,
   // so an event added or deleted in the card reaches both.
-  const { events, loading: eventsLoading, refetch: refetchEvents } = useEventsData(testRunId);
+  const { events, loading: eventsLoading, refetch: refetchEvents } = useEventsData(testRunId, testRun);
 
   const hasDeepLinks = useHasDeepLinks(
     testRun?.system_under_test_id || testRun?.systems_under_test?.id,

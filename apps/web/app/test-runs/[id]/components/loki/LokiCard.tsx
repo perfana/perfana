@@ -8,15 +8,17 @@
 // Sections, most diagnostic first: error rate against the baseline, the top log patterns with the
 // ones new since the baseline flagged, the latest error lines, then each panel's series.
 
+import type { TestRunChangeSource } from '@/types/test-runs';
 import { useMemo, useState } from 'react';
 import {
   Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Collapse, Divider, IconButton, Link, Menu,
   Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import { ExpandLess, ExpandMore, MoreVert, OpenInNew } from '@mui/icons-material';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { authenticatedFetch } from '@/lib/api';
 import { fetchControlGroup, type ControlGroup } from '@/lib/control-group-baseline';
+import { useTestRunChange } from '../../hooks/useTestRunChange';
 import type { RelatedTestRun } from '../compare/types';
 import { controlGroupOption } from '../compare/utils/compare-utils';
 import { BaselineTestRunSelect } from '../shared/BaselineTestRunSelect';
@@ -54,7 +56,7 @@ const WORSE_RATIO = 1.5;
 const MIN_PCT_POINTS = 0.1;
 
 interface LokiCardProps {
-  testRun: { test_run_id: string; system_under_test_id?: string; test_environment?: string | null; workload?: string | null };
+  testRun: { test_run_id: string; system_under_test_id?: string; test_environment?: string | null; workload?: string | null } & TestRunChangeSource;
   expanded: boolean;
   onExpand: () => void;
 }
@@ -194,6 +196,21 @@ export default function LokiCard({ testRun, expanded, onExpand }: LokiCardProps)
       .finally(() => { if (!cancelled) setReloading(false); });
     return () => { cancelled = true; };
   }, [testRun.test_run_id, baselinePick]);
+
+  // The summary's analysis snapshot moves while the run is analysed. Refresh it silently: the
+  // one on screen stays until the reply lands, a failed refresh keeps it, and a reply for a pick
+  // changed meanwhile is dropped.
+  const selection = useRef({ runId: testRun.test_run_id, pick: baselinePick });
+  useEffect(() => { selection.current = { runId: testRun.test_run_id, pick: baselinePick }; });
+  useTestRunChange(testRun, () => {
+    const runId = testRun.test_run_id;
+    const pick = baselinePick;
+    fetchLokiRunSummary(runId, pick)
+      .then((s) => {
+        if (selection.current.runId === runId && selection.current.pick === pick) setSummary(s);
+      })
+      .catch(() => undefined);
+  });
 
   if (error || (summary && !summary.configured)) return null;
 

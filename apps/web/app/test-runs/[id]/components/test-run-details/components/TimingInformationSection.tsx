@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Box, Typography, Divider, Button, CircularProgress, TextField, Alert, useTheme } from '@mui/material';
 import { Timeline, Edit } from '@mui/icons-material';
 import { TestRun } from '@/types/test-runs';
@@ -8,6 +8,7 @@ import { authenticatedFetch } from '@/lib/api';
 import { formatDuration } from '../utils/test-run-formatters';
 import { AnalysisTimeRangeDialog } from './AnalysisTimeRangeDialog';
 import { purgeNotice } from '@/lib/retention';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
 interface SummaryTimeseriesResponse {
   duration: number;
@@ -87,18 +88,35 @@ export function TimingInformationSection({ testRun, onTestRunUpdate, showToast }
     }
   };
 
+  // Only the latest run's answer may land: a reply for a run navigated away from is dropped.
+  const timeseriesRunId = useRef(testRun.id);
+  timeseriesRunId.current = testRun.id;
+
+  // A silent fetch (a live run moved) keeps the chart data and the button on screen until the reply lands.
+  const fetchTimeseries = useCallback(async (silent: boolean) => {
+    const runId = testRun.id;
+    if (!silent) setTimeseriesLoading(true);
+    try {
+      const res = await authenticatedFetch(`/test-runs/${runId}/summary-timeseries`);
+      const data: SummaryTimeseriesResponse | null = res.ok ? await res.json() : null;
+      if (runId === timeseriesRunId.current && (res.ok || !silent)) setTimeseriesData(data);
+    } catch {
+      if (runId === timeseriesRunId.current && !silent) setTimeseriesData(null);
+    } finally {
+      if (!silent) setTimeseriesLoading(false);
+    }
+  }, [testRun.id]);
+
   useEffect(() => {
     if (!testRun.completed) return;
-    setTimeseriesLoading(true);
-    authenticatedFetch(`/test-runs/${testRun.id}/summary-timeseries`)
-      .then(res => {
-        if (!res.ok) return null;
-        return res.json();
-      })
-      .then((data: SummaryTimeseriesResponse | null) => setTimeseriesData(data))
-      .catch(() => setTimeseriesData(null))
-      .finally(() => setTimeseriesLoading(false));
-  }, [testRun.id, testRun.completed]);
+    fetchTimeseries(false);
+  }, [fetchTimeseries, testRun.completed]);
+
+  // Data is held only once the run has completed, so the completed flip (handled by the effect above)
+  // does not also refetch here.
+  useTestRunChange(testRun, () => {
+    if (testRun.completed && timeseriesData) fetchTimeseries(true);
+  });
 
   const startOffset = testRun.analysis_start_offset ?? 0;
   const endOffset   = testRun.analysis_end_offset ?? 0;

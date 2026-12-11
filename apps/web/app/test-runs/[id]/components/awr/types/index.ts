@@ -14,6 +14,7 @@
  * ```
  */
 
+import type { TestRunChangeSource } from '@/types/test-runs';
 import type {
   ParseStatus,
   UploadAwrReportResponse,
@@ -109,7 +110,7 @@ export const AWR_TAB_CONFIGS: AwrTabConfig[] = [
 /**
  * Test run information needed by AWR components
  */
-export interface AwrTestRunInfo {
+export interface AwrTestRunInfo extends TestRunChangeSource {
   /** Test run UUID */
   id: string;
   /** Test run ID string (e.g., "my-test-run") */

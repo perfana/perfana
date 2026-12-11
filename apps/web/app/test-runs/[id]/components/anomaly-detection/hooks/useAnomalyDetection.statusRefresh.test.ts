@@ -53,6 +53,30 @@ describe('useAnomalyDetection status refresh', () => {
     expect(summaryCalls()).toBe(2);
   });
 
+  // A status refresh keeps the card on screen: the summary is replaced when it lands, never blanked.
+  it('refreshes the summary silently, with no loading flag while it is in flight', async () => {
+    const { result, rerender } = renderHook(
+      ({ testRun }) => useAnomalyDetection({ ...props, testRun }),
+      { initialProps: { testRun: runWith('IN_PROGRESS') } },
+    );
+    await act(async () => {});
+
+    let answerSummary: (value: unknown) => void = () => {};
+    fetchMock.mockImplementation((url: string) =>
+      String(url).endsWith('/anomaly-detection/summary')
+        ? new Promise((resolve) => { answerSummary = resolve; })
+        : Promise.resolve({ ok: true, json: async () => [] }),
+    );
+
+    await act(async () => rerender({ testRun: runWith('COMPLETED') }));
+    expect(summaryCalls()).toBe(2);
+    expect(result.current.summaryLoading).toBe(false);
+    expect(result.current.loading).toBe(false);
+
+    await act(async () => answerSummary({ ok: true, json: async () => ({}) }));
+    expect(result.current.summaryLoading).toBe(false);
+  });
+
   // The row list runs to 20k+ entries on a large run; the collapsed card must never pull it.
   it('fetches the rows only while the card is expanded', async () => {
     const { rerender } = renderHook(

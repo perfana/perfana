@@ -24,6 +24,7 @@ import {
 } from '@/lib/aggregated-perf-series';
 import { buildAggregatedTrendsStatistics, rangeAnchorOf, resolveTimeRange } from '../utils/trends-utils';
 import { mapLimit, OPTION_FETCH_CONCURRENCY, type SeriesPick } from '../../shared/metric-options';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
 interface UseTrendsDataProps {
   testRun: TestRun | null;
@@ -71,6 +72,10 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
   const [metricsLoading, setMetricsLoading] = useState(false);
   // The loaded preset's name, which titles the chart. A Trends preset has no title of its own.
   const [presetName, setPresetName] = useState<string | null>(null);
+  // The latest run, read by the fetch. The request whose reply may write the series is the latest one.
+  const testRunRef = useRef(testRun);
+  testRunRef.current = testRun;
+  const metricsRequestRef = useRef(0);
 
   // Load Grafana dashboards
   const fetchApplicationDashboards = useCallback(async (): Promise<ApplicationDashboard[]> => {
@@ -130,18 +135,24 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     }
   }, [testRun]);
 
-  // Load metrics data for all added series
-  const fetchMetricsData = useCallback(async () => {
+  // Load metrics data for all added series. `silent` refreshes in place: no loading flag, so the
+  // chart keeps its points until the reply lands.
+  const fetchMetricsData = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
+    // The run is read through a ref: its identity changes on every realtime update, and a fetch
+    // keyed on it reloaded the chart each time.
+    const run = testRunRef.current;
+    const request = ++metricsRequestRef.current;
+    const isStale = () => request !== metricsRequestRef.current;
     if (addedSeries.length === 0) {
       setMetricsData([]);
       return;
     }
 
     try {
-      setMetricsLoading(true);
+      if (!silent) setMetricsLoading(true);
 
       // Calculate time range
-      const { from: fromDate, to: toDate } = resolveTimeRange(timeRange, customTimeRange, rangeAnchor());
+      const { from: fromDate, to: toDate } = resolveTimeRange(timeRange, customTimeRange, rangeAnchorOf(run));
 
       const aggregatedSeries = addedSeries.filter(s => s.isAggregated);
       const normalSeries = addedSeries.filter(s => !s.isAggregated);
@@ -180,9 +191,9 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
           to: toDate.toISOString()
         });
         if (metricsSourceId) queryParams.set('metricsSourceId', metricsSourceId);
-        if (testRun?.systems_under_test?.name) queryParams.set('system', testRun.systems_under_test.name);
-        if (testRun?.test_environment) queryParams.set('environment', testRun.test_environment);
-        if (testRun?.workload) queryParams.set('workload', testRun.workload);
+        if (run?.systems_under_test?.name) queryParams.set('system', run.systems_under_test.name);
+        if (run?.test_environment) queryParams.set('environment', run.test_environment);
+        if (run?.workload) queryParams.set('workload', run.workload);
 
         const response = await authenticatedFetch(
           `/metrics/ds-metric-statistics?${queryParams.toString()}`,
@@ -203,12 +214,12 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
       allData.push(...perGroup.flat());
 
       // Aggregated series: one batch call each across all related runs in range.
-      if (aggregatedSeries.length > 0 && testRun) {
+      if (aggregatedSeries.length > 0 && run) {
         const relatedUrl = (() => {
           const p = new URLSearchParams();
-          if (testRun.systems_under_test?.name) p.set('system', testRun.systems_under_test.name);
-          if (testRun.test_environment) p.set('environment', testRun.test_environment);
-          if (testRun.workload) p.set('workload', testRun.workload);
+          if (run.systems_under_test?.name) p.set('system', run.systems_under_test.name);
+          if (run.test_environment) p.set('environment', run.test_environment);
+          if (run.workload) p.set('workload', run.workload);
           const qs = p.toString();
           return `/test-runs/${testRunId}/related${qs ? `?${qs}` : ''}`;
         })();
@@ -216,7 +227,7 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
         const related: Array<{ test_run_id: string; created_at: string; version?: string | null }> =
           relatedRes.ok ? await relatedRes.json() : [];
         const runs = [
-          { test_run_id: testRun.test_run_id, created_at: testRun.created_at, version: (testRun as { version?: string | null }).version ?? null },
+          { test_run_id: run.test_run_id, created_at: run.created_at, version: (run as { version?: string | null }).version ?? null },
           ...related,
         ];
         // De-dupe (the anchor run may also appear in related) and clip to time range.
@@ -243,7 +254,7 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
           const specByMetric = new Map(specced.map(e => [e.spec.metric, e.spec]));
           const fetched = await Promise.all(
             [...specByMetric.values()].map(async spec => {
-              const values = await fetchAggregatedStatistics(testRun.test_run_id, ids, spec);
+              const values = await fetchAggregatedStatistics(run.test_run_id, ids, spec);
               return [spec.metric, values] as const;
             }),
           );
@@ -257,15 +268,16 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
         }
       }
 
-      setMetricsData(allData);
+      if (!isStale()) setMetricsData(allData);
 
     } catch (error) {
       console.error('Error fetching metrics data:', error);
-      setMetricsData([]);
+      if (!isStale()) setMetricsData([]);
     } finally {
-      setMetricsLoading(false);
+      // The latest request owns the loading flag, so a superseded one never clears it early.
+      if (!isStale()) setMetricsLoading(false);
     }
-  }, [addedSeries, evaluateType, timeRange, customTimeRange, testRun, testRunId, rangeAnchor]);
+  }, [addedSeries, evaluateType, timeRange, customTimeRange, testRunId]);
 
   // Load dashboards when expanded and no data is available
   useEffect(() => {
@@ -285,6 +297,12 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
       fetchMetricsData();
     }
   }, [addedSeries, evaluateType, timeRange, customTimeRange, fetchMetricsData]);
+
+  // A realtime change refetches the series in place: the chart keeps its points until the
+  // reply lands, and a live run's chart gains them as they arrive.
+  useTestRunChange(testRun, () => {
+    fetchMetricsData({ silent: true });
+  });
 
   // Get all dashboards merged for the grouped dropdown
   const getAllDashboardsMerged = useCallback((): ApplicationDashboard[] => {
