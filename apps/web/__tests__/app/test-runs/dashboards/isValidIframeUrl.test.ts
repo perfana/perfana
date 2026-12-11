@@ -12,6 +12,16 @@ describe('parseHttpHostList', () => {
     ]);
   });
 
+  it('reduces a pasted URL or host:port to its hostname, since the iframe check compares hostnames', () => {
+    expect(
+      parseHttpHostList('http://grafana.internal:3000, grafana2.lan:8080, https://metrics.local/grafana/'),
+    ).toEqual(['grafana.internal', 'grafana2.lan', 'metrics.local']);
+  });
+
+  it('drops entries that do not parse as a host', () => {
+    expect(parseHttpHostList('http://[::nope, ok.lan')).toEqual(['ok.lan']);
+  });
+
   it('returns an empty list for unset or blank input', () => {
     expect(parseHttpHostList(undefined)).toEqual([]);
     expect(parseHttpHostList('')).toEqual([]);
@@ -51,6 +61,12 @@ describe('isValidIframeUrl', () => {
     expect(
       isValidIframeUrl('http://grafana.internal.example.com/d/abc', ['grafana.internal.example.com']),
     ).toBe(true);
+  });
+
+  it('accepts an allowlisted host from a list written as host:port or a URL', () => {
+    inProduction();
+    const allowed = parseHttpHostList('http://grafana.internal.example.com:3000');
+    expect(isValidIframeUrl('http://grafana.internal.example.com:3000/d/abc', allowed)).toBe(true);
   });
 
   it('matches allowlisted hosts exactly, not by suffix or prefix', () => {

@@ -23,12 +23,23 @@ import { getRuntimeEnv } from '@/lib/runtime-config';
 
 /**
  * Hostnames from NEXT_PUBLIC_GRAFANA_HTTP_HOSTS (comma- or whitespace-separated), lowercased.
- * Exact names only; an entry is a hostname, not a URL.
+ * An entry may be a bare hostname, a host:port, or a pasted URL; each reduces to its hostname,
+ * because the iframe check compares against `URL.hostname`, which never carries a port or path.
+ * Entries that do not parse are dropped.
  */
 export function parseHttpHostList(raw: string | undefined): string[] {
   return (raw ?? '')
     .split(/[\s,]+/)
-    .map((host) => host.trim().toLowerCase())
+    .map((entry) => {
+      const trimmed = entry.trim().toLowerCase();
+      if (!trimmed) return '';
+      try {
+        const withScheme = trimmed.includes('://') ? trimmed : `http://${trimmed}`;
+        return new URL(withScheme).hostname;
+      } catch {
+        return '';
+      }
+    })
     .filter(Boolean);
 }
 
