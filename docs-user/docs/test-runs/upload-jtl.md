@@ -2,6 +2,9 @@
 
 This lets you bring a JMeter `.jtl` result file into Perfana by hand, without wiring up the API. Use it for a one-off run, a quick experiment, or when you have a result file but no pipeline integration yet.
 
+!!! note "Turned on by an administrator"
+    This feature is off by default. The **Upload JTL** button appears, and the upload is accepted, only when your administrator sets `JTL_UPLOAD_ENABLED=true` on the API and `NEXT_PUBLIC_JTL_UPLOAD_ENABLED=true` on the web app. Without both you will not see the button. See [Configuration](../operate/configuration.md).
+
 **Before you start**
 
 - A `.zip` archive holding your JMeter `.jtl` result file(s) — one folder per scenario if the test ran several. The upload takes the zip, not a bare `.jtl`, and caps at 100 MB.

@@ -23,6 +23,7 @@ const PASSWORD = process.env.PERFANA_PASSWORD;
 const RUN = process.env.PERFANA_RUN;        // a completed run with SLOs and ADAPT results
 const SYSTEM = process.env.PERFANA_SYSTEM;  // the system that run belongs to (uuid)
 const ORG = process.env.PERFANA_ORG;        // that system's organization (uuid); an admin has none selected otherwise
+const JTL_UPLOAD = process.env.PERFANA_JTL_UPLOAD === 'true'; // the stack runs with JTL_UPLOAD_ENABLED and NEXT_PUBLIC_JTL_UPLOAD_ENABLED = true
 const ASSETS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'assets');
 
 if (!USER || !PASSWORD) {
@@ -41,7 +42,7 @@ const card = (name) => async (page) => page.getByRole('heading', { name }).first
 const SHOTS = [
   { name: 'home', path: '/', wait: 'Test Runs' },
   { name: 'test-runs-list', path: '/test-runs', wait: 'Workload' },
-  { name: 'upload-jtl-dialog', path: '/test-runs', wait: 'Workload', act: button(/upload jtl/i), dialog: true },
+  { name: 'upload-jtl-dialog', path: '/test-runs', wait: 'Workload', act: button(/upload jtl/i), dialog: true, needs: JTL_UPLOAD || null, hint: 'PERFANA_JTL_UPLOAD=true, with the JTL upload flags on' },
   { name: 'run-detail-top', path: `/test-runs/${RUN}`, wait: 'Root Cause Analysis', needs: RUN, clip: { x: 280, y: 0, width: 1160, height: 200 } },
   { name: 'run-performance', path: `/test-runs/${RUN}`, wait: 'Performance Analysis', needs: RUN },
   { name: 'run-slo', path: `/test-runs/${RUN}`, wait: 'Root Cause Analysis', needs: RUN, act: card(/service level objectives/i), settle: 'Requirement', scrollEnd: true },
@@ -124,7 +125,7 @@ try {
   for (const shot of SHOTS) {
     if (only.size && !only.has(shot.name)) continue;
     if ('needs' in shot && !shot.needs) {
-      console.log(`skip  ${shot.name} (set PERFANA_RUN / PERFANA_SYSTEM / PERFANA_ORG)`);
+      console.log(`skip  ${shot.name} (set ${shot.hint ?? 'PERFANA_RUN / PERFANA_SYSTEM / PERFANA_ORG'})`);
       continue;
     }
     try {

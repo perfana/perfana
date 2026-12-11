@@ -109,6 +109,7 @@ A proxy set in the UI takes priority. See [Proxy settings](proxy-settings.md).
 | `PROVISIONING_ENABLED`, `PROVISIONING_DIR` | `true`, `/data/provisioning` | Load provisioning files from that directory at start-up. |
 | `LOG_VIEWER_ENABLED`, `LOG_VIEWER_COMPOSE_PROJECT` | `false`, `perfana` | The admin log viewer. See [Log viewer](log-viewer.md). |
 | `SUT_TRANSFER_ENABLED` | `false` | The admin export and import of systems. See [System export and import](sut-transfer.md). |
+| `JTL_UPLOAD_ENABLED` | `false` | The JTL zip upload. While it is `false` the endpoint answers 403. Must match the web app's `NEXT_PUBLIC_JTL_UPLOAD_ENABLED`. See [Upload a JMeter result file](../test-runs/upload-jtl.md). |
 | `DB_ENABLE_RLS_ROLE` | `false` | Runs each request under a restricted database role so PostgreSQL row-level security applies as a second line of defence. Needs the roles created by the migrations. Leave it off unless you have tested it. |
 
 ## Web
@@ -126,6 +127,7 @@ The web image reads these when the container starts. Each `NEXT_PUBLIC_*` settin
 | `NEXT_PUBLIC_LOG_VIEWER_ENABLED` | `false` | Shows the log viewer. Must match the API's `LOG_VIEWER_ENABLED`. |
 | `NEXT_PUBLIC_SUT_TRANSFER_ENABLED` | `false` | Shows system export and import. Must match the API's `SUT_TRANSFER_ENABLED`. |
 | `NEXT_PUBLIC_GRAFANA_HTTP_HOSTS` | none | Comma-separated hostnames of Grafana instances the dashboard card may open over plain `http://` in production, such as `grafana.internal.example.com`. Exact hostnames only. Also add the `http://` address to `NEXT_PUBLIC_CSP_FRAME_SRC`, or the browser blocks the frame. Prefer HTTPS. |
+| `NEXT_PUBLIC_JTL_UPLOAD_ENABLED` | `false` | Shows the **Upload JTL** button on the Test Runs list. Must match the API's `JTL_UPLOAD_ENABLED`. |
 
 ## Worker
 

@@ -20,6 +20,7 @@ import { NextResponse } from 'next/server';
  * - RUNTIME_LOG_VIEWER_ENABLED (or NEXT_PUBLIC_LOG_VIEWER_ENABLED)
  * - RUNTIME_SUT_TRANSFER_ENABLED (or NEXT_PUBLIC_SUT_TRANSFER_ENABLED)
  * - RUNTIME_GRAFANA_HTTP_HOSTS (or NEXT_PUBLIC_GRAFANA_HTTP_HOSTS)
+ * - RUNTIME_JTL_UPLOAD_ENABLED (or NEXT_PUBLIC_JTL_UPLOAD_ENABLED)
  *
  * This is the source of truth for window.__ENV__ (the client fetches
  * /api/config via loadRuntimeConfig). Keep the returned keys in sync with
@@ -41,6 +42,7 @@ export async function GET() {
     NEXT_PUBLIC_LOG_VIEWER_ENABLED: getEnvValue('LOG_VIEWER_ENABLED', 'false'),
     NEXT_PUBLIC_SUT_TRANSFER_ENABLED: getEnvValue('SUT_TRANSFER_ENABLED', 'false'),
     NEXT_PUBLIC_GRAFANA_HTTP_HOSTS: getEnvValue('GRAFANA_HTTP_HOSTS', ''),
+    NEXT_PUBLIC_JTL_UPLOAD_ENABLED: getEnvValue('JTL_UPLOAD_ENABLED', 'false'),
   };
 
   // Log for debugging (visible in container logs)

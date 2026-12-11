@@ -6,6 +6,7 @@ import {
   UseInterceptors,
   BadRequestException,
   Logger,
+  UseGuards,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
@@ -20,6 +21,7 @@ import { UserCtx, UserContext } from '../../../common/decorators/user-context.de
 import { AuthorizationService } from '../../../common/services/authorization.service';
 import { JtlUploadDto, JtlUploadResult } from '../dto/jtl-upload.dto';
 import { JtlImportService } from '../services/jtl-import.service';
+import { JtlUploadEnabledGuard } from '../guards/jtl-upload-enabled.guard';
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
 
@@ -35,6 +37,8 @@ export class JtlUploadController {
   ) {}
 
   @Post('jtl-upload')
+  // The guard must come before the interceptor: it refuses a disabled endpoint before multer buffers the file.
+  @UseGuards(JtlUploadEnabledGuard)
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_FILE_SIZE } }))
   @ApiOperation({
     summary: 'Upload JTL results zip file',
@@ -61,6 +65,7 @@ export class JtlUploadController {
   @ApiResponse({ status: 201, description: 'JTL results imported successfully' })
   @ApiResponse({ status: 400, description: 'Invalid file or request' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'JTL upload is disabled (JTL_UPLOAD_ENABLED is not true)' })
   async uploadJtl(
     @UploadedFile() file: Express.Multer.File,
     @Body() dto: JtlUploadDto,

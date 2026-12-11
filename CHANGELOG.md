@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.156] - 2026-12-11
+
+### Changed
+- **JTL upload is off unless switched on.** The **Upload JTL** button and dialog on the Test Runs list appear only when `NEXT_PUBLIC_JTL_UPLOAD_ENABLED=true` (read at container start like the other runtime keys), and `POST /api/test-runs/jtl-upload` answers 403 unless the API's `JTL_UPLOAD_ENABLED=true`. The API check is a route guard that runs before the upload interceptor, so a refused upload is never buffered. A deploy that uploads JTL files must set both. Documented in the operator configuration page.
+
 ## [0.2.97.155] - 2026-12-11
 
 ### Added
