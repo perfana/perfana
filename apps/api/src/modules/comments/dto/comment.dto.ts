@@ -204,6 +204,28 @@ export class DiffChartContextDto {
   resultSummary?: string;
 }
 
+/**
+ * What an Anomaly detection comment was written on: the table's filters. "Show in context" opens
+ * the card with them, so a comment on "the 14 regressions" shows those 14 rows. Absent = All.
+ */
+export class AnomalyChartContextDto {
+  @ApiPropertyOptional({ description: 'Conclusion filter, e.g. "regression", "increase"', maxLength: 64 })
+  @IsOptional() @IsString() @Length(1, 64)
+  conclusion?: string;
+
+  @ApiPropertyOptional({ description: 'Classification filter', maxLength: 255 })
+  @IsOptional() @IsString() @Length(1, 255)
+  classification?: string;
+
+  @ApiPropertyOptional({ description: 'Dashboard filter (dashboard label)', maxLength: 255 })
+  @IsOptional() @IsString() @Length(1, 255)
+  dashboard?: string;
+
+  @ApiPropertyOptional({ description: 'Panel filter (panel title); only with a dashboard', maxLength: 255 })
+  @IsOptional() @IsString() @Length(1, 255)
+  panel?: string;
+}
+
 /** Which view shape a card's comments record. Other cards record none. */
 export const CHART_CONTEXT_DTO_BY_CARD = {
   graphs: ChartContextDto,
@@ -212,6 +234,7 @@ export const CHART_CONTEXT_DTO_BY_CARD = {
   config: ConfigChartContextDto,
   'distributed-tracing': DiffChartContextDto,
   pyroscope: DiffChartContextDto,
+  anomaly: AnomalyChartContextDto,
 } as const;
 
 export class CreateCommentDto {

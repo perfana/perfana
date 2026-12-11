@@ -222,9 +222,10 @@ dumps/
 backups/
 
 # ================================================================================================
-# MCP SERVER (local CLI tool, not deployed in Docker)
+# MCP SERVER: built into the api image, which starts it per AI agent chat (apps/api/src/modules/agent)
 # ================================================================================================
-apps/mcp/
+apps/mcp/dist/
+apps/mcp/node_modules/
 
 # ================================================================================================
 # PERFANA-SPECIFIC EXCLUSIONS

@@ -4,7 +4,7 @@ import { Repository, Brackets } from 'typeorm';
 import { TrendsFilterPreset, ApplicationDashboard, TestRun as TestRunEntity } from '../../entities';
 import { withRequestEm } from '../../common/db/request-em';
 import { OwnedResource } from '@perfana/shared';
-import { CreateTrendsPresetDto } from './dto/create-trends-preset.dto';
+import { CreateTrendsPresetDto, PresetType } from './dto/create-trends-preset.dto';
 import { TrendsPresetResponseDto } from './dto/trends-preset-response.dto';
 import { AuditService } from '../audit/audit.service';
 
@@ -39,7 +39,13 @@ export class TrendsPresetsService {
   async create(
     createTrendsPresetDto: CreateTrendsPresetDto,
     userId: string,
+    accessibleOrgIds: string[] | null,
+    authorKind: 'user' | 'agent' = 'user',
   ): Promise<TrendsPresetResponseDto> {
+    // An agent's preset is a draft on its run only (decision 2026-12-11).
+    if (authorKind === 'agent') {
+      createTrendsPresetDto = { ...createTrendsPresetDto, preset_type: PresetType.SPECIFIC, is_global: false };
+    }
     try {
       // Inherit org/team from the parent test run's SUT — TrendsFilterPreset.
       // organization_id is NOT NULL and the camelCase property key is required.
@@ -47,7 +53,12 @@ export class TrendsPresetsService {
         where: { testRunId: createTrendsPresetDto.created_for_test_run_id },
         relations: ['systemUnderTest'],
       });
-      if (!testRun?.systemUnderTest) {
+      // The run is caller-supplied and decides which tenant owns the preset, so authorize it
+      // before inheriting (same rule and message as graph presets: never confirm it exists).
+      if (
+        !testRun?.systemUnderTest ||
+        (accessibleOrgIds !== null && !accessibleOrgIds.includes(testRun.systemUnderTest.organization_id))
+      ) {
         throw new BadRequestException(`Test run not found: ${createTrendsPresetDto.created_for_test_run_id}`);
       }
 
@@ -65,6 +76,7 @@ export class TrendsPresetsService {
         seriesConfig: createTrendsPresetDto.series_config,
         createdForTestRunId: createTrendsPresetDto.created_for_test_run_id,
         isGlobal: createTrendsPresetDto.is_global || false,
+        authorKind,
         createdBy: userId,
         organizationId: testRun.systemUnderTest.organization_id,
         teamId: testRun.systemUnderTest.team_id,
@@ -82,6 +94,7 @@ export class TrendsPresetsService {
       this.logger.debug(`Created trends preset ${savedPreset.id} for user ${userId}`);
       return this.mapToDto(savedPreset, null);
     } catch (error) {
+      if (error instanceof BadRequestException) throw error;
       this.logger.error('Failed to create trends preset:', error);
       throw new Error(`Failed to create trends preset: ${error && typeof error === 'object' && 'message' in error ? (error as Error).message : 'Unknown error'}`);
     }
@@ -286,6 +299,7 @@ export class TrendsPresetsService {
       series_config: preset.seriesConfig,
       is_global: preset.isGlobal,
       created_by: preset.createdBy || '',
+      author_kind: preset.authorKind ?? 'user',
       created_at: preset.createdAt.toISOString(),
       updated_at: preset.updatedAt.toISOString()
     };

@@ -20,6 +20,7 @@ import {
   PlayArrow,
   Delete
 } from '@mui/icons-material';
+import { AiAuthorChip } from '../comments/CommentAuthor';
 
 export interface ComparePreset {
   id: string;
@@ -46,6 +47,8 @@ export interface ComparePreset {
   created_by: string;
   created_at: string;
   updated_at: string;
+  /** 'agent' when Ask Perfana saved it. */
+  author_kind?: 'user' | 'agent';
 }
 
 interface ComparePresetsTableProps {
@@ -177,7 +180,7 @@ export default function ComparePresetsTable({
             {/* Preset Name */}
             <Box>
               <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                {preset.name}
+                {preset.name}{preset.author_kind === 'agent' && <> <AiAuthorChip title="Saved by Ask Perfana for this test run" /></>}
               </Typography>
             </Box>
             

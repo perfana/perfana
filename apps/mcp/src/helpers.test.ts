@@ -400,5 +400,47 @@ describe('buildAdaptSummary', () => {
     assert.deepEqual(out.byDashboard[0]!.topMetrics[0], {
       metric_name: 'order_confirmation_pdf_gen', change_pct: 2313, panel: 'Heap', applicationDashboardId: 'ad-1', panelId: 7,
     });
+    assert.equal(out.truncated, undefined);
+  });
+
+  it('lists increases and decreases as unclassified changes, largest first, and leaves partial ones out', () => {
+    const d = (metric_name: string, change_pct: number, conclusion: string) => ({
+      metric_name, dashboard: 'Spring', panel: 'Requests', unit: 'req/s', current: 2, baseline: 1, change_pct, absolute_change: 1, conclusion,
+    });
+    const out = buildAdaptSummary(
+      {
+        test_run_id: 't', conclusion: 'OK', updated_at: 'now', regressions: [], improvements: [],
+        differences: [d('GET /delay', 111, 'increase'), d('GET /db', -60, 'decrease'), d('GET /x', 500, 'partial increase'), d('p95', 300, 'partial regression')],
+      },
+      { regressions: [], unresolvedCount: 0, totalTracked: 0 },
+    );
+    assert.deepEqual(out.unclassifiedChanges.map(m => m.metric_name), ['GET /delay', 'GET /db']);
+    assert.equal(out.truncated, undefined);
+  });
+
+  it('lists only the largest changes, counts all of them, and narrows to one dashboard on request', () => {
+    const metric = (i: number, dashboard: string) => ({
+      metric_name: `pod-${i}`, dashboard, panel: 'CPU', unit: '%', current: 2, baseline: 1,
+      change_pct: i, absolute_change: 1, conclusion: 'regression',
+    });
+    const regressions = [
+      ...Array.from({ length: 300 }, (_, i) => metric(i + 1, 'Kubernetes')),
+      ...Array.from({ length: 40 }, (_, i) => metric(i + 1, 'JVM')),
+    ];
+    const run = { test_run_id: 't', conclusion: 'REGRESSION', updated_at: 'now', regressions, improvements: [], differences: [] };
+    const tracked = { regressions: [], unresolvedCount: 0, totalTracked: 0 };
+
+    const out = buildAdaptSummary(run, tracked);
+    assert.equal(out.totalRegressions, 340);
+    assert.equal(out.classifiedRegressions.length, 25);
+    assert.equal(out.classifiedRegressions[0]!.change_pct, 300);
+    assert.deepEqual(out.byDashboard.map(d => d.regressionCount), [300, 40]);
+    assert.match(out.truncated!, /25 of 340 regressions/);
+    assert.ok(out.hypotheses.length <= 20);
+
+    const jvm = buildAdaptSummary(run, tracked, { dashboard: 'jvm', limit: 1000 });
+    assert.equal(jvm.classifiedRegressions.length, 40);
+    assert.ok(jvm.classifiedRegressions.every(r => r.dashboard === 'JVM'));
+    assert.equal(jvm.truncated, undefined);
   });
 });

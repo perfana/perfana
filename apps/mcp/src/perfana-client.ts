@@ -8,6 +8,8 @@ export class PerfanaClient {
     private readonly apiKey: string,
     /** Per-request budget; a hung API call would otherwise hang the tool call forever. */
     private readonly timeoutMs = 30_000,
+    /** Set when Perfana's in-app agent runs this server with a user's token: writes are labelled AI. */
+    private readonly asAgent = false,
   ) {}
 
   // ─── Test runs ─────────────────────────────────────────────────────────────
@@ -293,6 +295,55 @@ export class PerfanaClient {
     return this.send<RunStory>('PUT', `/stories/${encodeURIComponent(storyId)}/steps`, { steps });
   }
 
+  // ─── Reports ───────────────────────────────────────────────────────────────
+
+  /** Report templates of a system/environment/workload (the API also matches its `*` wildcard templates). */
+  async getReportTemplates(systemId: string, testEnvironment: string, workload: string): Promise<ReportTemplateSummary[]> {
+    const q = new URLSearchParams({ system_id: systemId, test_environment: testEnvironment, workload });
+    return this.get<ReportTemplateSummary[]>(`/report-templates/summaries?${q}`);
+  }
+
+  /** Start generating a report from a template; the HTML is rendered by a background job. */
+  async generateReport(input: GenerateReportInput): Promise<{ report_id: string; status: string }> {
+    return this.send('POST', '/reports/generate', input);
+  }
+
+  async getReport(reportId: string): Promise<ReportDetail> {
+    return this.get<ReportDetail>(`/reports/${encodeURIComponent(reportId)}`);
+  }
+
+  /** Generate a report from inline sections (optionally saved as a template); same lifecycle as generateReport. */
+  async generateAdHocReport(input: GenerateAdHocReportInput): Promise<{ report_id: string; status: string }> {
+    return this.send('POST', '/reports/generate/ad-hoc', input);
+  }
+
+  // ─── Saved views (Graphs, Compare, Trends presets) ─────────────────────────
+
+  /** As the agent, the API stores these run-only and marks them AI (author_kind 'agent'). */
+  async createGraphPreset(body: Record<string, unknown>): Promise<{ id: string; name: string }> {
+    return this.send('POST', '/graph-presets', body);
+  }
+
+  async createComparePreset(body: Record<string, unknown>): Promise<{ id: string; name: string }> {
+    return this.send('POST', '/compare-presets', body);
+  }
+
+  async createTrendsPreset(body: Record<string, unknown>): Promise<{ id: string; name: string }> {
+    return this.send('POST', '/trends-presets', body);
+  }
+
+  async getComparePreset(id: string): Promise<ComparePresetDetail> {
+    return this.get<ComparePresetDetail>(`/compare-presets/${encodeURIComponent(id)}`);
+  }
+
+  // ─── Log cards (Loki, Splunk, Elasticsearch) ───────────────────────────────
+
+  /** What a log card shows for a run; `{ configured: false }` when the source is not set up for it. */
+  async getLogSummary(source: LogSource, testRunId: string, baseline?: string): Promise<Record<string, unknown>> {
+    const q = baseline ? `?baseline=${encodeURIComponent(baseline)}` : '';
+    return this.get<Record<string, unknown>>(`/${source}/runs/${encodeURIComponent(testRunId)}/summary${q}`);
+  }
+
   // ─── HTTP ──────────────────────────────────────────────────────────────────
 
   private headers(): Record<string, string> {
@@ -302,6 +353,7 @@ export class PerfanaClient {
     if (this.apiKey) {
       headers['Authorization'] = `Bearer ${this.apiKey}`;
     }
+    if (this.asAgent) headers['X-Perfana-Agent'] = '1';
     return headers;
   }
 
@@ -391,6 +443,7 @@ export type CommentAnchor =
   | { type: 'card'; card: string }
   | { type: 'transaction'; name: string; scenario?: string }
   | { type: 'config'; key: string; comparedToTestRunId?: string }
+  | { type: 'adapt-filter'; conclusion?: string; dashboard?: string }
   | { type: 'dashboard'; applicationDashboardId: string }
   | { type: 'slo'; checkResultId: string }
   | {
@@ -609,6 +662,9 @@ export interface AvailablePanel {
   application_dashboard_id?: string | null;
   /** Every application dashboard with this label (more than one: name the id in a marker series). */
   application_dashboard_ids?: string[];
+  /** The series source a saved view needs ('grafana', 'performance-metrics', ...), set with a unique dashboard. */
+  source?: string;
+  metrics_source_id?: string | null;
 }
 
 export interface MetricDataPoint {
@@ -748,4 +804,58 @@ export interface DynatraceProblem {
   startTime: string;
   endTime: string | null;
   affectedEntities: Array<{ entityId: string; name: string }>;
+}
+
+// ─── Reports ─────────────────────────────────────────────────────────────────
+
+export interface ReportTemplateSummary {
+  id: string;
+  name: string;
+  section_count: number;
+  is_default: boolean;
+}
+
+export type LogSource = 'loki' | 'splunk' | 'elasticsearch';
+
+export interface ReportSectionInput {
+  type: string;
+  order: number;
+  title?: string;
+  text?: string;
+  config?: Record<string, unknown>;
+}
+
+export interface GenerateAdHocReportInput {
+  test_run_id: string;
+  name: string;
+  sections: ReportSectionInput[];
+  save_as_template?: boolean;
+  template_name?: string;
+  template_description?: string;
+  language?: 'en' | 'nl';
+}
+
+/** The fields of a compare preset a report Comparisons section is built from. */
+export interface ComparePresetDetail {
+  id: string;
+  name: string;
+  baseline_test_run_id?: string | null;
+  series_config?: Array<{ dashboardLabel: string; panelId: number; panelTitle: string; metricName: string; source: string }>;
+}
+
+export interface GenerateReportInput {
+  test_run_id: string;
+  template_id?: string;
+  template_name?: string;
+  name?: string;
+  language?: 'en' | 'nl';
+}
+
+/** The fields of GET /reports/:id an agent needs; `html_content` is left out on purpose. */
+export interface ReportDetail {
+  id: string;
+  name: string;
+  status: string;
+  error_message?: string | null;
+  share_enabled?: boolean;
 }

@@ -120,6 +120,9 @@ const PREVIEW_SX = {
   // Clicking your own link here would navigate the dialog away and lose every
   // unsaved section config.
   '& a': { color: 'primary.main', pointerEvents: 'none' },
+  '& table': { borderCollapse: 'collapse', mb: 1, fontSize: '0.92em', display: 'block', maxWidth: '100%', overflowX: 'auto' },
+  '& th, & td': { border: 1, borderColor: 'divider', px: 1, py: 0.5 },
+  '& th': { bgcolor: 'action.hover', fontWeight: 600 },
   '& [data-placeholder]': { color: 'text.secondary' },
 } as const;
 

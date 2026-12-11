@@ -34,6 +34,13 @@ export interface UserContext {
    * with (design: test-run-analysis-stories.md, "Marking agent content").
    */
   apiKeyDescription?: string;
+  /**
+   * True when a signed-in user's request comes from Perfana's in-app agent (the Perfana MCP server
+   * it starts sends `X-Perfana-Agent: 1` with the user's own token). Comment routes then write as
+   * an AI agent on the user's behalf. Spoofing it only labels the caller's own writes as AI and
+   * takes rights away (see CommentsController.caller), so it needs no proof.
+   */
+  viaAgent?: boolean;
 }
 
 /**
@@ -102,8 +109,17 @@ export const UserCtx = createParamDecorator(
       email: KeycloakEnhancedAuthGuard.getUserEmail(request) || undefined,
       displayName: resolveDisplayName(request),
       ...(request.authType === 'api-key' && request.apiKey ? { apiKeyDescription: request.apiKey.description } : {}),
+      ...(request.authType === 'keycloak-jwt' && request.headers?.['x-perfana-agent'] === '1' ? { viaAgent: true } : {}),
     };
 
     return result;
   },
 );
+
+/**
+ * Who wrote a resource, for `author_kind` columns: 'agent' for the in-app agent (viaAgent) and
+ * for an API key, else 'user'. Taken from the principal, never from a request body.
+ */
+export function authorKindOf(ctx: Pick<UserContext, 'userId' | 'viaAgent'>): 'user' | 'agent' {
+  return ctx.viaAgent || ctx.userId.startsWith('api-key:') ? 'agent' : 'user';
+}

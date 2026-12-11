@@ -89,6 +89,37 @@ describe('GraphPresetsService', () => {
     jest.clearAllMocks();
   });
 
+  describe('create by the AI agent', () => {
+    it('saves a run-only AI draft even when the request asks for a global preset', async () => {
+      const created = createMockPreset({ id: 'gp-agent' });
+      graphPresetRepo.create.mockReturnValue(created);
+      graphPresetRepo.save.mockResolvedValue(created);
+
+      await service.create(
+        { name: 'p95 vs CPU', testRunId: 'tr-1', isGlobal: true, seriesConfig: [{ panelId: 1 } as never] },
+        mockUserId,
+        [mockOrgId],
+        'agent',
+      );
+
+      expect(graphPresetRepo.create).toHaveBeenCalledWith(expect.objectContaining({ isGlobal: false, authorKind: 'agent' }));
+    });
+
+    it('keeps a person\'s choice and marks it user', async () => {
+      const created = createMockPreset({ id: 'gp-user' });
+      graphPresetRepo.create.mockReturnValue(created);
+      graphPresetRepo.save.mockResolvedValue(created);
+
+      await service.create(
+        { name: 'p95 vs CPU', testRunId: 'tr-1', isGlobal: true, seriesConfig: [{ panelId: 1 } as never] },
+        mockUserId,
+        [mockOrgId],
+      );
+
+      expect(graphPresetRepo.create).toHaveBeenCalledWith(expect.objectContaining({ isGlobal: true, authorKind: 'user' }));
+    });
+  });
+
   // REGRESSION: the graphs card PATCHes /graph-presets/:id whenever a preset of the same
   // name already exists, but no PATCH route existed — that save path 404'd silently.
   describe('update', () => {

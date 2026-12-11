@@ -1,0 +1,55 @@
+# Ask Perfana: the AI agent
+
+**Ask Perfana** is an AI performance engineer built into the test run page. Ask it about the run you are looking at, have it find the most likely root cause of a regression, write its findings back as comments and an investigation, or generate a report.
+
+Open it with the **Ask Perfana** button at the bottom right of a test run page. The button appears only when an agent is configured for the run's organization or for the deployment (see below). It knows which run you are on, so "this run" means that one. Start with one of the suggestions (**Analyse this run**, **Why did it regress?**, **Write an investigation**, **Generate a report**) or type a question. Each tool the agent uses shows as a chip above its answer, so you can see what it looked at.
+
+## What it can do, and what it cannot
+
+The agent works through the same tools as the [Perfana MCP server](../automation/ai-agents.md), with **your** permissions: it sees the runs you can see and nothing else.
+
+- **Read**: run details, SLO results, anomaly detection, transaction statistics, errors, configuration differences, trends, traces, profiles, Dynatrace problems and the Loki, Splunk and Elasticsearch log cards, as far as your run has them.
+- **Write drafts**: comments and investigations, marked **AI** and signed *Perfana agent (for your name)*. They are never posted to Slack, Teams or Mattermost, and an investigation stays an **AI draft · not reviewed** until a person publishes it. See [Comments from AI agents](ai-agent-comments.md).
+- **Save views**: a graph on the **Graphs** card, a comparison on the **Compare** card or a trend on the **Trends** card, for the series that show its finding. Each is saved for this test run only and marked **AI** in the card's saved list; the agent gives you a link that opens it. To keep one for every run of the system, open it and save it again with the wider scope.
+- **Generate reports**, from your report templates or from sections the agent chooses: its summary as text, built-in sections such as SLOs and anomaly detection, and the graphs, comparisons and trends it saved. It can also keep that layout as a report template for the workload (never as the default). A report is private until someone turns sharing on.
+- It **cannot** publish or delete anything, mark comments read, run commands on the server, or reach any system other than Perfana.
+
+Read its conclusions as a colleague's proposal: every number comes from a tool, but check the reasoning before you act on it.
+
+The conversation is kept per test run in your browser, so it is still there after a reload or in the tab a link from the agent opens. It is not shared with other browsers or other people. **New conversation** clears it. Only the text is kept: after a reload the tool chips of earlier answers are gone, and the agent sees its earlier answers but not the tool results behind them.
+
+## Choose the model
+
+An organization admin chooses the model under **Settings → Organizations → (your organization) → Settings → AI agent**. The section shows which model chats use right now and where that choice comes from.
+
+| Provider | What to enter |
+|---|---|
+| **Deployment default** | Nothing: uses what the Perfana operator configured (see below). |
+| **Claude subscription (Claude Code)** | Optionally a model (`sonnet`, `opus`). As the key, an OAuth token from running `claude setup-token` on a machine where you are logged in to Claude. |
+| **Anthropic API** | A model id (default `claude-sonnet-5-5`) and an API key. |
+| **OpenAI API**, **Google Gemini API** | A model id and an API key. |
+| **OpenAI-compatible** | For local or self-hosted models (Ollama, LM Studio, vLLM): the base URL, for example `http://ollama:11434/v1`, a model id and, if the server needs one, a key. Choose a model with native tool calling (for example Llama 3.1, Qwen 2.5 7B or larger); a model without it answers but cannot look anything up. |
+
+Keys are stored encrypted and are never shown again; leave the field empty to keep the stored key, or use **Remove stored key**.
+
+## For operators
+
+When an organization has not chosen a model, Perfana uses, in this order:
+
+1. `AGENT_PROVIDER`, `AGENT_MODEL`, `AGENT_BASE_URL` and `AGENT_API_KEY` on the API.
+2. `ANTHROPIC_API_KEY` on the API.
+3. A Claude Code login on the API host: `CLAUDE_CODE_OAUTH_TOKEN`, or a logged-in `claude` (a `~/.claude` directory). This is how a local Perfana (`npm run dev`) uses your own Claude subscription without any configuration.
+
+Other settings on the API:
+
+- `AGENT_MODEL_ALLOWED_HOSTS`: hosts an OpenAI-compatible base URL may point to although they resolve to a private or internal address (comma-separated, exact names or `*.domain`). Without an entry such an address is refused, so a tenant cannot use the agent to reach your internal network. A local Ollama needs an entry, for example `ollama` or `host.docker.internal`.
+- `AGENT_MAX_CONCURRENT`: chats that may run at once on one API instance (default 10). Each chat runs a small helper process.
+- `ENCRYPTION_KEY` must be set to store a key.
+
+Using a Claude subscription to serve other people is subject to Anthropic's terms; check them before you offer it beyond your own use.
+
+## Related
+
+- [Comments from AI agents](ai-agent-comments.md)
+- [Write an investigation](investigations.md)
+- [Use Perfana from an AI agent](../automation/ai-agents.md)

@@ -262,6 +262,8 @@ export interface TemplateListItem {
   section_count: number;
   section_types: ReportSectionType[];
   is_default: boolean;
+  /** 'agent' when Ask Perfana saved it. */
+  author_kind?: 'user' | 'agent';
   created_at: string;
   updated_at: string;
 }

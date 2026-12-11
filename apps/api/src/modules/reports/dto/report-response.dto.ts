@@ -554,6 +554,9 @@ export class TemplateListItemDto {
   })
   is_default!: boolean;
 
+  @ApiProperty({ description: "'agent' when the AI agent or an API key saved it", enum: ['user', 'agent'], required: false })
+  author_kind?: 'user' | 'agent';
+
   @ApiProperty({
     description: 'When the template was created',
     example: '2026-01-01T00:00:00Z',
@@ -660,6 +663,9 @@ export class TemplateDetailDto {
   })
   is_default!: boolean;
 
+  @ApiProperty({ description: "'agent' when the AI agent or an API key saved it", enum: ['user', 'agent'], required: false })
+  author_kind?: 'user' | 'agent';
+
   @ApiProperty({
     description: 'When the template was created',
     example: '2026-01-01T00:00:00Z',
@@ -694,6 +700,9 @@ export class TemplateSummaryDto {
     example: false,
   })
   is_default!: boolean;
+
+  @ApiProperty({ description: "'agent' when the AI agent or an API key saved it", enum: ['user', 'agent'], required: false })
+  author_kind?: 'user' | 'agent';
 
   @ApiProperty({
     description: 'Number of sections',

@@ -153,6 +153,7 @@ export function emptyViewFor(card: CommentCardKey): CommentView | null {
   if (card === 'graphs') return { kind: 'graphs', series: [] };
   if (card === 'compare') return { kind: 'compare', series: [] };
   if (card === 'trends') return { kind: 'trends', series: [], timeRange: '', evaluateType: '' };
+  if (card === 'anomaly') return { kind: 'anomaly' };
   return null;
 }
 
