@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.155] - 2026-12-11
+
+### Fixed
+- **`NEXT_PUBLIC_GRAFANA_HTTP_HOSTS` entries written as a URL or `host:port` now match.** The allowlist compared each entry with the iframe URL's hostname, which never carries a port or a scheme, so `http://grafana.internal:3000` or `grafana.internal:3000` silently never allowed the dashboard. Each entry now reduces to its hostname; the bare-hostname form is unchanged.
+
 ## [0.2.97.154] - 2026-12-11
 
 ### Added
