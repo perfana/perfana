@@ -125,6 +125,7 @@ The web image reads these when the container starts. Each `NEXT_PUBLIC_*` settin
 | `NEXT_PUBLIC_CSP_FRAME_SRC` | none | Space-separated addresses allowed in embedded frames, such as an `http://` Grafana. `https:` addresses are always allowed. See [Reverse proxy](network.md#content-security-policy). |
 | `NEXT_PUBLIC_LOG_VIEWER_ENABLED` | `false` | Shows the log viewer. Must match the API's `LOG_VIEWER_ENABLED`. |
 | `NEXT_PUBLIC_SUT_TRANSFER_ENABLED` | `false` | Shows system export and import. Must match the API's `SUT_TRANSFER_ENABLED`. |
+| `NEXT_PUBLIC_GRAFANA_HTTP_HOSTS` | none | Comma-separated hostnames of Grafana instances the dashboard card may open over plain `http://` in production, such as `grafana.internal.example.com`. Exact hostnames only. Also add the `http://` address to `NEXT_PUBLIC_CSP_FRAME_SRC`, or the browser blocks the frame. Prefer HTTPS. |
 
 ## Worker
 

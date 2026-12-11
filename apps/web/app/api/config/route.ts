@@ -19,6 +19,7 @@ import { NextResponse } from 'next/server';
  * - RUNTIME_USE_KEYCLOAK_AUTH (or NEXT_PUBLIC_USE_KEYCLOAK_AUTH)
  * - RUNTIME_LOG_VIEWER_ENABLED (or NEXT_PUBLIC_LOG_VIEWER_ENABLED)
  * - RUNTIME_SUT_TRANSFER_ENABLED (or NEXT_PUBLIC_SUT_TRANSFER_ENABLED)
+ * - RUNTIME_GRAFANA_HTTP_HOSTS (or NEXT_PUBLIC_GRAFANA_HTTP_HOSTS)
  *
  * This is the source of truth for window.__ENV__ (the client fetches
  * /api/config via loadRuntimeConfig). Keep the returned keys in sync with
@@ -39,6 +40,7 @@ export async function GET() {
     NEXT_PUBLIC_USE_KEYCLOAK_AUTH: getEnvValue('USE_KEYCLOAK_AUTH', 'false'),
     NEXT_PUBLIC_LOG_VIEWER_ENABLED: getEnvValue('LOG_VIEWER_ENABLED', 'false'),
     NEXT_PUBLIC_SUT_TRANSFER_ENABLED: getEnvValue('SUT_TRANSFER_ENABLED', 'false'),
+    NEXT_PUBLIC_GRAFANA_HTTP_HOSTS: getEnvValue('GRAFANA_HTTP_HOSTS', ''),
   };
 
   // Log for debugging (visible in container logs)
