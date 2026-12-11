@@ -19,6 +19,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### Changed
 
+- **Test run cards refresh on their own.** When a run's analysis or completion changes, the cards on its page (Performance Analysis, Graphs, Trends, Compare, SLOs, anomaly detection, reports, events, deep links and the log and tracing cards) update without a reload, and keep their content on screen while they do. Data from a collection source such as Dynatrace, Loki, Splunk or Elasticsearch appears once the analysis next updates the run, not as it arrives.
 - **Only an organization admin can delete a system under test.** Deleting a system removes all its test runs, so organization members and viewers now see **Delete System** greyed out and the API answers them with a 403. Members can still delete single test runs. See [Manage a system under test](configuration/create-system-under-test.md) (v0.2.97.137).
 - **Comment and investigation notifications quote what was said.** A "new comments" post quotes the latest comment with its tag and context. An "investigation published" post quotes the conclusion and the first three steps (v0.2.97.132).
 - **Notification links use the API's `FRONTEND_URL`.** The API no longer reads `PERFANA_URL` or `NEXT_PUBLIC_APP_URL` for links in Slack, Teams and Mattermost messages. If your links pointed at the wrong host, set `FRONTEND_URL` on the API to the web app's address (v0.2.97.126).
