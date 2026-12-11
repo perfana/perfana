@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.154] - 2026-12-11
+
+### Added
+- **A Grafana instance on plain `http://` can be opened by the dashboards card.** The iframe check refused any `http:` URL outside a development build, so a trusted internal Grafana without TLS showed "does not meet security requirements" with no way out short of TLS. `NEXT_PUBLIC_GRAFANA_HTTP_HOSTS` (comma-separated hostnames, exact match, read at container start like the other runtime keys) lists the hosts allowed over `http://` in production. Other protocols and other hosts are still refused. The browser's frame policy still has to allow the address: add it to `NEXT_PUBLIC_CSP_FRAME_SRC`. Documented in the operator configuration page.
+
 ## [0.2.97.153] - 2026-12-10
 
 ### Added

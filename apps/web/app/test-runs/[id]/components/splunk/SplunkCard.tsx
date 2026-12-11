@@ -9,7 +9,8 @@
 // Sections, most diagnostic first: error rate against the baseline, the applications, the top log patterns with
 // the ones new since the baseline flagged, the latest error lines, then each panel's series.
 
-import { useEffect, useMemo, useState } from 'react';
+import type { TestRunChangeSource } from '@/types/test-runs';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Collapse, Divider, FormControlLabel, IconButton, Link, Menu,
   Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
@@ -17,6 +18,7 @@ import {
 import { ExpandLess, ExpandMore, MoreVert, OpenInNew } from '@mui/icons-material';
 import { authenticatedFetch } from '@/lib/api';
 import { fetchControlGroup, type ControlGroup } from '@/lib/control-group-baseline';
+import { useTestRunChange } from '../../hooks/useTestRunChange';
 import type { RelatedTestRun } from '../compare/types';
 import { controlGroupOption } from '../compare/utils/compare-utils';
 import { BaselineTestRunSelect } from '../shared/BaselineTestRunSelect';
@@ -55,7 +57,7 @@ const WORSE_RATIO = 1.5;
 const MIN_PCT_POINTS = 0.1;
 
 interface SplunkCardProps {
-  testRun: { test_run_id: string; system_under_test_id?: string; test_environment?: string | null; workload?: string | null };
+  testRun: { test_run_id: string; system_under_test_id?: string; test_environment?: string | null; workload?: string | null } & TestRunChangeSource;
   expanded: boolean;
   onExpand: () => void;
 }
@@ -243,6 +245,21 @@ export default function SplunkCard({ testRun, expanded, onExpand }: SplunkCardPr
       .finally(() => { if (!cancelled) setReloading(false); });
     return () => { cancelled = true; };
   }, [testRun.test_run_id, baselinePick]);
+
+  // The summary's analysis snapshot moves while the run is analysed. Refresh it silently: the
+  // one on screen stays until the reply lands, a failed refresh keeps it, and a reply for a pick
+  // changed meanwhile is dropped.
+  const selection = useRef({ runId: testRun.test_run_id, pick: baselinePick });
+  useEffect(() => { selection.current = { runId: testRun.test_run_id, pick: baselinePick }; });
+  useTestRunChange(testRun, () => {
+    const runId = testRun.test_run_id;
+    const pick = baselinePick;
+    fetchSplunkRunSummary(runId, pick)
+      .then((s) => {
+        if (selection.current.runId === runId && selection.current.pick === pick) setSummary(withDefaults(s));
+      })
+      .catch(() => undefined);
+  });
 
   if (error || (summary && !summary.configured)) return null;
 

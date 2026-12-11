@@ -25,6 +25,7 @@ import { nextFreeSlot } from '@/lib/charts';
 import type { AxisDisplayMode } from '@/components/charts';
 import { TestRun } from '@/types/test-runs';
 import { mapLimit, OPTION_FETCH_CONCURRENCY, type SeriesPick } from '../../shared/metric-options';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
 /**
  * One retry of a failed panel request, and only one.
@@ -94,6 +95,11 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
   // a narrow window answers faster than a wide one — so without this a zoom-out issued
   // after a zoom-in can be overwritten by the zoom-in's later reply.
   const zoomRequestRef = useRef(0);
+  // Read by the silent refresh, which runs from a realtime change rather than from a user action.
+  const addedSeriesRef = useRef(addedSeries);
+  addedSeriesRef.current = addedSeries;
+  const zoomRangeRef = useRef(zoomRange);
+  zoomRangeRef.current = zoomRange;
 
   /**
    * Fetch application dashboards for the test run's system and environment
@@ -372,6 +378,35 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
   }, [fetchSeriesBatch]);
 
   /**
+   * Re-read every added series for the window on screen, without the loading flag: the chart
+   * keeps its points until the reply lands. This is how a live run's chart gains points.
+   */
+  const refreshSeriesSilently = useCallback(async () => {
+    const series = addedSeriesRef.current;
+    if (series.length === 0) return;
+    // The zoom's counter, so a zoom started meanwhile supersedes this reply and this reply
+    // supersedes an older zoom's.
+    const request = ++zoomRequestRef.current;
+    try {
+      const fetched = await fetchSeriesBatch(series, zoomRangeRef.current);
+      if (request !== zoomRequestRef.current) return;
+      // Merged over the chart's points rather than replaced: a series added while this was out
+      // keeps its points, and one removed meanwhile is dropped.
+      setSeriesData((prev) => {
+        const live = new Set(addedSeriesRef.current.map((s) => s.id));
+        const next = new Map([...prev].filter(([id]) => live.has(id)));
+        for (const [id, points] of fetched) if (live.has(id)) next.set(id, points);
+        return next;
+      });
+    } catch (error) {
+      console.error('Error refreshing series data:', error);
+    } finally {
+      // A zoom this superseded would otherwise leave the spinner on with no reply to clear it.
+      if (request === zoomRequestRef.current) setChartDataLoading(false);
+    }
+  }, [fetchSeriesBatch]);
+
+  /**
    * Add the picked series and fetch their data. Each pick carries its own dashboard and
    * panel, so one click can add series from several panels across several dashboards.
    */
@@ -509,6 +544,11 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
       }
     }
   }, [testRun, dashboards.length, dynatraceDashboards.length, fetchApplicationDashboards, fetchDynatraceDashboardsList]);
+
+  // A realtime change re-reads the series in place, so a live run's chart gains its points.
+  useTestRunChange(testRun, () => {
+    refreshSeriesSilently();
+  });
 
   /**
    * Get all dashboards merged (grafana + performance-test + dynatrace) for the grouped dropdown

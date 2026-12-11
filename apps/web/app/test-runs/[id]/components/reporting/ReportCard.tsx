@@ -22,7 +22,9 @@
  * ```
  */
 
+import type { TestRunChangeSource } from '@/types/test-runs';
 import { buildSystemConfigUrl } from '@/lib/system-config-url';
+import { useTestRunChange } from '../../hooks/useTestRunChange';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -94,7 +96,7 @@ type SnackbarSeverity = 'success' | 'error' | 'warning' | 'info';
 /**
  * Test run information needed by Report components
  */
-export interface ReportTestRunInfo {
+export interface ReportTestRunInfo extends TestRunChangeSource {
   /** Test run UUID */
   id: string;
   /** Test run ID string (e.g., "my-test-run") */
@@ -218,32 +220,48 @@ export function ReportCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expanded, testRun.id]);
 
+  // Re-read the summary, and the list when expanded, without the loading flag: the figures stay
+  // on screen until the reply lands. A reply for a run the card has since left is dropped.
+  const runIdRef = useRef(testRun.id);
+  runIdRef.current = testRun.id;
+  // `showErrors` is true only for the user-triggered refresh; a realtime refresh runs on every
+  // status move during analysis, so its failures are logged rather than shown as a snackbar each time.
+  const refreshSilently = useCallback(async (showErrors: boolean) => {
+    const runId = testRun.id;
+    try {
+      // Refresh summary
+      const summaryData = await getReportSummary(runId);
+      if (runIdRef.current !== runId) return;
+      setSummary(summaryData);
+
+      // Refresh reports list if expanded
+      if (expanded) {
+        const response = await listReports(runId, { limit: 50 });
+        if (runIdRef.current !== runId) return;
+        setReports(response.items);
+      }
+    } catch (err) {
+      const errorMessage = err && typeof err === 'object' && 'message' in err
+        ? (err as Error).message
+        : 'Failed to refresh reports';
+      if (showErrors) handleSnackbar(errorMessage, 'error');
+      else console.warn(errorMessage, err);
+    }
+  }, [testRun.id, expanded, handleSnackbar]);
+
   // Refresh reports when refreshTrigger changes
   useEffect(() => {
     if (refreshTrigger === 0) return; // Skip initial render
-
-    const refresh = async () => {
-      try {
-        // Refresh summary
-        const summaryData = await getReportSummary(testRun.id);
-        setSummary(summaryData);
-
-        // Refresh reports list if expanded
-        if (expanded) {
-          const response = await listReports(testRun.id, { limit: 50 });
-          setReports(response.items);
-        }
-      } catch (err) {
-        const errorMessage = err && typeof err === 'object' && 'message' in err
-          ? (err as Error).message
-          : 'Failed to refresh reports';
-        handleSnackbar(errorMessage, 'error');
-      }
-    };
-
-    refresh();
+    refreshSilently(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshTrigger, testRun.id, expanded, handleSnackbar]);
+
+  // A realtime change (a re-evaluate or a finished analysis) refreshes the same way. The page
+  // passes the full run, which the narrower ReportTestRunInfo type does not show; the hook reads
+  // only status and completed from it.
+  useTestRunChange(testRun, () => {
+    refreshSilently(false);
+  });
 
   // Handle expand with auto-focus
   const handleExpand = useCallback(() => {

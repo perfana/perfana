@@ -39,6 +39,7 @@ import {
   isRequestPanel,
 } from '@/lib/url-perf-panels';
 import { fetchPanelDirections, directionKeyOf } from '../utils/compare-direction';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
 interface UseCompareDataProps {
   testRun: TestRun | null;
@@ -193,10 +194,16 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
   // one baseline's numbers with the other's legend; the control-group call waits on an extra
   // request per panel, so it routinely answers last.
   const comparisonRequestRef = useRef(0);
+  // The latest run, read by the fetch: its identity changes on every realtime update, and a fetch
+  // keyed on it reloaded the table each time.
+  const testRunRef = useRef(testRun);
+  testRunRef.current = testRun;
 
-  // Fetch metrics comparison
-  const fetchMetricsComparison = useCallback(async () => {
-    if (!selectedTestRun || !testRun || addedSeries.length === 0) return;
+  // Fetch metrics comparison. `silent` refreshes in place: the table keeps its rows until the
+  // reply lands, and only the latest request may write state.
+  const fetchMetricsComparison = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
+    const run = testRunRef.current;
+    if (!selectedTestRun || !run || addedSeries.length === 0) return;
     const request = ++comparisonRequestRef.current;
     const isStale = () => request !== comparisonRequestRef.current;
 
@@ -205,11 +212,11 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
     // are shown with the current value only, never with a stand-in.
     const againstControlGroup = isControlGroupOption(selectedTestRun);
     const runsToRead = againstControlGroup
-      ? [testRun.test_run_id]
-      : [testRun.test_run_id, selectedTestRun.test_run_id];
+      ? [run.test_run_id]
+      : [run.test_run_id, selectedTestRun.test_run_id];
 
     try {
-      setMetricsLoading(true);
+      if (!silent) setMetricsLoading(true);
 
       // Group non-aggregated series by dashboard+panel to batch API calls.
       const seriesGroups = new Map<string, {
@@ -232,9 +239,9 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
       // drop. Fetched alongside the statistics, not after them.
       const directionsPromise = fetchPanelDirections(
         {
-          systemUnderTestId: testRun.system_under_test_id,
-          testEnvironment: testRun.test_environment,
-          workload: testRun.workload,
+          systemUnderTestId: run.system_under_test_id,
+          testEnvironment: run.test_environment,
+          workload: run.workload,
         },
         addedSeries.map(s => ({ dashboardId: s.dashboardId, panelId: s.panelId })),
       );
@@ -248,7 +255,7 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
       // is in play, to label those rows with their URL (like perf-analysis).
       let samplerUrlMap: Record<string, string> | null = null;
       const getSamplerUrlMap = async (): Promise<Record<string, string>> => {
-        if (samplerUrlMap === null) samplerUrlMap = await fetchSamplerUrlMap(testRun.test_run_id);
+        if (samplerUrlMap === null) samplerUrlMap = await fetchSamplerUrlMap(run.test_run_id);
         return samplerUrlMap;
       };
 
@@ -260,7 +267,7 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
           const metric = getUrlPanelMetric(group.panelId);
           if (!metric) continue;
           allData = await fetchUrlMetricStatistics(
-            testRun.test_run_id,
+            run.test_run_id,
             runsToRead,
             metric,
           );
@@ -268,9 +275,9 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
           const params = new URLSearchParams({
             applicationDashboardId: group.dashboardId,
             panelId: group.panelId.toString(),
-            system: testRun.systems_under_test?.name || '',
-            environment: testRun.test_environment || '',
-            workload: testRun.workload || '',
+            system: run.systems_under_test?.name || '',
+            environment: run.test_environment || '',
+            workload: run.workload || '',
           });
           if (group.metricsSourceId) params.set('metricsSourceId', group.metricsSourceId);
           const [response, control] = await Promise.all([
@@ -279,7 +286,7 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
               { headers: { 'Content-Type': 'application/json' } },
             ),
             againstControlGroup
-              ? fetchControlGroupStatistics(testRun.test_run_id, {
+              ? fetchControlGroupStatistics(run.test_run_id, {
                   applicationDashboardId: group.dashboardId,
                   metricsSourceId: group.metricsSourceId,
                   panelId: group.panelId,
@@ -302,7 +309,7 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
 
         const relevant = new Set(group.metricNames);
         const filtered = allData.filter(item => relevant.has(item.metric_name));
-        const currentData = filtered.filter(item => item.test_run_id === testRun.test_run_id);
+        const currentData = filtered.filter(item => item.test_run_id === run.test_run_id);
         const selectedData = againstControlGroup
           ? controlData.filter(item => relevant.has(item.metric_name))
           : filtered.filter(item => item.test_run_id === selectedTestRun.test_run_id);
@@ -360,7 +367,7 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
       const fetched = await Promise.all(
         [...specByMetric.values()].map(async spec => {
           const values = await fetchAggregatedStatistics(
-            testRun.test_run_id,
+            run.test_run_id,
             runsToRead,
             spec,
           );
@@ -374,7 +381,7 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
         if (!byId) continue;
         const cells = buildAggregatedComparisons(
           series,
-          byId.get(testRun.test_run_id),
+          byId.get(run.test_run_id),
           againstControlGroup ? undefined : byId.get(selectedTestRun.test_run_id),
           spec.stat,
         );
@@ -410,7 +417,7 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
     } finally {
       if (!isStale()) setMetricsLoading(false);
     }
-  }, [selectedTestRun, testRun, addedSeries]);
+  }, [selectedTestRun, addedSeries]);
 
   // A series handed over from Graphs or Trends carries no Dynatrace host labels (those cards
   // never store them), and it can arrive before these dashboards load: fill them in here.
@@ -479,12 +486,17 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
     }
   }, [dashboards, dynatraceDashboards, selectedSource]);
 
-  // Load data when expanded
+  // Load data when expanded. Keyed on whether the run and the list exist, not on the run object:
+  // every realtime update hands it a new identity, which re-ran this and blanked the body.
+  const hasTestRun = !!testRun;
+  const relatedRunsEmpty = relatedTestRuns.length === 0;
+  const fetchRelatedRef = useRef(fetchRelatedTestRuns);
+  fetchRelatedRef.current = fetchRelatedTestRuns;
   useEffect(() => {
-    if (compareExpanded && relatedTestRuns.length === 0 && testRun) {
-      fetchRelatedTestRuns();
+    if (compareExpanded && relatedRunsEmpty && hasTestRun) {
+      fetchRelatedRef.current();
     }
-  }, [compareExpanded, testRun, relatedTestRuns.length, fetchRelatedTestRuns]);
+  }, [compareExpanded, relatedRunsEmpty, hasTestRun]);
 
   // The control group is asked for once per run, on first expand.
   const anchorRunId = testRun?.test_run_id;
@@ -533,6 +545,11 @@ export function useCompareData({ testRun, testRunId, compareExpanded }: UseCompa
       setGraphLoading({});
     }
   }, [selectedTestRun, addedSeries, fetchMetricsComparison]);
+
+  // A realtime change refetches the comparison in place, keeping the rows until the reply lands.
+  useTestRunChange(testRun, () => {
+    if (selectedTestRun && addedSeries.length > 0) fetchMetricsComparison({ silent: true });
+  });
 
   // An open graph was fetched against the previous baseline. Collapse it rather than draw it
   // under the new one: leaving the control group for a run otherwise kept the group's graph

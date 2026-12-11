@@ -64,6 +64,7 @@ import type {
 import { useAwrReports} from './hooks/useAwrReports';
 import { TabActiveContext } from '../../context/TabActiveContext';
 import { useAwrAnalysis } from './hooks/useAwrAnalysis';
+import { useTestRunChange } from '../../hooks/useTestRunChange';
 import { deleteAwrReport, reparseAwrReport } from '@/lib/api/awr-reports';
 import {
   TopSqlTab,
@@ -138,6 +139,11 @@ export function AwrReportCard({
     if (tabActive && !wasTabActive.current && expanded) refetchReports();
     wasTabActive.current = tabActive;
   }, [tabActive, expanded, refetchReports]);
+  // A realtime update can move a report's parse status, which the collapsed card would otherwise
+  // see only on the next poll. The list keeps its rows while the refetch runs.
+  useTestRunChange(testRun, () => {
+    void refetchReports();
+  });
 
   // Auto-select the first completed report if none selected
   const effectiveReportId = useMemo(() => {
@@ -155,6 +161,7 @@ export function AwrReportCard({
     infoCount,
     loading: _analysisLoading,
     hasCriticalIssues,
+    refetch: refetchAnalysis,
   } = useAwrAnalysis(effectiveReportId || '', {
     enabled: !!effectiveReportId && expanded,
   });
@@ -164,6 +171,18 @@ export function AwrReportCard({
     () => reports.find((r) => r.id === effectiveReportId) || null,
     [reports, effectiveReportId]
   );
+
+  // The analysis is not part of the list poll, so fetch it when a report turns completed while
+  // the card is open. Fetching it earlier would answer "not parsed yet" for a report that has none.
+  const parseStatus = selectedReport?.parseStatus;
+  const previousParseStatus = useRef(parseStatus);
+  useEffect(() => {
+    const was = previousParseStatus.current;
+    previousParseStatus.current = parseStatus;
+    if (expanded && was !== undefined && was !== 'completed' && parseStatus === 'completed') {
+      void refetchAnalysis();
+    }
+  }, [expanded, parseStatus, refetchAnalysis]);
 
   // Count reports by status
   const statusCounts = useMemo(() => {

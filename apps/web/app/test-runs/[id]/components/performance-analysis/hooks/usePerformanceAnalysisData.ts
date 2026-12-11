@@ -15,6 +15,7 @@ import {
   RollupPendingState,
 } from '../types/performance-analysis.types';
 import { ApdexRating, apdexRating, calculateScenarioMetrics } from '../utils/performance-formatters';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
 /**
  * Type guard for the `progress` field on the API's 202 rollup-pending response body.
@@ -200,6 +201,10 @@ export function usePerformanceAnalysisData({
   // answer slower than their period would always be stale and never land.
   const transactionsSeqRef = useRef(0);
   const latestTransactionsSettledRef = useRef(true);
+  // A realtime change that lands while a request is out is remembered and refreshed once it
+  // settles, instead of being dropped by the settled rule below.
+  const changedWhileFetchingRef = useRef(false);
+  const refreshAllRef = useRef<() => void>(() => undefined);
   const fetchTransactions = useCallback(async () => {
     const seq = ++transactionsSeqRef.current;
     const isStale = () => seq !== transactionsSeqRef.current;
@@ -262,6 +267,10 @@ export function usePerformanceAnalysisData({
         latestTransactionsSettledRef.current = true;
         setLoading(false);
         setAutoRefreshDisabled(Date.now() - fetchStartMs >= 5000);
+        if (changedWhileFetchingRef.current) {
+          changedWhileFetchingRef.current = false;
+          refreshAllRef.current();
+        }
       }
     }
   }, [testRunId, excludeRampUp, sinceMinutes]);
@@ -445,7 +454,6 @@ export function usePerformanceAnalysisData({
   // expanding a row or changing a filter does not restart the timer.
   // Like the rollup poll, it stops while the Results tab is hidden and refreshes once when shown:
   // the figures are as old as the time spent on another tab.
-  const refreshAllRef = useRef(refreshAll);
   refreshAllRef.current = refreshAll;
   const wasTimerTabActive = useRef(tabActive);
   useEffect(() => {
@@ -471,6 +479,18 @@ export function usePerformanceAnalysisData({
     }
     prevIsRunningRef.current = isRunning;
   }, [isRunning, sinceMinutes]);
+
+  // A re-evaluate or re-analysis changes the rollup of a run that may already be complete, when
+  // no timer runs. Same rule as the timer: no request starts while the latest one is out. The
+  // running-to-completed flip is left to the effect above, which already refreshes it.
+  const wasRunningRef = useRef(isRunning);
+  useTestRunChange(testRun, () => {
+    const completedNow = wasRunningRef.current && !isRunning;
+    wasRunningRef.current = isRunning;
+    if (completedNow) return;
+    if (latestTransactionsSettledRef.current) refreshAllRef.current();
+    else changedWhileFetchingRef.current = true;
+  });
 
   // Sorting handler
   const handleSort = useCallback((field: SortField) => {
