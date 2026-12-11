@@ -207,7 +207,8 @@ export function useSLOSection({
       console.error('Failed to load check results:', err);
       if (!silent && requestId === checkResultsRequestRef.current) setCheckResults([]);
     } finally {
-      if (!silent) setCheckResultsLoading(false);
+      // Only the latest request clears the flag: a superseded one would otherwise hide a load still in flight.
+      if (requestId === checkResultsRequestRef.current) setCheckResultsLoading(false);
     }
   }, [searchParams]);
 

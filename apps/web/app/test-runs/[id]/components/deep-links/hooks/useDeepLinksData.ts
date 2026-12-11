@@ -78,7 +78,8 @@ export function useDeepLinksData({
       setError(err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'Failed to fetch deep links');
       if (!silent) setResolvedLinks([]);
     } finally {
-      if (!silent) setLoading(false);
+      // Only the latest request clears the flag: a superseded one would otherwise hide a load still in flight.
+      if (isCurrent()) setLoading(false);
     }
   }, [testRunId, systemUnderTestId, testEnvironment, workload]);
 

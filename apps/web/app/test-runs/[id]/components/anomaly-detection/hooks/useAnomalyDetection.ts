@@ -269,12 +269,13 @@ export function useAnomalyDetection({
       } else {
         const errorMsg = 'Failed to load anomaly detection data';
         setError(errorMsg);
-        showToast(errorMsg);
+        // A silent refresh runs on every realtime status move, so a failure there must not toast each time.
+        if (!silent) showToast(errorMsg);
       }
     } catch (err) {
       const errorMsg = 'Error loading anomaly detection data';
       setError(errorMsg);
-      showToast(errorMsg);
+      if (!silent) showToast(errorMsg);
     } finally {
       if (!silent) setLoading(false);
     }

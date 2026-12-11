@@ -224,7 +224,9 @@ export function ReportCard({
   // on screen until the reply lands. A reply for a run the card has since left is dropped.
   const runIdRef = useRef(testRun.id);
   runIdRef.current = testRun.id;
-  const refreshSilently = useCallback(async () => {
+  // `showErrors` is true only for the user-triggered refresh; a realtime refresh runs on every
+  // status move during analysis, so its failures are logged rather than shown as a snackbar each time.
+  const refreshSilently = useCallback(async (showErrors: boolean) => {
     const runId = testRun.id;
     try {
       // Refresh summary
@@ -242,14 +244,15 @@ export function ReportCard({
       const errorMessage = err && typeof err === 'object' && 'message' in err
         ? (err as Error).message
         : 'Failed to refresh reports';
-      handleSnackbar(errorMessage, 'error');
+      if (showErrors) handleSnackbar(errorMessage, 'error');
+      else console.warn(errorMessage, err);
     }
   }, [testRun.id, expanded, handleSnackbar]);
 
   // Refresh reports when refreshTrigger changes
   useEffect(() => {
     if (refreshTrigger === 0) return; // Skip initial render
-    refreshSilently();
+    refreshSilently(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshTrigger, testRun.id, expanded, handleSnackbar]);
 
@@ -257,7 +260,7 @@ export function ReportCard({
   // passes the full run, which the narrower ReportTestRunInfo type does not show; the hook reads
   // only status and completed from it.
   useTestRunChange(testRun, () => {
-    refreshSilently();
+    refreshSilently(false);
   });
 
   // Handle expand with auto-focus
