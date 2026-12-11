@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { authenticatedFetch } from '@/lib/api';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
 import {
   ConfigItem,
   RelatedTestRun,
@@ -50,6 +51,8 @@ export function useConfigComparison({
   // The run the picker shows; a slower answer for a run picked earlier must not overwrite it.
   const selectedRunRef = useRef('');
   const selectedConfigsInFlight = useRef(new Set<string>());
+  // Bumped per related-runs refresh and per run change, so a slower refresh cannot land on another run.
+  const relatedRefreshIdRef = useRef(0);
 
   // Status filters and expected changes state
   const [statusView, setStatusView] = useState<StatusView>(DEFAULT_STATUS_VIEW);
@@ -168,6 +171,19 @@ export function useConfigComparison({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buildUrlWithParams, testRun, selectedRelatedTestRun]);
+
+  // Replaces only the list: the picked run and the diff table stay on screen.
+  const refreshRelatedTestRuns = useCallback(async (targetTestRunId: string) => {
+    const requestId = ++relatedRefreshIdRef.current;
+    try {
+      const response = await authenticatedFetch(buildUrlWithParams(`/test-runs/${targetTestRunId}/related`));
+      if (!response.ok) return;
+      const relatedRuns = await response.json();
+      if (requestId === relatedRefreshIdRef.current) setRelatedTestRuns(relatedRuns);
+    } catch (err) {
+      console.error('Failed to refresh related test runs:', err);
+    }
+  }, [buildUrlWithParams]);
 
   // Load selected test run configurations
   const loadSelectedTestRunConfigs = useCallback(async (selectedTestRunId: string) => {
@@ -372,6 +388,7 @@ export function useConfigComparison({
     selectedTestRunConfigsAttempted.current = {};
     selectedConfigsCache.current = {};
     selectedRunRef.current = '';
+    relatedRefreshIdRef.current++;
     setRelatedTestRunsLoaded(false);
     setRelatedTestRuns([]);
     setTestRunConfigs([]);
@@ -386,6 +403,11 @@ export function useConfigComparison({
       loadRelatedTestRuns(testRunId);
     }
   }, [testRun?.id, testRunId, relatedTestRuns.length, loadRelatedTestRuns]);
+
+  // A live run's completion can add related runs; refresh the list silently once it has loaded.
+  useTestRunChange(testRun, () => {
+    if (relatedTestRunsAttempted.current) refreshRelatedTestRuns(testRunId);
+  });
 
   useEffect(() => {
     if (testRun?.id && !expectedChangesLoaded && !expectedChangesLoading) {

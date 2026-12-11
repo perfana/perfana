@@ -9,6 +9,7 @@ import { deleteAnomalyData, DeleteAnomalyRequest } from '@/lib/anomaly-api';
 import { AnomalyData, AnomalySummary, MetricTrendData, ConfigFormData, AdaptConclusion, DrawerData, ConfigScope } from '../types';
 import { useUpdateAdaptConfig } from './useUpdateAdaptConfig';
 import { anomalyItemKey, collectPanelTargets } from '../utils';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
 // Known classification values - anything not in this list shows as "Unclassified"
 const KNOWN_CLASSIFICATIONS = new Set([
@@ -177,7 +178,7 @@ interface UseAnomalyDetectionReturn {
   handleDenyResults: () => void;
   updateAdaptConfig: (differencesAccepted: 'ACCEPTED' | 'DENIED' | 'TBD') => Promise<void>;
   disableBaselineMode: () => Promise<void>;
-  fetchAnomalyData: () => Promise<void>;
+  fetchAnomalyData: (options?: { silent?: boolean }) => Promise<void>;
   handleConclusionFilterChange: (newFilter: string) => void;
   handleSearchChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   handleConclusionFilterForForm: (e: { target: { value: string } }) => void;
@@ -255,8 +256,10 @@ export function useAnomalyDetection({
   const configFormData: Record<string, unknown> = {};
 
   // API Functions
-  const fetchAnomalyData = useCallback(async () => {
-    setLoading(true);
+  // A silent fetch keeps the rows on screen while a live run's status moves.
+  const fetchAnomalyData = useCallback(async (options: { silent?: boolean } = {}) => {
+    const silent = options.silent ?? false;
+    if (!silent) setLoading(true);
     setError(undefined);
     try {
       const response = await authenticatedFetch(`/test-runs/${testRunId}/anomaly-detection`);
@@ -273,21 +276,23 @@ export function useAnomalyDetection({
       setError(errorMsg);
       showToast(errorMsg);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [testRunId, showToast]);
 
   // The collapsed card needs counts only. The full row list is 20k+ rows with configs on a
   // large run, so it is fetched on expand, never on page load.
-  const fetchSummary = useCallback(async () => {
-    setSummaryLoading(true);
+  const fetchSummary = useCallback(async (options: { silent?: boolean } = {}) => {
+    const silent = options.silent ?? false;
+    if (!silent) setSummaryLoading(true);
     try {
       const response = await authenticatedFetch(`/test-runs/${testRunId}/anomaly-detection/summary`);
-      setSummary(response.ok ? await response.json() : null);
+      if (response.ok) setSummary(await response.json());
+      else if (!silent) setSummary(null);
     } catch (err) {
-      setSummary(null);
+      if (!silent) setSummary(null);
     } finally {
-      setSummaryLoading(false);
+      if (!silent) setSummaryLoading(false);
     }
   }, [testRunId]);
 
@@ -893,12 +898,8 @@ export function useAnomalyDetection({
   }, []);
 
   // Effects
-  // Also refetch when the worker's ADAPT status moves (IN_PROGRESS -> COMPLETED arrives via
-  // the realtime test-run update), so the collapsed card follows a re-evaluate like the SLO card does.
-  const adaptStatus = testRun?.status?.evaluatingAdapt;
-  const statusLastUpdate = testRun?.status?.lastUpdate;
-  // Read through a ref so an expand/collapse does not re-run this effect; the rows are
-  // refetched here only when the card is already open and the status moved.
+  // Read through a ref so an expand/collapse does not re-run the load effect; the rows are
+  // refetched on a status move only when the card is already open.
   const expandedRef = useRef(anomalyExpanded);
   expandedRef.current = anomalyExpanded;
   useEffect(() => {
@@ -908,7 +909,16 @@ export function useAnomalyDetection({
       fetchDsAdaptConclusion();
       if (expandedRef.current) fetchAnomalyData();
     }
-  }, [testRunId, adaptStatus, statusLastUpdate, fetchSummary, fetchAnomalyData, fetchTrackedRegressionsCount, fetchDsAdaptConclusion]);
+  }, [testRunId, fetchSummary, fetchAnomalyData, fetchTrackedRegressionsCount, fetchDsAdaptConclusion]);
+
+  // Also refresh when the worker's ADAPT status moves or the run completes (the realtime update),
+  // so the collapsed card follows a re-evaluate like the SLO card does. Silent: no loading flags.
+  useTestRunChange(testRun, () => {
+    fetchSummary({ silent: true });
+    fetchTrackedRegressionsCount();
+    fetchDsAdaptConclusion();
+    if (expandedRef.current) fetchAnomalyData({ silent: true });
+  });
 
   useEffect(() => {
     if (anomalyExpanded && testRunId && anomalyData.length === 0) {
