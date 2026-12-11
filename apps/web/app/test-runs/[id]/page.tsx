@@ -47,7 +47,8 @@ import AwrReportCard from './components/awr/AwrReportCard';
 import ReportCard from './components/reporting/ReportCard';
 import PendingReports from './components/reporting/PendingReports';
 import { JobProgressIndicator } from '@/components/job-progress/JobProgressIndicator';
-import { GenerateReportDialog } from '@/components/reports/report-generation/GenerateReportDialog';
+import { GenerateReportDialog, type ReportToEdit } from '@/components/reports/report-generation/GenerateReportDialog';
+import { getReport, getTemplate, type ReportListItem } from '@/lib/api/reports';
 import { HtmlReportViewerModal } from '@/components/reports/HtmlReportViewerModal';
 import {
   CardLinkRequest,
@@ -122,6 +123,8 @@ export default function TestRunDetailsPage() {
 
   // Report generation dialog state
   const [generateReportDialogOpen, setGenerateReportDialogOpen] = useState(false);
+  // Set when the dialog reopens a generated report's configuration; null for a new report.
+  const [reportToEdit, setReportToEdit] = useState<ReportToEdit | null>(null);
   const [reportRefreshTrigger, setReportRefreshTrigger] = useState(0);
 
   // Report viewer state (for viewing generated reports)
@@ -274,6 +277,23 @@ export default function TestRunDetailsPage() {
   // ReportCard's refresh effect depends on this callback, so an inline arrow refetched the
   // report summary on every page render once a report had settled.
   const onReportSnackbar = useCallback((message: string) => showToast(message), [showToast]);
+
+  // Reopens a generated report's configuration in the builder. The configuration is the template the
+  // report was generated from, so a report whose template was deleted has nothing to read back.
+  const handleEditReport = useCallback(async (report: ReportListItem) => {
+    try {
+      const detail = await getReport(report.id);
+      if (!detail.template_id) {
+        showToast("This report's template was deleted, so its configuration can no longer be read back.");
+        return;
+      }
+      const template = await getTemplate(detail.template_id);
+      setReportToEdit({ sections: template.sections, language: (detail.language ?? null) as ReportToEdit['language'] });
+      setGenerateReportDialogOpen(true);
+    } catch (err) {
+      showToast(`Could not open the report for editing: ${err instanceof Error ? err.message : 'unknown error'}`);
+    }
+  }, [showToast]);
 
   // Anomaly expansion handler
   const onAnomalyExpand = useCallback(
@@ -495,7 +515,11 @@ export default function TestRunDetailsPage() {
                     toggleExpansion('reportExpanded');
                     if (wasCollapsed) scrollToCard('report-card-expanded');
                   }}
-                  onGenerateReport={() => setGenerateReportDialogOpen(true)}
+                  onGenerateReport={() => {
+                    setReportToEdit(null);
+                    setGenerateReportDialogOpen(true);
+                  }}
+                  onEditReport={handleEditReport}
                   onSnackbar={onReportSnackbar}
                   refreshTrigger={reportRefreshTrigger}
                 />
@@ -543,6 +567,7 @@ export default function TestRunDetailsPage() {
         <GenerateReportDialog
           open={generateReportDialogOpen}
           onClose={() => setGenerateReportDialogOpen(false)}
+          reportToEdit={reportToEdit}
           // The human test_run_id, as every other consumer on this page and the compare card
           // pass it. The report endpoints accept either form, but the URL-panel series lookup
           // reads test_run_sampler_stats, which keys on this one — with the UUID it matched

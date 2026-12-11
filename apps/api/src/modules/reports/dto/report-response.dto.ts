@@ -355,6 +355,13 @@ export class ReportDetailDto {
   template_id!: string | null;
 
   @ApiProperty({
+    description: 'Language the report was rendered in (null = organization default at generation time)',
+    type: String,
+    nullable: true,
+  })
+  language!: string | null;
+
+  @ApiProperty({
     description: 'Report name',
     example: 'Performance Report - January 2026',
   })

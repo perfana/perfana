@@ -6,7 +6,7 @@
  * Modern UI for building custom reports with template support
  */
 
-import { Fragment, useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, Fragment } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -21,7 +21,6 @@ import {
   FormControlLabel,
   IconButton,
   Chip,
-  Collapse,
   TextField,
   MenuItem,
   useMediaQuery,
@@ -31,12 +30,9 @@ import { REPORT_LANGUAGES, REPORT_LANGUAGE_LABELS, type ReportLanguage } from '@
 import { ReportLanguageContext } from './preview/report-language-context';
 import {
   DndContext,
-  DragOverlay,
   closestCenter,
-  pointerWithin,
   KeyboardSensor,
   PointerSensor,
-  useDroppable,
   useSensor,
   useSensors,
   type Active,
@@ -45,16 +41,18 @@ import {
   type DragEndEvent,
   type DragMoveEvent,
   type DragStartEvent,
+  DragOverlay,
+  type Over,
+  pointerWithin,
   type UniqueIdentifier,
+  useDroppable,
 } from '@dnd-kit/core';
 import {
   arrayMove,
   SortableContext,
-  defaultAnimateLayoutChanges,
   sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
-  type AnimateLayoutChanges,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { ClearDragWhenIdle } from '@/components/dnd/ClearDragWhenIdle';
@@ -64,7 +62,6 @@ import {
   DragIndicator as DragIcon,
   Delete as DeleteIcon,
   Settings as SettingsIcon,
-  ExpandMore as ExpandMoreIcon,
   Star as StarIcon,
   WarningAmber as WarningAmberIcon,
 } from '@mui/icons-material';
@@ -82,7 +79,7 @@ import {
 } from '@/lib/api/reports';
 import { MAX_REPORT_SECTIONS, SECTION_RENDER_TITLES } from '@perfana/shared/types';
 import { SECTION_CONFIG, sortByOrder } from './section-config';
-import { SectionChip, SectionDragPreview, SectionPalette, type PaletteDragData } from './SectionPalette';
+import { AddSectionMenu } from './AddSectionMenu';
 import { ReportVariablesProvider } from './ReportVariablesProvider';
 import { SectionTitleProvider } from './SectionTitleContext';
 import {
@@ -133,6 +130,14 @@ export interface GenerateReportDialogProps {
   initialSections?: ReportSectionConfig[];
   initialStyling?: ReportStyling;
   onTemplateBuilt?: (sections: ReportSectionConfig[], styling?: ReportStyling) => void;
+  /** Report mode: open the builder on a generated report's configuration instead of the starting point. */
+  reportToEdit?: ReportToEdit | null;
+}
+
+/** A generated report's configuration, read back from the template it was generated from. */
+export interface ReportToEdit {
+  sections: ReportSectionConfig[];
+  language?: ReportLanguage | null;
 }
 
 // ==================== Section Configuration ====================
@@ -142,6 +147,14 @@ const MAX_SECTIONS = MAX_REPORT_SECTIONS;
 
 /** Below this many sections the count is noise, so the label stays hidden. */
 const SECTION_COUNT_VISIBLE_FROM = MAX_SECTIONS - 5;
+
+// The droppable after the last row: dropping a section here appends it to the report.
+const LIST_END_ID = 'report-list-end';
+
+// A section dragged in from the Add section menu lands where the pointer is, not where it is nearest:
+// outside the list there is no position to insert at, so nothing should match there.
+const paletteCollisionDetection: CollisionDetection = (args) =>
+  args.active.data.current?.paletteType ? pointerWithin(args) : closestCenter(args);
 
 /**
  * Layouts offered on the empty canvas. A blank page is the hardest place to start, and these are
@@ -179,46 +192,6 @@ const STARTING_POINT_SX = {
 
 // ==================== Drag and drop ====================
 
-/** The canvas's scroll area. Every palette drag lands only while the pointer is inside it, and on an empty report it is the target itself. */
-const CANVAS_DROP_ID = 'report-canvas';
-
-const paletteTypeOf = (active: Active | null) =>
-  (active?.data.current as PaletteDragData | undefined)?.paletteType;
-
-/**
- * A reorder snaps to the nearest card, as before. A palette drag lands only while the pointer is
- * over the canvas, so letting go over the palette (or anywhere else) cancels it; inside the
- * canvas it snaps to the nearest card, or to the canvas itself when there is none.
- */
-const collisionDetection: CollisionDetection = (args) => {
-  const cards = args.droppableContainers.filter((c) => c.id !== CANVAS_DROP_ID);
-  if (!paletteTypeOf(args.active)) return closestCenter({ ...args, droppableContainers: cards });
-  const canvas = pointerWithin({
-    ...args,
-    droppableContainers: args.droppableContainers.filter((c) => c.id === CANVAS_DROP_ID),
-  });
-  if (canvas.length === 0 || cards.length === 0) return canvas;
-  return closestCenter({ ...args, droppableContainers: cards });
-};
-
-function CanvasDropArea({ children, enabled }: { children: ReactNode; enabled: boolean }) {
-  // Off unless a palette row is in hand. dnd-kit's keyboard reorder ranks every enabled droppable
-  // itself (sortableKeyboardCoordinates ignores collisionDetection), and with a card expanded the
-  // canvas could win ArrowUp: the card jumped several places, or the canvas scrolled instead.
-  const { setNodeRef } = useDroppable({ id: CANVAS_DROP_ID, disabled: !enabled });
-  return (
-    <Box
-      ref={setNodeRef}
-      data-drop-canvas
-      // No scroll anchoring: the browser would answer a drop slot opening above the first visible
-      // card by scrolling, which moves that card under the pointer and flips the slot back.
-      sx={{ flex: 1, overflowY: 'auto', overflowAnchor: 'none', display: 'flex', flexDirection: 'column', gap: 1.5 }}
-    >
-      {children}
-    </Box>
-  );
-}
-
 // ClearDragWhenIdle (components/dnd) ends the dialog's drag state when dnd-kit ended the drag
 // without calling onDragEnd or onDragCancel. Nothing else clears this state, and while it is set
 // the dialog ignores the mouse and Escape, so the report in progress could not be reached again.
@@ -236,6 +209,7 @@ export function GenerateReportDialog({
   initialSections = [],
   initialStyling,
   onTemplateBuilt,
+  reportToEdit = null,
 }: GenerateReportDialogProps) {
   const isTemplateBuilder = mode === 'template-builder';
 
@@ -256,20 +230,6 @@ export function GenerateReportDialog({
   // '' = the organization's default report language, resolved by the API at generation time.
   // Reset on every open below, so one report's pick never silently carries over to the next.
   const [reportLanguage, setReportLanguage] = useState<ReportLanguage | ''>('');
-  // Reset while rendering, not in an effect: this dialog stays mounted while closed on the test-run
-  // page, and one commit with the old value mounts the last report's whole builder, with every
-  // card's form firing its fetches, only for the starting point to replace it.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open && !isTemplateBuilder) setShowTemplateSelector(true);
-    if (open) {
-      setPendingExit(null);
-      setTemplateSaveError(null);
-      setReportLanguage('');
-    }
-  }
-
   // Report builder state
   // Sorted by `order`, which is what the report renders by: a stored template's array order can
   // disagree with it, and the first add or move renumbers `order` from the array position.
@@ -280,31 +240,43 @@ export function GenerateReportDialog({
   const keyCounter = useRef(0);
   const freshKeys = (n: number) => Array.from({ length: n }, () => `section-${keyCounter.current++}`);
   const [sectionKeys, setSectionKeys] = useState<string[]>(() => freshKeys(initialSections.length));
-  /** The palette type being dragged, and where on the canvas it would land right now. */
-  const [paletteDrag, setPaletteDrag] = useState<{ type: ReportSectionType; insertAt: number | null } | null>(null);
-  // Any drag, palette or reorder. While one is in hand Escape must reach dnd-kit's cancel: the
-  // Dialog would otherwise swallow it and close, taking the unsaved report with it.
+  // The one section whose configuration is open beside the list. Its key, not its index, so it
+  // follows the section when the list is reordered.
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const selectedIndex = selectedKey === null ? -1 : sectionKeys.indexOf(selectedKey);
+
+  // Reset while rendering, not in an effect: this dialog stays mounted while closed on the test-run
+  // page, and one commit with the old value mounts the last report's whole builder, with every
+  // card's form firing its fetches, only for the starting point to replace it.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open && !isTemplateBuilder) setShowTemplateSelector(!reportToEdit);
+    if (open) {
+      setPendingExit(null);
+      setTemplateSaveError(null);
+      setReportLanguage(reportToEdit?.language ?? '');
+      setSelectedKey(null);
+      // Opening on a generated report: its configuration is where the builder starts.
+      if (reportToEdit && !isTemplateBuilder) {
+        setSections(sortByOrder(reportToEdit.sections));
+        setSectionKeys(freshKeys(reportToEdit.sections.length));
+      }
+    }
+  }
+  // A drag of a section to a new place in the list. While one is in hand Escape must reach dnd-kit's
+  // cancel: the Dialog would otherwise swallow it and close, taking the unsaved report with it.
   const [dragging, setDragging] = useState(false);
-  // A keyboard drag leaves the mouse locked out with nothing on screen saying why, so the canvas
+  // A section being dragged in from the Add section menu, and the position it would land at.
+  // The ref is what the drop reads: the state is for the marker, and it may not have committed yet.
+  const [paletteDrag, setPaletteDrag] = useState<ReportSectionType | null>(null);
+  const [paletteSlot, setPaletteSlot] = useState<number | null>(null);
+  const paletteSlotRef = useRef<number | null>(null);
+  // A keyboard drag leaves the mouse locked out with nothing on screen saying why, so the list
   // spells out the keys, and there is no grabbing cursor: the mouse is not holding anything.
   const [keyboardDrag, setKeyboardDrag] = useState(false);
-  // A palette drop shifts the cards below it, but dnd-kit animates them from where it measured them
-  // when the drag began, before the drop slot pushed them down: they jumped up over the new card and
-  // slid back. Only a reorder, where the card itself moved, keeps the layout animation.
-  const lastDragFromPalette = useRef(false);
-  const animateCardLayout: AnimateLayoutChanges = (args) =>
-    !lastDragFromPalette.current && defaultAnimateLayoutChanges(args);
-  // Collapsing the catalogue hands its width to the canvas, for narrow windows and long reports.
-  const [paletteCollapsed, setPaletteCollapsed] = useState(false);
-
-  // The builder had a ~662px hard floor: 380 (canvas) + 210 (palette) + gaps, inside a
-  // DialogContent that clipped rather than scrolled, so below it part of the palette or
-  // canvas was simply unreachable. Collapse the palette automatically on a narrow window —
-  // the control already exists, it just defaulted to expanded and had to be found.
+  // Narrow windows stack the list above the configuration instead of beside it.
   const isNarrowDialog = useMediaQuery('(max-width:900px)');
-  useEffect(() => {
-    if (isNarrowDialog) setPaletteCollapsed(true);
-  }, [isNarrowDialog]);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [templateName, setTemplateName] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -314,6 +286,9 @@ export function GenerateReportDialog({
   const [generationStatus, setGenerationStatus] = useState<string>('');
 
   const currentFingerprint = useMemo(() => sectionsFingerprint(sections), [sections]);
+  // Keyed by section object identity: every entry of `sections` is the object the list and the
+  // configuration pane were handed.
+  const anchorWarnings = useMemo(() => findSectionAnchorWarnings(sections), [sections]);
   const hasTemplateChanges =
     open &&
     !isTemplateBuilder &&
@@ -386,8 +361,9 @@ export function GenerateReportDialog({
     templateLoad.current++;
     if (!open || isTemplateBuilder) return;
 
-    // A different scope's report starts over, without waiting for its templates.
-    setShowTemplateSelector(true);
+    // A different scope's report starts over, without waiting for its templates. Not when it opens
+    // on a generated report, which starts in the builder.
+    if (!reportToEdit) setShowTemplateSelector(true);
     let cancelled = false;
 
     const fetchTemplates = async () => {
@@ -416,7 +392,7 @@ export function GenerateReportDialog({
     };
     // The scope's strings, not the object: the test-run page passes a fresh literal on every
     // render, so a websocket update or a toast re-ran this and threw the user out of the builder.
-  }, [open, scope.systemId, scope.testEnvironment, scope.workload, isTemplateBuilder]);
+  }, [open, scope.systemId, scope.testEnvironment, scope.workload, isTemplateBuilder, reportToEdit]);
 
   // Note: Report generation polling is now handled by parent component (page.tsx)
   // This dialog just initiates the generation and returns the report ID immediately
@@ -429,51 +405,59 @@ export function GenerateReportDialog({
 
   // Handle drag and drop
   const sensors = useSensors(
-    // A few pixels of travel before a drag starts, so a click on a palette row still adds it.
+    // A few pixels of travel before a drag starts, so a click on a section still selects it.
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
   );
 
-  /** Where a palette drag would insert: above or below the card it is over, by which half. */
-  const insertIndexFor = ({ active, over }: Pick<DragEndEvent, 'active' | 'over'>): number | null => {
-    if (!over) return null;
-    const overIndex = sectionKeys.indexOf(String(over.id));
-    if (overIndex < 0) return sections.length; // the canvas itself: an empty report
-    const dragged = active.rect.current.translated;
-    const below = !!dragged && dragged.top + dragged.height / 2 > over.rect.top + over.rect.height / 2;
-    return overIndex + (below ? 1 : 0);
-  };
-
   const handleDragStart = ({ active, activatorEvent }: DragStartEvent) => {
     setDragging(true);
     setKeyboardDrag(activatorEvent instanceof KeyboardEvent);
-    const type = paletteTypeOf(active);
-    lastDragFromPalette.current = !!type;
-    if (type) setPaletteDrag({ type, insertAt: null });
+    setPaletteDrag(active.data?.current?.paletteType ?? null);
   };
 
   const clearDrag = () => {
     setDragging(false);
     setKeyboardDrag(false);
     setPaletteDrag(null);
+    setPaletteSlot(null);
+    paletteSlotRef.current = null;
   };
 
-  const handleDragMove = (event: DragMoveEvent) => {
-    if (!paletteDrag) return;
-    const insertAt = insertIndexFor(event);
-    if (insertAt !== paletteDrag.insertAt) setPaletteDrag({ ...paletteDrag, insertAt });
+  /**
+   * Where a section dragged from the Add section menu would be inserted: before or after the row
+   * under the pointer, by which half of that row the dragged preview's centre is in. Dropped on the
+   * end of the list, it appends. Anywhere else there is no position, so null.
+   */
+  const paletteSlotFor = (active: Active, over: Over | null): number | null => {
+    if (!over || sections.length >= MAX_SECTIONS) return null;
+    if (over.id === LIST_END_ID) return sections.length;
+    const index = sectionKeys.indexOf(String(over.id));
+    if (index < 0) return null;
+    const translated = active.rect.current.translated;
+    if (!translated) return index;
+    const previewCentre = translated.top + translated.height / 2;
+    const rowCentre = over.rect.top + over.rect.height / 2;
+    return previewCentre < rowCentre ? index : index + 1;
+  };
+
+  const handleDragMove = ({ active, over }: DragMoveEvent) => {
+    if (!active.data?.current?.paletteType) return;
+    const slot = paletteSlotFor(active, over);
+    paletteSlotRef.current = slot;
+    setPaletteSlot(slot);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
+    const slot = paletteSlotRef.current;
+    const paletteType = active.data?.current?.paletteType as ReportSectionType | undefined;
     clearDrag();
 
-    const paletteType = paletteTypeOf(active);
     if (paletteType) {
-      const insertAt = insertIndexFor(event);
-      if (insertAt !== null) handleAddSection(paletteType, insertAt);
+      if (over && slot !== null) insertSection(paletteType, slot);
       return;
     }
 
@@ -485,8 +469,8 @@ export function GenerateReportDialog({
     }
   };
 
-  // dnd-kit's default announcements read the raw ids aloud ("section-14", "palette:slo"), which
-  // name nothing a screen-reader user can place. Say the section and where it sits instead.
+  // dnd-kit's default announcements read the raw ids aloud ("section-14"), which name nothing a
+  // screen-reader user can place. Say the section and where it sits instead.
   const describeTarget = (id: UniqueIdentifier) => {
     const index = sectionKeys.indexOf(String(id));
     if (index < 0) return 'the end of the report';
@@ -495,8 +479,8 @@ export function GenerateReportDialog({
     return `${label}, position ${index + 1} of ${sections.length}`;
   };
   const describeDragged = (active: Active) => {
-    const type = paletteTypeOf(active);
-    return type ? `${SECTION_CONFIG[type].label} from the section list` : describeTarget(active.id);
+    const paletteType = active.data?.current?.paletteType as ReportSectionType | undefined;
+    return paletteType ? `a new ${SECTION_CONFIG[paletteType].label} section` : describeTarget(active.id);
   };
   const announcements: Announcements = {
     onDragStart: ({ active }) => `Picked up ${describeDragged(active)}.`,
@@ -519,6 +503,7 @@ export function GenerateReportDialog({
       order: i,
     }));
     setSections(reordered);
+    if (sectionKeys[index] === selectedKey) setSelectedKey(null);
     setSectionKeys(sectionKeys.filter((_, i) => i !== index));
   };
 
@@ -550,8 +535,11 @@ export function GenerateReportDialog({
     setSections(newSections);
   };
 
-  // Handle add section: a click appends, a drop from the palette inserts at `at`
-  const handleAddSection = (type: ReportSectionType, at: number = sections.length) => {
+  // Handle add section: appends to the end of the report and opens the new section's configuration.
+  const handleAddSection = (type: ReportSectionType) => insertSection(type, sections.length);
+
+  // Inserts a section at a position in the report (0 = first, sections.length = last) and opens it.
+  const insertSection = (type: ReportSectionType, at: number) => {
     if (sections.length >= MAX_SECTIONS) {
       return;
     }
@@ -563,18 +551,17 @@ export function GenerateReportDialog({
     // "Index"), and it made every section of the same type start life
     // indistinguishable, which is exactly the setup for the duplicate-title/anchor
     // problem the title field below exists to let authors fix.
-    const newSections = [...sections];
     // A comparisons section added after the shared baseline is set starts on it. Without it the
     // new section alone blocks Generate while the shared picker still reads "Applied to all".
     // Not in a template, which has neither and may legitimately be saved unpinned.
     const config = !isTemplateBuilder && type === 'comparisons' && sharedBaselineId
       ? { baselineTestRunId: sharedBaselineId }
       : undefined;
-    newSections.splice(at, 0, { type, order: at, ...(config && { config }) });
-    setSections(newSections.map((section, order) => ({ ...section, order })));
-    const newKeys = [...sectionKeys];
-    newKeys.splice(at, 0, ...freshKeys(1));
-    setSectionKeys(newKeys);
+    const added: ReportSectionConfig = { type, order: at, ...(config && { config }) };
+    setSections([...sections.slice(0, at), added, ...sections.slice(at)].map((s, i) => ({ ...s, order: i })));
+    const [key] = freshKeys(1);
+    setSectionKeys([...sectionKeys.slice(0, at), key, ...sectionKeys.slice(at)]);
+    setSelectedKey(key);
   };
 
   /** Fills an empty canvas with a starting shape the reader can then edit. */
@@ -729,13 +716,12 @@ export function GenerateReportDialog({
       open={open}
       onClose={handleDialogClose}
       disableEscapeKeyDown={dragging}
-      // During a drag the whole dialog drops out of hit-testing except the canvas scroller, which
-      // keeps the wheel, and shows one grabbing cursor wherever the drag goes. The palette preview
-      // ignores the pointer so the wheel reaches the canvas, which otherwise let everything under
-      // it react: rows lit up as drop targets, tooltips opened over the preview. A keyboard drag
-      // leaves the mouse free, and Delete, Back or Cancel would pull the list out from under it.
-      // dnd-kit tracks the pointer on the document, unaffected. `&&` doubles the class so the rule
-      // outranks the children's own cursor and hover styles.
+      // During a reorder drag the whole dialog drops out of hit-testing except the section list,
+      // which keeps the wheel, and shows one grabbing cursor wherever the drag goes. Otherwise
+      // everything under the pointer reacts to a drag in progress: rows light up, tooltips open over
+      // the moving row. A keyboard drag leaves the mouse free, and Delete, Back or Cancel would pull
+      // the list out from under it. dnd-kit tracks the pointer on the document, unaffected. `&&`
+      // doubles the class so the rule outranks the children's own cursor and hover styles.
       sx={dragging ? {
         cursor: keyboardDrag ? undefined : 'grabbing',
         '&& *': { cursor: 'inherit', pointerEvents: 'none' },
@@ -754,12 +740,15 @@ export function GenerateReportDialog({
           // `96vw` / `92vh` makes the outer box 96vw + 64px, so it overflowed the viewport
           // on anything under 1600px wide and put a horizontal scrollbar on a centred flex
           // item, with the left overhang unreachable.
-          width: 'min(1800px, calc(100vw - 64px))',
+          // 16px of margin each side, so the dialog takes almost the whole window: the section
+          // configuration is the work surface, and a 1800px cap wasted a wide screen.
+          margin: '16px',
+          width: 'min(2400px, calc(100vw - 32px))',
           maxWidth: 'none',
           // No fixed pixel cap: `maxHeight: 900` threw away the bottom third of a 1440px
           // screen, which is exactly where the long section list needs the room.
-          height: 'calc(100vh - 64px)',
-          maxHeight: 'calc(100vh - 64px)',
+          height: 'calc(100vh - 32px)',
+          maxHeight: 'calc(100vh - 32px)',
         },
       }}
     >
@@ -775,7 +764,7 @@ export function GenerateReportDialog({
       >
         <DescriptionIcon sx={{ color: 'primary.main', fontSize: 28 }} />
         <Typography variant="h6" component="h2" fontWeight={500} noWrap sx={{ m: 0 }}>
-          {isTemplateBuilder ? 'Configure Template Sections' : 'Generate Report'}
+          {isTemplateBuilder ? 'Configure Template Sections' : reportToEdit ? 'Edit Report' : 'Generate Report'}
         </Typography>
         {/* Provenance rides on the title row rather than a banner of its own: it is
             a fact to glance at once, and a full-width Alert above the form pushed the
@@ -817,41 +806,71 @@ export function GenerateReportDialog({
               section list that is the actual work surface. */}
           {!isTemplateBuilder && (
             <Box sx={{ mx: 3, mt: 1.5, display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: 2 }}>
-              <TextField
-                select
-                size="small"
-                label="Report language"
-                value={reportLanguage}
-                onChange={(e) => setReportLanguage(e.target.value as ReportLanguage | '')}
-                sx={{ minWidth: 200 }}
-              >
-                <MenuItem value="">Organization default</MenuItem>
-                {REPORT_LANGUAGES.map((lang) => (
-                  <MenuItem key={lang} value={lang}>
-                    {REPORT_LANGUAGE_LABELS[lang]}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <FormControlLabel
-                sx={{ mr: 0, flexShrink: 0, height: 40 }}
-                control={
-                  <Switch
-                    checked={saveAsTemplate}
-                    onChange={(e) => {
-                      setSaveAsTemplate(e.target.checked);
-                      if (!e.target.checked) {
-                        setTemplateName(''); // Clear template name when switch is turned off
-                      }
-                    }}
-                  />
-                }
-                label={
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <AssignmentIcon fontSize="small" />
-                    <Typography variant="body2">Save as template</Typography>
+              {/* Language, with the template switch beneath it. */}
+              <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.5, flexShrink: 0 }}>
+                <TextField
+                  select
+                  size="small"
+                  label="Report language"
+                  value={reportLanguage}
+                  onChange={(e) => setReportLanguage(e.target.value as ReportLanguage | '')}
+                  sx={{ minWidth: 200 }}
+                >
+                  <MenuItem value="">Organization default</MenuItem>
+                  {REPORT_LANGUAGES.map((lang) => (
+                    <MenuItem key={lang} value={lang}>
+                      {REPORT_LANGUAGE_LABELS[lang]}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <FormControlLabel
+                  sx={{ mr: 0, height: 40 }}
+                  control={
+                    <Switch
+                      checked={saveAsTemplate}
+                      onChange={(e) => {
+                        setSaveAsTemplate(e.target.checked);
+                        if (!e.target.checked) {
+                          setTemplateName(''); // Clear template name when switch is turned off
+                        }
+                      }}
+                    />
+                  }
+                  label={
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <AssignmentIcon fontSize="small" />
+                      <Typography variant="body2">Save as template</Typography>
+                    </Box>
+                  }
+                />
+              </Box>
+              {/* Template-level baseline picker: one place to set the baseline run for every
+                  comparison section in this report. It sits on the language row to save height;
+                  sections can still override it individually in their own configuration. */}
+              {!showTemplateSelector && baselineSectionCount > 0 && (
+                <Box sx={{ flex: '1 1 360px', minWidth: 280, px: 2, py: 1, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 1, mb: 0.5 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                      Baseline Test Run
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {baselineSectionCount} section{baselineSectionCount !== 1 ? 's' : ''} in this report compare{baselineSectionCount === 1 ? 's' : ''} against a baseline run — set it once here.
+                    </Typography>
                   </Box>
-                }
-              />
+                  <BaselineRunSelect
+                    candidates={baselineCandidates}
+                    value={allOnSharedBaseline ? sharedBaselineId : undefined}
+                    onChange={handleSharedBaselineChange}
+                    helperText={
+                      allOnSharedBaseline
+                        ? `Applied to all ${baselineSectionCount} comparison section${baselineSectionCount !== 1 ? 's' : ''}`
+                        : baselinesDiffer
+                          ? 'Sections currently use different baselines — selecting one here overrides them all'
+                          : `Select from ${baselineCandidates.length} available test runs`
+                    }
+                  />
+                </Box>
+              )}
               {saveAsTemplate && (
                 <TextField
                   size="small"
@@ -880,31 +899,6 @@ export function GenerateReportDialog({
             </Box>
           )}
 
-          {/* Template-level baseline picker: one place to set the baseline run for
-              every comparison section in this report (sections can still override
-              it individually in their own configuration). */}
-          {!isTemplateBuilder && !showTemplateSelector && baselineSectionCount > 0 && (
-            <Box sx={{ mx: 3, mt: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
-              <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
-                Baseline Test Run
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
-                {baselineSectionCount} section{baselineSectionCount !== 1 ? 's' : ''} in this report compare{baselineSectionCount === 1 ? 's' : ''} against a baseline run — set it once here.
-              </Typography>
-              <BaselineRunSelect
-                candidates={baselineCandidates}
-                value={allOnSharedBaseline ? sharedBaselineId : undefined}
-                onChange={handleSharedBaselineChange}
-                helperText={
-                  allOnSharedBaseline
-                    ? `Applied to all ${baselineSectionCount} comparison section${baselineSectionCount !== 1 ? 's' : ''}`
-                    : baselinesDiffer
-                      ? 'Sections currently use different baselines — selecting one here overrides them all'
-                      : `Select from ${baselineCandidates.length} available test runs`
-                }
-              />
-            </Box>
-          )}
         </Box>
 
         {/* Template Selector View */}
@@ -1016,102 +1010,100 @@ export function GenerateReportDialog({
 
         {/* Main Content - Report Builder */}
         {!showTemplateSelector && (
-          // One DndContext spans both columns, so a palette row can be dropped onto the canvas.
           <DndContext
             sensors={sensors}
-            collisionDetection={collisionDetection}
+            collisionDetection={paletteCollisionDetection}
             onDragStart={handleDragStart}
             onDragMove={handleDragMove}
-            // dnd-kit hands onDragMove the previous target on the move that changes it, so the
-            // slot would trail one card behind a fast drag; onDragOver carries the new one.
-            onDragOver={handleDragMove}
             onDragEnd={handleDragEnd}
             onDragCancel={clearDrag}
             accessibility={{ announcements }}
           >
           <ClearDragWhenIdle dragging={dragging} onIdle={clearDrag} />
-          <Box sx={{ display: 'flex', gap: 3, px: 3, py: 2, flex: 1, minHeight: 0 }}>
-            {/* Left Column: the section catalogue, which yields space to the canvas */}
-            <SectionPalette
-              collapsed={paletteCollapsed}
-              onToggleCollapsed={() => setPaletteCollapsed((c) => !c)}
-              onAdd={handleAddSection}
-              disabled={sections.length >= MAX_SECTIONS}
-            />
-
-            {/* Right Column: Report Layout */}
-            {/* ponytail: minWidth:0 lets this flex child shrink; without it wide Selects overflow the dialog */}
-            {/* minWidth is the point of this whole change: the editing surface never shrinks below
-                a usable width, so a narrow window costs the catalogue its space rather than the
-                forms the reader is actually filling in. */}
-            <Box sx={{ flex: '1 1 auto', minWidth: 380, display: 'flex', flexDirection: 'column' }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-              <Box>
-                <Typography variant="subtitle1" fontWeight={600} gutterBottom>
-                  Report Layout
+          <Box
+            sx={{
+              display: 'flex',
+              flexDirection: isNarrowDialog ? 'column' : 'row',
+              gap: 3,
+              px: 3,
+              py: 2,
+              flex: 1,
+              minHeight: 0,
+            }}
+          >
+            {/* Left column: the sections in this report, in order. Adding one is the dropdown above
+                the list; clicking a row opens its configuration on the right, and only that one. */}
+            {/* minWidth: 0 lets this flex child shrink; without it wide controls overflow the dialog. */}
+            <Box
+              sx={{
+                flex: isNarrowDialog ? '0 0 auto' : '0 0 400px',
+                minWidth: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                minHeight: 0,
+              }}
+            >
+              {/* Heading row: title, count and Add section. The hint gets its own full-width line
+                  so it never wraps into a narrow column beside the controls. */}
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                <Typography variant="subtitle2" fontWeight={600}>
+                  Report Sections
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {keyboardDrag ? 'Arrow keys to move, Space to drop, Esc to cancel' : 'Drag to reorder sections'}
-                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+                  {sections.length >= SECTION_COUNT_VISIBLE_FROM && (
+                    <Typography
+                      variant="caption"
+                      color={sections.length >= MAX_SECTIONS ? 'error.main' : 'text.secondary'}
+                    >
+                      {sections.length} / {MAX_SECTIONS} sections
+                    </Typography>
+                  )}
+                  <AddSectionMenu onAdd={handleAddSection} disabled={sections.length >= MAX_SECTIONS} />
+                </Box>
               </Box>
-              {sections.length >= SECTION_COUNT_VISIBLE_FROM && (
-                <Typography
-                  variant="body2"
-                  color={sections.length >= MAX_SECTIONS ? 'error.main' : 'text.secondary'}
-                >
-                  {sections.length} / {MAX_SECTIONS} sections
-                </Typography>
-              )}
-            </Box>
+              <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}>
+                {keyboardDrag
+                  ? 'Arrow keys to move, Space to drop, Esc to cancel'
+                  : 'Click a section to configure it. Drag its grip to reorder.'}
+              </Typography>
 
-              <SortableContext
-                items={sectionKeys}
-                strategy={verticalListSortingStrategy}
-              >
-                <CanvasDropArea enabled={paletteDrag !== null}>
+              <SortableContext items={sectionKeys} strategy={verticalListSortingStrategy}>
+                {/* data-drop-canvas keeps this list answering the pointer during a reorder drag. */}
+                <Box
+                  data-drop-canvas
+                  sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowAnchor: 'none', display: 'flex', flexDirection: 'column', gap: 1 }}
+                >
                   {sections.map((section, index) => (
                     <Fragment key={sectionKeys[index]}>
-                    {paletteDrag?.insertAt === index && <DropSlot type={paletteDrag.type} />}
-                    <LayoutSectionCard
-                      id={sectionKeys[index]}
-                      section={section}
-                      index={index}
-                      onDelete={() => handleDelete(index)}
-                      onConfigChange={(config) => handleConfigChange(index, config)}
-                      onTextChange={(text) => handleTextChange(index, text)}
-                      onTitleChange={(title) => handleTitleChange(index, title)}
-                      onMoveUp={index > 0 ? () => handleReorder(index, index - 1) : undefined}
-                      onMoveDown={index < sections.length - 1 ? () => handleReorder(index, index + 1) : undefined}
-                      testRunId={testRunId}
-                      systemUnderTestId={scope.systemId}
-                      testEnvironment={scope.testEnvironment}
-                      workload={scope.workload}
-                      allSections={sections}
-                      animateLayoutChanges={animateCardLayout}
-                    />
+                      {paletteDrag && paletteSlot === index && <InsertMarker />}
+                      <SectionListRow
+                        id={sectionKeys[index]}
+                        section={section}
+                        index={index}
+                        selected={index === selectedIndex}
+                        anchorWarning={anchorWarnings.get(section)}
+                        onSelect={() => setSelectedKey(sectionKeys[index])}
+                        onDelete={() => handleDelete(index)}
+                      />
                     </Fragment>
                   ))}
-                  {paletteDrag && paletteDrag.insertAt === sections.length && <DropSlot type={paletteDrag.type} />}
+                  {paletteDrag && paletteSlot === sections.length && <InsertMarker />}
 
-                  {sections.length === 0 && paletteDrag?.insertAt == null && (
+                  {sections.length === 0 && (
                     <Box
                       sx={{
-                        flex: 1,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         border: '2px dashed',
-                        // Lights up while a palette row is in hand: this is where it goes.
-                        borderColor: paletteDrag ? 'primary.main' : 'divider',
+                        borderColor: 'divider',
                         borderRadius: 2,
                         p: 4,
                       }}
                     >
                       <Box sx={{ textAlign: 'center', maxWidth: 420 }}>
                         <Typography variant="body2" color="text.secondary" gutterBottom>
-                          {paletteCollapsed
-                            ? 'No sections yet. Use + to add one, or start from a layout:'
-                            : 'No sections yet. Click or drag one from the left, or start from a layout:'}
+                          No sections yet. Add one with the button above, or start from a layout:
                         </Typography>
                         <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center', flexWrap: 'wrap', mt: 2 }}>
                           {STARTER_LAYOUTS.map((layout) => (
@@ -1135,20 +1127,64 @@ export function GenerateReportDialog({
                       </Box>
                     </Box>
                   )}
-                </CanvasDropArea>
+                </Box>
+                <ListEndDrop empty={sections.length === 0} />
               </SortableContext>
+            </Box>
+
+            {/* Right column: the configuration of the one section selected on the left, and no other.
+                Keyed by the section, so a different section starts with its own form state. */}
+            {/* minWidth: 0 for the same reason as the left column. */}
+            <Box
+              sx={{
+                flex: '1 1 auto',
+                minWidth: 0,
+                minHeight: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                overflowY: 'auto',
+              }}
+            >
+              {selectedIndex >= 0 ? (
+                <SectionConfigPane
+                  key={sectionKeys[selectedIndex]}
+                  section={sections[selectedIndex]}
+                  index={selectedIndex}
+                  anchorWarning={anchorWarnings.get(sections[selectedIndex])}
+                  onConfigChange={(config) => handleConfigChange(selectedIndex, config)}
+                  onTextChange={(text) => handleTextChange(selectedIndex, text)}
+                  onTitleChange={(title) => handleTitleChange(selectedIndex, title)}
+                  testRunId={testRunId}
+                  systemUnderTestId={scope.systemId}
+                  testEnvironment={scope.testEnvironment}
+                  workload={scope.workload}
+                  allSections={sections}
+                />
+              ) : (
+                <Box
+                  sx={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    border: '2px dashed',
+                    borderColor: 'divider',
+                    borderRadius: 2,
+                    p: 4,
+                  }}
+                >
+                  <Typography variant="body2" color="text.secondary" textAlign="center">
+                    {sections.length === 0
+                      ? 'Add a section to start configuring the report.'
+                      : 'Select a section on the left to configure it.'}
+                  </Typography>
+                </Box>
+              )}
+            </Box>
           </Box>
-          </Box>
-          {/* Mounted only for a palette drag: a reorder moves the card itself, and a mounted
-              overlay would take over its collision rect. No drop animation — it would fly the
-              preview back to the palette even when the drop landed. No pointer events: it sits
-              under the pointer, so it took every wheel event and the canvas could not scroll
-              mid-drag (dnd-kit tracks the pointer on the document, so the drag is unaffected). */}
-          {paletteDrag && (
-            <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
-              <SectionDragPreview type={paletteDrag.type} />
-            </DragOverlay>
-          )}
+          <DragOverlay dropAnimation={null}>
+            {paletteDrag ? <PalettePreview type={paletteDrag} /> : null}
+          </DragOverlay>
           </DndContext>
         )}
 
@@ -1222,85 +1258,206 @@ export function GenerateReportDialog({
   );
 }
 
-/** Where a dragged palette section will land, drawn in the gap it is about to fill. */
-function DropSlot({ type }: { type: ReportSectionType }) {
-  return (
-    <Box
-      aria-hidden
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 1.25,
-        px: 2,
-        // A collapsed card's height (1px border, 16px padding and a 40px icon, top and bottom; see
-        // the card header in LayoutSectionCard), so the slot turns into the card in place.
-        // Shorter, the cards below dropped 20px on release.
-        boxSizing: 'border-box',
-        minHeight: 74,
-        border: '2px dashed',
-        borderColor: 'primary.main',
-        borderRadius: 2,
-      }}
-    >
-      <SectionChip type={type} />
-    </Box>
-  );
-}
+// ==================== Section list and configuration ====================
 
-// ==================== Layout Section Card ====================
-
-interface LayoutSectionCardProps {
+interface SectionListRowProps {
   id: string;
   section: ReportSectionConfig;
   index: number;
+  selected: boolean;
+  anchorWarning?: string;
+  onSelect: () => void;
   onDelete: () => void;
-  onConfigChange: (config: Record<string, unknown>) => void;
-  onTextChange: (text: string) => void;
-  onTitleChange: (title: string) => void;
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
-  testRunId?: string;
-  systemUnderTestId?: string;
-  testEnvironment?: string;
-  workload?: string;
-  /** The builder's full, ordered section list — feeds the link-target picker in each MarkdownField. */
-  allSections?: ReportSectionConfig[];
-  /** Whether a card animates to its new place; the dialog turns it off after a palette drop. */
-  animateLayoutChanges?: AnimateLayoutChanges;
 }
 
-function LayoutSectionCard({ id, section, index, onDelete, onConfigChange, onTextChange, onTitleChange, onMoveUp: _onMoveUp, onMoveDown: _onMoveDown, testRunId, systemUnderTestId, testEnvironment, workload, allSections, animateLayoutChanges }: LayoutSectionCardProps) {
+/**
+ * One section of the report, as listed on the left: grip, name, summary, position and delete.
+ * Clicking the row opens its configuration on the right; only the grip starts a drag, so a click
+ * on the rest of the row never turns into one.
+ */
+function SectionListRow({ id, section, index, selected, anchorWarning, onSelect, onDelete }: SectionListRowProps) {
   // DB-stored templates can carry section types this build doesn't know about
   const config = SECTION_CONFIG[section.type] ?? { icon: null, label: section.type, description: '', color: '#9e9e9e' };
-  const [expanded, setExpanded] = useState(false);
+  const name = section.title || config.label;
 
-  // Keyed by section object identity, which holds because `allSections` is the
-  // very array this card's `section` came from. O(n) per card is fine — the
-  // section list is a handful of entries, never a large collection.
-  const anchorWarning = useMemo(
-    () => findSectionAnchorWarnings(allSections).get(section),
-    [allSections, section],
-  );
-
-  // Setup drag and drop
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id, animateLayoutChanges });
-
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
     opacity: isDragging ? 0.5 : 1,
   };
 
-  // Render the appropriate config form. Section text is a section-level field
-  // passed as its own prop — it is deliberately NOT merged into config, which
-  // would collide with HeaderConfig's own `text`.
+  return (
+    <Box
+      ref={setNodeRef}
+      style={style}
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 0.5,
+        pr: 0.5,
+        border: '1px solid',
+        borderColor: selected ? 'primary.main' : 'divider',
+        borderRadius: 2,
+        bgcolor: selected ? 'action.selected' : 'background.paper',
+        boxShadow: isDragging ? '0 4px 12px rgba(0,0,0,0.15)' : undefined,
+        transition: 'border-color 0.2s, background-color 0.2s',
+        '&:hover': { borderColor: 'primary.main' },
+      }}
+    >
+      <Box
+        {...attributes}
+        {...listeners}
+        aria-label={`Reorder ${name}`}
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          alignSelf: 'stretch',
+          pl: 1.25,
+          cursor: 'grab',
+          '&:active': { cursor: 'grabbing' },
+        }}
+      >
+        <DragIcon sx={{ color: 'text.secondary' }} />
+      </Box>
+
+      <Box
+        component="button"
+        type="button"
+        aria-pressed={selected}
+        onClick={onSelect}
+        sx={{
+          flex: 1,
+          minWidth: 0,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1.5,
+          py: 1.5,
+          px: 0.5,
+          border: 0,
+          bgcolor: 'transparent',
+          color: 'inherit',
+          font: 'inherit',
+          textAlign: 'left',
+          cursor: 'pointer',
+          '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2, borderRadius: 1 },
+        }}
+      >
+        <Box
+          sx={{
+            width: 36,
+            height: 36,
+            flexShrink: 0,
+            borderRadius: '50%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            bgcolor: `${config.color}15`,
+            color: config.color,
+          }}
+        >
+          {config.icon}
+        </Box>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          {/*
+            Deliberately `config.label` (the palette label, e.g. "Header"),
+            NOT `SECTION_RENDER_TITLES[type]` (the rendered heading, e.g.
+            "Report Header") used by the title field's placeholder in the
+            configuration pane. This row is the builder's own chrome — it names
+            the section the way the add menu does — while the placeholder previews
+            what the report will actually show. They intentionally diverge for
+            `header` and `index`; see the `SECTION_RENDER_TITLES` doc comment in
+            packages/shared/src/types/reports.types.ts. Do not "fix" this to
+            match the placeholder — that breaks the placeholder's job instead.
+          */}
+          <Typography variant="body2" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            {name}
+            {/* The title field with the full explanation lives in the configuration pane, so without
+                this the warning is invisible until the author opens the one section that has it. */}
+            {anchorWarning && (
+              <Tooltip title={anchorWarning}>
+                <WarningAmberIcon
+                  fontSize="inherit"
+                  color="error"
+                  aria-label="Link target problem"
+                  sx={{ flexShrink: 0 }}
+                />
+              </Tooltip>
+            )}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+            {sectionSummary(section) ?? config.description}
+          </Typography>
+        </Box>
+
+        <Box
+          sx={{
+            width: 26,
+            height: 26,
+            flexShrink: 0,
+            borderRadius: '50%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            bgcolor: config.color,
+            color: '#fff',
+            fontWeight: 700,
+            fontSize: '0.8125rem',
+          }}
+        >
+          {index + 1}
+        </Box>
+      </Box>
+
+      <IconButton
+        size="small"
+        aria-label={`Delete ${name}`}
+        onClick={onDelete}
+        sx={{
+          color: 'text.secondary',
+          '&:hover': {
+            color: 'error.main',
+          },
+        }}
+      >
+        <DeleteIcon />
+      </IconButton>
+    </Box>
+  );
+}
+
+interface SectionConfigPaneProps {
+  section: ReportSectionConfig;
+  index: number;
+  anchorWarning?: string;
+  onConfigChange: (config: Record<string, unknown>) => void;
+  onTextChange: (text: string) => void;
+  onTitleChange: (title: string) => void;
+  testRunId?: string;
+  systemUnderTestId?: string;
+  testEnvironment?: string;
+  workload?: string;
+  /** The builder's full, ordered section list — feeds the link-target picker in each MarkdownField. */
+  allSections: ReportSectionConfig[];
+}
+
+/** The configuration of the one section open beside the list. Only this section's form is mounted. */
+function SectionConfigPane({
+  section,
+  index,
+  anchorWarning,
+  onConfigChange,
+  onTextChange,
+  onTitleChange,
+  testRunId,
+  systemUnderTestId,
+  testEnvironment,
+  workload,
+  allSections,
+}: SectionConfigPaneProps) {
+  // DB-stored templates can carry section types this build doesn't know about
+  const config = SECTION_CONFIG[section.type] ?? { icon: null, label: section.type, description: '', color: '#9e9e9e' };
+
   const renderConfigForm = () => {
     const sectionConfig = (section.config || {}) as Record<string, unknown>;
     const text = getSectionText(section);
@@ -1353,53 +1510,13 @@ function LayoutSectionCard({ id, section, index, onDelete, onConfigChange, onTex
   };
 
   return (
-    <Box
-      ref={setNodeRef}
-      style={style}
-      sx={{
-        border: '1px solid',
-        borderColor: 'divider',
-        borderRadius: 2,
-        bgcolor: 'background.paper',
-        ...(isDragging && {
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-          opacity: 0.5,
-        }),
-      }}
-    >
-      {/* Header. DropSlot's minHeight is this collapsed height: change the 1px border, the
-          padding or the 40px icon below and change it there too. */}
-      <Box
-        onClick={() => setExpanded(!expanded)}
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 1.5,
-          p: 2,
-          cursor: 'pointer',
-          transition: 'background-color 0.2s',
-          '&:hover': {
-            bgcolor: 'action.hover',
-          },
-        }}
-      >
-        <Box
-          {...attributes}
-          {...listeners}
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            cursor: 'grab',
-            '&:active': { cursor: 'grabbing' },
-          }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <DragIcon sx={{ color: 'text.secondary' }} />
-        </Box>
+    <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
         <Box
           sx={{
-            width: 40,
-            height: 40,
+            width: 32,
+            height: 32,
+            flexShrink: 0,
             borderRadius: '50%',
             display: 'flex',
             alignItems: 'center',
@@ -1410,132 +1527,88 @@ function LayoutSectionCard({ id, section, index, onDelete, onConfigChange, onTex
         >
           {config.icon}
         </Box>
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          {/*
-            Deliberately `config.label` (the palette label, e.g. "Header"),
-            NOT `SECTION_RENDER_TITLES[type]` (the rendered heading, e.g.
-            "Report Header") used by the title field's placeholder below. This
-            card is the builder's own chrome — it names the section the way
-            the palette does — while the placeholder previews what the report
-            will actually show. They intentionally diverge for `header` and
-            `index`; see the `SECTION_RENDER_TITLES` doc comment in
-            packages/shared/src/types/reports.types.ts. Do not "fix" this to
-            match the placeholder — that breaks the placeholder's job instead.
-          */}
-          <Typography variant="body2" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            {section.title || config.label}
-            {/* The title field carrying the full explanation lives inside the
-                collapsed body, so without this the warning is invisible until
-                the author happens to expand the very card that has the problem. */}
-            {anchorWarning && (
-              <Tooltip title={anchorWarning}>
-                <WarningAmberIcon
-                  fontSize="inherit"
-                  color="error"
-                  aria-label="Link target problem"
-                  sx={{ flexShrink: 0 }}
-                />
-              </Tooltip>
-            )}
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="subtitle1" fontWeight={600} noWrap>
+            {`${index + 1}. ${section.title || config.label}`}
           </Typography>
-          <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
-            {sectionSummary(section) ?? config.description}
+          <Typography variant="caption" color="text.secondary">
+            {config.description}
           </Typography>
         </Box>
-
-        {/* Order Badge */}
-        <Box
-          sx={{
-            width: 28,
-            height: 28,
-            borderRadius: '50%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            bgcolor: config.color,
-            color: '#fff',
-            fontWeight: 700,
-            fontSize: '0.875rem',
-          }}
-        >
-          {index + 1}
-        </Box>
-
-        {/* Configure Button */}
-        <IconButton
-          size="small"
-          sx={{
-            transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)',
-            transition: 'transform 0.2s',
-            pointerEvents: 'none',
-          }}
-        >
-          <ExpandMoreIcon />
-        </IconButton>
-
-        {/* Delete */}
-        <IconButton
-          size="small"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete();
-          }}
-          sx={{
-            color: 'text.secondary',
-            '&:hover': {
-              color: 'error.main',
-            },
-          }}
-        >
-          <DeleteIcon />
-        </IconButton>
       </Box>
 
-      {/* Expandable Configuration Panel */}
-      <Collapse in={expanded}>
-        <Box
-          sx={{
-            p: 2,
-            borderTop: '1px solid',
-            borderColor: 'divider',
-            bgcolor: 'background.default',
-          }}
-        >
-          {/* Section title — the only place an author can give a section a
-              distinct title, which is what makes duplicate-title anchors
-              (e.g. two "Custom Graphs" sections) avoidable rather than just
-              flagged. Blank means "use the default heading", so the
-              placeholder shows exactly that default. */}
-          <TextField
-            label="Section Title"
-            value={section.title ?? ''}
-            onChange={(e) => onTitleChange(e.target.value)}
-            placeholder={SECTION_RENDER_TITLES[section.type] ?? config.label}
-            error={Boolean(anchorWarning)}
-            helperText={
-              anchorWarning ??
-              'Shown as the section heading and used to build its link anchor. Leave blank to use the default.'
-            }
-            fullWidth
-            size="small"
-            sx={{ mb: 2 }}
-          />
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1,
-              mb: 2,
-            }}
-          >
-            <SettingsIcon fontSize="small" sx={{ color: 'text.secondary' }} />
-            <Typography variant="caption" fontWeight={600} textTransform="uppercase">
-              Section Configuration
-            </Typography>
-          </Box>
-          <SectionTitleProvider value={section.title}>{renderConfigForm()}</SectionTitleProvider>
-        </Box>
-      </Collapse>
+      {/* Section title — the only place an author can give a section a
+          distinct title, which is what makes duplicate-title anchors
+          (e.g. two "Custom Graphs" sections) avoidable rather than just
+          flagged. Blank means "use the default heading", so the
+          placeholder shows exactly that default. */}
+      <TextField
+        label="Section Title"
+        value={section.title ?? ''}
+        onChange={(e) => onTitleChange(e.target.value)}
+        placeholder={SECTION_RENDER_TITLES[section.type] ?? config.label}
+        error={Boolean(anchorWarning)}
+        helperText={
+          anchorWarning ??
+          'Shown as the section heading and used to build its link anchor. Leave blank to use the default.'
+        }
+        fullWidth
+        size="small"
+        sx={{ mb: 1.5 }}
+      />
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+        <SettingsIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+        <Typography variant="caption" fontWeight={600} textTransform="uppercase">
+          Section Configuration
+        </Typography>
+      </Box>
+      <SectionTitleProvider value={section.title}>{renderConfigForm()}</SectionTitleProvider>
+    </Box>
+  );
+}
+
+/**
+ * The line where a section dragged from the Add section menu will land. It takes no height of its
+ * own: the negative margins cancel the list's gaps around it, so the rows do not jump as it appears.
+ */
+function InsertMarker() {
+  return (
+    <Box aria-hidden sx={{ position: 'relative', height: 0, my: -0.5 }}>
+      <Box sx={{ position: 'absolute', left: 0, right: 0, top: -1.5, height: 3, borderRadius: 2, bgcolor: 'primary.main' }} />
+    </Box>
+  );
+}
+
+/** The droppable after the last row: dropping a section here appends it to the report. */
+function ListEndDrop({ empty }: { empty: boolean }) {
+  const { setNodeRef } = useDroppable({ id: LIST_END_ID });
+  return <Box ref={setNodeRef} sx={{ height: empty ? 120 : 24, flexShrink: 0 }} />;
+}
+
+/** What follows the pointer while a section is dragged in from the Add section menu. */
+function PalettePreview({ type }: { type: ReportSectionType }) {
+  const config = SECTION_CONFIG[type];
+  return (
+    <Box
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1.5,
+        width: 300,
+        px: 1.5,
+        py: 1,
+        border: '1px solid',
+        borderColor: 'primary.main',
+        borderRadius: 2,
+        bgcolor: 'background.paper',
+        boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
+        cursor: 'grabbing',
+      }}
+    >
+      <Box sx={{ color: config.color, display: 'flex' }}>{config.icon}</Box>
+      <Typography variant="body2" fontWeight={600}>
+        {config.label}
+      </Typography>
     </Box>
   );
 }
