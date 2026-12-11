@@ -18,6 +18,7 @@ import {
 import { REPORT_LANGUAGES, REPORT_LANGUAGE_LABELS, type ReportLanguage } from '@perfana/shared/types';
 import { Save, Delete } from '@mui/icons-material';
 import { Organization } from '@/lib/api/organizations';
+import { AgentSettingsSection } from './AgentSettingsSection';
 import {
   useUpdateOrganization,
   useDeleteOrganization,
@@ -163,6 +164,13 @@ export function OrganizationSettingsTab({
           </Button>
         </Box>
       </Box>
+
+      <Divider sx={{ my: 4 }} />
+
+      <Typography variant="h6" gutterBottom>
+        AI agent
+      </Typography>
+      <AgentSettingsSection organizationId={organization.id} />
 
       <Divider sx={{ my: 4 }} />
 

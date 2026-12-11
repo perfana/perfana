@@ -27,6 +27,7 @@ import {
   Description as DescriptionIcon,
 } from '@mui/icons-material';
 import { type TemplateListItem } from '@/lib/api/reports';
+import { AiAuthorChip } from '@/app/test-runs/[id]/components/comments/CommentAuthor';
 
 interface TemplateTableProps {
   templates: TemplateListItem[];
@@ -181,6 +182,7 @@ export default function TemplateTable({
                     <Typography variant="body2" fontWeight={500}>
                       {template.name}
                     </Typography>
+                    {template.author_kind === 'agent' && <AiAuthorChip title="Saved by Ask Perfana" />}
                   </Box>
                 </TableCell>
                 <TableCell>

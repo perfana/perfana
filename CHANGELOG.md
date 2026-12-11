@@ -8,6 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 - **JTL upload is off unless switched on.** The **Upload JTL** button and dialog on the Test Runs list appear only when `NEXT_PUBLIC_JTL_UPLOAD_ENABLED=true` (read at container start like the other runtime keys), and `POST /api/test-runs/jtl-upload` answers 403 unless the API's `JTL_UPLOAD_ENABLED=true`. The API check is a route guard that runs before the upload interceptor, so a refused upload is never buffered. A deploy that uploads JTL files must set both. Documented in the operator configuration page.
+## [0.2.97.155] - 2026-12-11
+
+### Added
+- **Ask Perfana: an AI performance engineer on the test run page.** A chat panel (Vercel AI SDK v7) that analyses the run through the Perfana MCP server with the user's own token, so it can do exactly what the user can. It writes findings back as comments and an investigation draft, labelled as AI-written and never announced to chat channels, and it cannot delete, mark read or publish. The model is set per organization (Anthropic, OpenAI, Google, an OpenAI-compatible endpoint, or a Claude Code login), with the `AGENT_*` variables as the deployment default (migration 1856). The **Ask Perfana** button appears only when an agent is configured for the run. A conversation is kept per run in the browser until **New conversation**.
+- **The agent can create things to look at.** New MCP tools `save_graph`, `save_comparison` and `save_trends` save a Graphs, Compare or Trends preset for the run, marked as AI-made and scoped to that run only (migration 1857 adds `author_kind` to the three preset tables and report templates). Its links open the card with the preset loaded (`?card=…&preset=…`). `generate_custom_report` builds a report from text, graph, comparison and built-in sections, and `get_log_analysis` reads the Loki, Splunk and Elasticsearch log cards.
+- **A comment on Anomaly detection records the table's filters.** "Show in context" and the investigation reader reopen the card with them, so a comment about the run's regressions shows those rows. Agents anchor such a comment with the new `adapt-filter` anchor.
+- **Report text sections render Markdown pipe tables**, in the report, the PDF and the editor preview.
+
+### Changed
+- **`get_adapt_results` lists ADAPT's unclassified changes**: significant increases and decreases on panels with no direction set, which the agent now judges itself, collapsing closely linked ones (p90/p95/p99 of one series). It also explains that `controlGroupId` names the baseline built for the run, not a flag that the run is a baseline.
+- **A comment can no longer be anchored on the bare Graphs, Compare or Trends card** through the MCP tool, which linked to an empty chart.
+
+### Fixed
+- **The in-app agent gets an API key's limits on investigations and comments.** It writes with the user's own token, so the checks that keyed on an API key missed it: it could publish its own draft investigation and edit the user's own comments and investigations. It now can neither publish nor unpublish, and edits only what it wrote.
+- **Creating a Trends preset checks the run's organization, creating a report template checks the system's, and generating a report from a template refuses another organization's template.**
 
 ## [0.2.97.154] - 2026-12-11
 

@@ -63,6 +63,11 @@ export const anchorSchema = z
       metricName: z.string().describe('metric_name of the regression, from get_adapt_results'),
     }).describe('One row of Anomaly detection (Adapt): opens the card scrolled to that row. One comment per regression.'),
     z.object({
+      type: z.literal('adapt-filter'),
+      conclusion: z.string().optional().describe('Conclusion to filter on, e.g. "regression", "increase", "decrease"'),
+      dashboard: z.string().optional().describe('Dashboard to filter on, as get_adapt_results names it'),
+    }).describe('Anomaly detection (Adapt) with its table filtered, e.g. to every regression: for a comment about a set of rows, such as the Adapt verdict.'),
+    z.object({
       type: z.literal('tracing'),
       serviceName: z.string().describe('A traced service name, as get_slow_traces / get_error_traces take it (list_connected_sources shows tracing is connected)'),
       scenario: z.string().optional().describe('Request filter: scenario, as passed to get_slow_traces'),
@@ -80,6 +85,9 @@ export const anchorSchema = z
     'What the comment is about. The server checks it exists in the run (a 400 names what it could not find) and builds the ' +
       'link to it. Omitted: a comment on the Test run details card.',
   );
+
+/** Cards that show only what the reader picked or a preset loads: anchoring on the card alone links to an empty chart. */
+const EMPTY_CARDS = new Set(['graphs', 'compare', 'trends']);
 
 /** A stable idempotency key for a write, so re-issuing the same call after a timeout does not duplicate it. */
 export function defaultClientRef(parts: unknown[]): string {
@@ -118,6 +126,13 @@ export async function addTestRunComment(
   args: { testRunId: string; body: string; tag?: string; anchor?: CommentAnchor; clientRef?: string },
 ) {
   const anchor: CommentAnchor = args.anchor ?? { type: 'card', card: 'details' };
+  if (anchor.type === 'card' && EMPTY_CARDS.has(anchor.card.trim().toLowerCase())) {
+    throw new Error(
+      `A comment on the bare "${anchor.card}" card opens it empty: the reader sees none of the series you mean. ` +
+        'Anchor it on the data instead: a dashboard anchor (applicationDashboardId from get_available_metrics), a marker anchor on ' +
+        'the series, an adapt or transaction anchor. A view saved with save_graph / save_comparison / save_trends goes in the body as its link.',
+    );
+  }
   const input: AddCommentInput = {
     body: args.body,
     anchor,

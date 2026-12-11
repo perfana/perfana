@@ -14,7 +14,8 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiResponse, ApiBearerAuth, ApiParam } from '@nestjs/swagger';
-import { UserCtx, UserContext } from '../../../common/decorators/user-context.decorator';
+import { UserCtx, UserContext, authorKindOf } from '../../../common/decorators/user-context.decorator';
+import { withOrgFilter } from '../../../common/utils/with-org-filter';
 import { AuthorizationService } from '../../../common/services/authorization.service';
 import { ReportTemplateService } from '../services/report-template.service';
 import { CopyReportTemplatesDto } from '../dto/copy-report-templates.dto';
@@ -147,6 +148,7 @@ export class ReportTemplateController {
         name: summary.name,
         section_count: summary.sectionCount,
         is_default: summary.isDefault,
+        author_kind: summary.authorKind,
       }));
     } catch (error) {
       this.logger.error('Failed to fetch template summaries:', error);
@@ -204,6 +206,7 @@ export class ReportTemplateController {
         sections: template.sections || [],
         styling: template.styling,
         is_default: template.is_default,
+        author_kind: template.author_kind ?? 'user',
         created_by: template.created_by || '',
         created_at: template.created_at,
         updated_at: template.updated_at,
@@ -281,7 +284,10 @@ export class ReportTemplateController {
               customCss: dto.styling.customCss,
             }
           : undefined,
-        isDefault: dto.is_default,
+        // An agent's template is never the scope default: that changes every CI report.
+        isDefault: ctx.viaAgent ? false : dto.is_default,
+        accessibleOrgIds: await withOrgFilter(ctx.userId, ctx.roles, this.authzService),
+        authorKind: authorKindOf(ctx),
       });
 
       this.logger.log(`Template '${template.name}' (${template.id}) created by ${createdBy}`);
@@ -296,6 +302,7 @@ export class ReportTemplateController {
         sections: template.sections || [],
         styling: template.styling,
         is_default: template.is_default,
+        author_kind: template.author_kind ?? 'user',
         created_by: template.created_by || '',
         created_at: template.created_at,
         updated_at: template.updated_at,
@@ -341,6 +348,7 @@ export class ReportTemplateController {
         sections: template.sections || [],
         styling: template.styling,
         is_default: template.is_default,
+        author_kind: template.author_kind ?? 'user',
         created_by: template.created_by || '',
         created_at: template.created_at,
         updated_at: template.updated_at,
@@ -413,6 +421,7 @@ export class ReportTemplateController {
         sections: template.sections || [],
         styling: template.styling,
         is_default: template.is_default,
+        author_kind: template.author_kind ?? 'user',
         created_by: template.created_by || '',
         created_at: template.created_at,
         updated_at: template.updated_at,
@@ -508,6 +517,7 @@ export class ReportTemplateController {
         sections: template.sections || [],
         styling: template.styling,
         is_default: template.is_default,
+        author_kind: template.author_kind ?? 'user',
         created_by: template.created_by || '',
         created_at: template.created_at,
         updated_at: template.updated_at,
@@ -555,6 +565,7 @@ export class ReportTemplateController {
         sections: template.sections || [],
         styling: template.styling,
         is_default: template.is_default,
+        author_kind: template.author_kind ?? 'user',
         created_by: template.created_by || '',
         created_at: template.created_at,
         updated_at: template.updated_at,
@@ -613,6 +624,7 @@ export class ReportTemplateController {
         sections: template.sections || [],
         styling: template.styling,
         is_default: template.is_default,
+        author_kind: template.author_kind ?? 'user',
         created_by: template.created_by || '',
         created_at: template.created_at,
         updated_at: template.updated_at,
@@ -670,6 +682,7 @@ export class ReportTemplateController {
         sections: template.sections || [],
         styling: template.styling,
         is_default: template.is_default,
+        author_kind: template.author_kind ?? 'user',
         created_by: template.created_by || '',
         created_at: template.created_at,
         updated_at: template.updated_at,
@@ -722,6 +735,7 @@ export class ReportTemplateController {
         sections: template.sections || [],
         styling: template.styling,
         is_default: template.is_default,
+        author_kind: template.author_kind ?? 'user',
         created_by: template.created_by || '',
         created_at: template.created_at,
         updated_at: template.updated_at,

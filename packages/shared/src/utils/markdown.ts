@@ -8,8 +8,10 @@
  * ponytail: escape-then-transform, so no sanitizer (and no marked/DOMPurify/jsdom)
  * is needed — every `<` in the source is already `&lt;` before the first tag is
  * emitted, so no author-supplied HTML can survive. Supported: headings, bold,
- * italic, inline code, links, bullet/ordered lists, paragraphs. Not supported:
- * tables, images, blockquotes, nested lists, nested emphasis, `_underscore_`
+ * italic, inline code, links, bullet/ordered lists, paragraphs, and pipe tables
+ * (a `| a | b |` header, a `|---|:--:|` separator, then rows; the leading pipe is
+ * required, and a `|` inside a cell cannot be escaped). Not supported:
+ * images, blockquotes, nested lists, nested emphasis, `_underscore_`
  * emphasis (metric names are full of underscores). Swap in marked + a sanitizer
  * if those are asked for.
  *
@@ -62,6 +64,10 @@ const P_STYLE = 'margin:0 0 10px;';
 const LIST_STYLE = 'margin:0 0 10px; padding-left:22px;';
 const CODE_STYLE =
   'font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.92em; background:#f3f4f6; padding:1px 4px; border-radius:3px;';
+
+const TABLE_STYLE = 'border-collapse:collapse; margin:0 0 10px; font-size:0.92em;';
+const CELL_STYLE = 'border:1px solid #d1d5db; padding:4px 8px;';
+const TH_STYLE = `${CELL_STYLE} background:#f3f4f6; font-weight:600;`;
 
 const attr = (style: string, styled: boolean): string => (styled ? ` style="${style}"` : '');
 
@@ -121,6 +127,35 @@ export function renderPlainText(source: string, options: RenderMarkdownOptions =
   return `<p style="${margin}white-space:pre-wrap;">${escapeHtml(source)}</p>`;
 }
 
+const TABLE_ROW = /^\|.*\|?$/;
+const TABLE_SEPARATOR = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
+
+/** `| a | b |` -> ['a', 'b']: the outer pipes are optional delimiters, not empty cells. */
+const tableCells = (line: string): string[] =>
+  line.replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim());
+
+function renderTable(header: string, separator: string, rows: string[], styled: boolean): string {
+  const align = tableCells(separator).map(c =>
+    c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : c.startsWith(':') ? 'left' : '',
+  );
+  const cell = (tag: 'th' | 'td', text: string, i: number) => {
+    // text-align is always set when styled: a text block may itself be centred or justified.
+    const style = (tag === 'th' ? TH_STYLE : CELL_STYLE) + ` text-align:${align[i] || 'left'};`;
+    const unstyledAlign = align[i] ? ` style="text-align:${align[i]};"` : '';
+    return `<${tag}${styled ? ` style="${style}"` : unstyledAlign}>${inline(text, styled)}</${tag}>`;
+  };
+  const columns = tableCells(header);
+  const head = `<tr>${columns.map((c, i) => cell('th', c, i)).join('')}</tr>`;
+  // Every row gets the header's column count: GFM pads a short row and drops extra cells.
+  const body = rows
+    .map(r => {
+      const cells = tableCells(r);
+      return `<tr>${columns.map((_, i) => cell('td', cells[i] ?? '', i)).join('')}</tr>`;
+    })
+    .join('');
+  return `<table${attr(TABLE_STYLE, styled)}><thead>${head}</thead><tbody>${body}</tbody></table>`;
+}
+
 export function renderMarkdown(source: string, options: RenderMarkdownOptions = {}): string {
   const styled = options.styled ?? STYLED_DEFAULT;
   const escaped = escapeHtml(source).replace(/\r\n?/g, '\n');
@@ -145,8 +180,22 @@ export function renderMarkdown(source: string, options: RenderMarkdownOptions = 
     list = null;
   };
 
-  for (const raw of escaped.split('\n')) {
-    const line = raw.trim();
+  const lines = escaped.split('\n');
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]!.trim();
+
+    // A table needs its separator on the next line; a lone `| ... |` stays a paragraph.
+    const next = lines[index + 1]?.trim() ?? '';
+    if (TABLE_ROW.test(line) && TABLE_SEPARATOR.test(next) && next.includes('-')) {
+      flushParagraph();
+      flushList();
+      const rows: string[] = [];
+      index += 2;
+      while (index < lines.length && TABLE_ROW.test(lines[index]!.trim())) rows.push(lines[index++]!.trim());
+      index--;
+      out.push(renderTable(line, next, rows, styled));
+      continue;
+    }
 
     if (!line) {
       // Deliberately does NOT flush the list: a blank line between bullets keeps

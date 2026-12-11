@@ -50,6 +50,9 @@ export class GraphPresetResponseDto {
   })
   isGlobal!: boolean;
 
+  @ApiProperty({ description: "'agent' when the AI agent or an API key saved it; the lists mark it AI", enum: ['user', 'agent'] })
+  authorKind!: 'user' | 'agent';
+
   @ApiProperty({
     description: 'When the preset was created',
     example: '2024-01-15T10:30:00Z'

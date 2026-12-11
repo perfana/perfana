@@ -1672,23 +1672,39 @@ export class MetricsService {
     const labels = [...new Set(rows.map((r) => r.dashboard_label).filter((l): l is string => typeof l === 'string'))];
     if (labels.length === 0) return rows;
     const found = (await this.metricsRepo.query(
-      `SELECT ad.id::text AS id, ad.dashboard_label
+      `SELECT ad.id::text AS id, ad.dashboard_label, ad.metrics_source_id::text AS metrics_source_id,
+              ms.source_type, ad.dashboard_uid
          FROM application_dashboards ad
          JOIN test_runs tr ON tr.system_under_test_id = ad.system_under_test_id AND tr.test_environment = ad.test_environment
+         LEFT JOIN metrics_sources ms ON ms.id = ad.metrics_source_id
         WHERE tr.test_run_id = $1 AND ad.dashboard_label = ANY($2::text[])
         ORDER BY ad.id`,
       [testRunId, labels],
-    )) as Array<{ id?: unknown; dashboard_label?: unknown }>;
-    const byLabel = new Map<string, string[]>();
+    )) as Array<{ id?: unknown; dashboard_label?: unknown; metrics_source_id?: unknown; source_type?: unknown; dashboard_uid?: unknown }>;
+    type Found = { id: string; source: string; metricsSourceId: string | null };
+    const byLabel = new Map<string, Found[]>();
     for (const f of Array.isArray(found) ? found : []) {
       if (typeof f.id !== 'string' || typeof f.dashboard_label !== 'string') continue;
-      byLabel.set(f.dashboard_label, [...(byLabel.get(f.dashboard_label) ?? []), f.id]);
+      const entry: Found = {
+        id: f.id,
+        source: seriesSourceOf(f.source_type, f.dashboard_uid),
+        metricsSourceId: typeof f.metrics_source_id === 'string' ? f.metrics_source_id : null,
+      };
+      byLabel.set(f.dashboard_label, [...(byLabel.get(f.dashboard_label) ?? []), entry]);
     }
     if (byLabel.size === 0) return rows;
     return rows.map((row) => {
-      const ids = byLabel.get(row.dashboard_label as string);
-      if (!ids) return row;
-      return { ...row, application_dashboard_id: ids.length === 1 ? ids[0] : null, application_dashboard_ids: ids };
+      const all = byLabel.get(row.dashboard_label as string);
+      if (!all) return row;
+      const one = all.length === 1 ? all[0]! : null;
+      // `source` / `metrics_source_id` are what a saved Graphs, Compare or Trends series needs
+      // beside the dashboard id; set only when the label names exactly one dashboard.
+      return {
+        ...row,
+        application_dashboard_id: one?.id ?? null,
+        application_dashboard_ids: all.map((f) => f.id),
+        ...(one ? { source: one.source, metrics_source_id: one.metricsSourceId } : {}),
+      };
     });
   }
 
@@ -1803,4 +1819,23 @@ export class MetricsService {
 
     return qb.getMany();
   }
+}
+
+/**
+ * A series' `source` as the Graphs, Compare and Trends presets spell it: the metrics source's
+ * type, `performance-metrics` for the perf-test dashboards, with the web's uid-prefix fallback
+ * (`apps/web/lib/metrics-source-utils.ts`) for a dashboard with no metrics source.
+ */
+export function seriesSourceOf(sourceType: unknown, dashboardUid: unknown): string {
+  const uid = typeof dashboardUid === 'string' ? dashboardUid : '';
+  const type = typeof sourceType === 'string' && sourceType
+    ? sourceType
+    : uid.startsWith('dynatrace-') ? 'dynatrace'
+      : uid.startsWith('performance-test-metrics-') ? 'performance_test'
+        : uid.startsWith('splunk-') ? 'splunk'
+          : uid.startsWith('perfana-loki-') ? 'loki'
+            : uid.startsWith('perfana-elasticsearch-') ? 'elasticsearch'
+              : 'grafana';
+  if (type === 'performance_test') return 'performance-metrics';
+  return ['dynatrace', 'splunk', 'loki', 'elasticsearch'].includes(type) ? type : 'grafana';
 }

@@ -69,6 +69,8 @@ export interface CreateAdHocReportOptions {
   language?: ReportLanguage;
   userId?: string;
   roles?: string[];
+  /** 'agent' when the AI agent or an API key asked; stamped on a template saved from this report. */
+  authorKind?: 'user' | 'agent';
 }
 
 /**
@@ -365,6 +367,15 @@ export class ReportGenerationService {
             : { ...scope, is_default: true },
       });
 
+      // An explicit id was looked up by id alone, so any tenant's template could be rendered
+      // against this run; it must belong to the run's organization.
+      if (template && options.templateId) {
+        const runSystem = await withRequestEm(this.systemRepo).findOne({ where: { id: testRun.systemUnderTestId } });
+        if (!runSystem || template.organizationId !== runSystem.organization_id) {
+          throw new ResourceNotFoundException('Report Template', options.templateId);
+        }
+      }
+
       if (!template) {
         const scopeLabel = `${testRun.testEnvironment}/${testRun.workload}`;
         throw new ResourceNotFoundException(
@@ -498,6 +509,7 @@ export class ReportGenerationService {
           sections: options.sections,
           styling: options.styling || this.utils.getDefaultStyling(),
           is_adhoc: isAdhoc,
+          author_kind: options.authorKind ?? 'user',
           organizationId: system.organization_id,
           teamId: system.team_id,
         });

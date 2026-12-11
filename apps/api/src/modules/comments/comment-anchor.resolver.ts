@@ -26,6 +26,7 @@ import { analysisBoundsFromRow, timeBoundsSql } from '@perfana/shared/database/r
 import {
   ANCHOR_CARD,
   type AdaptAnchorDto,
+  type AdaptFilterAnchorDto,
   ANCHOR_DTO_BY_TYPE,
   COMMENT_ANCHOR_TYPES,
   type CardAnchorDto,
@@ -141,6 +142,8 @@ export async function resolveAnchor(em: EntityManager, run: AnchorRun, anchor: C
       return { ...none, ...(await resolveMarker(em, run, anchor as MarkerAnchorDto)) };
     case 'adapt':
       return { ...none, ...(await resolveAdapt(em, run, anchor as AdaptAnchorDto)) };
+    case 'adapt-filter':
+      return { ...none, chartContext: await resolveAdaptFilter(em, run, anchor as AdaptFilterAnchorDto) };
     case 'tracing':
       return { ...none, ...(await resolveTracing(em, run, anchor as TracingAnchorDto)) };
     case 'pyroscope':
@@ -306,6 +309,34 @@ async function resolveAdapt(em: EntityManager, run: AnchorRun, anchor: AdaptAnch
     panel_title: rows[0].panel_title,
   };
   return { itemKey: anomalyItemKey(row), itemLabel: anomalyItemLabel(row) };
+}
+
+/**
+ * Anomaly detection with its table filtered: the stored view the card replays. Each filter must
+ * match a row of this run (case-insensitive) and is stored in the run's own spelling, which is what
+ * the card's filter compares with.
+ */
+async function resolveAdaptFilter(em: EntityManager, run: AnchorRun, anchor: AdaptFilterAnchorDto) {
+  const view: Record<string, string> = {};
+  if (anchor.conclusion) {
+    const rows: { label: string }[] = await em.query(
+      `SELECT DISTINCT conclusion->>'label' AS label FROM ds_adapt_results WHERE test_run_id = $1 AND conclusion->>'label' IS NOT NULL`,
+      [run.testRunId],
+    );
+    const hit = rows.find((r) => r.label.toLowerCase() === anchor.conclusion!.trim().toLowerCase());
+    if (!hit) throw new BadRequestException(`No Adapt result in this test run has conclusion "${anchor.conclusion}"; it has: ${list(rows.map((r) => r.label))}`);
+    view.conclusion = hit.label;
+  }
+  if (anchor.dashboard) {
+    const rows: { dashboard_label: string }[] = await em.query(
+      `SELECT DISTINCT dashboard_label FROM ds_adapt_results WHERE test_run_id = $1 AND dashboard_label IS NOT NULL`,
+      [run.testRunId],
+    );
+    const hit = rows.find((r) => r.dashboard_label.toLowerCase() === anchor.dashboard!.trim().toLowerCase());
+    if (!hit) throw new BadRequestException(`No Adapt result in this test run is on dashboard "${anchor.dashboard}"; it has: ${list(rows.map((r) => r.dashboard_label))}`);
+    view.dashboard = hit.dashboard_label;
+  }
+  return view;
 }
 
 /**

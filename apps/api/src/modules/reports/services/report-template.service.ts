@@ -35,6 +35,10 @@ export interface CreateTemplateOptions {
   sections: ReportSectionConfig[];
   styling?: ReportStyling;
   isDefault?: boolean;
+  /** The caller's organizations (null = global admin): the system must be in one of them. */
+  accessibleOrgIds?: string[] | null;
+  /** 'agent' when the AI agent or an API key saved it. */
+  authorKind?: 'user' | 'agent';
 }
 
 /**
@@ -83,6 +87,7 @@ export interface TemplateSummary {
   description?: string;
   sectionCount: number;
   isDefault: boolean;
+  authorKind: 'user' | 'agent';
   createdAt: Date;
 }
 
@@ -155,7 +160,12 @@ export class ReportTemplateService {
       // Inherit org/team from the parent SUT — ReportTemplate.organization_id
       // is NOT NULL and the camelCase property key is required.
       const system = await withRequestEm(this.systemRepo).findOne({ where: { id: options.systemId } });
-      if (!system) {
+      // RLS does not backstop a caller-named parent on create (apps/api CLAUDE.md): the system
+      // decides the tenant, so it must be one of the caller's. Same 404 as a missing system.
+      if (
+        !system ||
+        (options.accessibleOrgIds != null && !options.accessibleOrgIds.includes(system.organization_id))
+      ) {
         throw new ResourceNotFoundException('SystemUnderTest', options.systemId);
       }
 
@@ -170,6 +180,7 @@ export class ReportTemplateService {
         sections: options.sections,
         styling: options.styling,
         is_default: options.isDefault || false,
+        author_kind: options.authorKind ?? 'user',
         organizationId: system.organization_id,
         teamId: system.team_id,
       });
@@ -186,7 +197,8 @@ export class ReportTemplateService {
     } catch (error) {
       if (
         error instanceof ResourceExistsException ||
-        error instanceof ValidationException
+        error instanceof ValidationException ||
+        error instanceof ResourceNotFoundException
       ) {
         throw error;
       }
@@ -380,6 +392,7 @@ export class ReportTemplateService {
         description: t.description,
         sectionCount: (t.sections || []).length,
         isDefault: t.is_default,
+        authorKind: t.author_kind ?? 'user',
         createdAt: t.created_at,
       }));
     } catch (error) {

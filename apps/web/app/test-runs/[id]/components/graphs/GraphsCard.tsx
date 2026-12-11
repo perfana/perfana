@@ -18,6 +18,7 @@ import { useCardSeriesTransfer } from '../shared/metric-card-links';
 import { useComments, useGraphMarkers } from '../comments/CommentsContext';
 import { convertFromAPISeriesConfig, convertToSeriesConfigDto } from './utils/graph-formatters';
 import { viewOf, type MarkerChartContext } from '@/lib/test-run-comments';
+import { usePresetDeepLink } from '../shared/usePresetDeepLink';
 
 /** Most series a marker records (the API's MARKER_MAX_SERIES, the card links' wildcard cap). */
 const MARKER_MAX_SERIES = 50;
@@ -54,6 +55,7 @@ export default function GraphsCard({
     setChartDataLoading: graphsData.setChartDataLoading,
     fetchSeriesData: graphsData.fetchSeriesData,
   });
+  usePresetDeepLink('graphs', graphsPresets.presets, graphsPresets.handleLoadPreset);
 
   // Handle expand/collapse with auto-focus
   const handleGraphsExpand = () => {

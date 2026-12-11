@@ -8,6 +8,7 @@ import { TrendsCardProps } from './types';
 
 // Hooks
 import { useTrendsData, useTrendsPresets, useTrendsPlot, useTrendsCommentView } from './hooks';
+import { usePresetDeepLink } from '../shared/usePresetDeepLink';
 
 // Components
 import { TrendsCollapsedView, TrendsSelectionControls, TrendsChart } from './components';
@@ -56,6 +57,7 @@ export default function TrendsCard({
     setPresetName: trendsData.setPresetName,
     setAddedSeries: trendsData.setAddedSeries,
   });
+  usePresetDeepLink('trends', trendsPresets.presets, trendsPresets.applyPreset);
 
   // Plot hook
   const trendsPlot = useTrendsPlot({

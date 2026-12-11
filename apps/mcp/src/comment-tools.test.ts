@@ -70,6 +70,15 @@ describe('comment tools', () => {
     assert.ok(a.length <= 64);
   });
 
+  it('refuses a bare Graphs / Compare / Trends card, which would link to an empty chart', async () => {
+    const calls = mockFetch(201, comment());
+    await assert.rejects(
+      addTestRunComment(client, { testRunId: 'r', body: 'req/s doubled', anchor: { type: 'card', card: 'Graphs' } }),
+      /opens it empty/,
+    );
+    assert.equal(calls.length, 0);
+  });
+
   it('defaults to a comment on the Test run details card, and keeps a given clientRef', async () => {
     const calls = mockFetch(201, comment());
     await addTestRunComment(client, { testRunId: 'r', body: 'overall', clientRef: 'mine' });

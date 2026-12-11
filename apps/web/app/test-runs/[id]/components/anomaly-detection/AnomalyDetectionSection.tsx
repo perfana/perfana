@@ -1,9 +1,10 @@
 import type { ConfigFormData } from './types';
-import React, { useRef } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { TestRun } from '@/types/test-runs';
 import AnomalyDetectionCollapsedCard from './components/AnomalyDetectionCollapsedCard';
 import AnomalyDetectionExpandedCard from './components/AnomalyDetectionExpandedCard';
 import { useAnomalyDetection } from './hooks';
+import { useAnomalyCommentView, type AnomalyFilters } from './hooks/useAnomalyCommentView';
 import { useCommentItemFocus } from '../comments/CommentsContext';
 
 interface DrillDownFilters {
@@ -70,7 +71,9 @@ export default function AnomalyDetectionSection({
     classificationFilter,
     setClassificationFilter,
     dashboardFilter,
+    setDashboardFilter,
     panelFilter,
+    setPanelFilter,
     // Sort state
     sortBy,
     sortDirection,
@@ -136,6 +139,20 @@ export default function AnomalyDetectionSection({
   });
   // A comment anchored to a metric row expands that row when opened.
   useCommentItemFocus('anomaly', focusAnomalyRow);
+  // A comment on the card records its filters, and opening it puts them back.
+  const applyFilters = useCallback((f: AnomalyFilters) => {
+    setActiveTab(0);
+    setConclusionFilter(f.conclusion);
+    setClassificationFilter(f.classification);
+    setDashboardFilter(f.dashboard);
+    setPanelFilter(f.panel);
+    setPage(0);
+  }, [setActiveTab, setConclusionFilter, setClassificationFilter, setDashboardFilter, setPanelFilter, setPage]);
+  useAnomalyCommentView({
+    filters: { conclusion: conclusionFilter, classification: classificationFilter, dashboard: dashboardFilter, panel: panelFilter },
+    applyFilters,
+    showToast,
+  });
 
   if (!anomalyExpanded) {
     return (

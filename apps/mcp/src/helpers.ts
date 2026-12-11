@@ -258,6 +258,7 @@ interface CausalChain {
 export interface AdaptSummary {
   verdict: string;
   controlGroupId: string | null;
+  controlGroupNote?: string;
   updatedAt: string;
   totalRegressions: number;
   totalImprovements: number;
@@ -269,10 +270,37 @@ export interface AdaptSummary {
   };
   classifiedRegressions: ClassifiedMetric[];
   classifiedImprovements: ClassifiedMetric[];
+  /** ADAPT's significant changes with no direction verdict yet ("increase"/"decrease"), largest change first. */
+  unclassifiedChanges: AdaptMetricSummary[];
   byDashboard: DashboardGroup[];
   causalChains: CausalChain[];
   hypotheses: string[];
+  /** Present when a list was cut: what is shown, and how to see the rest. */
+  truncated?: string;
 }
+
+export interface AdaptSummaryOptions {
+  /** Only list regressions and improvements from this dashboard (case-insensitive). */
+  dashboard?: string;
+  /** How many regressions and improvements to list, largest change first. */
+  limit?: number;
+}
+
+/**
+ * Default list sizes. A run with one series per pod or transaction can have hundreds of
+ * regressions; listing them all made the tool answer 190k characters, past what an MCP client
+ * passes to the model (Claude Code: ~25k tokens), so the agent saw none of it.
+ */
+export const ADAPT_DEFAULT_REGRESSIONS = 25;
+export const ADAPT_DEFAULT_IMPROVEMENTS = 10;
+export const ADAPT_DEFAULT_CHANGES = 25;
+/** Labels of a significant change whose panel has no higher-is-better setting, so ADAPT cannot call it good or bad. */
+const UNCLASSIFIED_LABELS = new Set(['increase', 'decrease']);
+export const ADAPT_MAX_LIMIT = 200;
+const ADAPT_MAX_HYPOTHESES = 20;
+
+const bySizeOfChange = (a: AdaptMetricSummary, b: AdaptMetricSummary) =>
+  Math.abs(b.change_pct ?? 0) - Math.abs(a.change_pct ?? 0);
 
 /** Format a percentage change safely, handling null and NaN. */
 function fmtPct(pct: number | null): string {
@@ -372,6 +400,7 @@ function detectCausalChains(groups: DashboardGroup[]): CausalChain[] {
 export function buildAdaptSummary(
   conclusion: AdaptConclusion,
   tracked: TrackedRegressionsResponse,
+  options: AdaptSummaryOptions = {},
 ): AdaptSummary {
   // Defensive: default to empty arrays if API returns null/undefined
   const regressions = conclusion.regressions ?? [];
@@ -381,8 +410,26 @@ export function buildAdaptSummary(
   const classifyAll = (metrics: AdaptMetricSummary[]): ClassifiedMetric[] =>
     metrics.map(m => ({ ...m, ...classifyMetric(m) }));
 
-  const classifiedRegressions = classifyAll(regressions);
-  const classifiedImprovements = classifyAll(improvements);
+  const wanted = options.dashboard?.trim().toLowerCase();
+  const inScope = (m: AdaptMetricSummary) => !wanted || (m.dashboard ?? '').toLowerCase() === wanted;
+  const limit = (fallback: number) =>
+    Math.min(Math.max(Math.floor(options.limit ?? fallback), 1), ADAPT_MAX_LIMIT);
+
+  const scopedRegressions = regressions.filter(inScope).sort(bySizeOfChange);
+  const scopedImprovements = improvements.filter(inScope).sort(bySizeOfChange);
+  const classifiedRegressions = classifyAll(scopedRegressions.slice(0, limit(ADAPT_DEFAULT_REGRESSIONS)));
+  const classifiedImprovements = classifyAll(scopedImprovements.slice(0, limit(ADAPT_DEFAULT_IMPROVEMENTS)));
+  const scopedChanges = differences
+    .filter((m) => inScope(m) && UNCLASSIFIED_LABELS.has((m.conclusion ?? '').toLowerCase()))
+    .sort(bySizeOfChange);
+  const unclassifiedChanges = scopedChanges.slice(0, limit(ADAPT_DEFAULT_CHANGES));
+
+  const cut = classifiedRegressions.length < scopedRegressions.length
+    || classifiedImprovements.length < scopedImprovements.length
+    || unclassifiedChanges.length < scopedChanges.length;
+  const truncated = cut
+    ? `Listed the ${classifiedRegressions.length} of ${scopedRegressions.length} regressions and ${classifiedImprovements.length} of ${scopedImprovements.length} improvements and ${unclassifiedChanges.length} of ${scopedChanges.length} unclassified changes with the largest change${wanted ? ` on dashboard "${options.dashboard}"` : ''}. byDashboard counts all of them. For the rest, call again with dashboard (one of byDashboard) and/or a larger limit (max ${ADAPT_MAX_LIMIT}).`
+    : undefined;
 
   // Group regressions by dashboard
   const dashboardMap = new Map<string, AdaptMetricSummary[]>();
@@ -398,7 +445,7 @@ export function buildAdaptSummary(
       sourceType: inferSourceType(dashboard),
       regressionCount: metrics.length,
       topMetrics: [...metrics]
-        .sort((a, b) => Math.abs(b.change_pct ?? 0) - Math.abs(a.change_pct ?? 0))
+        .sort(bySizeOfChange)
         .slice(0, 5)
         .map(m => ({
           metric_name: m.metric_name,
@@ -412,17 +459,23 @@ export function buildAdaptSummary(
   const causalChains = detectCausalChains(byDashboard);
 
   // Deduplicate hypotheses
+  // Causal chains first, so the hypotheses cap never drops one.
   const hypothesisSet = new Set<string>();
-  for (const r of classifiedRegressions) {
-    hypothesisSet.add(r.hypothesis);
-  }
   for (const chain of causalChains) {
     hypothesisSet.add(`Causal chain: ${chain.description} [${chain.confidence} confidence]`);
+  }
+  for (const r of classifiedRegressions) {
+    hypothesisSet.add(r.hypothesis);
   }
 
   return {
     verdict: conclusion.conclusion,
     controlGroupId: conclusion.control_group_id ?? null,
+    // The id is named after the run the baseline was built FOR, so it usually equals the run's own
+    // id; an agent read that as "this run is marked as a control group".
+    ...(conclusion.control_group_id
+      ? { controlGroupNote: 'controlGroupId names the baseline ADAPT built for this run (it is named after that run). The baseline itself is a set of earlier runs; it does not mean this run is a baseline. Explain the verdict against that baseline, not against one run you picked.' }
+      : {}),
     updatedAt: conclusion.updated_at,
     totalRegressions: regressions.length,
     totalImprovements: improvements.length,
@@ -434,8 +487,10 @@ export function buildAdaptSummary(
     },
     classifiedRegressions,
     classifiedImprovements,
+    unclassifiedChanges,
     byDashboard,
     causalChains,
-    hypotheses: [...hypothesisSet],
+    hypotheses: [...hypothesisSet].slice(0, ADAPT_MAX_HYPOTHESES),
+    ...(truncated ? { truncated } : {}),
   };
 }

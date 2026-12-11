@@ -20,7 +20,7 @@ import {
 import { TrendsPresetsService } from './trends-presets.service';
 import { CreateTrendsPresetDto } from './dto/create-trends-preset.dto';
 import { TrendsPresetResponseDto } from './dto/trends-preset-response.dto';
-import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
+import { UserCtx, UserContext, authorKindOf } from '../../common/decorators/user-context.decorator';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { withOrgFilter } from '../../common/utils/with-org-filter';
 
@@ -63,11 +63,12 @@ export class TrendsPresetsController {
     status: 401,
     description: 'Unauthorized'
   })
-  create(
+  async create(
     @Body() createTrendsPresetDto: CreateTrendsPresetDto,
     @UserCtx() ctx: UserContext
   ): Promise<TrendsPresetResponseDto> {
-    return this.trendsPresetsService.create(createTrendsPresetDto, ctx.userId);
+    const orgIds = await withOrgFilter(ctx.userId, ctx.roles, this.authzService);
+    return this.trendsPresetsService.create(createTrendsPresetDto, ctx.userId, orgIds, authorKindOf(ctx));
   }
 
   @Get()

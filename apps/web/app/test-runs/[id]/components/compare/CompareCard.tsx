@@ -8,6 +8,7 @@ import { CompareCardProps } from './types';
 
 // Hooks
 import { useCompareData, useCompareHandlers, useComparePresets, useCompareCommentView } from './hooks';
+import { usePresetDeepLink } from '../shared/usePresetDeepLink';
 import { useCardSeriesTransfer } from '../shared/metric-card-links';
 
 // Components
@@ -74,6 +75,7 @@ export default function CompareCard({
     setShowPercentiles: compareData.setShowPercentiles,
     setDisplayConfig: compareData.setDisplayConfig,
   });
+  usePresetDeepLink('compare', comparePresets.presets, comparePresets.applyPreset);
 
   // Handle expand/collapse
   const handleCompareExpand = () => {

@@ -91,6 +91,7 @@ nav:
           - Write an investigation: test-runs/investigations.md
           - Mark a chart: test-runs/chart-markers.md
           - Comments from AI agents: test-runs/ai-agent-comments.md
+      - Ask Perfana (AI agent): test-runs/ask-perfana.md
       - Generate and share a report: test-runs/generate-report.md
   - Configuration:
       - configuration/index.md

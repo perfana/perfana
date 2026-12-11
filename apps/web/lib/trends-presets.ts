@@ -37,6 +37,8 @@ export interface TrendsPreset {
   series_config?: TrendsSeriesConfig[];
   created_by?: string;
   is_global: boolean;
+  /** 'agent' when Ask Perfana saved it; the list marks it AI. */
+  author_kind?: 'user' | 'agent';
   created_at: string;
   updated_at: string;
 }

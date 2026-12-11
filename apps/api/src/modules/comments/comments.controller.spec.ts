@@ -77,6 +77,22 @@ describe('CommentsController', () => {
     expect(service.update).toHaveBeenCalledWith('c', { tag: 'evidence' }, agent);
   });
 
+  it("writes as an agent on the user's behalf when the in-app agent calls with the user's token", async () => {
+    const viaAgent = { ...person, viaAgent: true } as unknown as UserContext;
+    await controller.create('run', { card: 'graphs', body: 'x' }, viaAgent, res() as never);
+    expect(service.createOrReplay).toHaveBeenCalledWith('run', { card: 'graphs', body: 'x' }, {
+      userId: 'sub-1', displayName: 'Perfana agent (for Ada)', orgIds: ['org-a'], authorKind: 'agent',
+    });
+  });
+
+  it('refuses the in-app agent a delete, a mark-seen and a publish-class write', async () => {
+    const viaAgent = { ...person, viaAgent: true } as unknown as UserContext;
+    await expect(controller.remove('c', viaAgent)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(controller.seen('run', { card: 'graphs' }, viaAgent)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.remove).not.toHaveBeenCalled();
+    expect(service.markSeen).not.toHaveBeenCalled();
+  });
+
   it('answers 200 instead of 201 when a clientRef replays an existing comment', async () => {
     service.createOrReplay.mockResolvedValueOnce({ comment: created, created: false });
     const r = res();

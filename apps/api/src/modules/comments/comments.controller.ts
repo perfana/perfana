@@ -38,11 +38,16 @@ export class CommentsController {
         `This API key can read comments but not write them: create a key with the ${API_KEY_COMMENTS_WRITE_ROLE} role`,
       );
     }
+    // The in-app agent writes with the user's token: as an agent, on their behalf, and never
+    // deletes, marks read or publishes (a person reviews what it wrote).
+    if (ctx.viaAgent && write === true) {
+      throw new ForbiddenException('The Perfana agent cannot do this: it never deletes comments or investigations, marks anything read or publishes an investigation');
+    }
     return {
       userId: ctx.userId,
-      displayName: isKey ? ctx.apiKeyDescription : ctx.displayName,
+      displayName: isKey ? ctx.apiKeyDescription : ctx.viaAgent ? `Perfana agent (for ${ctx.displayName ?? 'a user'})` : ctx.displayName,
       orgIds: await withOrgFilter(ctx.userId, ctx.roles, this.authzService),
-      ...(isKey ? { authorKind: 'agent' as const } : {}),
+      ...(isKey || ctx.viaAgent ? { authorKind: 'agent' as const } : {}),
     };
   }
 

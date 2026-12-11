@@ -16,6 +16,7 @@ import {
 } from '@mui/material';
 import { Delete, PlayArrow } from '@mui/icons-material';
 import { TrendsPreset, PresetType } from '@/lib/trends-presets';
+import { AiAuthorChip } from '../comments/CommentAuthor';
 
 export type { TrendsPreset } from '@/lib/trends-presets';
 
@@ -96,7 +97,7 @@ export default function TrendsPresetsTable({
             >
               <TableCell onClick={() => onSelectPreset(preset)}>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {preset.name}
+                  {preset.name}{preset.author_kind === 'agent' && <> <AiAuthorChip title="Saved by Ask Perfana for this test run" /></>}
                 </Typography>
                 {preset.description && (
                   <Typography variant="caption" color="text.secondary">

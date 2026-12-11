@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Brackets, DeepPartial } from 'typeorm';
 import { CompareFilterPreset, ApplicationDashboard, TestRun as TestRunEntity } from '../../entities';
@@ -75,7 +75,16 @@ export class ComparePresetsService {
     createComparePresetDto: CreateComparePresetDto,
     userId: string,
     roles: string[] = [],
+    authorKind: 'user' | 'agent' = 'user',
   ): Promise<ComparePresetResponseDto> {
+    // An agent's preset is a draft on one run (decision 2026-12-11): pinned to that run, visible
+    // only to the person it acted for, until a person widens it.
+    if (authorKind === 'agent') {
+      if (!createComparePresetDto.created_for_test_run_id) {
+        throw new BadRequestException('created_for_test_run_id is required: an agent preset belongs to one test run');
+      }
+      createComparePresetDto = { ...createComparePresetDto, preset_type: PresetType.SPECIFIC, is_global: false };
+    }
     const orgIds = await withOrgFilter(userId, roles, this.authzService);
     this.logger.log(`Creating compare preset: ${createComparePresetDto.name}${orgIds === null ? ' (admin)' : ''}`);
 
@@ -147,6 +156,7 @@ export class ComparePresetsService {
         displayConfig: createComparePresetDto.display_config as unknown as Record<string, unknown>,
         createdForTestRunId: createComparePresetDto.created_for_test_run_id,
         isGlobal: createComparePresetDto.is_global || false,
+        authorKind,
         createdBy: userId,
         organizationId,
         teamId,
@@ -529,6 +539,7 @@ export class ComparePresetsService {
       display_config: preset.displayConfig as ComparePresetResponseDto['display_config'],
       is_global: preset.isGlobal,
       created_by: preset.createdBy || '',
+      author_kind: preset.authorKind ?? 'user',
       created_at: preset.createdAt.toISOString(),
       updated_at: preset.updatedAt.toISOString()
     };
