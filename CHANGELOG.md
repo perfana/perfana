@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **A comment can no longer be anchored on the bare Graphs, Compare or Trends card** through the MCP tool, which linked to an empty chart.
 
 ### Fixed
+- **The in-app agent gets an API key's limits on investigations and comments.** It writes with the user's own token, so the checks that keyed on an API key missed it: it could publish its own draft investigation and edit the user's own comments and investigations. It now can neither publish nor unpublish, and edits only what it wrote.
 - **Creating a Trends preset checks the run's organization, creating a report template checks the system's, and generating a report from a template refuses another organization's template.**
 
 ## [0.2.97.154] - 2026-12-11

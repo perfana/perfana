@@ -418,6 +418,8 @@ export class CommentsService {
       const comment = await this.loadComment(id, caller, em, true);
       if (comment.deletedAt) throw new NotFoundException('Comment not found');
       if (comment.authorId !== caller.userId) throw new ForbiddenException('Only the author can edit a comment');
+      // The in-app agent shares the user's id: it may edit only what it wrote, never the user's own comments.
+      if (caller.authorKind === 'agent' && comment.authorKind !== 'agent') throw new ForbiddenException('An agent can edit only comments it wrote');
       if (dto.tag && comment.parentId) {
         throw new BadRequestException('Only a root comment takes a tag; a reply discusses its root');
       }
