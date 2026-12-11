@@ -50,6 +50,8 @@ export interface ComparePreset {
   series_config?: CompareSeriesConfig[];
   display_config?: CompareDisplayConfig;
   is_global: boolean;
+  /** 'agent' when Ask Perfana saved it; the list marks it AI. */
+  author_kind?: 'user' | 'agent';
   created_by: string;
   created_at: string;
   updated_at: string;

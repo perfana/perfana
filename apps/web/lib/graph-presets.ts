@@ -50,6 +50,8 @@ export interface GraphPreset {
   chartOptions?: GraphChartOptions;
   testRunId?: string;
   isGlobal: boolean;
+  /** 'agent' when Ask Perfana saved it; the list marks it AI. */
+  authorKind?: 'user' | 'agent';
   userId: string;
   createdAt: string;
   updatedAt: string;

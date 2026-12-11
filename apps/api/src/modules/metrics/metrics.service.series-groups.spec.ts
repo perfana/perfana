@@ -1,4 +1,4 @@
-import { MetricsService } from './metrics.service';
+import { MetricsService, seriesSourceOf } from './metrics.service';
 import { MetricsController } from './metrics.controller';
 import { SeriesGroupResolver } from './series-group-resolver';
 import { createAuthorizationServiceMock } from '../../../test/mocks/authorization-service.mock';
@@ -500,7 +500,7 @@ describe('getAvailableDashboards with a series group', () => {
     metricsRepo.query.mockImplementation(async (sql: string) =>
       sql.includes('FROM application_dashboards')
         ? [
-            { id: 'ad-1', dashboard_label: 'Perf' },
+            { id: 'ad-1', dashboard_label: 'Perf', source_type: null, dashboard_uid: 'performance-test-metrics-x', metrics_source_id: null },
             { id: 'ad-2', dashboard_label: 'Admin' },
             { id: 'ad-3', dashboard_label: 'Admin' },
           ]
@@ -509,7 +509,9 @@ describe('getAvailableDashboards with a series group', () => {
 
     const rows = await service.getAvailableDashboards(RUN, 'user-1', ['user']);
 
-    expect(rows[0]).toEqual({ ...OTHER, application_dashboard_id: 'ad-1', application_dashboard_ids: ['ad-1'] });
+    expect(rows[0]).toEqual({
+      ...OTHER, application_dashboard_id: 'ad-1', application_dashboard_ids: ['ad-1'], source: 'performance-metrics', metrics_source_id: null,
+    });
     expect(rows[1]).toEqual({ ...ADMIN, application_dashboard_id: null, application_dashboard_ids: ['ad-2', 'ad-3'] });
     expect(rows[2]).toEqual({ ...OTHER, dashboard_label: 'Gone' });
   });
@@ -624,5 +626,15 @@ describe('MetricsController: members=true reaches the readers', () => {
     const { service, controller } = controllerWithSpy();
     await controller.getDistinctMetricNames(ctx, DASH, '201', undefined, RUN, 'true');
     expect(service.getDistinctMetricNames).toHaveBeenCalledWith(DASH, 201, 'user-1', ['user'], undefined, RUN, true);
+  });
+});
+
+describe('seriesSourceOf', () => {
+  it('spells a source the way a saved series does', () => {
+    expect(seriesSourceOf('performance_test', '')).toBe('performance-metrics');
+    expect(seriesSourceOf('dynatrace', '')).toBe('dynatrace');
+    expect(seriesSourceOf(null, 'perfana-loki-x')).toBe('loki');
+    expect(seriesSourceOf('prometheus', '')).toBe('grafana');
+    expect(seriesSourceOf(undefined, 'abc')).toBe('grafana');
   });
 });

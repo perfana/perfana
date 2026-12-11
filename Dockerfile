@@ -73,6 +73,7 @@ COPY --chown=perfana:perfana apps/api/package*.json ./apps/api/
 COPY --chown=perfana:perfana apps/grafana-sync/package*.json ./apps/grafana-sync/
 COPY --chown=perfana:perfana apps/worker/package*.json ./apps/worker/
 COPY --chown=perfana:perfana apps/perfana-report/package*.json ./apps/perfana-report/
+COPY --chown=perfana:perfana apps/mcp/package*.json ./apps/mcp/
 COPY --chown=perfana:perfana packages/shared/package*.json ./packages/shared/
 
 # Security: Verify package integrity and install dependencies
@@ -96,6 +97,7 @@ COPY --chown=perfana:perfana apps/api/package*.json ./apps/api/
 COPY --chown=perfana:perfana apps/grafana-sync/package*.json ./apps/grafana-sync/
 COPY --chown=perfana:perfana apps/worker/package*.json ./apps/worker/
 COPY --chown=perfana:perfana apps/perfana-report/package*.json ./apps/perfana-report/
+COPY --chown=perfana:perfana apps/mcp/package*.json ./apps/mcp/
 COPY --chown=perfana:perfana packages/shared/package*.json ./packages/shared/
 
 # Install all dependencies including dev dependencies for build
@@ -176,7 +178,7 @@ RUN rm -rf node_modules \
     && rm -rf /tmp/* /var/tmp/* /root/.npm \
     && rm -rf apps/web/.next/cache \
     && rm -rf apps/web/.next/trace \
-    && mkdir -p apps/web/node_modules apps/grafana-sync/node_modules apps/worker/node_modules apps/perfana-report/node_modules
+    && mkdir -p apps/web/node_modules apps/grafana-sync/node_modules apps/worker/node_modules apps/perfana-report/node_modules apps/mcp/node_modules
 
 # OpenShift's default restricted-v2 SCC ignores the image USER and runs the
 # container as an arbitrary UID (e.g. 1000680000) with GID 0 supplementary and
@@ -191,6 +193,29 @@ RUN chmod -R g=u apps/web/public apps/web/.next
 
 # ================================================================================================
 # STAGE 5b: OpenSSL patch overlay for distroless
+# ================================================================================================
+# Claude Code CLI for the AI agent's claude-code provider (apps/api/src/modules/agent): the
+# glibc build for the TARGET arch. npm ci above runs on Alpine for the build platform, so it
+# installs only the musl build for that arch, which cannot start on the glibc distroless runtime
+# (spawn fails with ENOENT: no /lib/ld-musl-*). Version and integrity come from the lockfile.
+# ================================================================================================
+FROM --platform=$BUILDPLATFORM security-base AS claude-cli
+ARG TARGETARCH
+WORKDIR /cli
+COPY package-lock.json ./
+RUN node -e ' \
+  const fs = require("fs"), crypto = require("crypto"), { execFileSync } = require("child_process"); \
+  const arch = { amd64: "x64", arm64: "arm64" }[process.env.TARGETARCH]; \
+  if (!arch) throw new Error("unsupported TARGETARCH " + process.env.TARGETARCH); \
+  const name = "claude-agent-sdk-linux-" + arch; \
+  const p = require("./package-lock.json").packages["node_modules/@anthropic-ai/" + name]; \
+  const file = execFileSync("npm", ["pack", p.resolved, "--silent"]).toString().trim(); \
+  const got = "sha512-" + crypto.createHash("sha512").update(fs.readFileSync(file)).digest("base64"); \
+  if (got !== p.integrity) throw new Error("integrity mismatch for " + file); \
+  fs.mkdirSync("out/" + name, { recursive: true }); \
+  execFileSync("tar", ["-xzf", file, "-C", "out/" + name, "--strip-components=1"]); \
+  ' && npm cache clean --force
+
 # ================================================================================================
 # Google's distroless base lags Debian's openssl security releases — as of this
 # writing the base ships libssl3 3.0.18-1~deb12u2 while debian-security has
@@ -257,7 +282,13 @@ COPY --from=builder --chown=nonroot:nonroot /app/apps/worker/node_modules ./apps
 COPY --from=builder --chown=nonroot:nonroot /app/apps/perfana-report/package.json ./apps/perfana-report/package.json
 COPY --from=builder --chown=nonroot:nonroot /app/apps/perfana-report/dist ./apps/perfana-report/dist
 COPY --from=builder --chown=nonroot:nonroot /app/apps/perfana-report/node_modules ./apps/perfana-report/node_modules
+# The in-app AI agent starts the Perfana MCP server per chat (apps/api/src/modules/agent).
+COPY --from=builder --chown=nonroot:nonroot /app/apps/mcp/package.json ./apps/mcp/package.json
+COPY --from=builder --chown=nonroot:nonroot /app/apps/mcp/dist ./apps/mcp/dist
+COPY --from=builder --chown=nonroot:nonroot /app/apps/mcp/skills ./apps/mcp/skills
+COPY --from=builder --chown=nonroot:nonroot /app/apps/mcp/node_modules ./apps/mcp/node_modules
 COPY --from=builder --chown=nonroot:nonroot /app/node_modules ./node_modules
+COPY --from=claude-cli --chown=nonroot:nonroot /cli/out/ ./node_modules/@anthropic-ai/
 COPY --from=builder --chown=nonroot:nonroot /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder --chown=nonroot:nonroot /app/packages/shared/package.json ./packages/shared/package.json
 COPY --from=builder --chown=nonroot:nonroot /app/package.json ./package.json

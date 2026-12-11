@@ -20,7 +20,7 @@ import { ApiTags, ApiOperation, ApiQuery, ApiResponse, ApiBearerAuth } from '@ne
 import { AuthenticatedRequest } from '../../../types/auth.types';
 import { ReportGenerationService } from '../services/report-generation.service';
 import { runAfterRequestCommit } from '../../../common/db/request-em';
-import { UserCtx, UserContext } from '../../../common/decorators/user-context.decorator';
+import { UserCtx, UserContext, authorKindOf } from '../../../common/decorators/user-context.decorator';
 import { ReportShareService } from '../services/report-share.service';
 import { HtmlGenerationProcessor } from '../processors/html-generation.processor';
 import { PdfGenerationProcessor } from '../processors/pdf-generation.processor';
@@ -378,6 +378,7 @@ export class ReportGenerationController {
         language: dto.language,
         userId: ctx.userId,
         roles: ctx.roles,
+        authorKind: authorKindOf(ctx),
       });
 
       this.logger.log(`Ad-hoc report ${report.id} generation started`);

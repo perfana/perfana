@@ -58,11 +58,20 @@ export type DiffView =
   | (Omit<DiffCommentView, 'kind'> & { kind: 'distributed-tracing' })
   | (Omit<DiffCommentView, 'kind'> & { kind: 'pyroscope' });
 
+/** The Anomaly detection table filters a comment was written under; an absent filter is All. */
+export interface AnomalyView {
+  kind: 'anomaly';
+  conclusion?: string;
+  classification?: string;
+  dashboard?: string;
+  panel?: string;
+}
+
 /** What a Graphs, Trends or Compare comment, a diff-tab comment, or a Configuration item comment records about its card's view. */
-export type CommentView = MarkerChartContext | TrendsView | CompareView | ConfigView | DiffView;
+export type CommentView = MarkerChartContext | TrendsView | CompareView | ConfigView | DiffView | AnomalyView;
 
 /** The comment's view if it was recorded on `card`; Graphs views from before `kind` existed count as Graphs. */
-export function viewOf<C extends 'graphs' | 'trends' | 'compare' | 'config'>(
+export function viewOf<C extends 'graphs' | 'trends' | 'compare' | 'config' | 'anomaly'>(
   comment: Pick<RunComment, 'chartContext'>,
   card: C,
 ): Extract<CommentView, { kind?: C }> | null {

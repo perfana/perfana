@@ -1,3 +1,4 @@
+import { AgentModule } from './modules/agent/agent.module';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -136,6 +137,7 @@ import IORedis from 'ioredis';
     NotificationsModule,
     AuditModule,
     UsersModule,
+    AgentModule,
     ProvisioningModule,
     MetricsSourcesModule,
     ProxyModule,

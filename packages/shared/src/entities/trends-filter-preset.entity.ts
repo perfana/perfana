@@ -81,6 +81,10 @@ export class TrendsFilterPreset {
   @Column({ name: 'created_by', type: 'varchar', length: 255, nullable: true })
   createdBy?: string;
 
+  /** 'agent' when the AI agent or an API key saved it (migration 1857); set from the caller, never the request. */
+  @Column({ name: 'author_kind', type: 'varchar', length: 16, default: 'user' })
+  authorKind!: 'user' | 'agent';
+
   @Column({ type: 'varchar', length: 255, nullable: true, name: 'updated_by' })
   updatedBy?: string;
 

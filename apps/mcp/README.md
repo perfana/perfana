@@ -13,7 +13,7 @@ MCP server that exposes Perfana test run data to Claude Desktop (or any MCP-comp
 | `get_test_run_configs` | Configuration items captured during a run (JVM flags, pool sizes, feature flags, etc.) |
 | `get_config_diff` | Diff configuration items between two runs — highlights added/removed/changed keys |
 | `get_check_results` | SLO / requirements check results — which objectives passed or failed |
-| `get_adapt_results` | Adapt regression analysis: overall verdict, classified regressions, causal chains, hypotheses |
+| `get_adapt_results` | Adapt regression analysis: overall verdict, totals and per-dashboard counts, causal chains, hypotheses, and the 25 regressions, 10 improvements and 25 unclassified changes (`unclassifiedChanges`: increases and decreases on panels with no direction set) with the largest change (`dashboard` and `limit` list more) |
 | `get_deep_links` | Resolved dashboard/tool links associated with a test run |
 | `get_performance_rankings` | Top N transactions ranked by slowest, highest throughput, highest impact, or highest error rate |
 | `get_error_analysis` | Error summary, errors grouped by HTTP status code and by transaction |
@@ -36,6 +36,13 @@ MCP server that exposes Perfana test run data to Claude Desktop (or any MCP-comp
 | `get_analysis_story` | One investigation with its steps and comment text |
 | `create_analysis_story` | **Write.** Assemble comments into an AI draft investigation and get its link (needs `comments:write`) |
 | `update_analysis_story` | **Write.** Change the title, summary or steps of a draft this key created (needs `comments:write`) |
+| `list_report_templates` | Report templates for the run's system, environment and workload, and which is the default |
+| `generate_report` | **Write.** Generate a report from a template (scope default unless named), wait for it to render (default 90 s) and get its status and link. Private until a person shares it; each call creates a new report |
+| `generate_custom_report` | **Write.** Generate a report from sections in your order: built-in ones (`header`, `slo`, `regressions`, ...), `text` (Markdown), `graphs` (graph and trend presetIds) and `comparison` (a compare presetId). `saveAsTemplate` + `templateName` also keeps the layout as a template. Each call creates a new report |
+| `save_graph` | **Write.** Save a Graphs card view of the given series (names from `get_available_metrics`). Run-only, marked AI when the caller is the agent; returns a link and a presetId. Each call saves another |
+| `save_comparison` | **Write.** Save a Compare card view of the given series against the control group or `baselineTestRunId`. Same scope and return as `save_graph` |
+| `save_trends` | **Write.** Save a Trends card view of the given series across the workload's runs (`evaluateType` avg, q95, ...). Same scope and return as `save_graph` |
+| `get_log_analysis` | What the Loki, Splunk and Elasticsearch cards show for a run: error rate against a baseline, top patterns and error lines (lists capped at 15). Unconfigured sources are left out |
 
 Perfana shows an analysis story as an **investigation**; the tools keep the `story` names, the API its
 `/stories` routes and the reader its `?story=` parameter.
@@ -126,6 +133,7 @@ checks it exists in the run (a 400 says what was not found) and builds the link:
 | `{ type: 'slo', checkResultId }` | an SLO row | `id` in `get_check_results` |
 | `{ type: 'marker', time, series: [{ dashboardLabel, panelId, metricName, applicationDashboardId? }], range? }` | a numbered marker on the Graphs card, with the series drawn | `get_available_metrics`, `get_metric_trends` |
 | `{ type: 'adapt', applicationDashboardId, panelId, metricName }` | an Anomaly detection (Adapt) row, scrolled to and expanded | `applicationDashboardId`, `panelId`, `metric_name` of a regression in `get_adapt_results` |
+| `{ type: 'adapt-filter', conclusion?, dashboard? }` | Anomaly detection with its table filtered, e.g. to every regression | a conclusion label and/or dashboard name from `get_adapt_results` |
 | `{ type: 'tracing', serviceName, scenario?, transaction?, sampler? }` | a Distributed tracing service tab with those request filters set | `list_connected_sources` (tracing is connected), the `service` / `scenario` / `transaction` you passed to `get_slow_traces` |
 | `{ type: 'pyroscope', application, profiler, view: 'single' \| 'diff' }` | a Pyroscope application/profiler tab, in single or baseline-vs-current diff view | `pyroscope.configurations` in `list_connected_sources` (the service `get_hotspots` / `get_flamegraph` take) |
 

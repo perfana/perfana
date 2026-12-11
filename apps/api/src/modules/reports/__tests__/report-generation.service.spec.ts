@@ -70,6 +70,7 @@ describe('ReportGenerationService', () => {
       description: 'A test template',
       created_by: 'test-user',
       system_id: 'system-001',
+      organizationId: 'org-mock',
       test_environment: 'staging',
       workload: 'load-test',
       sections: [
@@ -376,6 +377,20 @@ describe('ReportGenerationService', () => {
       expect(templateRepo.findOne).toHaveBeenCalledWith({
         where: { id: '123e4567-e89b-12d3-a456-426614174002' },
       });
+    });
+
+    it("refuses a template id from another organization than the run's, as not found", async () => {
+      testRunRepo.findOne.mockResolvedValue(createMockTestRun());
+      templateRepo.findOne.mockResolvedValue(createMockTemplate({ organizationId: 'org-other' } as Partial<ReportTemplate>));
+
+      await expect(
+        service.createFromTemplate({
+          testRunId: 'test-run-001',
+          templateId: '123e4567-e89b-12d3-a456-426614174002',
+          generatedBy: 'ci-pipeline',
+        }),
+      ).rejects.toThrow(ResourceNotFoundException);
+      expect(reportRepo.save).not.toHaveBeenCalled();
     });
 
     it('should throw ResourceNotFoundException when the named template does not exist', async () => {

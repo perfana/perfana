@@ -58,6 +58,10 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 
 export function describeView(view: CommentView, marker: boolean): string {
   if (view.kind === 'config') return describeConfigCommentView(view);
   if (view.kind === 'distributed-tracing' || view.kind === 'pyroscope') return describeDiffCommentView(view);
+  if (view.kind === 'anomaly') {
+    const parts = [view.conclusion, view.classification, view.dashboard, view.panel].filter(Boolean);
+    return parts.length > 0 ? `Filtered: ${parts.join(' · ')}` : 'All rows';
+  }
   const n = `${view.series.length} series`;
   if (view.kind === 'trends') {
     const dates = view.customRange ? `${day(view.customRange[0])}–${day(view.customRange[1])}` : null;

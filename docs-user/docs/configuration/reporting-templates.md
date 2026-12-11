@@ -73,8 +73,9 @@ settings worth explaining are below.
 ### Text
 
 Text blocks and section texts accept a subset of Markdown: headings, bold, italic, inline code,
-links and bullet and numbered lists. Use the toolbar if you do not know Markdown; the preview
-beside it shows the result. Use `*` for italic: `_underscores_` are left as they are, because metric
+links, bullet and numbered lists, and tables. A table starts each line with `|`, with a
+separator line such as `|---|---:|` under the header row (a `:` sets the column's alignment).
+Use the toolbar if you do not know Markdown; the preview beside it shows the result. Use `*` for italic: `_underscores_` are left as they are, because metric
 names are full of them. Turn off **Enable Markdown** on a text block to print text exactly as
 typed. **Alignment** sets left, center, right or justify.
 

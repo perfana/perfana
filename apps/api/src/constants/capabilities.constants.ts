@@ -67,6 +67,9 @@ export const Capability = {
   // Proxy server (org-scoped — only org-admins can configure the outbound proxy)
   ProxyManage: 'proxy:manage',
 
+  // AI agent model settings (org-scoped — the key is billed to the org)
+  AgentManage: 'agent:manage',
+
   // System-level (global admin only)
   SystemAuditRead: 'system:audit-read',
   SystemManageUsers: 'system:manage-users',
@@ -130,6 +133,7 @@ const orgAdminExtras: CapabilityValue[] = [
   Capability.ApiKeyCreate,
   Capability.ApiKeyDelete,
   Capability.ProxyManage,
+  Capability.AgentManage,
 ];
 
 /**

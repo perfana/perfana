@@ -32,6 +32,7 @@ import SplunkCard from './components/splunk/SplunkCard';
 import LokiCard from './components/loki/LokiCard';
 import ElasticsearchCard from './components/elasticsearch/ElasticsearchCard';
 import TestRunHeader from './components/header/TestRunHeader';
+import { AgentChatPanel } from '@/components/agent/AgentChatPanel';
 import TestRunDetailsCard from './components/test-run-details/TestRunDetailsCard';
 import ConfigurationComparisonSection from './components/configuration-comparison/ConfigurationComparisonSection';
 import DashboardsSection from './components/dashboards/DashboardsSection';
@@ -346,6 +347,8 @@ export default function TestRunDetailsPage() {
           be re-analysed. A new report leaves out what retention removed.
         </Alert>
       )}
+
+      <AgentChatPanel testRunId={testRun.test_run_id} />
 
       {/* Header */}
       <TestRunHeader

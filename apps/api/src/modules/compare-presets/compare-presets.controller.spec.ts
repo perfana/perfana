@@ -125,7 +125,7 @@ describe('ComparePresetsController', () => {
 
         // Assert
         expect(result).toEqual(mockPresetResponse);
-        expect(service.create).toHaveBeenCalledWith(createDto, 'user-123', ['user']);
+        expect(service.create).toHaveBeenCalledWith(createDto, 'user-123', ['user'], 'user');
         expect(service.create).toHaveBeenCalledTimes(1);
       });
 
@@ -147,7 +147,7 @@ describe('ComparePresetsController', () => {
 
         // Assert
         expect(result).toEqual(mockSpecificPreset);
-        expect(service.create).toHaveBeenCalledWith(createDto, 'user-456', ['user']);
+        expect(service.create).toHaveBeenCalledWith(createDto, 'user-456', ['user'], 'user');
       });
 
       it('should create a global preset', async () => {
@@ -166,7 +166,7 @@ describe('ComparePresetsController', () => {
 
         // Assert
         expect(result.is_global).toBe(true);
-        expect(service.create).toHaveBeenCalledWith(createDto, 'admin-user', ['user']);
+        expect(service.create).toHaveBeenCalledWith(createDto, 'admin-user', ['user'], 'user');
       });
 
       it('should create preset with minimal required fields', async () => {
