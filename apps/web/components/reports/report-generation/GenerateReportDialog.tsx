@@ -257,8 +257,11 @@ export function GenerateReportDialog({
       setTemplateSaveError(null);
       setReportLanguage(reportToEdit?.language ?? '');
       setSelectedKey(null);
-      // Opening on a generated report: its configuration is where the builder starts.
+      // Opening on a generated report: its configuration is where the builder starts. Whatever template
+      // an earlier session loaded is not this report's, so the changes check must not compare against it.
       if (reportToEdit && !isTemplateBuilder) {
+        setSelectedTemplate(null);
+        setTemplateFingerprint(null);
         setSections(sortByOrder(reportToEdit.sections));
         setSectionKeys(freshKeys(reportToEdit.sections.length));
       }
@@ -1015,6 +1018,9 @@ export function GenerateReportDialog({
             collisionDetection={paletteCollisionDetection}
             onDragStart={handleDragStart}
             onDragMove={handleDragMove}
+            // dnd-kit hands onDragMove the previous target on the move that changes it, so the slot
+            // would trail one row behind a fast drag; onDragOver carries the new one.
+            onDragOver={handleDragMove}
             onDragEnd={handleDragEnd}
             onDragCancel={clearDrag}
             accessibility={{ announcements }}

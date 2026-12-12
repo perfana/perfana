@@ -49,6 +49,7 @@ import PendingReports from './components/reporting/PendingReports';
 import { JobProgressIndicator } from '@/components/job-progress/JobProgressIndicator';
 import { GenerateReportDialog, type ReportToEdit } from '@/components/reports/report-generation/GenerateReportDialog';
 import { getReport, getTemplate, type ReportListItem } from '@/lib/api/reports';
+import { REPORT_LANGUAGES } from '@perfana/shared/types';
 import { HtmlReportViewerModal } from '@/components/reports/HtmlReportViewerModal';
 import {
   CardLinkRequest,
@@ -288,7 +289,9 @@ export default function TestRunDetailsPage() {
         return;
       }
       const template = await getTemplate(detail.template_id);
-      setReportToEdit({ sections: template.sections, language: (detail.language ?? null) as ReportToEdit['language'] });
+      // Only a language the web build offers: an unknown code would sit in the select with no option behind it.
+      const language = REPORT_LANGUAGES.find((lang) => lang === detail.language) ?? null;
+      setReportToEdit({ sections: template.sections, language });
       setGenerateReportDialogOpen(true);
     } catch (err) {
       showToast(`Could not open the report for editing: ${err instanceof Error ? err.message : 'unknown error'}`);
