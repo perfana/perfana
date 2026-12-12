@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.158] - 2026-12-12
+
+### Changed
+- **An investigation step reads in the bar alone.** Each step used to open the card's comments drawer on its own, so the step's text showed up twice beside the bar, and the card's other comments competed with it. The drawer now stays closed until **Open thread** is pressed. The bar's **Open thread** and the comment links still open the thread.
+
 ## [0.2.97.157] - 2026-12-11
 
 ### Fixed
