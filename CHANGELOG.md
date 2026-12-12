@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.161] - 2026-12-12
+
+### Added
+- **Distributed Tracing summary for the current test run.** The first tab, renamed from **Visualise** to **Summary**, shows what this run's traces say for the selected scenario, transaction and sampler: trace count, duration p50, p95 and max, error spans with their rate, the spans where the time goes (ranked by self time) and the most frequent error spans. It does not compare runs; **Traces Diff** still does that, unchanged. The trace viewer stays below the summary. Tempo only, as Traces Diff is.
+- **`POST /trace-analysis/summary`.** The single-run counterpart of `compare`, with the same tracing-instance access check. Its numbers come from the same fetch and span analysis, so they match Traces Diff for the same window.
+
 ## [0.2.97.160] - 2026-12-12
 
 ### Security

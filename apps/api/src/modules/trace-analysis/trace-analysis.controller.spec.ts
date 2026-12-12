@@ -31,3 +31,25 @@ describe('TraceAnalysisController.compareTraces', () => {
     expect(analysis.compareTraces).toHaveBeenCalledWith(dto);
   });
 });
+
+describe('TraceAnalysisController.summarizeTraces', () => {
+  const ctx = { userId: 'user-1', roles: ['user'] } as never;
+  const dto = { tracingInstanceId: 'ti-other', testRunId: 'a' } as never;
+
+  it('answers 404 for another organization instance and runs no summary', async () => {
+    const summary = { summarizeTraces: jest.fn() };
+    const tempo = { assertTracingInstanceAccess: jest.fn().mockRejectedValue(new NotFoundException()) };
+    const controller = new TraceAnalysisController(summary as never, tempo as never);
+    await expect(controller.summarizeTraces(dto, ctx)).rejects.toBeInstanceOf(NotFoundException);
+    expect(summary.summarizeTraces).not.toHaveBeenCalled();
+  });
+
+  it('checks the instance as the caller before summarising', async () => {
+    const summary = { summarizeTraces: jest.fn().mockResolvedValue({ analyzedCount: 0 }) };
+    const assert = jest.fn().mockResolvedValue(undefined);
+    const controller = new TraceAnalysisController(summary as never, { assertTracingInstanceAccess: assert } as never);
+    await expect(controller.summarizeTraces(dto, ctx)).resolves.toEqual({ analyzedCount: 0 });
+    expect(assert).toHaveBeenCalledWith('ti-other', 'user-1', ['user']);
+    expect(summary.summarizeTraces).toHaveBeenCalledWith(dto);
+  });
+});

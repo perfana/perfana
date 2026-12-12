@@ -63,7 +63,7 @@ export function useDistributedTracingData({
   const [tracingUrl, setTracingUrl] = useState<string | null>(null);
   const [iframeLoading, setIframeLoading] = useState(false);
 
-  // View mode tab state (0 = Visualise, 1 = Traces Diff)
+  // View mode tab state (0 = Summary, 1 = Traces Diff)
   const [viewModeTab, setViewModeTab] = useState<number>(0);
 
   // Derive unique scenarios from request names

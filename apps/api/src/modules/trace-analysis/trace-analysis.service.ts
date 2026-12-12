@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   CompareTracesDto,
+  SummarizeTracesDto,
   TraceAnalysisResponseDto,
+  TraceRunSummary,
   SamplerBreakdown,
 } from './dto/trace-analysis.dto';
 import { TraceAnalyzerService, TraceQueryService } from './services';
@@ -118,4 +120,71 @@ export class TraceAnalysisService {
       };
     }
   }
+
+  /**
+   * Summarise one test run's traces for one request, with no baseline. Reuses the
+   * compare pipeline's fetch and span aggregation, so the numbers match what Traces Diff
+   * shows for the same window.
+   */
+  async summarizeTraces(dto: SummarizeTracesDto): Promise<TraceRunSummary> {
+    // ponytail: the search caps how many traces are fetched; percentiles describe that sample
+    const { searchResult, traces, warnings } = await this.traceQueryService.searchAndFetchTraces({
+      tracingInstanceId: dto.tracingInstanceId,
+      serviceName: dto.serviceName,
+      testRunId: dto.testRunId,
+      scenario: dto.scenario,
+      transaction: dto.transaction,
+      sampler: dto.sampler,
+      startTime: dto.startTime,
+      endTime: dto.endTime,
+    });
+
+    if (traces.length === 0) {
+      return {
+        totalCount: searchResult.totalCount,
+        analyzedCount: 0,
+        durationMs: null,
+        errorRate: 0,
+        errorSpanCount: 0,
+        topSpans: [],
+        topErrors: [],
+        warnings,
+      };
+    }
+
+    const durations = traces.map((t) => t.durationMs).sort((a, b) => a - b);
+    // nearest-rank percentile
+    const pick = (p: number) => durations[Math.min(durations.length - 1, Math.ceil(p * durations.length) - 1)] ?? 0;
+    const avg = durations.reduce((sum, d) => sum + d, 0) / durations.length;
+
+    const errors = this.traceAnalyzer.analyzeErrors(traces, []).current;
+    const topSpans = [...this.traceAnalyzer.aggregateSpans(traces).values()]
+      .sort((a, b) => b.selfDuration - a.selfDuration)
+      .slice(0, TraceAnalysisService.SUMMARY_TOP_N)
+      .map((s) => ({
+        spanName: s.spanName,
+        serviceName: s.serviceName,
+        callCount: s.callCount,
+        avgSelfMs: s.callCount > 0 ? s.selfDuration / s.callCount : 0,
+        totalSelfMs: s.selfDuration,
+        errorCount: s.errorCount,
+      }));
+    const topErrors = Object.entries(errors.errorsByType)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, TraceAnalysisService.SUMMARY_TOP_N)
+      .map(([spanName, count]) => ({ spanName, count }));
+
+    return {
+      totalCount: searchResult.totalCount,
+      analyzedCount: traces.length,
+      durationMs: { min: durations[0] ?? 0, p50: pick(0.5), p95: pick(0.95), max: durations[durations.length - 1] ?? 0, avg },
+      errorRate: errors.errorRate,
+      errorSpanCount: errors.totalErrorSpans,
+      topSpans,
+      topErrors,
+      warnings: warnings.length > 0 ? warnings : undefined,
+    };
+  }
+
+  private static readonly SUMMARY_TOP_N = 10;
 }
