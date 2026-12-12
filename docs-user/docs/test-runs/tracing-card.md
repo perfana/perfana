@@ -20,9 +20,21 @@ Under **Request Filtering**, choose the **Scenario**, **Transaction** and **Samp
 
 **View in Distributed Traces** in the ⋮ menu of a transaction (on Performance Analysis, Top 10 lists, Anomaly Detection or an SLO) opens this card with the filters filled in.
 
-## Visualise
+## Summary
 
-The **Visualise** tab shows the traces of the run's whole time window, with your filters.
+The **Summary** tab describes the traces of this test run's whole time window, with your filters. It does not compare runs; use **Traces Diff** for that.
+
+With Tempo, the summary shows:
+
+- **Traces**: how many traces were analysed, and how many the search found when that is more. Perfana analyses up to 50 traces, so the numbers describe that sample.
+- **Duration p50, p95 and max**.
+- **Error spans**: how many spans ended in an error, as a percentage.
+- **Where the time goes**: the spans with the most self time, that is time spent in the span itself and not in its child spans, with their call count, average and total self time, and error count.
+- **Most frequent errors**: the span names that ended in an error most often.
+
+Choose a **Scenario** and **Transaction** to see the summary. With Jaeger or Elastic APM the tab shows only the trace viewer below.
+
+Below the summary, the traces of the run's whole time window appear with your filters.
 
 - When the tracing connection has **Allow Iframe Embedding** on, they show inside the card.
 - **Open in Tempo**, **Open in Jaeger** or **Open in Elastic** opens them in the tracing tool.

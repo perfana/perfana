@@ -205,3 +205,63 @@ export class TraceAnalysisResponseDto {
   @ApiPropertyOptional({ description: 'Error message if analysis failed' })
   error?: string;
 }
+
+export class SummarizeTracesDto {
+  @ApiProperty({ description: 'Test run ID' })
+  @IsString()
+  testRunId: string;
+
+  @ApiProperty({ description: 'Tracing instance UUID' })
+  @IsUUID()
+  tracingInstanceId: string;
+
+  @ApiProperty({ description: 'Service name' })
+  @IsString()
+  serviceName: string;
+
+  @ApiProperty({ description: 'Scenario name' })
+  @IsString()
+  scenario: string;
+
+  @ApiProperty({ description: 'Transaction name' })
+  @IsString()
+  transaction: string;
+
+  @ApiPropertyOptional({ description: 'Sampler name (optional)' })
+  @IsString()
+  @IsOptional()
+  sampler?: string;
+
+  @ApiProperty({ description: 'Test run start time (ISO 8601)' })
+  @IsDateString()
+  startTime: string;
+
+  @ApiProperty({ description: 'Test run end time (ISO 8601)' })
+  @IsDateString()
+  endTime: string;
+}
+
+// Summary of one test run's traces for one request: no baseline involved
+export interface TraceRunSummary {
+  /** Traces the search found in the window */
+  totalCount: number;
+  /** Traces fetched and analysed (the search caps this) */
+  analyzedCount: number;
+  /** Null when no trace was analysed */
+  durationMs: { min: number; p50: number; p95: number; max: number; avg: number } | null;
+  /** Percent (0-100) of spans with an ERROR status */
+  errorRate: number;
+  errorSpanCount: number;
+  /** Spans ranked by total self time: where the time goes */
+  topSpans: Array<{
+    spanName: string;
+    serviceName: string;
+    callCount: number;
+    avgSelfMs: number;
+    totalSelfMs: number;
+    errorCount: number;
+  }>;
+  /** Span names with ERROR status, most frequent first */
+  topErrors: Array<{ spanName: string; count: number }>;
+  warnings?: string[];
+}

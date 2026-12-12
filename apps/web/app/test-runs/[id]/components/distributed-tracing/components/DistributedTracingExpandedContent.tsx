@@ -18,6 +18,7 @@ import { DistributedTracingCardProps, ServiceNameItem } from '../types';
 import { TracingService } from '@/lib/distributed-tracing';
 import { RequestFilteringSection } from './RequestFilteringSection';
 import { VisualiseTab } from './VisualiseTab';
+import { TraceSummaryPanel } from './TraceSummaryPanel';
 import TracesDiffTab, { type DiffTabReport } from '../TracesDiffTab';
 import type { CommentItemCounts } from '@/lib/test-run-comments';
 import ItemCommentHeader, { TabCommentMark } from '../../comments/ItemCommentHeader';
@@ -181,13 +182,13 @@ export function DistributedTracingExpandedContent({
         onMaxDurationChange={onMaxDurationChange}
       />
 
-      {/* View Mode Tabs (Visualise / Traces Diff) */}
+      {/* View Mode Tabs (Summary / Traces Diff) */}
       <Tabs
         value={viewModeTab}
         onChange={onViewModeTabChange}
         sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}
       >
-        <Tab label="Visualise" icon={<Timeline sx={{ fontSize: 18 }} />} iconPosition="start" />
+        <Tab label="Summary" icon={<Timeline sx={{ fontSize: 18 }} />} iconPosition="start" />
         {isTracesDiffSupported && (
           <Tab
             label={
@@ -215,7 +216,19 @@ export function DistributedTracingExpandedContent({
         </Typography>
       )}
 
-      {/* Visualise Tab Content */}
+      {/* Summary Tab Content: current run only, above the trace viewer */}
+      {viewModeTab === 0 && isTracesDiffSupported && currentServiceNameItem && currentService?.tracingInstance && (
+        <TraceSummaryPanel
+          testRunId={testRun.test_run_id}
+          tracingInstanceId={currentService.tracingInstance.id}
+          serviceName={currentServiceNameItem.serviceName}
+          scenario={selectedScenario}
+          transaction={selectedTransaction}
+          sampler={selectedSampler}
+          startTime={testRun.start_time}
+          endTime={testRun.end_time}
+        />
+      )}
       {viewModeTab === 0 && (
         <VisualiseTab
           tracingUrl={tracingUrl}

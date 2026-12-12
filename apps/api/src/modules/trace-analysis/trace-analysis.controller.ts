@@ -5,7 +5,9 @@ import { TempoService } from '../tempo/tempo.service';
 import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
 import {
   CompareTracesDto,
+  SummarizeTracesDto,
   TraceAnalysisResponseDto,
+  TraceRunSummary,
 } from './dto/trace-analysis.dto';
 
 @ApiTags('trace-analysis')
@@ -40,5 +42,23 @@ export class TraceAnalysisController {
     // caller must have access to it. No RLS backstop on a default deploy.
     await this.tempoService.assertTracingInstanceAccess(dto.tracingInstanceId, ctx.userId, ctx.roles);
     return this.traceAnalysisService.compareTraces(dto);
+  }
+
+  @Post('summary')
+  @ApiOperation({
+    summary: 'Summarise the traces of one test run for one request',
+    description:
+      'Counts, duration percentiles, error rate, the spans where time goes and the most frequent ' +
+      'error spans, for the traces of this run only. Compare against another run with compare.',
+  })
+  @ApiResponse({ status: 200, description: 'Summary computed', type: Object })
+  @ApiResponse({ status: 400, description: 'Invalid request parameters' })
+  @ApiResponse({ status: 404, description: 'Tracing instance not found or outside the caller\'s access' })
+  async summarizeTraces(
+    @Body() dto: SummarizeTracesDto,
+    @UserCtx() ctx: UserContext,
+  ): Promise<TraceRunSummary> {
+    await this.tempoService.assertTracingInstanceAccess(dto.tracingInstanceId, ctx.userId, ctx.roles);
+    return this.traceAnalysisService.summarizeTraces(dto);
   }
 }

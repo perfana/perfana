@@ -167,3 +167,53 @@ export async function compareTraces(
   return response.json();
 }
 
+export interface SummarizeTracesParams {
+  testRunId: string;
+  tracingInstanceId: string;
+  serviceName: string;
+  scenario: string;
+  transaction: string;
+  sampler?: string;
+  startTime: string;
+  endTime: string;
+}
+
+/** One test run's traces for one request, with no baseline (mirrors the API's TraceRunSummary). */
+export interface TraceRunSummary {
+  totalCount: number;
+  analyzedCount: number;
+  durationMs: { min: number; p50: number; p95: number; max: number; avg: number } | null;
+  /** Percent (0-100) of spans with an ERROR status */
+  errorRate: number;
+  errorSpanCount: number;
+  topSpans: Array<{
+    spanName: string;
+    serviceName: string;
+    callCount: number;
+    avgSelfMs: number;
+    totalSelfMs: number;
+    errorCount: number;
+  }>;
+  topErrors: Array<{ spanName: string; count: number }>;
+  warnings?: string[];
+}
+
+/**
+ * Summarise one test run's traces for one request
+ */
+export async function summarizeTraces(params: SummarizeTracesParams): Promise<TraceRunSummary> {
+  const response = await authenticatedFetch('/trace-analysis/summary', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(params),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.message || `Failed to summarise traces: ${response.status}`);
+  }
+
+  return response.json();
+}
