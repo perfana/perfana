@@ -149,13 +149,13 @@ export class AgentController {
         response: res,
         stream: ai.toUIMessageStream({
           stream: result.stream,
-          onError: (error) => agentErrorForClient(error, 'The agent failed'),
+          onError: (error) => agentErrorForClient(error),
         }),
       });
     } catch (err) {
       finish();
       this.logger.error(`Agent chat could not start for ${ctx.userId}: ${err instanceof Error ? err.message : String(err)}`);
-      const message = agentErrorForClient(err, 'The agent failed to start');
+      const message = agentErrorForClient(err);
       if (res.headersSent) {
         res.end();
         return;

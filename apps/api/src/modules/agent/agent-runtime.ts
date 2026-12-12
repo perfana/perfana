@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { LanguageModel, ToolSet } from 'ai';
 import { isIP } from 'node:net';
-import { BlockedWebhookTargetError, createGuardedLookup, isBlockedAddress } from '../notifications/webhook-target-guard';
+import { createGuardedLookup, isBlockedAddress } from '../notifications/webhook-target-guard';
 import { isHostAllowlisted, normalizeHostname, parseAllowedHosts } from '../../common/security';
 import type { AgentConfig } from './agent-config';
 
@@ -67,23 +67,29 @@ export function refusedModelTarget(url: string, allowed: string[]): string | nul
   return null;
 }
 
-const NETWORK_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH']);
-const UNREACHABLE = 'The configured model endpoint is not reachable or not allowed. An administrator can check the API log.';
+const UNREACHABLE = 'The agent could not reach the model, or the model endpoint is not allowed. An administrator can check the API log.';
 
 /**
- * The error text a chat user may see. A refused or unreachable model endpoint is reported generically:
- * its message names the address a host resolved to, which would make the base URL setting an internal
- * DNS and port oracle for an organization admin. The full error is logged server-side by the caller.
+ * The error text a chat user may see. Allowlist, not denylist: only a message the model provider
+ * sent back with an HTTP status (the AI SDK's APICallError carries `statusCode`) is shown, e.g. an
+ * invalid API key. Everything else (DNS, refused or reset connections, TLS errors naming a
+ * certificate's hosts, the address guard) is reported generically, because its text can name what a
+ * host resolved to and turn the base URL setting into an internal network oracle for an
+ * organization admin. RetryError wraps the real error in `lastError` / `errors`, so those are walked
+ * along with `cause`. The caller logs the full error server-side.
  */
-export function agentErrorForClient(err: unknown, fallback: string): string {
-  for (let e: unknown = err, depth = 0; e && depth < 5; e = (e as { cause?: unknown }).cause, depth++) {
-    if (e instanceof BlockedWebhookTargetError) return UNREACHABLE;
-    const code = (e as { code?: unknown }).code;
-    if (typeof code === 'string' && NETWORK_CODES.has(code)) return UNREACHABLE;
-    const msg = e instanceof Error ? e.message : '';
-    if (/private or internal address|\b\d{1,3}(\.\d{1,3}){3}\b/.test(msg)) return UNREACHABLE;
+export function agentErrorForClient(err: unknown): string {
+  const queue: unknown[] = [err];
+  for (let seen = 0; queue.length > 0 && seen < 20; seen++) {
+    const e = queue.shift() as { statusCode?: unknown; message?: unknown; cause?: unknown; lastError?: unknown; errors?: unknown };
+    if (!e || typeof e !== 'object') continue;
+    if (typeof e.statusCode === 'number' && typeof e.message === 'string' && e.message
+      && !/private or internal address|\b\d{1,3}(\.\d{1,3}){3}\b/.test(e.message)) {
+      return e.message;
+    }
+    queue.push(e.lastError, e.cause, ...(Array.isArray(e.errors) ? e.errors : []));
   }
-  return err instanceof Error ? err.message : fallback;
+  return UNREACHABLE;
 }
 
 export interface AgentRun {
