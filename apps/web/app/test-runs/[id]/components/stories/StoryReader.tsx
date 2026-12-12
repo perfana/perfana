@@ -151,11 +151,11 @@ export default function StoryReader() {
   const stepCommentId = step?.comment.id;
   const stepIndex = screen?.kind === 'step' ? screen.index : -1;
 
-  // What a step does: reveal the card, focus the item, replay the view, and open the card's comment
-  // drawer on the step's thread, so its replies are right there. Keyed on the step's comment, so a
-  // refetch of the same story does not navigate again. The view is replayed here, silently, so the
-  // drawer is opened without its own replay (which would toast an Undo per step). Opening the drawer
-  // marks that card's comments seen, as opening it by hand does.
+  // What a step does: reveal the card, focus the item and replay the view, silently. The step's text
+  // is read in the bar alone; the card's drawer stays closed until the reader asks for it with
+  // "Open thread". A drawer that opened on every step repeated the same comment beside the bar, and
+  // the card's other comments competed with it. Keyed on the step's comment, so a refetch of the
+  // same story does not navigate again.
   useEffect(() => {
     setExpanded(false);
     setUnavailable(false);
@@ -178,7 +178,7 @@ export default function StoryReader() {
     c.reveal(key);
     if (comment.itemKey) c.focusItem(comment.cardKey, comment.itemKey);
     if (comment.chartContext) c.restoreView(comment, { silent: true });
-    c.openDrawer(comment.cardKey, comment.id);
+    c.closeDrawer(); // the previous step's or a manually opened drawer does not linger beside the bar
     c.setActiveThreadId(comment.markerSeq != null ? comment.id : null);
     const t = setTimeout(() => {
       if (!document.querySelector(`[data-testid="comment-card-${key}"]`)) setUnavailable(true);
