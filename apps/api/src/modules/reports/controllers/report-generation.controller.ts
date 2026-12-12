@@ -513,6 +513,7 @@ export class ReportGenerationController {
         id: report.id,
         test_run_id: report.test_run_id,
         template_id: report.template_id,
+        language: report.language ?? null,
         name: report.name,
         generated_by: report.generated_by,
         html_content: report.html_content,

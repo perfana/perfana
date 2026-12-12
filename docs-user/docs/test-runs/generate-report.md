@@ -36,12 +36,12 @@ template or from scratch, and share it as a link, a PDF, an HTML file or a Confl
       **Copy of "&lt;template&gt;"** in the dialog title, so the template is not changed unless you
       choose to save it (see step 7). **Back to Template** returns to this screen.
 
-4. **Arrange the sections.** The list on the left holds every section type; hover a row for a
-    description. Click a row to add that section at the end of the report, or drag it onto
-    **Report Layout** to drop it where the dashed slot shows. Drag a card by its grip to reorder,
-    use the bin icon to remove it, and expand a card to configure it. A report holds at most 20
-    sections. To give the layout more room, hide the section list; an **Add section** menu takes
-    its place. See [Section types](#section-types) below.
+4. **Arrange the sections.** The list on the left shows the sections in the report, in order.
+    Use **Add section** to pick a section type from a searchable menu; the new section goes at
+    the end of the list and opens straight away. To place it elsewhere, drag the type from the
+    menu into the list and drop it where you want it. Click a row to open only that section's
+    configuration on the right. Drag a row by its grip to reorder it, and use the bin icon to
+    remove it. A report holds at most 20 sections. See [Section types](#section-types) below.
 
 5. **Configure each section.** Every section has an optional **Section Title** (blank uses the
     default heading) and most have a **Text** field for the words that go with it, with a

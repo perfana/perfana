@@ -22,7 +22,7 @@ import { env } from '../env';
  */
 export const REPORT_SECTION_TYPES = [
   'header',
-  // Second on purpose: this array is the order the builder's section palette lists
+  // Second on purpose: this array is the order the builder's Add section menu lists
   // types in, and an index belongs near the top of a report, right after its header.
   'index',
   'text_block',
@@ -221,6 +221,8 @@ export interface ReportDetail {
   test_run_id: string;
   /** Null once the template has been deleted; the report itself is kept. */
   template_id: string | null;
+  /** Null = the organization's default language at generation time. */
+  language?: string | null;
   name: string;
   generated_by: string;
   html_content?: string;

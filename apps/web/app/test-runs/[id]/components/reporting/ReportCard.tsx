@@ -63,6 +63,7 @@ import {
   Visibility as ViewIcon,
   Share as ShareIcon,
   Settings as SettingsIcon,
+  Edit as EditIcon,
 } from '@mui/icons-material';
 import {
   getReportSummary,
@@ -123,6 +124,8 @@ export interface ReportCardProps {
   onGenerateReport?: () => void;
   /** Callback when View Report is clicked */
   _onViewReport?: (reportId: string) => void;
+  /** Callback when Edit is clicked: reopens the report's configuration in the builder */
+  onEditReport?: (report: ReportListItem) => void;
   /** Callback for snackbar notifications */
   onSnackbar?: (message: string, severity?: SnackbarSeverity) => void;
   /** Custom class name */
@@ -142,6 +145,7 @@ export function ReportCard({
   onExpand,
   onGenerateReport,
   _onViewReport,
+  onEditReport,
   onSnackbar,
   className,
   refreshTrigger = 0,
@@ -661,6 +665,22 @@ export function ReportCard({
                           </IconButton>
                         </span>
                       </Tooltip>
+
+                      {/* Edit: reopens this report's configuration in the builder to generate a new one */}
+                      {onEditReport && (
+                        <Tooltip title="Edit configuration and generate a new report">
+                          <span>
+                            <IconButton
+                              size="small"
+                              aria-label={`Edit ${report.name}`}
+                              onClick={() => onEditReport(report)}
+                              disabled={!isCompletedStatus(report.status)}
+                            >
+                              <EditIcon fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      )}
 
                       {/* Share */}
                       <Tooltip title={report.share_enabled ? 'Shared: anyone with the link can view it' : 'Share Report'}>
