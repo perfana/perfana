@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.159] - 2026-12-12
+
+### Added
+- **`get_tracked_regressions` MCP tool.** Lists a run's tracked regressions (metrics ADAPT has flagged across runs) with their status, unresolved first by default. Paged with `limit` (default 20, max 100) and `offset`, and `status` can be `RESOLVED`, `ACCEPTED` or `ALL`.
+
+### Changed
+- **`get_adapt_results` carries tracked regression counts only.** It returns `trackedRegressions: { unresolved, total }`; the items moved to `get_tracked_regressions`. The list was the largest and unbounded part of the answer, and on the claude-code agent runtime an answer past the MCP output limit is written to a file the agent has no tool to read. The Ask Perfana skill points the agent at the new tool when unresolved items exist.
+
 ## [0.2.97.158] - 2026-12-12
 
 ### Changed
