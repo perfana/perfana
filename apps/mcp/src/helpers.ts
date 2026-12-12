@@ -263,10 +263,10 @@ export interface AdaptSummary {
   totalRegressions: number;
   totalImprovements: number;
   totalDifferences: number;
+  /** Counts only. The items come from get_tracked_regressions, so this answer stays small. */
   trackedRegressions: {
     unresolved: number;
     total: number;
-    items: TrackedRegression[];
   };
   classifiedRegressions: ClassifiedMetric[];
   classifiedImprovements: ClassifiedMetric[];
@@ -399,7 +399,7 @@ function detectCausalChains(groups: DashboardGroup[]): CausalChain[] {
 
 export function buildAdaptSummary(
   conclusion: AdaptConclusion,
-  tracked: TrackedRegressionsResponse,
+  tracked: Pick<TrackedRegressionsResponse, 'unresolvedCount' | 'totalTracked'>,
   options: AdaptSummaryOptions = {},
 ): AdaptSummary {
   // Defensive: default to empty arrays if API returns null/undefined
@@ -483,7 +483,6 @@ export function buildAdaptSummary(
     trackedRegressions: {
       unresolved: tracked.unresolvedCount,
       total: tracked.totalTracked,
-      items: tracked.regressions ?? [],
     },
     classifiedRegressions,
     classifiedImprovements,
@@ -492,5 +491,47 @@ export function buildAdaptSummary(
     causalChains,
     hypotheses: [...hypothesisSet].slice(0, ADAPT_MAX_HYPOTHESES),
     ...(truncated ? { truncated } : {}),
+  };
+}
+
+export const TRACKED_DEFAULT_LIMIT = 20;
+export const TRACKED_MAX_LIMIT = 100;
+
+export interface TrackedPageOptions {
+  status?: 'UNRESOLVED' | 'RESOLVED' | 'ACCEPTED' | 'ALL';
+  limit?: number;
+  offset?: number;
+}
+
+/**
+ * One page of a run's tracked regressions. Unresolved by default, in the API's order (newest
+ * run first). The counts cover the whole list, not the page.
+ */
+export function buildTrackedRegressionsPage(
+  testRunId: string,
+  tracked: TrackedRegressionsResponse,
+  options: TrackedPageOptions = {},
+) {
+  const status = options.status ?? 'UNRESOLVED';
+  const limit = Math.min(Math.max(Math.floor(options.limit ?? TRACKED_DEFAULT_LIMIT), 1), TRACKED_MAX_LIMIT);
+  const offset = Math.max(Math.floor(options.offset ?? 0), 0);
+  const all = tracked.regressions ?? [];
+  const matching = status === 'ALL' ? all : all.filter(r => r.status === status);
+  const items = matching.slice(offset, offset + limit);
+  const next = offset + items.length;
+  const kind = status === 'ALL' ? 'tracked regressions' : `${status.toLowerCase()} tracked regressions`;
+
+  return {
+    testRunId,
+    status,
+    unresolved: tracked.unresolvedCount,
+    total: tracked.totalTracked,
+    matching: matching.length,
+    offset,
+    returned: items.length,
+    items,
+    ...(next < matching.length
+      ? { truncated: `Listed ${items.length} of ${matching.length} ${kind}. Call again with offset ${next} for the next page.` }
+      : {}),
   };
 }

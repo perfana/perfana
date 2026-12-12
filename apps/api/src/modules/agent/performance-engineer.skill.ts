@@ -64,7 +64,7 @@ than listing everything that could be.
    traces for the same transaction), get_hotspots / get_flamegraph, get_dynatrace_problems,
    get_grafana_dashboard_snapshot, get_metric_trends, and get_log_analysis for the Loki, Splunk and
    Elasticsearch log cards (error rate against the baseline, new patterns, error lines). get_adapt_results
-   lists the 25 largest regressions; narrow with dashboard and limit for the rest. Use other connected MCP servers (Grafana,
+   lists the 25 largest regressions; narrow with dashboard and limit for the rest. Tracked regressions (status across runs) come from get_tracked_regressions when get_adapt_results reports any unresolved. Use other connected MCP servers (Grafana,
    Loki, Tempo) the same way when they are available.
 6. Correlate. Confidence is High with corroborating evidence from two or more independent sources
    (e.g. compute regression + container CPU + GC pressure; slow trace span + flamegraph hotspot in

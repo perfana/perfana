@@ -9,6 +9,7 @@ import {
   pctChange,
   regression,
   buildAdaptSummary,
+  buildTrackedRegressionsPage,
 } from './helpers.js';
 import type { TransactionStats } from './helpers.js';
 
@@ -393,7 +394,7 @@ describe('buildAdaptSummary', () => {
     };
     const out = buildAdaptSummary(
       { test_run_id: 't', conclusion: 'REGRESSION', updated_at: 'now', regressions: [r], improvements: [], differences: [] },
-      { regressions: [], unresolvedCount: 0, totalTracked: 0 },
+      { unresolvedCount: 0, totalTracked: 0 },
     );
     assert.equal(out.classifiedRegressions[0]!.applicationDashboardId, 'ad-1');
     assert.equal(out.classifiedRegressions[0]!.panelId, 7);
@@ -412,7 +413,7 @@ describe('buildAdaptSummary', () => {
         test_run_id: 't', conclusion: 'OK', updated_at: 'now', regressions: [], improvements: [],
         differences: [d('GET /delay', 111, 'increase'), d('GET /db', -60, 'decrease'), d('GET /x', 500, 'partial increase'), d('p95', 300, 'partial regression')],
       },
-      { regressions: [], unresolvedCount: 0, totalTracked: 0 },
+      { unresolvedCount: 0, totalTracked: 0 },
     );
     assert.deepEqual(out.unclassifiedChanges.map(m => m.metric_name), ['GET /delay', 'GET /db']);
     assert.equal(out.truncated, undefined);
@@ -428,7 +429,7 @@ describe('buildAdaptSummary', () => {
       ...Array.from({ length: 40 }, (_, i) => metric(i + 1, 'JVM')),
     ];
     const run = { test_run_id: 't', conclusion: 'REGRESSION', updated_at: 'now', regressions, improvements: [], differences: [] };
-    const tracked = { regressions: [], unresolvedCount: 0, totalTracked: 0 };
+    const tracked = { unresolvedCount: 0, totalTracked: 0 };
 
     const out = buildAdaptSummary(run, tracked);
     assert.equal(out.totalRegressions, 340);
@@ -442,5 +443,52 @@ describe('buildAdaptSummary', () => {
     assert.equal(jvm.classifiedRegressions.length, 40);
     assert.ok(jvm.classifiedRegressions.every(r => r.dashboard === 'JVM'));
     assert.equal(jvm.truncated, undefined);
+  });
+
+  it('carries tracked regression counts only; the items are listed by get_tracked_regressions', () => {
+    const out = buildAdaptSummary(
+      { test_run_id: 't', conclusion: 'OK', updated_at: 'now', regressions: [], improvements: [], differences: [] },
+      { unresolvedCount: 2, totalTracked: 500 },
+    );
+    assert.deepEqual(out.trackedRegressions, { unresolved: 2, total: 500 });
+  });
+});
+
+// ─── buildTrackedRegressionsPage ─────────────────────────────────────────────
+
+describe('buildTrackedRegressionsPage', () => {
+  const item = (i: number, status: 'UNRESOLVED' | 'RESOLVED' | 'ACCEPTED') => ({
+    id: `tr-${i}`, metricName: `m-${i}`, status, severity: 'high', percentageChange: i, unit: 'ms',
+  });
+  const regressions = [
+    ...Array.from({ length: 30 }, (_, i) => item(i, 'UNRESOLVED')),
+    item(100, 'RESOLVED'),
+    item(101, 'ACCEPTED'),
+  ];
+  const tracked = { regressions, unresolvedCount: 30, totalTracked: 32 };
+
+  it('lists unresolved items by default, a page at a time, and names the next offset', () => {
+    const first = buildTrackedRegressionsPage('t', tracked);
+    assert.equal(first.status, 'UNRESOLVED');
+    assert.equal(first.returned, 20);
+    assert.equal(first.matching, 30);
+    assert.equal(first.unresolved, 30);
+    assert.equal(first.total, 32);
+    assert.match(first.truncated!, /Listed 20 of 30 unresolved tracked regressions\. Call again with offset 20/);
+
+    const second = buildTrackedRegressionsPage('t', tracked, { offset: 20 });
+    assert.equal(second.returned, 10);
+    assert.equal(second.truncated, undefined);
+    assert.equal(second.items[0]!.id, 'tr-20');
+  });
+
+  it('filters by status, and ALL lists everything', () => {
+    assert.deepEqual(buildTrackedRegressionsPage('t', tracked, { status: 'RESOLVED' }).items.map(i => i.id), ['tr-100']);
+    assert.equal(buildTrackedRegressionsPage('t', tracked, { status: 'ALL', limit: 100 }).matching, 32);
+  });
+
+  it('caps the page size', () => {
+    assert.equal(buildTrackedRegressionsPage('t', tracked, { status: 'ALL', limit: 5000 }).returned, 32);
+    assert.equal(buildTrackedRegressionsPage('t', tracked, { limit: 0 }).returned, 1);
   });
 });
