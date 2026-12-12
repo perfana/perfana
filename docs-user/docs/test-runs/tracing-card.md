@@ -26,7 +26,7 @@ The **Summary** tab describes the traces of this test run's whole time window, w
 
 With Tempo, the summary shows:
 
-- **Traces**: how many traces were analysed, and how many the search found when that is more. Perfana analyses up to 50 traces, so the numbers describe that sample.
+- **Traces**: how many traces were analysed, and how many the search found when that is more. Perfana analyses up to 20 traces, so the numbers describe that sample.
 - **Duration p50, p95 and max**.
 - **Error spans**: how many spans ended in an error, as a percentage.
 - **Where the time goes**: the spans with the most self time, that is time spent in the span itself and not in its child spans, with their call count, average and total self time, and error count.

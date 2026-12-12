@@ -21,8 +21,9 @@ interface TraceSummaryPanelProps {
   scenario: string | null;
   transaction: string | null;
   sampler: string | null;
-  startTime: string;
-  endTime: string;
+  // Both are null while a run is queued or running; a running run's window ends now.
+  startTime: string | null | undefined;
+  endTime: string | null | undefined;
 }
 
 type State =
@@ -50,11 +51,11 @@ export function TraceSummaryPanel({
   const [state, setState] = useState<State>({ status: 'idle' });
   // Only the latest request may write: filters change faster than the summary returns.
   const seq = useRef(0);
-  const ready = Boolean(scenario && transaction);
+  const ready = Boolean(scenario && transaction && startTime);
 
   useEffect(() => {
     const mine = ++seq.current;
-    if (!scenario || !transaction) {
+    if (!scenario || !transaction || !startTime) {
       setState({ status: 'idle' });
       return;
     }
@@ -67,7 +68,8 @@ export function TraceSummaryPanel({
       transaction,
       sampler: sampler || undefined,
       startTime,
-      endTime,
+      // a running run has no end yet: its window runs to now
+      endTime: endTime || new Date().toISOString(),
     })
       .then((summary) => {
         if (mine === seq.current) setState({ status: 'done', summary });
@@ -79,7 +81,7 @@ export function TraceSummaryPanel({
           message: err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'Failed to summarise traces',
         });
       });
-    // scenario and transaction are checked above; the effect is keyed on the request itself
+    // scenario, transaction and startTime are checked above; the effect is keyed on the request itself
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [testRunId, tracingInstanceId, serviceName, scenario, transaction, sampler, startTime, endTime]);
 

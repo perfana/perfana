@@ -88,4 +88,18 @@ describe('TraceSummaryPanel', () => {
     expect(screen.queryByText('first-error: 1')).not.toBeInTheDocument();
     expect(screen.getByText('second-error: 1')).toBeInTheDocument();
   });
+  it('runs a running run\'s window to now, and sends nothing without a start time', async () => {
+    mocked.mockResolvedValue(summary as never);
+    const before = Date.now();
+    const { unmount } = render(panel({ endTime: null }));
+    await screen.findByText('5 of 7');
+    const params = mocked.mock.calls[0][0] as { endTime: string };
+    expect(Date.parse(params.endTime)).toBeGreaterThanOrEqual(before);
+    unmount();
+
+    mocked.mockClear();
+    render(panel({ startTime: null }));
+    expect(screen.getByText(/Choose a scenario and transaction/)).toBeInTheDocument();
+    expect(mocked).not.toHaveBeenCalled();
+  });
 });
