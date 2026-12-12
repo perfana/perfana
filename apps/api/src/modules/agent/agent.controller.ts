@@ -7,7 +7,7 @@ import { SkipRls } from '../../common/db/skip-rls.decorator';
 import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
 import { AGENT_PROVIDERS, AgentProvider } from './agent-config';
 import { AgentService, AgentSettingsView } from './agent.service';
-import { perfanaMcpSpec, startAgentRun } from './agent-runtime';
+import { agentErrorForClient, perfanaMcpSpec, startAgentRun } from './agent-runtime';
 import { buildAgentInstructions } from './performance-engineer.skill';
 
 class AgentChatDto {
@@ -149,13 +149,13 @@ export class AgentController {
         response: res,
         stream: ai.toUIMessageStream({
           stream: result.stream,
-          onError: (error) => (error instanceof Error ? error.message : 'The agent failed'),
+          onError: (error) => agentErrorForClient(error),
         }),
       });
     } catch (err) {
       finish();
-      const message = err instanceof Error ? err.message : 'The agent failed to start';
-      this.logger.error(`Agent chat could not start for ${ctx.userId}: ${message}`);
+      this.logger.error(`Agent chat could not start for ${ctx.userId}: ${err instanceof Error ? err.message : String(err)}`);
+      const message = agentErrorForClient(err);
       if (res.headersSent) {
         res.end();
         return;

@@ -67,6 +67,31 @@ export function refusedModelTarget(url: string, allowed: string[]): string | nul
   return null;
 }
 
+const UNREACHABLE = 'The agent could not reach the model, or the model endpoint is not allowed. An administrator can check the API log.';
+
+/**
+ * The error text a chat user may see. Allowlist, not denylist: only a message the model provider
+ * sent back with an HTTP status (the AI SDK's APICallError carries `statusCode`) is shown, e.g. an
+ * invalid API key. Everything else (DNS, refused or reset connections, TLS errors naming a
+ * certificate's hosts, the address guard) is reported generically, because its text can name what a
+ * host resolved to and turn the base URL setting into an internal network oracle for an
+ * organization admin. RetryError wraps the real error in `lastError` / `errors`, so those are walked
+ * along with `cause`. The caller logs the full error server-side.
+ */
+export function agentErrorForClient(err: unknown): string {
+  const queue: unknown[] = [err];
+  for (let seen = 0; queue.length > 0 && seen < 20; seen++) {
+    const e = queue.shift() as { statusCode?: unknown; message?: unknown; cause?: unknown; lastError?: unknown; errors?: unknown };
+    if (!e || typeof e !== 'object') continue;
+    if (typeof e.statusCode === 'number' && typeof e.message === 'string' && e.message
+      && !/private or internal address|\b\d{1,3}(\.\d{1,3}){3}\b/.test(e.message)) {
+      return e.message;
+    }
+    queue.push(e.lastError, e.cause, ...(Array.isArray(e.errors) ? e.errors : []));
+  }
+  return UNREACHABLE;
+}
+
 export interface AgentRun {
   model: LanguageModel;
   tools?: ToolSet;
