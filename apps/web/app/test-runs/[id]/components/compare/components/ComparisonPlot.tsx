@@ -11,16 +11,22 @@ import type { PerfanaEvent } from '@/lib/events';
 import { mergeEventShapesIntoIndexedLayout } from '../../shared/event-lines';
 import { AnalystChartCard, PillButton, ChartActions, SeriesTable, UnitPicker, useSeriesFocus, type SeriesRow } from '@/components/charts';
 import {
+  GRAPH_CHART_TYPES,
   MONO,
   SIZE,
   analysisWindowShapes,
   buildTimeSeriesLayout,
   chartTheme,
+  chartTypeOf,
+  formatBarValue,
   resolveAxes,
+  runMean,
   toDisplay,
+  traceStyle,
   unitText,
   windowStats,
 } from '@/lib/charts';
+import type { GraphChartType } from '@/lib/graph-presets';
 import { formatRunCount } from '@/lib/control-group-baseline';
 
 interface ComparisonPlotProps {
@@ -45,6 +51,9 @@ interface ComparisonPlotProps {
   /** Owned by the table, so the choice holds across rows and survives a row collapse. */
   showEvents?: boolean;
   onToggleEvents?: () => void;
+  /** The chart type, shared by every row like the events switch. See `GRAPH_CHART_TYPES`. */
+  chartType: GraphChartType;
+  onChartTypeChange: (next: GraphChartType) => void;
 }
 
 type Sample = { time: string; value: number; ramp_up?: boolean };
@@ -115,6 +124,8 @@ export default function ComparisonPlot({
   events,
   showEvents = true,
   onToggleEvents,
+  chartType,
+  onChartTypeChange,
 }: ComparisonPlotProps) {
   const hasEvents = (events?.length ?? 0) > 0;
   const againstControlGroup = controlGroup !== undefined;
@@ -169,32 +180,55 @@ export default function ComparisonPlot({
     // ramp-up belongs to both.
     const { startIndex, endIndex } = analysisWindow(current, testRun);
 
-    const line = (samples: Sample[], name: string, isBaseline: boolean) => ({
-      x: samples.map((_, index) => index),
-      y: samples.map((d) => toDisplay(d.value, unit, display)),
-      type: 'scatter' as const,
-      mode: 'lines' as const,
-      name,
-      line: {
-        color: isBaseline ? theme.baseline : theme.primary,
-        width: SIZE.line,
-        shape: 'linear' as const,
-        ...(isBaseline ? { dash: SIZE.baselineDash } : {}),
-      },
-      connectgaps: true,
-      hoverinfo: 'none' as const,
-    });
+    const currentName = `Current (${graphData.currentTestRunId})`;
+    const summary = chartType === 'summary';
 
-    const traces = [
-      line(baseline, baselineTrace, true),
-      line(current, `Current (${graphData.currentTestRunId})`, false),
-    ];
+    // One line (or bar, or marker) per run. The baseline keeps its dash on every line form,
+    // so it still reads as the reference where the two overlap.
+    const line = (samples: Sample[], name: string, isBaseline: boolean) => {
+      const style = traceStyle(chartType, isBaseline ? theme.baseline : theme.primary, samples.length);
+      return {
+        x: samples.map((_, index) => index),
+        y: samples.map((d) => toDisplay(d.value, unit, display)),
+        name,
+        connectgaps: true,
+        hoverinfo: 'none' as const,
+        ...style,
+        ...(isBaseline && style.line ? { line: { ...style.line, dash: SIZE.baselineDash } } : {}),
+      };
+    };
+
+    // The whole-test mean of each run, one bar apiece, side by side at a single position.
+    const meanBar = (samples: Sample[], name: string, color: string) => {
+      const mean = runMean(samples);
+      if (mean === null) return null;
+      const value = toDisplay(mean, unit, display);
+      return {
+        x: [0],
+        y: [value],
+        type: 'bar' as const,
+        marker: { color },
+        text: [formatBarValue(value)],
+        textposition: 'outside' as const,
+        name,
+        hoverinfo: 'none' as const,
+      };
+    };
+
+    const traces: Array<object> = summary
+      ? [
+          meanBar(baseline, baselineTrace, theme.baseline),
+          meanBar(current, currentName, theme.primary),
+        ].filter((t): t is NonNullable<typeof t> => t !== null)
+      : [line(baseline, baselineTrace, true), line(current, currentName, false)];
 
     const baseLayout = buildTimeSeriesLayout({
       theme,
       groups,
-      x: { range: [0, Math.max(current.length, baseline.length, 2) - 1] },
-      overlay: analysisWindowShapes(startIndex, endIndex, current.length, theme),
+      x: summary
+        ? { tickvals: [0], ticktext: ['whole test'], range: [-0.5, 0.5] }
+        : { range: [0, Math.max(current.length, baseline.length, 2) - 1] },
+      overlay: summary ? undefined : analysisWindowShapes(startIndex, endIndex, current.length, theme),
       height: SIZE.compareHeight,
     });
     // Events belong to the current run, so they are placed on its samples' timestamps.
@@ -202,15 +236,24 @@ export default function ComparisonPlot({
     // the first or last sample, which would draw it at the chart edge as if it happened there.
     const firstMs = current.length ? new Date(current[0].time).getTime() : NaN;
     const lastMs = current.length ? new Date(current[current.length - 1].time).getTime() : NaN;
-    const inRun = showEvents
+    const inRun = showEvents && !summary
       ? (events ?? []).filter((e) => {
           const t = new Date(e.timestamp).getTime();
           return t >= firstMs && t <= lastMs;
         })
       : [];
-    const layout = inRun.length
+    const shaped = inRun.length
       ? mergeEventShapesIntoIndexedLayout(baseLayout, inRun, current.map((d) => d.time), theme)
       : baseLayout;
+    // Bars have no line to name in the plot, so a summary carries its own legend.
+    const layout = summary
+      ? {
+          ...shaped,
+          showlegend: true,
+          legend: { orientation: 'h', x: 0, y: 1.14, font: { family: MONO, size: SIZE.tickFont, color: theme.muted } },
+          margin: { ...((shaped.margin as Record<string, number> | undefined) ?? {}), t: 40 },
+        }
+      : shaped;
 
     const windowed = (samples: Sample[]) =>
       samples
@@ -252,7 +295,7 @@ export default function ComparisonPlot({
     const config = { displayModeBar: false, responsive: true };
 
     return { traces, layout, config, rows, display };
-  }, [graphData, unit, testRun, theme, cursorIndex, againstControlGroup, controlGroupMean, controlGroupRuns, showEvents, events]);
+  }, [graphData, unit, testRun, theme, cursorIndex, againstControlGroup, controlGroupMean, controlGroupRuns, showEvents, events, chartType]);
 
   const { focusId, focusIndex, chartFocusId, onHoverRow } = useSeriesFocus(graphEl, COMPARE_TRACE_IDS);
   const traces = useMemo(() => (plot ? focusTraces(plot.traces, focusIndex) : []), [plot, focusIndex]);
@@ -339,6 +382,11 @@ export default function ComparisonPlot({
             {chipLabel} ▾
           </Box>
         }
+        chartTypes={{
+          value: chartType,
+          options: GRAPH_CHART_TYPES,
+          onChange: (next) => onChartTypeChange(chartTypeOf(next)),
+        }}
         table={<SeriesTable rows={plot.rows} mode={mode} onHoverRow={onHoverRow} focusId={focusId} />}
       >
         <Plot
@@ -349,7 +397,7 @@ export default function ComparisonPlot({
           onInitialized={(_fig, gd) => {
             setGraphEl(gd as unknown as PlotlyGraphDiv);
           }}
-          onHover={(e) => setCursorIndex(Number(e.points?.[0]?.x ?? NaN))}
+          onHover={(e) => setCursorIndex(chartType === 'summary' ? null : Number(e.points?.[0]?.x ?? NaN))}
           onUnhover={() => setCursorIndex(null)}
         />
       </AnalystChartCard>

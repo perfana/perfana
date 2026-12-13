@@ -23,6 +23,7 @@ import {
 import { isGrafana, isPerformanceTest, isSplunk, isLoki, isElasticsearch } from '@/lib/metrics-source-utils';
 import { nextFreeSlot } from '@/lib/charts';
 import type { AxisDisplayMode } from '@/components/charts';
+import type { GraphChartType } from '@/lib/graph-presets';
 import { TestRun } from '@/types/test-runs';
 import { mapLimit, OPTION_FETCH_CONCURRENCY, type SeriesPick } from '../../shared/metric-options';
 import { useTestRunChange } from '../../../hooks/useTestRunChange';
@@ -83,6 +84,9 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
 
   // Overlay, or one lane per unit family. Saved with the preset.
   const [axisMode, setAxisMode] = useState<AxisDisplayMode>('overlay');
+
+  // How the series are drawn (line, step, area, bars, points). Saved with the preset too.
+  const [chartType, setChartType] = useState<GraphChartType>('line');
 
   // Series data state for chart visualization
   const [seriesData, setSeriesData] = useState<Map<string, MetricDataPoint[]>>(new Map());
@@ -585,6 +589,8 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
     seriesData,
     chartDataLoading,
     axisMode,
+    chartType,
+    setChartType,
     zoomRange,
 
     // State setters

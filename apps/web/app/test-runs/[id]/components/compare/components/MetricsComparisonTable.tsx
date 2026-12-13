@@ -38,6 +38,7 @@ import { ClippedUrl } from '@/components/ui/clipped-url';
 import { TestRun } from '@/types/test-runs';
 import { ALL_AGGREGATED_OPTION } from '@/lib/aggregated-perf-series';
 import HostLabelChips from '@/components/HostLabelChips';
+import type { GraphChartType } from '@/lib/graph-presets';
 
 interface MetricRow {
   metricName: string;
@@ -209,6 +210,8 @@ export default function MetricsComparisonTable({
   // One events switch for every row's graph, kept here so collapsing a row does not reset it.
   const [showEvents, setShowEvents] = React.useState(true);
   const toggleEvents = React.useCallback(() => setShowEvents((on) => !on), []);
+  // The chart type, owned here for the same reason: one choice for every row's graph.
+  const [chartType, setChartType] = React.useState<GraphChartType>('line');
 
   // Band filter driven by the panel status chips. Empty = show all.
   const [bandFilter, setBandFilter] = React.useState<Set<Band>>(new Set());
@@ -476,6 +479,8 @@ export default function MetricsComparisonTable({
                             events={events}
                             showEvents={showEvents}
                             onToggleEvents={toggleEvents}
+                            chartType={chartType}
+                            onChartTypeChange={setChartType}
                             // The group's pooled mean is the `avg` cell's baseline; it is
                             // the only level a pooled distribution can draw as a line.
                             controlGroup={againstControlGroup

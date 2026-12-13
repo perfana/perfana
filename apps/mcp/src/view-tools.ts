@@ -17,6 +17,13 @@ export interface SeriesSpec {
   metric?: string;
 }
 
+/**
+ * How a saved graph is drawn. Hand copy of `GraphChartType` in apps/web/lib/graph-presets.ts:
+ * apps/mcp cannot import the web app, so change both together.
+ */
+export const GRAPH_CHART_TYPES = ['line', 'step', 'area', 'bars', 'points', 'summary'] as const;
+export type GraphChartType = (typeof GRAPH_CHART_TYPES)[number];
+
 export interface ResolvedSeries {
   dashboardId: string;
   dashboardLabel: string;
@@ -107,7 +114,7 @@ const saved = (kind: string, card: 'graphs' | 'compare' | 'trends', webBase: str
 export async function saveGraph(
   client: PerfanaClient,
   webBase: string,
-  args: { testRunId: string; name: string; description?: string; series: SeriesSpec[] },
+  args: { testRunId: string; name: string; description?: string; series: SeriesSpec[]; chartType?: GraphChartType },
 ) {
   const series = resolveSeries(await client.getAvailableMetrics(args.testRunId), args.series);
   const preset = await client.createGraphPreset({
@@ -116,6 +123,8 @@ export async function saveGraph(
     testRunId: args.testRunId,
     isGlobal: false,
     seriesConfig: series.map((s, i) => ({ ...s, colorSlot: i })),
+    // Absent means a line, which is what the card draws when no type is saved.
+    ...(args.chartType ? { chartOptions: { chartType: args.chartType } } : {}),
   });
   return saved('graph', 'graphs', webBase, args.testRunId, preset, series);
 }
