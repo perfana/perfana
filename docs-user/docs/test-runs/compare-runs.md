@@ -70,9 +70,15 @@ Series with no control-group figures show the current value only. These are:
 
 **Copy chart to clipboard** and **Download chart as PNG** export the graph.
 
+## Chart type
+
+The strip above the graph chooses how the current and baseline series are drawn: line, step, area, bars, points or run mean, as on the [Graphs card](graphs.md#chart-type). Run mean draws each series' mean over the whole run as a bar, with the baseline's bar beside the current run's. The legend's figures cover the analysis window when it is on, so a bar and the mean in its legend can differ.
+
+The chart type is saved with a preset. A preset saved before this option existed draws as a line.
+
 ## Presets
 
-**Save Preset** saves the series, search, columns, thresholds and baseline:
+**Save Preset** saves the series, search, columns, thresholds, baseline and chart type:
 
 - **Generic Preset**: usable on any run of the workload. When you apply it with no baseline selected, it fills in its stored baseline if that run is still in the list.
 - **Save for This Test Run Only**: locked to the current baseline run.

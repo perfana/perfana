@@ -57,6 +57,7 @@ interface MetricsComparisonTableProps {
   selectedTestRun: RelatedTestRun;
   testRunId: string;
   displayConfig: DisplayConfig;
+  onDisplayConfigChange: (cfg: DisplayConfig) => void;
   seriesSearchText: string;
   seriesSearchRegex: boolean;
   selectedMetric: Panel | null;
@@ -171,6 +172,7 @@ export default function MetricsComparisonTable({
   metricComparisons,
   selectedTestRun,
   displayConfig,
+  onDisplayConfigChange,
   seriesSearchText,
   seriesSearchRegex,
   selectedMetric,
@@ -210,8 +212,13 @@ export default function MetricsComparisonTable({
   // One events switch for every row's graph, kept here so collapsing a row does not reset it.
   const [showEvents, setShowEvents] = React.useState(true);
   const toggleEvents = React.useCallback(() => setShowEvents((on) => !on), []);
-  // The chart type, owned here for the same reason: one choice for every row's graph.
-  const [chartType, setChartType] = React.useState<GraphChartType>('line');
+  // The chart type lives in the display config, so a saved compare preset keeps it. One choice
+  // for every row's graph.
+  const chartType: GraphChartType = displayConfig.chartType ?? 'line';
+  const setChartType = React.useCallback(
+    (next: GraphChartType) => onDisplayConfigChange({ ...displayConfig, chartType: next }),
+    [displayConfig, onDisplayConfigChange],
+  );
 
   // Band filter driven by the panel status chips. Empty = show all.
   const [bandFilter, setBandFilter] = React.useState<Set<Band>>(new Set());

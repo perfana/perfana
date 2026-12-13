@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, SelectQueryBuilder } from 'typeorm';
 import { TestRun } from '@perfana/shared';
 import { SeriesConfig } from '@perfana/shared/entities';
+import { CONTROL_GROUP_BASELINE } from '@perfana/shared/types';
 import { ControllerRef } from '../renderers/controller-sections';
 import { withRequestEm } from '../../../common/db/request-em';
 import {
@@ -59,6 +60,7 @@ import {
   RegressionsData,
   RegressionsMetric,
   GraphPresetPanels,
+  ComparePresetSeries,
   ReportCommentRow,
   ReportStory,
   ReportErrorAnalysis,
@@ -3988,9 +3990,9 @@ export class ReportDataFetcherService {
     try {
       const orgFilter = await this.resolveOrgFilter(userId, roles, 2, 'gp');
       presetIds = presetIds.filter(isUuid);
-      const rows: Array<{ id: string; name: string; series_config: SeriesConfig[] | null }> =
+      const rows: Array<{ id: string; name: string; series_config: SeriesConfig[] | null; chart_options: { chartType?: unknown } | null }> =
         await withRequestEm(this.testRunRepo).query(
-          `SELECT gp.id, gp.name, gp.series_config
+          `SELECT gp.id, gp.name, gp.series_config, gp.chart_options
            FROM graph_presets gp
            WHERE gp.id = ANY($1::uuid[])
              ${orgFilter.clause}`,
@@ -4006,11 +4008,75 @@ export class ReportDataFetcherService {
         if (!row) continue;
         // Deduped within the preset only: two presets may legitimately draw the
         // same series, and each still gets its own chart.
-        presets.push({ id, name: row.name, panels: selectorsFromPresetSeries(row.series_config ?? []) });
+        presets.push({
+          id,
+          name: row.name,
+          panels: selectorsFromPresetSeries(row.series_config ?? []),
+          chartType: row.chart_options?.chartType,
+        });
       }
       return { presets, foundIds: presets.map((p) => p.id) };
     } catch (error) {
       this.logger.error(`Failed to fetch graph presets ${presetIds.join(', ')}:`, error);
+      return { presets: [], foundIds: [] };
+    }
+  }
+
+  /**
+   * The series a set of compare presets selects, grouped by preset, for the Custom Graphs
+   * section's compare charts. Same visibility rule as `getGraphPresetPanels`: the org filter
+   * of the background job (none), or the caller's organizations when a user renders.
+   *
+   * A preset saved against the control group keeps that sentinel out of `baselineTestRunId`,
+   * which is set null: a report has no pooled series to draw as a line from the group.
+   *
+   * Scoped to the REPORT run's organization in every context, background jobs included: a
+   * preset id is caller-named section config, so a preset of another organization is dropped,
+   * and its baseline is dropped too when that run belongs to another organization than the
+   * report's. The baseline is checked here rather than at the caller, because the caller
+   * reads it with no organization filter when there is no user.
+   */
+  async getComparePresetSeries(
+    presetIds: string[],
+    reportTestRunId: string,
+    userId: string = '',
+    roles: string[] = [],
+  ): Promise<{ presets: ComparePresetSeries[]; foundIds: string[] }> {
+    if (presetIds.length === 0) return { presets: [], foundIds: [] };
+    try {
+      const orgFilter = await this.resolveOrgFilter(userId, roles, 3, 'cp');
+      presetIds = presetIds.filter(isUuid);
+      const rows: Array<{ id: string; name: string; baseline_test_run_id: string | null; series_config: SeriesConfig[] | null; display_config: { chartType?: unknown } | null }> =
+        await withRequestEm(this.testRunRepo).query(
+          `SELECT cp.id, cp.name,
+                  CASE WHEN bt.organization_id = rt.organization_id THEN cp.baseline_test_run_id END AS baseline_test_run_id,
+                  cp.series_config, cp.display_config
+           FROM compare_filter_presets cp
+           JOIN test_runs rt ON rt.test_run_id = $2
+           LEFT JOIN test_runs bt ON bt.test_run_id = cp.baseline_test_run_id
+           WHERE cp.id = ANY($1::uuid[])
+             AND cp.organization_id = rt.organization_id
+             ${orgFilter.clause}`,
+          [presetIds, reportTestRunId, ...orgFilter.params],
+        );
+
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const presets: ComparePresetSeries[] = [];
+      for (const id of presetIds) {
+        const row = byId.get(id);
+        if (!row) continue;
+        const baseline = row.baseline_test_run_id;
+        presets.push({
+          id,
+          name: row.name,
+          baselineTestRunId: baseline && baseline !== CONTROL_GROUP_BASELINE ? baseline : null,
+          panels: selectorsFromPresetSeries(row.series_config ?? []),
+          chartType: row.display_config?.chartType,
+        });
+      }
+      return { presets, foundIds: presets.map((p) => p.id) };
+    } catch (error) {
+      this.logger.error(`Failed to fetch compare presets ${presetIds.join(', ')}:`, error);
       return { presets: [], foundIds: [] };
     }
   }

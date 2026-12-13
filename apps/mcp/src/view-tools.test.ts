@@ -92,6 +92,19 @@ describe('view tools', () => {
     assert.equal(body.created_for_test_run_id, 'run-1');
   });
 
+  it('save_comparison stores a chosen chart type in the full display config, defaults otherwise', async () => {
+    const calls = mockFetch([['/metrics/ds-metrics/available/run-1', PANELS], ['/compare-presets', { id: 'cp-2', name: 'x' }]]);
+    await saveComparison(client, 'http://web', { testRunId: 'run-1', name: 'x', series: [{ dashboard: 'JVM', panel: 'Heap' }], chartType: 'bars' });
+    assert.deepEqual(bodyOf(calls[1]!).display_config, {
+      warningThreshold: 10, regressionThreshold: 50, minAbsolute: 0,
+      percentiles: { p90: false, p95: true, p99: true }, chartType: 'bars',
+    });
+
+    const plain = mockFetch([['/metrics/ds-metrics/available/run-1', PANELS], ['/compare-presets', { id: 'cp-3', name: 'x' }]]);
+    await saveComparison(client, 'http://web', { testRunId: 'run-1', name: 'x', series: [{ dashboard: 'JVM', panel: 'Heap' }] });
+    assert.equal('chartType' in (bodyOf(plain[1]!).display_config as object), false);
+  });
+
   it('generate_custom_report expands a comparison preset into the section selection', async () => {
     const calls = mockFetch([
       ['/compare-presets/cp-1', {
@@ -118,6 +131,25 @@ describe('view tools', () => {
     assert.deepEqual(sections[3].config.series, [{ dashboardLabel: 'JVM', panelId: 7, metricName: 'used' }]);
     assert.equal(sections[3].config.baselineTestRunId, 'run-0');
     assert.equal(out.status, 'html_complete');
+  });
+
+  it('generate_custom_report draws saved comparisons in a graphs section as comparePresetIds', async () => {
+    const calls = mockFetch([
+      ['/reports/generate/ad-hoc', { report_id: 'r-2', status: 'pending' }],
+      ['/reports/r-2', { id: 'r-2', name: 'R', status: 'html_complete' }],
+    ]);
+    await generateCustomReport(client, 'http://web', {
+      testRunId: 'run-1', name: 'R',
+      sections: [{ type: 'graphs', comparePresetIds: ['cp-1'] }],
+    }, async () => {});
+    assert.deepEqual(bodyOf(calls[0]!).sections[0].config, { graphPresetIds: [], trendsPresetIds: [], comparePresetIds: ['cp-1'] });
+  });
+
+  it('refuses a graphs section with no presets of any kind, naming save_comparison too', async () => {
+    await assert.rejects(
+      generateCustomReport(client, 'http://web', { testRunId: 'r', name: 'R', sections: [{ type: 'graphs' }] }),
+      /comparePresetIds \(from save_graph \/ save_trends \/ save_comparison\)/,
+    );
   });
 
   it('refuses saveAsTemplate without a name, before writing anything', async () => {

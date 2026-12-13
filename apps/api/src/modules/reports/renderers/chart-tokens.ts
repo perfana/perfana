@@ -393,6 +393,14 @@ ${Array.from(
       background: ${CHART_INK.hover};
     }
 
+    /* Hovering a bar, or any series' mark, highlights that series' legend row. A bar has no
+       row of its own, so this is the same per-slot pairing as the dim rule above. */
+${Array.from(
+  { length: HOVER_SERIES_SLOTS },
+  (_, slot) => `    .chart-hover:has(svg [data-series="${slot}"]:hover) [role="row"][data-series="${slot}"] > [role="cell"],
+    .chart-hover:has(svg [data-series="${slot}"]:hover) tr[data-series="${slot}"] > td { background: ${CHART_INK.hover}; }`,
+).join('\n')}
+
     .chart-cursor-band > rect {
       pointer-events: all;
     }

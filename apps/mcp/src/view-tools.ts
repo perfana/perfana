@@ -132,7 +132,14 @@ export async function saveGraph(
 export async function saveComparison(
   client: PerfanaClient,
   webBase: string,
-  args: { testRunId: string; name: string; description?: string; baselineTestRunId?: string; series: SeriesSpec[] },
+  args: {
+    testRunId: string;
+    name: string;
+    description?: string;
+    baselineTestRunId?: string;
+    series: SeriesSpec[];
+    chartType?: string;
+  },
 ) {
   const series = resolveSeries(await client.getAvailableMetrics(args.testRunId), args.series);
   const first = series[0]!;
@@ -151,6 +158,15 @@ export async function saveComparison(
     created_for_test_run_id: args.testRunId,
     is_global: false,
     series_config: series.map(({ yAxisFormat: _y, ...s }) => s),
+    // The Compare card's whole display config, as it saves one: a partial config breaks the card's
+    // threshold and percentile controls. The defaults mirror DEFAULT_DISPLAY_CONFIG in apps/web.
+    display_config: {
+      warningThreshold: 10,
+      regressionThreshold: 50,
+      minAbsolute: 0,
+      percentiles: { p90: false, p95: true, p99: true },
+      ...(args.chartType ? { chartType: args.chartType } : {}),
+    },
   });
   return saved('comparison', 'compare', webBase, args.testRunId, preset, series);
 }
@@ -237,6 +253,8 @@ export interface CustomSection {
   text?: string;
   graphPresetIds?: string[];
   trendsPresetIds?: string[];
+  /** For 'graphs': saved comparisons, each drawn as a chart of this run against its baseline. */
+  comparePresetIds?: string[];
   comparePresetId?: string;
 }
 
@@ -249,12 +267,16 @@ async function toReportSection(client: PerfanaClient, s: CustomSection, order: n
       if (!s.text) throw new Error('A text section needs text (Markdown).');
       return { ...base, type: 'text_block', config: { content: s.text, markdown: true } };
     case 'graphs':
-      if (!s.graphPresetIds?.length && !s.trendsPresetIds?.length) {
-        throw new Error('A graphs section needs graphPresetIds and/or trendsPresetIds (from save_graph / save_trends).');
+      if (!s.graphPresetIds?.length && !s.trendsPresetIds?.length && !s.comparePresetIds?.length) {
+        throw new Error('A graphs section needs graphPresetIds, trendsPresetIds and/or comparePresetIds (from save_graph / save_trends / save_comparison).');
       }
       return {
         ...base, type: 'graphs', ...(s.text ? { text: s.text } : {}),
-        config: { graphPresetIds: s.graphPresetIds ?? [], trendsPresetIds: s.trendsPresetIds ?? [] },
+        // comparePresetIds is written only when given, so a section without it keeps the payload it always had.
+        config: {
+          graphPresetIds: s.graphPresetIds ?? [], trendsPresetIds: s.trendsPresetIds ?? [],
+          ...(s.comparePresetIds?.length ? { comparePresetIds: s.comparePresetIds } : {}),
+        },
       };
     case 'comparison': {
       if (!s.comparePresetId) throw new Error('A comparison section needs comparePresetId (from save_comparison).');

@@ -455,6 +455,22 @@ export interface GraphPresetPanels {
   id: string;
   name: string;
   panels: MetricsPanelSelector[];
+  /** `chart_options.chartType` as stored (untrusted jsonb); the renderer normalises it. */
+  chartType?: unknown;
+}
+
+/**
+ * A compare preset (Compare card) resolved to the series it compares. `baselineTestRunId` is
+ * the run it was saved against; null when that is a control group or no run at all, since a
+ * report draws a baseline line only from a run.
+ */
+export interface ComparePresetSeries {
+  id: string;
+  name: string;
+  baselineTestRunId: string | null;
+  panels: MetricsPanelSelector[];
+  /** `display_config.chartType` as stored (untrusted jsonb); the renderer normalises it. */
+  chartType?: unknown;
 }
 
 /** The statistic a trend plots per run. `avg`/`p95`/`p99` are what the URL and aggregate paths can answer. */

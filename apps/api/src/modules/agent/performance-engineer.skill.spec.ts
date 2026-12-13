@@ -1,4 +1,16 @@
-import { buildAgentInstructions, formatViewState, withViewState } from './performance-engineer.skill';
+import { PERFORMANCE_ENGINEER_SKILL, buildAgentInstructions, formatViewState, withViewState } from './performance-engineer.skill';
+
+describe('PERFORMANCE_ENGINEER_SKILL', () => {
+  // Guards the skill against drifting from the MCP tools it describes (apps/mcp, GRAPH_CHART_TYPES
+  // and the generate_custom_report sections). Names only: the wording is not pinned.
+  it('names every saved chart type and the report options for saved views', () => {
+    for (const type of ['line', 'step', 'area', 'bars', 'points', 'summary']) {
+      expect(PERFORMANCE_ENGINEER_SKILL).toContain(`${type} `);
+    }
+    expect(PERFORMANCE_ENGINEER_SKILL).toContain('chartType');
+    expect(PERFORMANCE_ENGINEER_SKILL).toContain('comparePresetIds');
+  });
+});
 
 describe('withViewState', () => {
   const messages = [

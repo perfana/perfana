@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { ReportUtilsService } from '../services/report-utils.service';
-import { CHART_INK, CHART_SIZE, HOVER_SERIES_SLOTS, chartColor } from './chart-tokens';
-import { ChartSvgService, NO_WINDOW, ChartSeries } from './chart-svg.service';
+import { CHART_HOVER_CSS, CHART_INK, CHART_SIZE, HOVER_SERIES_SLOTS, chartColor } from './chart-tokens';
+import { ChartSvgService, NO_WINDOW, ChartSeries, chartShapeOf } from './chart-svg.service';
 import { withReportLanguage } from './i18n';
 
 /**
@@ -845,5 +845,105 @@ describe('ChartSvgService', () => {
     expect(html).toContain('2 reeksen');
     expect(html).toContain('4 datapunten');
     expect(html).not.toMatch(/\b2 series\b/);
+  });
+
+  describe('chart shapes', () => {
+    // The series path is the one with round joins; axes and gridlines do not carry them.
+    const seriesPaths = (html: string) =>
+      Array.from(html.matchAll(/<path d="([^"]*)"[^>]*stroke-linejoin="round"/g)).map((m) => m[1]!);
+    const bars = (html: string) =>
+      Array.from(html.matchAll(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" fill="(?!transparent)[^"]+"[^>]*>/g));
+    const circles = (html: string) => Array.from(html.matchAll(/<circle /g));
+
+    it('maps a saved type to a shape, and anything else (junk, absent) to a line', () => {
+      expect(chartShapeOf('step')).toBe('step');
+      expect(chartShapeOf('bars')).toBe('bars');
+      expect(chartShapeOf('summary')).toBe('summary');
+      expect(chartShapeOf('<script>')).toBe('line');
+      expect(chartShapeOf(undefined)).toBe('line');
+    });
+
+    it('draws a line through each point by default', () => {
+      const [path] = seriesPaths(render([series()]));
+      expect(path!.match(/L /g)).toHaveLength(2);
+    });
+
+    it('draws a step as across-then-up segments, holding each value until the next sample', () => {
+      const [path] = seriesPaths(render([series()], { style: { shape: 'step' } }));
+      expect(path!.match(/L /g)).toHaveLength(4);
+    });
+
+    it('draws an area: the line closed down to the axis, filled at low opacity', () => {
+      const html = render([series()], { style: { shape: 'area' } });
+      expect(html).toMatch(/<path d="[^"]+ Z" fill="#[0-9a-f]{6}" fill-opacity="0\.18" stroke="none"\/>/i);
+      expect(seriesPaths(html)).toHaveLength(1);
+    });
+
+    it('draws points as markers only, with no connecting line', () => {
+      const html = render([series()], { style: { shape: 'points' } });
+      expect(seriesPaths(html)).toHaveLength(0);
+      expect(circles(html)).toHaveLength(3);
+    });
+
+    it('draws bars: one per point per series, side by side in each time slot', () => {
+      const html = render([series(), series({ metricName: 'other', dataPoints: points([5, 6, 7]) })], {
+        style: { shape: 'bars' },
+      });
+      expect(bars(html)).toHaveLength(6);
+      expect(seriesPaths(html)).toHaveLength(0);
+    });
+
+    it('gives each time bar a tooltip naming its series and value', () => {
+      const html = render([series({ metricName: 'used', unit: '', dataPoints: points([7, 8, 9]) })], {
+        style: { shape: 'bars' },
+      });
+      expect(html).toMatch(/<title>[^<]*used, [^<]*: 7<\/title>/);
+    });
+  });
+
+  describe('run mean', () => {
+    const runMean = (s: ChartSeries[], window: typeof NO_WINDOW = NO_WINDOW) =>
+      svc.renderRunMeanChart('Mean', s, 0, 900, 300, window, true);
+    // A bar is the rect inside its series group; the plot background is a rect outside any group.
+    const bars = (html: string) => Array.from(html.matchAll(/<g[^>]*><rect [^>]*>/g));
+
+    it('gives each bar a tooltip naming its series and its mean', () => {
+      const html = runMean([series({ metricName: 'errors', unit: '', dataPoints: points([10, 20, 30]) })]);
+      expect(html).toMatch(/<title>[^<]*errors: 20 mean over 3 points<\/title>/);
+    });
+
+    it('lights the legend row of the series a bar belongs to, by slot', () => {
+      expect(CHART_HOVER_CSS).toContain('.chart-hover:has(svg [data-series="1"]:hover) [role="row"][data-series="1"] > [role="cell"]');
+      expect(CHART_HOVER_CSS).toContain(`[data-series="${HOVER_SERIES_SLOTS - 1}"]:hover) tr[data-series="${HOVER_SERIES_SLOTS - 1}"] > td`);
+    });
+
+    it('draws one bar per series at its whole-run mean, under one "whole test" category', () => {
+      const html = runMean([
+        series({ metricName: 'a', unit: '', dataPoints: points([10, 20, 30]) }), // mean 20
+        series({ metricName: 'b', unit: '', dataPoints: points([4, 8]) }), // mean 6
+      ]);
+      expect(bars(html)).toHaveLength(2);
+      expect(html).toMatch(/>20<\/text>/);
+      expect(html).toMatch(/>6<\/text>/);
+      expect(html).toContain('whole test');
+    });
+
+    it('takes the bar over every point, but the legend mean over the analysis window only', () => {
+      // Points at minutes 0..3 hold 100, 0, 0, 0. Window from minute 1 on: mean 0.
+      const window = { from: 1_700_000_000_000 + 60_000, to: null, only: true };
+      const html = runMean([series({ unit: '', dataPoints: points([100, 0, 0, 0]) })], window);
+      expect(html).toMatch(/>25<\/text>/);
+      expect(html).toMatch(/>0<\/div>/);
+    });
+
+    it('labels a negative mean with its sign', () => {
+      const html = runMean([series({ unit: '', dataPoints: points([-10, -30]) })]);
+      expect(html).toMatch(/>-20<\/text>/);
+    });
+
+    it('answers an empty state when no series has a finite point', () => {
+      const html = runMean([series({ dataPoints: points([null, null]) })]);
+      expect(html).not.toContain('<svg');
+    });
   });
 });

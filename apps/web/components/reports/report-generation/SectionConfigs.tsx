@@ -19,6 +19,7 @@ import type { ReportSectionType, ReportSectionConfig } from '@/lib/api/reports';
 import { REPORT_LIMITS } from '@/lib/api/reports';
 import { GraphPresetsAPI, type GraphPreset } from '@/lib/graph-presets';
 import { TrendsPresetsAPI, type TrendsPreset } from '@/lib/trends-presets';
+import { ComparePresetsAPI, presetBaselineLabel, type ComparePreset } from '@/lib/compare-presets';
 import { BaselineRunSelect, CONTROL_GROUP_BASELINE, useBaselineCandidates } from './BaselineRunSelect';
 import { MetricSelectionCascade, useSourceDashboards } from './MetricSelectionCascade';
 import { TEXT_BLOCK_MARKDOWN_DEFAULT } from '@perfana/shared/utils';
@@ -1290,6 +1291,11 @@ export interface GraphsConfig {
   graphPresetIds?: string[];
   /** Trends presets saved from the Trends card, drawn as one value-per-run chart each. */
   trendsPresetIds?: string[];
+  /**
+   * Compare presets saved from the Compare card, each drawn as a chart of the current run's
+   * series over the same series in the run the preset was saved against.
+   */
+  comparePresetIds?: string[];
   panels?: string[];
   quality?: 'low' | 'standard' | 'high';
   showLegends?: boolean;
@@ -1320,22 +1326,25 @@ interface GraphsConfigFormProps {
 export function GraphsConfigForm({ config, onChange, text, onTextChange, testRunId, allSections }: GraphsConfigFormProps) {
   const [presets, setPresets] = useState<GraphPreset[]>([]);
   const [trendsPresets, setTrendsPresets] = useState<TrendsPreset[]>([]);
+  const [comparePresets, setComparePresets] = useState<ComparePreset[]>([]);
   const [loadingPresets, setLoadingPresets] = useState(false);
 
-  // The same lists the Graphs and Trends cards show for this run: their own presets
+  // The same lists the Graphs, Trends and Compare cards show for this run: their own presets
   // plus the global ones.
   useEffect(() => {
     let cancelled = false;
     const fetchPresets = async () => {
       setLoadingPresets(true);
       try {
-        const [graphs, trends] = await Promise.all([
+        const [graphs, trends, compares] = await Promise.all([
           GraphPresetsAPI.getAll(testRunId).catch(() => [] as GraphPreset[]),
           TrendsPresetsAPI.getAll(testRunId ?? '').catch(() => [] as TrendsPreset[]),
+          ComparePresetsAPI.getAll(testRunId).catch(() => [] as ComparePreset[]),
         ]);
         if (!cancelled) {
           setPresets(graphs);
           setTrendsPresets(trends);
+          setComparePresets(compares);
         }
       } finally {
         if (!cancelled) setLoadingPresets(false);
@@ -1347,8 +1356,10 @@ export function GraphsConfigForm({ config, onChange, text, onTextChange, testRun
 
   const selectedPresetIds = config.graphPresetIds ?? [];
   const selectedTrendsPresetIds = config.trendsPresetIds ?? [];
+  const selectedComparePresetIds = config.comparePresetIds ?? [];
   const nameOf = (id: string) => presets.find((p) => p.id === id)?.name ?? id;
   const trendsNameOf = (id: string) => trendsPresets.find((p) => p.id === id)?.name ?? id;
+  const compareNameOf = (id: string) => comparePresets.find((p) => p.id === id)?.name ?? id;
 
   return (
     <SectionConfigShell
@@ -1432,6 +1443,42 @@ export function GraphsConfigForm({ config, onChange, text, onTextChange, testRun
       {trendsPresets.length === 0 && !loadingPresets && (
         <Typography variant="caption" color="text.secondary">
           No trends presets found. Save one from the Trends card on a test run first.
+        </Typography>
+      )}
+
+      {/* Compare presets — one current-vs-baseline chart each, over the run each was saved against. */}
+      <Typography variant="caption" color="text.secondary">
+        Compare presets (one current-vs-baseline chart each)
+      </Typography>
+      <Select
+        multiple
+        value={selectedComparePresetIds}
+        onChange={(e) => {
+          const value = e.target.value as string[];
+          onChange({ ...config, comparePresetIds: typeof value === 'string' ? [value] : value });
+        }}
+        input={<OutlinedInput />}
+        renderValue={(selected) =>
+          (selected as string[]).map(compareNameOf).join(', ') || 'No compare charts'
+        }
+        fullWidth
+        size="small"
+        displayEmpty
+        disabled={loadingPresets || comparePresets.length === 0}
+      >
+        {comparePresets.map((preset) => (
+          <MenuItem key={preset.id} value={preset.id}>
+            <Checkbox checked={selectedComparePresetIds.includes(preset.id)} />
+            <ListItemText
+              primary={preset.name}
+              secondary={`${preset.series_config?.length ?? 0} series · ${preset.baseline_test_run_id ? `vs ${presetBaselineLabel(preset.baseline_test_run_id)}` : 'no baseline'}${preset.is_global ? ' · global' : ''}`}
+            />
+          </MenuItem>
+        ))}
+      </Select>
+      {comparePresets.length === 0 && !loadingPresets && (
+        <Typography variant="caption" color="text.secondary">
+          No compare presets found. Save one from the Compare card on a test run first.
         </Typography>
       )}
 

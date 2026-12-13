@@ -116,6 +116,7 @@ export class ComparePresetResponseDto {
     regressionThreshold: number;
     minAbsolute: number;
     percentiles: { p90: boolean; p95: boolean; p99: boolean };
+    chartType?: 'line' | 'step' | 'area' | 'bars' | 'points' | 'summary';
   };
 
   @ApiProperty({

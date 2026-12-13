@@ -30,6 +30,8 @@ export interface CompareDisplayConfig {
   regressionThreshold: number;
   minAbsolute: number;
   percentiles: { p90: boolean; p95: boolean; p99: boolean };
+  /** The chart type the Compare card drew with. Absent means `line`. */
+  chartType?: 'line' | 'step' | 'area' | 'bars' | 'points' | 'summary';
 }
 
 export interface ComparePreset {

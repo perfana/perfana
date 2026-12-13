@@ -87,6 +87,7 @@ describe('GraphsRenderer', () => {
             ] as MetricsPanelSelector[]),
             getAggregatedSeries: jest.fn().mockResolvedValue([]),
             getGraphPresetPanels: jest.fn().mockResolvedValue({ presets: [], foundIds: [] }),
+            getComparePresetSeries: jest.fn().mockResolvedValue({ presets: [], foundIds: [] }),
             getTrendsPresetSeries: jest.fn().mockResolvedValue({ presets: [], foundIds: [] }),
             getTrendRunWindow: jest.fn().mockResolvedValue([]),
             getAggregatedTrendValues: jest.fn().mockResolvedValue({}),
@@ -1070,6 +1071,68 @@ describe('GraphsRenderer', () => {
       dataFetcher.getMetricsTimeSeries.mockResolvedValue([spikyPanel()]);
       const html = await renderer.renderGraphsSection(makeSection(), windowedRun());
       expect(yAxisLabels(html)[0]).toBeGreaterThan(800);
+    });
+  });
+
+  describe('compare presets', () => {
+    const comparePreset = (overrides: Partial<{ baselineTestRunId: string | null }> = {}) => ({
+      id: 'cp-1',
+      name: 'Checkout vs last',
+      baselineTestRunId: 'run-000',
+      panels: [{ dashboardLabel: 'System Metrics', panelId: 1, panelTitle: 'CPU Usage', metricName: 'cpu_usage_percent' }],
+      ...overrides,
+    });
+
+    it('draws the baseline dashed over the same series in the run it was saved against', async () => {
+      dataFetcher.getComparePresetSeries.mockResolvedValue({ presets: [comparePreset()], foundIds: ['cp-1'] });
+      dataFetcher.getMetricsTimeSeries.mockImplementation(async () => [makePanel({ key: '0' })]);
+
+      const html = await renderer.renderGraphsSection(
+        makeSection({ config: { comparePresetIds: ['cp-1'] } }),
+        makeTestRun(),
+      );
+
+      expect(dataFetcher.getMetricsTimeSeries).toHaveBeenCalledWith('run-000', expect.any(Array), false, '', []);
+      expect(html).toContain('(baseline)');
+      expect(html).toContain(`stroke-dasharray="${CHART_SIZE.baselineDash}"`);
+    });
+
+    it('a compare-only section draws only its compare charts, never every panel in the run', async () => {
+      dataFetcher.getComparePresetSeries.mockResolvedValue({ presets: [comparePreset()], foundIds: ['cp-1'] });
+      dataFetcher.getMetricsTimeSeries.mockImplementation(async () => [makePanel({ key: '0' })]);
+
+      await renderer.renderGraphsSection(makeSection({ config: { comparePresetIds: ['cp-1'] } }), makeTestRun());
+
+      expect(dataFetcher.getAvailableMetricsPanels).not.toHaveBeenCalled();
+    });
+
+    it('says so, and reads nothing, for a preset with no run to compare against', async () => {
+      dataFetcher.getComparePresetSeries.mockResolvedValue({
+        presets: [comparePreset({ baselineTestRunId: null })],
+        foundIds: ['cp-1'],
+      });
+
+      const html = await renderer.renderGraphsSection(
+        makeSection({ config: { comparePresetIds: ['cp-1'] } }),
+        makeTestRun(),
+      );
+
+      expect(html).toContain('no run to compare against');
+      expect(dataFetcher.getMetricsTimeSeries).not.toHaveBeenCalled();
+    });
+
+    it('says so when the baseline run has no series for the preset, and draws no dashed line', async () => {
+      dataFetcher.getComparePresetSeries.mockResolvedValue({ presets: [comparePreset()], foundIds: ['cp-1'] });
+      dataFetcher.getMetricsTimeSeries.mockImplementation(async (runId: string) =>
+        runId === 'run-000' ? [] : [makePanel({ key: '0' })]);
+
+      const html = await renderer.renderGraphsSection(
+        makeSection({ config: { comparePresetIds: ['cp-1'] } }),
+        makeTestRun(),
+      );
+
+      expect(html).toContain('The baseline run has no series for this preset.');
+      expect(html).not.toContain(`stroke-dasharray="${CHART_SIZE.baselineDash}"`);
     });
   });
 });
