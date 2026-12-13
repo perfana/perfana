@@ -73,6 +73,16 @@ describe('view tools', () => {
     assert.equal(out.link, 'http://web/test-runs/run-1?card=graphs&preset=gp-1');
   });
 
+  it('save_graph stores a chosen chart type in chartOptions, and leaves it out when none is given', async () => {
+    const calls = mockFetch([['/metrics/ds-metrics/available/run-1', PANELS], ['/graph-presets', { id: 'gp-2', name: 'Errors' }]]);
+    await saveGraph(client, 'http://web', { testRunId: 'run-1', name: 'Errors', series: [{ dashboard: 'JVM', panel: 'Heap' }], chartType: 'bars' });
+    assert.deepEqual(bodyOf(calls[1]!).chartOptions, { chartType: 'bars' });
+
+    const plain = mockFetch([['/metrics/ds-metrics/available/run-1', PANELS], ['/graph-presets', { id: 'gp-3', name: 'Heap' }]]);
+    await saveGraph(client, 'http://web', { testRunId: 'run-1', name: 'Heap', series: [{ dashboard: 'JVM', panel: 'Heap' }] });
+    assert.equal('chartOptions' in bodyOf(plain[1]!), false);
+  });
+
   it('save_comparison defaults the baseline to the control group', async () => {
     const calls = mockFetch([['/metrics/ds-metrics/available/run-1', PANELS], ['/compare-presets', { id: 'cp-1', name: 'x' }]]);
     await saveComparison(client, 'http://web', { testRunId: 'run-1', name: 'x', series: [{ dashboard: 'JVM', panel: 'Heap' }] });

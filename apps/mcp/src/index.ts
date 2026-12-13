@@ -22,7 +22,7 @@ import {
   webBaseUrl,
 } from './comment-tools.js';
 import { generateReport, listReportTemplates } from './report-tools.js';
-import { STANDARD_SECTIONS, generateCustomReport, getLogAnalysis, saveComparison, saveGraph, saveTrends } from './view-tools.js';
+import { GRAPH_CHART_TYPES, STANDARD_SECTIONS, generateCustomReport, getLogAnalysis, saveComparison, saveGraph, saveTrends } from './view-tools.js';
 
 const PERFANA_API_URL = process.env.PERFANA_API_URL ?? 'http://localhost:3001/api';
 const PERFANA_API_KEY = process.env.PERFANA_API_KEY ?? '';
@@ -673,7 +673,20 @@ tool(
   'save_graph',
   'Save a graph on the Graphs card: one chart of the given series over the run. It is saved for this test run only and marked AI; a person can widen it. ' +
     'Use get_available_metrics first for exact dashboard, panel and series names. Returns a link that opens it and a presetId to put it in generate_custom_report. Each call saves another graph.',
-  { testRunId: z.string().describe('The test run ID'), name: viewName, description: viewDescription, series: z.array(seriesSpec).min(1).max(20) },
+  {
+    testRunId: z.string().describe('The test run ID'),
+    name: viewName,
+    description: viewDescription,
+    series: z.array(seriesSpec).min(1).max(20),
+    chartType: z
+      .enum(GRAPH_CHART_TYPES)
+      .optional()
+      .describe(
+        'How the series are drawn. line (default) for a time series; step for a value that holds until the next change (thread or pod counts); ' +
+          'area for volume (throughput); bars for one value per run, such as Error Count or a per-run average; points for sparse samples; ' +
+          'summary for the mean of each series over the whole test (ramp-up included), grouped by series name with one bar per panel, e.g. the percentiles of each transaction.',
+      ),
+  },
   safeTool((args) => saveGraph(client, PERFANA_WEB_URL, args)),
 );
 

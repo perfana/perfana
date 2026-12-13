@@ -7,7 +7,7 @@ import { BookmarkBorder } from '@mui/icons-material';
 import { SeriesConfig, ApplicationDashboard, MetricDataPoint, ChartTimeRange, GraphsChartProps } from '../types';
 import type { TestRun } from '@/types/test-runs';
 import type { PerfanaEvent } from '@/lib/events';
-import type { GraphPreset } from '@/lib/graph-presets';
+import type { GraphChartType, GraphPreset } from '@/lib/graph-presets';
 import type { SeriesPick } from '../../shared/metric-options';
 import GraphsChart from '../GraphsChart';
 import GraphPresetsTable from '../GraphPresetsTable';
@@ -43,6 +43,8 @@ interface GraphsExpandedContentProps {
   onClearAllSeries?: () => void;
   axisMode: AxisDisplayMode;
   onAxisModeChange: (mode: AxisDisplayMode) => void;
+  chartType: GraphChartType;
+  onChartTypeChange: (type: GraphChartType) => void;
   events?: PerfanaEvent[];
   showToast?: (message: string) => void;
   /** A drag-zoom on the chart; `null` on reset. Refetches every series for that window. */
@@ -85,6 +87,8 @@ export function GraphsExpandedContent({
   onClearAllSeries,
   axisMode,
   onAxisModeChange,
+  chartType,
+  onChartTypeChange,
   events,
   showToast,
   onZoomRange,
@@ -106,6 +110,8 @@ export function GraphsExpandedContent({
         showToast={showToast}
         axisMode={axisMode}
         onAxisModeChange={onAxisModeChange}
+        chartType={chartType}
+        onChartTypeChange={onChartTypeChange}
         onRemoveSeries={onRemoveSeries}
         onUpdateSeriesUnit={onUpdateSeriesUnit}
         onToggleSeriesVisibility={onToggleSeriesVisibility}

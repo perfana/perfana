@@ -76,6 +76,12 @@ interface AnalystChartCardProps {
   /** The overlay | split-by-unit toggle. Omitted where the card has no choice to make. */
   axisMode?: AxisDisplayMode;
   onAxisModeChange?: (next: AxisDisplayMode) => void;
+  /** How the series are drawn: one pill per option, beside the axis mode. Omitted = no choice. */
+  chartTypes?: {
+    value: string;
+    options: readonly { value: string; label: string; title?: string }[];
+    onChange: (next: string) => void;
+  };
   /**
    * One more view-mode switch, drawn immediately beside the axis-mode group so the two
    * read as one strip — the `actions` slot is painted before them and holds the icon
@@ -120,6 +126,7 @@ export default function AnalystChartCard({
   mode,
   axisMode,
   onAxisModeChange,
+  chartTypes,
   viewToggle,
   cursor,
   cursorSeries,
@@ -184,6 +191,31 @@ export default function AnalystChartCard({
           >
             {viewToggle.label}
           </PillButton>
+        )}
+        {chartTypes && (
+          <Box
+            role="group"
+            aria-label="Chart type"
+            sx={{
+              display: 'flex',
+              border: `1px solid ${theme.divider}`,
+              borderRadius: '4px',
+              overflow: 'hidden',
+              flexShrink: 0,
+            }}
+          >
+            {chartTypes.options.map((option) => (
+              <PillButton
+                key={option.value}
+                theme={theme}
+                active={chartTypes.value === option.value}
+                onClick={() => chartTypes.onChange(option.value)}
+                title={option.title}
+              >
+                {option.label}
+              </PillButton>
+            ))}
+          </Box>
         )}
         {axisMode && onAxisModeChange && (
           <Box

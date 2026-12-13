@@ -136,6 +136,8 @@ export interface XAxisSpec {
   range?: [number, number];
   /** Shown under the axis when the x space is not wall-clock time. */
   type?: 'linear' | 'date' | 'category';
+  /** Degrees; a negative angle tilts long category names so they do not collide. */
+  tickangle?: number;
 }
 
 export interface LayoutSpec {
@@ -164,6 +166,7 @@ function xAxis(theme: ChartTheme, spec: XAxisSpec | undefined, anchor: string): 
     ...(spec?.tickvals ? { tickvals: spec.tickvals } : {}),
     ...(spec?.ticktext ? { ticktext: spec.ticktext } : {}),
     ...(spec?.range ? { range: spec.range } : {}),
+    ...(spec?.tickangle !== undefined ? { tickangle: spec.tickangle } : {}),
     anchor,
     // Vertical gridlines off: they fight the crosshair, which is the vertical line
     // that actually means something.

@@ -49,6 +49,8 @@ export default function GraphsCard({
     addedSeries: graphsData.addedSeries,
     axisMode: graphsData.axisMode,
     setAxisMode: graphsData.setAxisMode,
+    chartType: graphsData.chartType,
+    setChartType: graphsData.setChartType,
     chartName: graphsData.chartName,
     setChartName: graphsData.setChartName,
     setAddedSeries: graphsData.setAddedSeries,
@@ -62,6 +64,7 @@ export default function GraphsCard({
   useAgentCardState('graphs', 'Graphs', {
     chartName: graphsData.chartName,
     axisMode: graphsData.axisMode,
+    chartType: graphsData.chartType,
     zoomed: graphsData.zoomRange !== null,
     series: graphsData.addedSeries.map((s) => ({
       dashboard: s.dashboardLabel,
@@ -262,6 +265,8 @@ export default function GraphsCard({
               onClearAllSeries={handleClearAllSeries}
               axisMode={graphsData.axisMode}
               onAxisModeChange={graphsData.setAxisMode}
+              chartType={graphsData.chartType}
+              onChartTypeChange={graphsData.setChartType}
               events={events}
               showToast={showToast}
               onZoomRange={graphsData.applyZoomRange}

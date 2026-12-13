@@ -11,3 +11,4 @@ export * from './tokens';
 export * from './units';
 export * from './format';
 export * from './layout';
+export * from './chart-type';
