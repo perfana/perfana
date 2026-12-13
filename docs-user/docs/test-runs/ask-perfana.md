@@ -2,7 +2,7 @@
 
 **Ask Perfana** is an AI performance engineer built into the test run page. Ask it about the run you are looking at, have it find the most likely root cause of a regression, write its findings back as comments and an investigation, or generate a report.
 
-Open it with the **Ask Perfana** button at the bottom right of a test run page. The button appears only when an agent is configured for the run's organization or for the deployment (see below). It knows which run you are on, so "this run" means that one. Start with one of the suggestions (**Analyse this run**, **Why did it regress?**, **Write an investigation**, **Generate a report**) or type a question. Each tool the agent uses shows as a chip above its answer, so you can see what it looked at.
+Open it with the **Ask Perfana** button at the bottom right of a test run page. The button appears only when an agent is configured for the run's organization or for the deployment (see below). It opens beside the page rather than over it, and you can drag its left edge (or use the arrow keys) to make it wider or narrower. It knows which run you are on, so "this run" means that one. Start with one of the suggestions (**Analyse this run**, **Why did it regress?**, **Write an investigation**, **Generate a report**) or type a question. It also sees what you have set up in the cards on the page, such as the series on the **Graphs** card, so "this chart" means the one you are looking at. Answers can include charts. The tools the agent used for an answer collapse to one line above it ("Used 5 tools"); click that line to see their names. A link to a page in Perfana opens in the same tab, and an external link opens in a new one.
 
 ## What it can do, and what it cannot
 
@@ -16,7 +16,7 @@ The agent works through the same tools as the [Perfana MCP server](../automation
 
 Read its conclusions as a colleague's proposal: every number comes from a tool, but check the reasoning before you act on it.
 
-The conversation is kept per test run in your browser, so it is still there after a reload or in the tab a link from the agent opens. It is not shared with other browsers or other people. **New conversation** clears it. Only the text is kept: after a reload the tool chips of earlier answers are gone, and the agent sees its earlier answers but not the tool results behind them.
+The conversation is kept per test run in your browser, so it is still there after a reload or in the tab a link from the agent opens. It is not shared with other browsers or other people. **New conversation** clears it. Only the text is kept: after a reload the tool lines and charts of earlier answers are gone, and the agent sees its earlier answers but not the tool results behind them.
 
 ## Choose the model
 

@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.164] - 2026-12-13
+
+### Added
+- **Ask Perfana drawer docks beside the run page.** The drawer no longer covers the page content; the content narrows to make room on wide windows, and the chat width can be dragged between 320 px and 80 % of the window.
+- **Charts in chat.** The agent can draw a line or a bar chart in its answer. Bar charts are used for comparisons of named things (spans, transactions, runs); lines are for a series over time.
+- **Graphs state reaches the agent.** The Graphs card publishes its current series and settings, so the agent answers about what is on screen.
+- **Links from the chat open in the same tab** by default. Links to other sites still open in a new tab.
+
+### Changed
+- **Tool calls collapse to one line per message** ("Used 3 tools ▾") instead of a chip per call.
+- **The agent stays quiet about unconfigured sources.** A source a run does not have is not mentioned; only a connected source that fails is reported.
+
+### Fixed
+- **The Reports card updates when the agent creates a report.** The Reporting tab re-reads the report summary every 5 seconds while it is shown, and reloads the list when a count changes. Reports created from another browser appear the same way.
+
 ## [0.2.97.163] - 2026-12-13
 
 ### Fixed

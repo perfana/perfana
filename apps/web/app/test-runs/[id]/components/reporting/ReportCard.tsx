@@ -25,7 +25,8 @@
 import type { TestRunChangeSource } from '@/types/test-runs';
 import { buildSystemConfigUrl } from '@/lib/system-config-url';
 import { useTestRunChange } from '../../hooks/useTestRunChange';
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useContext } from 'react';
+import { TabActiveContext } from '../../context/TabActiveContext';
 import { useRouter } from 'next/navigation';
 import {
   Box,
@@ -96,6 +97,9 @@ import { groupReportRows } from '@/lib/report-version-rows';
  * Snackbar severity for MUI Snackbar notifications
  */
 type SnackbarSeverity = 'success' | 'error' | 'warning' | 'info';
+
+/** How often the Reporting tab re-reads a run's report summary while it is on screen. */
+const REPORT_POLL_MS = 5000;
 
 /**
  * Test run information needed by Report components
@@ -273,6 +277,51 @@ export function ReportCard({
     refreshSilently(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshTrigger, testRun.id, expanded, handleSnackbar]);
+
+  // A report can be created outside this card (the Ask Perfana agent, another browser) and never
+  // reaches it through refreshTrigger or a test-run change. While the Reporting tab is on screen the
+  // summary is re-read every few seconds; the list is re-read only when a count moves.
+  const tabActive = useContext(TabActiveContext);
+  const summaryRef = useRef<ReportSummary | null>(null);
+  summaryRef.current = summary;
+  useEffect(() => {
+    if (!tabActive) return;
+    const runId = testRun.id;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+    // Warn once per outage, not on every failed tick while the tab stays open.
+    let warned = false;
+    const tick = async () => {
+      try {
+        const next = await getReportSummary(runId);
+        warned = false;
+        if (cancelled || runIdRef.current !== runId) return;
+        const prev = summaryRef.current;
+        const countsMoved =
+          !prev ||
+          prev.total_reports !== next.total_reports ||
+          prev.pending_reports !== next.pending_reports ||
+          prev.completed_reports !== next.completed_reports ||
+          prev.failed_reports !== next.failed_reports;
+        if (JSON.stringify(prev) !== JSON.stringify(next)) setSummary(next);
+        if (countsMoved && expanded) {
+          const response = await listReports(runId, { limit: 50 });
+          if (!cancelled && runIdRef.current === runId) setReports(response.items);
+        }
+      } catch (err) {
+        if (!warned) console.warn('Report poll failed', err);
+        warned = true;
+      }
+      if (!cancelled) timer = setTimeout(tick, REPORT_POLL_MS);
+    };
+    // Refetch at once when the tab is shown: a timer re-armed on show would leave a report made
+    // while hidden on screen for up to REPORT_POLL_MS.
+    void tick();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [tabActive, testRun.id, expanded]);
 
   // A realtime change (a re-evaluate or a finished analysis) refreshes the same way. The page
   // passes the full run, which the narrower ReportTestRunInfo type does not show; the hook reads

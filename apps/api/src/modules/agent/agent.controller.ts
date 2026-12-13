@@ -1,14 +1,14 @@
 import { Body, Controller, Get, HttpException, HttpStatus, Logger, ParseUUIDPipe, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsObject, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
 import type { Request, Response } from 'express';
 import { SkipRls } from '../../common/db/skip-rls.decorator';
 import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
 import { AGENT_PROVIDERS, AgentProvider } from './agent-config';
 import { AgentService, AgentSettingsView } from './agent.service';
 import { agentErrorForClient, perfanaMcpSpec, startAgentRun } from './agent-runtime';
-import { buildAgentInstructions } from './performance-engineer.skill';
+import { buildAgentInstructions, withViewState } from './performance-engineer.skill';
 
 class AgentChatDto {
   /** AI SDK UIMessage[]: the whole conversation so far, as useChat sends it. */
@@ -20,6 +20,11 @@ class AgentChatDto {
   @IsString()
   @MaxLength(255)
   testRunId?: string;
+
+  /** The run page's cards as the user left them, `{ [card]: { title, state } }`. Shape is not checked here: it is formatted as data. */
+  @IsOptional()
+  @IsObject()
+  viewState?: Record<string, unknown>;
 }
 
 class UpdateAgentSettingsDto {
@@ -135,7 +140,7 @@ export class AgentController {
         model: run.model,
         ...(run.instructions ? { instructions: run.instructions } : {}),
         ...(run.tools ? { tools: run.tools } : {}),
-        messages: await ai.convertToModelMessages(dto.messages as never),
+        messages: await ai.convertToModelMessages(withViewState(dto.messages, dto.viewState) as never),
         stopWhen: ai.isStepCount(40),
         abortSignal: abort.signal,
         onEnd: finish,

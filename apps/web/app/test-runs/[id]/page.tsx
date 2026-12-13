@@ -376,6 +376,7 @@ export default function TestRunDetailsPage() {
     <CardSeriesTransferContext.Provider value={seriesTransferContext}>
     <CommentsProvider runId={testRun.id} runStart={testRun.start_time} reveal={revealForComments}>
     <CommentDeepLink />
+    <AgentChatPanel testRunId={testRun.test_run_id}>
     <Box sx={{ backgroundColor: 'background.default', pb: 4 }}>
       {/* Deletion status banner */}
       {testRun.deletion_status === 'queued' || testRun.deletion_status === 'deleting' ? (
@@ -395,8 +396,6 @@ export default function TestRunDetailsPage() {
           be re-analysed. A new report leaves out what retention removed.
         </Alert>
       )}
-
-      <AgentChatPanel testRunId={testRun.test_run_id} />
 
       {/* Header */}
       <TestRunHeader
@@ -631,6 +630,7 @@ export default function TestRunDetailsPage() {
         onError={(error) => showToast(error)}
       />
     </Box>
+    </AgentChatPanel>
     </CommentsProvider>
     </CardSeriesTransferContext.Provider>
     </CardLinkRequestContext.Provider>
