@@ -40,6 +40,12 @@ Below the chart, the **series table** is the legend. It shows each series' unit,
 - **analysis range only** draws only the run's [analysis window](analysis-window.md). It appears when the run has ramp-up or ramp-down offsets.
 - **events** shows or hides the run's [events](results-cards.md#events) as vertical lines. It appears when the run has events, and starts on.
 
+### Chart type
+
+The strip above the chart chooses how the series are drawn: **line** (the default), **step** for a value that holds until the next change, **area** for volume, **bars** for one value per sample, **points** for sparse samples, and **run mean**.
+
+**run mean** draws the mean of each series over the whole test, ramp-up included, as bars. The bars are grouped by transaction, with one bar per panel inside each group, so the percentiles of a transaction sit side by side. The events, the analysis-window shading and zoom are not available in this view. A zoomed window is reset when you switch to it, so the means always cover the whole test.
+
 ## Title, presets and clearing
 
 - Click the title above the chart (**Untitled graph**) to name the chart. The name is used when you export it and when you save a preset.

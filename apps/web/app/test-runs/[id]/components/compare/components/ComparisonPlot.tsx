@@ -198,17 +198,18 @@ export default function ComparisonPlot({
       };
     };
 
-    // The whole-test mean of each run, one bar apiece, side by side at a single position.
+    // The whole-test mean of each run, one bar apiece, side by side at a single position. A run
+    // with no mean keeps its trace with a null value: dropping it would shift the trace indices
+    // the row hover highlights by.
     const meanBar = (samples: Sample[], name: string, color: string) => {
       const mean = runMean(samples);
-      if (mean === null) return null;
-      const value = toDisplay(mean, unit, display);
+      const value = mean === null ? null : toDisplay(mean, unit, display);
       return {
         x: [0],
         y: [value],
         type: 'bar' as const,
         marker: { color },
-        text: [formatBarValue(value)],
+        text: [value === null ? '' : formatBarValue(value)],
         textposition: 'outside' as const,
         name,
         hoverinfo: 'none' as const,
@@ -216,18 +217,19 @@ export default function ComparisonPlot({
     };
 
     const traces: Array<object> = summary
-      ? [
-          meanBar(baseline, baselineTrace, theme.baseline),
-          meanBar(current, currentName, theme.primary),
-        ].filter((t): t is NonNullable<typeof t> => t !== null)
+      ? [meanBar(baseline, baselineTrace, theme.baseline), meanBar(current, currentName, theme.primary)]
       : [line(baseline, baselineTrace, true), line(current, currentName, false)];
 
+    const edgePad = chartType === 'bars' || chartType === 'points' ? 0.5 : 0;
     const baseLayout = buildTimeSeriesLayout({
       theme,
       groups,
       x: summary
         ? { tickvals: [0], ticktext: ['whole test'], range: [-0.5, 0.5] }
-        : { range: [0, Math.max(current.length, baseline.length, 2) - 1] },
+        : {
+            // Bars and markers sit centred on their index: half a sample of room keeps the outermost ones whole.
+            range: [-edgePad, Math.max(current.length, baseline.length, 2) - 1 + edgePad],
+          },
       overlay: summary ? undefined : analysisWindowShapes(startIndex, endIndex, current.length, theme),
       height: SIZE.compareHeight,
     });
@@ -336,7 +338,7 @@ export default function ComparisonPlot({
         footerNote={againstControlGroup ? 'Applies to control group and current' : 'Applies to baseline and current'}
         actions={
           <>
-            {hasEvents && onToggleEvents && (
+            {hasEvents && onToggleEvents && chartType !== 'summary' && (
               <PillButton
                 theme={theme}
                 active={showEvents}

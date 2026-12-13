@@ -223,6 +223,9 @@ export default function GraphsChart({
     });
 
     const overlay = isSummary ? undefined : analysisWindowShapes(startIndex, endIndex, sortedTimestamps.length, theme);
+    // Bars and markers are centred on their index, so the outermost ones need half a sample of
+    // room or the plot edge cuts them in half. Lines and areas end exactly on their first and last sample.
+    const edgePad = chartType === 'bars' || chartType === 'points' ? 0.5 : 0;
     const summaryAxis = {
       tickvals: summaryTicks.map((_, i) => i),
       ticktext: summaryTicks,
@@ -241,8 +244,8 @@ export default function GraphsChart({
         // exists to avoid. The pad is on the AXIS only — widening the clip itself would pull
         // a neighbouring sample back into the view on a two-sample run.
         range: clip
-          ? [clip.lo, Math.max(clip.hi, clip.lo + 1)]
-          : [0, Math.max(sortedTimestamps.length - 1, 1)],
+          ? [clip.lo - edgePad, Math.max(clip.hi, clip.lo + 1) + edgePad]
+          : [-edgePad, Math.max(sortedTimestamps.length - 1, 1) + edgePad],
       },
       overlay,
       // A narrowed view scales y to what is on screen; the whole run stays pinned to zero.
@@ -437,7 +440,16 @@ export default function GraphsChart({
       onAxisModeChange={onAxisModeChange}
       chartTypes={
         onChartTypeChange
-          ? { value: chartType, options: GRAPH_CHART_TYPES, onChange: (next) => onChartTypeChange(chartTypeOf(next)) }
+          ? {
+              value: chartType,
+              options: GRAPH_CHART_TYPES,
+              onChange: (next) => {
+                const type = chartTypeOf(next);
+                // The run mean is over the complete test, so a zoomed window must not feed it.
+                if (type === 'summary' && zoomed && onZoomRange) onZoomRange(null);
+                onChartTypeChange(type);
+              },
+            }
           : undefined
       }
       viewToggle={
