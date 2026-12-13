@@ -693,13 +693,17 @@ tool(
 tool(
   'save_comparison',
   'Save a comparison on the Compare card: the given series of this run against a baseline (its control group unless baselineTestRunId is given), with percentiles. Saved for this test run only and marked AI. ' +
-    'Returns a link and a presetId to put it in generate_custom_report as a comparison section. Each call saves another comparison.',
+    'Returns a link and a presetId to put it in generate_custom_report: as a comparison section (a table of its numbers) or in a graphs section as comparePresetIds (a chart against the baseline). Each call saves another comparison.',
   {
     testRunId: z.string().describe('The test run ID'),
     name: viewName,
     description: viewDescription,
     baselineTestRunId: z.string().optional().describe('A test run of the same workload to compare with; omit for the control group'),
     series: z.array(seriesSpec).min(1).max(20),
+    chartType: z
+      .enum(GRAPH_CHART_TYPES)
+      .optional()
+      .describe('How the Compare card and a report chart draw it, as save_graph: line (default), step, area, bars, points or summary.'),
   },
   safeTool((args) => saveComparison(client, PERFANA_WEB_URL, args)),
 );
@@ -721,7 +725,7 @@ tool(
 tool(
   'generate_custom_report',
   'Generate a report from sections you choose, wait for it to render, and get its status and a link. Sections are drawn in the order given: built-in ones (header, slo, regressions, ...), ' +
-    '"text" with your Markdown findings, "graphs" with presetIds from save_graph / save_trends, and "comparison" with a presetId from save_comparison. ' +
+    '"text" with your Markdown findings, "graphs" with presetIds from save_graph / save_trends / save_comparison (each adds its chart to the section), and "comparison" with a presetId from save_comparison (a table). ' +
     'Set saveAsTemplate with templateName to also keep the layout as a template for this workload (never the default). The report is private until a person shares it. Each call creates a new report; do not retry one that is still rendering.',
   {
     testRunId: z.string().describe('The test run ID'),
@@ -732,7 +736,8 @@ tool(
       text: z.string().max(20000).optional().describe('Markdown: the body of a "text" section, or a note under any other section\'s title'),
       graphPresetIds: z.array(z.string()).max(20).optional().describe('For "graphs": presetIds from save_graph'),
       trendsPresetIds: z.array(z.string()).max(20).optional().describe('For "graphs": presetIds from save_trends'),
-      comparePresetId: z.string().optional().describe('For "comparison": a presetId from save_comparison'),
+      comparePresetIds: z.array(z.string()).max(20).optional().describe('For "graphs": presetIds from save_comparison, each drawn as a chart of this run against its baseline'),
+      comparePresetId: z.string().optional().describe('For "comparison": a presetId from save_comparison, as a table of its numbers'),
     })).min(1).max(20),
     saveAsTemplate: z.boolean().optional(),
     templateName: z.string().min(1).max(255).optional().describe('Required with saveAsTemplate; unique within the workload'),

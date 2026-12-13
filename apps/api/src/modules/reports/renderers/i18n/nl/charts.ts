@@ -5,6 +5,7 @@ export const CHARTS: Record<string, string> = {
   'Baseline': 'Baseline',
   'Other': 'Overig',
   'Series': 'Reeks',
+  'whole test': 'hele test',
   'Transaction': 'Transactie',
   'Request': 'Request',
   '{count} series': '{count} reeksen',
@@ -125,6 +126,16 @@ export const CHARTS: Record<string, string> = {
   '{count} trend presets': '{count} trendpresets',
   'No metrics data found for this preset in this test run.': 'Geen metriekgegevens gevonden voor deze preset in deze testrun.',
   'No trend data found for this preset in the run window.': 'Geen trendgegevens gevonden voor deze preset in het runvenster.',
+  '{count} compare preset': '{count} vergelijkpreset',
+  '{count} compare presets': '{count} vergelijkpresets',
+  'The compare presets this section selects no longer exist. Re-select presets in the section configuration.':
+    'De vergelijkpresets die deze sectie selecteert bestaan niet meer. Selecteer opnieuw presets in de sectie-instellingen.',
+  '{count} of the compare presets this section selects no longer exist. Re-select presets in the section configuration.':
+    '{count} van de vergelijkpresets die deze sectie selecteert bestaan niet meer. Selecteer opnieuw presets in de sectie-instellingen.',
+  'This compare preset has no run to compare against: it was saved against a control group, or against no run.':
+    'Deze vergelijkpreset heeft geen run om mee te vergelijken: hij is opgeslagen met een controlegroep, of zonder run.',
+  '{metric} (baseline)': '{metric} (basislijn)',
+  'The baseline run has no series for this preset.': 'De basislijnrun heeft geen reeksen voor deze preset.',
   // "All aggregated" stays: it is the series' name in the app and in the transactions table.
   'All aggregated — Transaction response time (avg)': 'All aggregated — Responstijd transacties (gem.)',
   'All aggregated — Request response time (avg)': 'All aggregated — Responstijd requests (gem.)',

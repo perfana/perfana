@@ -195,5 +195,7 @@ export class CreateComparePresetDto {
     regressionThreshold: number;
     minAbsolute: number;
     percentiles: { p90: boolean; p95: boolean; p99: boolean };
+    /** The chart type; a report reads it back and falls back to `line` for anything unknown. */
+    chartType?: 'line' | 'step' | 'area' | 'bars' | 'points' | 'summary';
   };
 }

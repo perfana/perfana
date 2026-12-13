@@ -137,6 +137,7 @@ export function CompareDiffTable({
         selectedTestRun={selectedTestRun}
         testRunId={testRunId}
         displayConfig={displayConfig}
+        onDisplayConfigChange={onDisplayConfigChange}
         seriesSearchText={seriesSearchText}
         seriesSearchRegex={useRegex}
         selectedMetric={selectedMetric}

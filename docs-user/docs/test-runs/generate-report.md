@@ -148,11 +148,11 @@ Changing sharing needs edit rights on the run; a viewer can read reports but not
 **What the recipient sees**
 
 - The report opens at `/reports/share/<id>` with no login required.
-- They can **Refresh** it, **Print** it and view it **Fullscreen**, and expand and collapse its
-  sections.
+- They can **Refresh** it, **Print** it, and expand and collapse its sections.
 - Charts answer the pointer: hovering a chart shows the time and every series' value at that
-  point, and hovering a row in the table below a chart fades the other lines so one series is easy
-  to follow. A printed report and a PDF have neither.
+  point, and hovering a row in the legend below a chart fades the other lines so one series is easy
+  to follow. Hovering a bar shows its series, time and value (for a run mean, its mean and point
+  count) and highlights that series' row in the legend. A printed report and a PDF have none of this.
 - A link created through the API can carry an expiry date. After it, the recipient sees
   **Share Link Expired**. Links created from the Reports card do not expire.
 
@@ -170,7 +170,7 @@ Changing sharing needs edit rights on the run; a viewer can read reports but not
 | **Error Analysis** | Failed requests by response code, transaction and time. |
 | **Top 10 Lists** | Slowest, highest throughput, highest impact and highest error rate, for transactions, requests or URLs. |
 | **Test Comparisons** | This run side by side with a baseline run or the control group, optionally with a graph per changed row. |
-| **Custom Graphs** | Metric graphs you pick by dashboard, panel and series, or from a saved graph preset. |
+| **Custom Graphs** | Metric graphs you pick by dashboard, panel and series, or from a saved graph preset. Add a saved compare preset to draw its series for this run over the same series in the run it was compared against, the baseline dashed. Presets are drawn with the chart type saved with them: line, step, area, bars, points or run mean. A run mean draws one bar per series, its mean over the whole test, all side by side. Unlike the Graphs card, it does not group the bars by transaction. |
 | **Trend Charts** | How metrics developed over a series of runs. |
 | **Dynatrace Hosts** | Per-host CPU, memory, disk and network averages from Dynatrace. |
 | **AWR Analysis** | An uploaded Oracle AWR report; see [Upload an Oracle AWR report](awr-reports.md). |

@@ -152,6 +152,21 @@ export interface ChartStyle {
    * chart's own x scale. One outside the plotted x range is not drawn.
    */
   events?: ReadonlyArray<{ time: number; label: string }>;
+  /** How the series are drawn; absent is a line. See `chartShapeOf`. */
+  shape?: ChartShape;
+}
+
+/**
+ * The shapes a report draws. `summary` has no time axis, so it is drawn by `renderRunMeanChart`
+ * rather than `renderTimeSeriesChart`; the callers route it there.
+ */
+export type ChartShape = 'line' | 'step' | 'area' | 'points' | 'bars' | 'summary';
+
+/** A saved chart type read back for a report: anything unknown, untrusted or absent is a line. */
+export function chartShapeOf(value: unknown): ChartShape {
+  return value === 'step' || value === 'area' || value === 'points' || value === 'bars' || value === 'summary'
+    ? value
+    : 'line';
 }
 
 @Injectable()
@@ -304,6 +319,7 @@ export class ChartSvgService {
       if (t < dataMin) dataMin = t;
       if (t > dataMax) dataMax = t;
     }
+    const shape = style.shape ?? 'line';
     let tMin = dataMin;
     let tMax = dataMax;
     if (style.categorical) {
@@ -311,6 +327,12 @@ export class ChartSvgService {
       // markers inside the plot instead of half under its border.
       tMin = dataMin - 0.5;
       tMax = dataMax + 0.5;
+    } else if (shape === 'bars') {
+      // A bar is centred on its time, so the outermost two need half a slot of margin or the plot clips them.
+      const times = new Set(allPoints.map((dp) => dp.time.getTime())).size;
+      const slot = times > 1 ? (dataMax - dataMin) / (times - 1) : 60_000;
+      tMin = dataMin - slot / 2;
+      tMax = dataMax + slot / 2;
     }
     if (analysisOnly) {
       // A null bound means that end is not trimmed, so it stays at the data edge.
@@ -337,22 +359,37 @@ export class ChartSvgService {
     const px = (n: number) => Math.round(n * 10) / 10;
 
     // One path per series, each in its own colour, each on its unit's axis
+    // Bars: one slot per distinct time, split between the series drawn side by side in it.
+    const slotPx = chartWidth / Math.max(1, new Set(allPoints.map((dp) => dp.time.getTime())).size);
+    const barPx = (slotPx * 0.8) / drawn.length;
+    // Area and bars grow from zero, or from the plot's edge when the axis does not reach it.
+    const zeroOn = (axis: { yMin: number; yMax: number }) =>
+      px(scaleYOn(axis, Math.min(Math.max(0, axis.yMin), axis.yMax)));
     const lines = drawn.map((s, i) => {
       const color = safeChartColor(s.color, chartColor(colorOffset + i));
       const axis = axisFor(s);
       // Consecutive duplicate coordinates are dropped, for the same reason `px` rounds.
       const parts: string[] = [];
+      let firstX = NaN;
       let lastX = NaN;
       let lastY = NaN;
       for (const dp of s.dataPoints) {
         const x = px(scaleX(dp.time.getTime()));
         const y = px(scaleYOn(axis, dp.value!));
         if (x === lastX && y === lastY) continue;
-        parts.push(`${parts.length === 0 ? 'M' : 'L'} ${x} ${y}`);
+        const first = parts.length === 0;
+        // A step holds each value until the next sample: across, then up or down.
+        if (shape === 'step' && !first) parts.push(`L ${x} ${lastY}`);
+        parts.push(`${first ? 'M' : 'L'} ${x} ${y}`);
+        if (first) firstX = x;
         lastX = x;
         lastY = y;
       }
-      return { series: s, color, path: parts.join(' '), axis, dashed: s.dashed === true };
+      const path = parts.join(' ');
+      const area = shape === 'area' && parts.length > 0
+        ? `${path} L ${lastX} ${zeroOn(axis)} L ${firstX} ${zeroOn(axis)} Z`
+        : '';
+      return { series: s, color, path, area, axis, dashed: s.dashed === true };
     });
 
     // Analysis time range: dim what it excludes and mark each boundary with an
@@ -476,14 +513,31 @@ export class ChartSvgService {
 
     // One group per series, line and markers together. `data-series` is the index of the
     // series table row beside it, which is the whole pairing mechanism — see CHART_HOVER_CSS.
-    const seriesGroups = lines.map(({ series: s, color, path, axis, dashed }, i) => {
+    const seriesGroups = lines.map(({ series: s, color, path, area, axis, dashed }, i) => {
       const slot = hoverSlot(i);
-      // Markers belong on discrete points: a trend over runs (style.markers), or a single
-      // sparse series where the points are the reading rather than the shape.
-      const marked = style.markers || (drawn.length === 1 && s.dataPoints.length <= 50);
+      // Markers belong on discrete points: a trend over runs (style.markers), a points chart, or a
+      // single sparse series where the points are the reading rather than the shape.
+      const marked = shape !== 'bars'
+        && (style.markers || shape === 'points' || (drawn.length === 1 && s.dataPoints.length <= 50));
+      let body: string;
+      if (shape === 'bars') {
+        const zeroY = zeroOn(axis);
+        const seriesName = s.panelTitle ? `${s.panelTitle} · ${s.metricName}` : s.metricName;
+        body = s.dataPoints.map((dp) => {
+          const x = px(scaleX(dp.time.getTime()) - (barPx * drawn.length) / 2 + i * barPx);
+          const y = px(scaleYOn(axis, dp.value!));
+          // The tooltip is the bar's own <title>: a native hover with no script, and it stays in the file.
+          const tip = this.utils.escapeHtml(`${seriesName}, ${xLabelFor(dp)}: ${this.formatValue(dp.value!, s.unit || '')}`);
+          return `<rect x="${x}" y="${Math.min(y, zeroY)}" width="${px(barPx)}" height="${px(Math.abs(zeroY - y))}"`
+            + ` fill="${color}"${dashed ? ' fill-opacity="0.45"' : ''}><title>${tip}</title></rect>`;
+        }).join('');
+      } else {
+        body = (area ? `<path d="${area}" fill="${color}" fill-opacity="0.18" stroke="none"/>` : '')
+          + (shape === 'points' ? '' : `<path d="${path}" stroke="${color}" stroke-width="${style.markers ? CHART_SIZE.markedLine : CHART_SIZE.line}"`
+            + ` fill="none" stroke-linecap="round" stroke-linejoin="round"${dashed ? ` stroke-dasharray="${CHART_SIZE.baselineDash}"` : ''}/>`);
+      }
       return `<g${slot}>`
-        + `<path d="${path}" stroke="${color}" stroke-width="${style.markers ? CHART_SIZE.markedLine : CHART_SIZE.line}"`
-        + ` fill="none" stroke-linecap="round" stroke-linejoin="round"${dashed ? ` stroke-dasharray="${CHART_SIZE.baselineDash}"` : ''}/>`
+        + body
         + (marked
           ? s.dataPoints.map((dp) =>
             `<circle cx="${px(scaleX(dp.time.getTime()))}" cy="${px(scaleYOn(axis, dp.value!))}" r="${CHART_SIZE.marker}" fill="${color}"/>`).join('')
@@ -767,6 +821,133 @@ export class ChartSvgService {
 
             <!-- Hover bands last: they have to sit above the lines to be the hover target -->
             ${hoverLayer}
+          </svg>
+        `)}
+        ${legend}
+      </div>
+    `;
+  }
+
+  /**
+   * The Graphs card's "run mean" chart: each series' mean over its whole run, one bar per series,
+   * all side by side over one "whole test" category. The bar covers every point, ramp-up and
+   * ramp-down included, as the card's bar does; the legend's min/mean/max follow the analysis
+   * window when it is on, as the card's legend does, so a bar and its legend mean can differ.
+   */
+  renderRunMeanChart(
+    title: string,
+    series: ChartSeries[],
+    colorOffset: number,
+    width: number,
+    height: number,
+    window: ChartWindow,
+    showLegend: boolean,
+  ): string {
+    const finite = (values: Array<number | null>) =>
+      values.filter((v): v is number => v !== null && Number.isFinite(v));
+    const nameOf = (s: ChartSeries) => (s.panelTitle ? `${s.panelTitle} · ${s.metricName}` : s.metricName);
+    const drawn = series
+      .filter((s) => finite(s.dataPoints.map((dp) => dp.value)).length > 0)
+      .map((s, i) => ({
+        s,
+        color: safeChartColor(s.color, chartColor(colorOffset + i)),
+        dashed: s.dashed === true,
+        values: finite(s.dataPoints.map((dp) => dp.value)),
+      }));
+    if (drawn.length === 0) {
+      return `
+        <div style="margin: 24px 0;">
+          ${groupHeader(title)}
+          ${emptyState(t('No data points available.'))}
+        </div>
+      `;
+    }
+
+    const padding = { top: 28, right: 16, bottom: 44, left: 78 };
+    const chartWidth = width - padding.left - padding.right;
+    const chartHeight = height - padding.top - padding.bottom;
+    const px = (n: number) => Math.round(n * 10) / 10;
+    const means = drawn.map((d) => d.values.reduce((a, b) => a + b, 0) / d.values.length);
+    // One shared axis, padded 10% above the tallest bar and below the lowest, pinned at zero
+    // where the data never crosses it.
+    const hi = Math.max(0, ...means);
+    const lo = Math.min(0, ...means);
+    const top = hi > 0 ? hi * 1.1 : 1;
+    const bottom = lo < 0 ? lo * 1.1 : 0;
+    const yOf = (v: number) => px(padding.top + (chartHeight * (top - v)) / (top - bottom));
+
+    // The axis carries one unit when every series shares it; otherwise each bar labels its own.
+    const units = new Set(drawn.map((d) => d.s.unit || ''));
+    const axisUnit = units.size === 1 ? [...units][0]! : '';
+
+    const grid: string[] = [];
+    for (let k = 0; k <= 5; k++) {
+      const v = top - ((top - bottom) / 5) * k;
+      const y = yOf(v);
+      grid.push(gridLine(padding.left, padding.left + chartWidth, y));
+      grid.push(tickLabel(this.utils.escapeHtml(this.formatValue(v, axisUnit)), padding.left - 10, y + 4, 'end'));
+    }
+    const unitLabel = axisUnit
+      ? axisUnitLabel(this.utils.escapeHtml(axisUnit), padding.left - 10, padding.top - 12, 'end')
+      : '';
+
+    const zeroY = yOf(0);
+    const groupWidth = chartWidth * 0.6;
+    const barWidth = groupWidth / drawn.length;
+    const groupX = padding.left + (chartWidth - groupWidth) / 2;
+    const bars = drawn.map((d, j) => {
+      const mean = means[j]!;
+      const x = px(groupX + j * barWidth + barWidth * 0.1);
+      const w = px(barWidth * 0.8);
+      const y = yOf(mean);
+      const labelY = mean >= 0 ? Math.min(y, zeroY) - 6 : Math.max(y, zeroY) + 14;
+      const tip = this.utils.escapeHtml(
+        `${nameOf(d.s)}: ${this.formatValue(mean, d.s.unit || '')} mean over ${d.values.length} points`,
+      );
+      return `<g${hoverSlot(j)}>`
+        + `<rect x="${x}" y="${Math.min(y, zeroY)}" width="${w}" height="${px(Math.abs(zeroY - y))}"`
+        + ` fill="${d.color}"${d.dashed ? ' fill-opacity="0.45"' : ''}><title>${tip}</title></rect>`
+        + tickLabel(this.utils.escapeHtml(this.formatValue(mean, d.s.unit || '')), px(x + w / 2), labelY, 'middle', '', d.color)
+        + `</g>`;
+    }).join('');
+    const category = tickLabel(
+      this.utils.escapeHtml(t('whole test')),
+      px(padding.left + chartWidth / 2),
+      padding.top + chartHeight + 22,
+      'middle',
+    );
+
+    // The legend is the series table, as on the time-series chart. Its min/mean/max follow the
+    // analysis window when it is on, which is why its mean can differ from the bar above it.
+    const inWindow = (at: number) =>
+      (window.from === null || at >= window.from) && (window.to === null || at <= window.to);
+    const analysisOnly = window.only && (window.from !== null || window.to !== null);
+    const legendRows: ChartLegendRow[] = drawn.map((d) => {
+      const values = finite(
+        d.s.dataPoints
+          .filter((dp) => !analysisOnly || inWindow(dp.time.getTime()))
+          .map((dp) => dp.value),
+      );
+      return {
+        name: nameOf(d.s),
+        color: d.color,
+        unit: d.s.unit,
+        ...legendStats(values, (n) => this.formatValue(n, d.s.unit || '')),
+        dashed: d.dashed,
+      };
+    });
+    const legend = !showLegend ? '' : chartSeriesTable(legendRows, (text) => this.utils.escapeHtml(text));
+
+    return `
+      <div class="chart-hover" style="margin: 24px 0;">
+        ${groupHeader(title)}
+        ${chartCard(`
+          <svg viewBox="0 0 ${width} ${height}" style="width: 100%; height: auto;" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+            <rect x="${padding.left}" y="${padding.top}" width="${chartWidth}" height="${chartHeight}" fill="${CHART_INK.plotBg}"/>
+            ${grid.join('')}
+            ${unitLabel}
+            ${bars}
+            ${category}
           </svg>
         `)}
         ${legend}
