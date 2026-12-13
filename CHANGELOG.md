@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.165] - 2026-12-13
+
+### Added
+- **Chart types on the Graphs and Compare charts.** Line, step, area, bars, points, and a new **run mean** view. Run mean draws the whole-test mean of each series as one bar: on Graphs, grouped by transaction with one bar per panel (for example the percentiles); on Compare, a baseline bar beside the current run's bar. The Graphs choice is saved in presets and the agent can set it with `save_graph`. The Compare choice is shared by every row and is not saved in presets.
+
 ## [0.2.97.164] - 2026-12-13
 
 ### Added
