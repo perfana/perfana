@@ -85,13 +85,15 @@ export function parseChartSpec(raw: string): ChartSpec | null {
   }
   const list = (parsed as { series?: unknown } | null)?.series;
   if (!Array.isArray(list)) return null;
-  const series = list.slice(0, CHART_MAX_SERIES).flatMap((s) => {
-    const { name, x, y } = (s ?? {}) as { name?: unknown; x?: unknown; y?: unknown };
-    if (!Array.isArray(x) || !Array.isArray(y) || x.length === 0 || x.length !== y.length) return [];
-    const n = Math.min(x.length, CHART_MAX_POINTS);
-    const ys = y.slice(0, n).map((v) => (v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v)));
-    return [{ name: String(name ?? ''), x: x.slice(0, n) as (string | number)[], y: ys }];
-  });
+  const series = list
+    .flatMap((s) => {
+      const { name, x, y } = (s ?? {}) as { name?: unknown; x?: unknown; y?: unknown };
+      if (!Array.isArray(x) || !Array.isArray(y) || x.length === 0 || x.length !== y.length) return [];
+      const n = Math.min(x.length, CHART_MAX_POINTS);
+      const ys = y.slice(0, n).map((v) => (v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v)));
+      return [{ name: String(name ?? ''), x: x.slice(0, n) as (string | number)[], y: ys }];
+    })
+    .slice(0, CHART_MAX_SERIES);
   if (series.length === 0) return null;
   const title = typeof (parsed as { title?: unknown }).title === 'string' ? (parsed as { title: string }).title : undefined;
   const type = (parsed as { type?: unknown }).type === 'bar' ? 'bar' : 'line';
@@ -350,6 +352,7 @@ export function AgentChatPanel({ testRunId, children }: { testRunId: string; chi
           aria-orientation="vertical"
           aria-label="Resize Ask Perfana"
           aria-valuenow={width}
+          aria-valuemin={PANEL_MIN_WIDTH}
           tabIndex={0}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);

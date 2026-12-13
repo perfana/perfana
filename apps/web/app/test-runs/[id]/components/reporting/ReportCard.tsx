@@ -289,9 +289,12 @@ export function ReportCard({
     const runId = testRun.id;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;
+    // Warn once per outage, not on every failed tick while the tab stays open.
+    let warned = false;
     const tick = async () => {
       try {
         const next = await getReportSummary(runId);
+        warned = false;
         if (cancelled || runIdRef.current !== runId) return;
         const prev = summaryRef.current;
         const countsMoved =
@@ -306,7 +309,8 @@ export function ReportCard({
           if (!cancelled && runIdRef.current === runId) setReports(response.items);
         }
       } catch (err) {
-        console.warn('Report poll failed', err);
+        if (!warned) console.warn('Report poll failed', err);
+        warned = true;
       }
       if (!cancelled) timer = setTimeout(tick, REPORT_POLL_MS);
     };

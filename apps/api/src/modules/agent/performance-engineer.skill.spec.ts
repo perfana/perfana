@@ -1,4 +1,30 @@
-import { formatViewState } from './performance-engineer.skill';
+import { buildAgentInstructions, formatViewState, withViewState } from './performance-engineer.skill';
+
+describe('withViewState', () => {
+  const messages = [
+    { id: '1', role: 'user', parts: [{ type: 'text', text: 'first' }] },
+    { id: '2', role: 'assistant', parts: [{ type: 'text', text: 'answer' }] },
+    { id: '3', role: 'user', parts: [{ type: 'text', text: 'what is this chart?' }] },
+  ];
+
+  it('returns the messages unchanged when there is no view state', () => {
+    expect(withViewState(messages, undefined)).toBe(messages);
+  });
+
+  it('adds the block to the last user turn only, and leaves the stored messages alone', () => {
+    const out = withViewState(messages, { graphs: { state: { series: [{ metric: 'api' }] } } }) as typeof messages;
+    expect(out[2].parts).toHaveLength(2);
+    expect(out[2].parts[1]).toMatchObject({ type: 'text' });
+    expect((out[2].parts[1] as { text: string }).text).toContain('"metric": "api"');
+    expect(out[0]).toBe(messages[0]);
+    expect(messages[2].parts).toHaveLength(1);
+  });
+
+  it('keeps the view state out of the system instructions', () => {
+    const instructions = buildAgentInstructions({ testRunId: 'run-1', webUrl: 'https://x', today: new Date('2026-12-13') });
+    expect(instructions).not.toContain('The page as the user left it');
+  });
+});
 
 describe('formatViewState', () => {
   it('adds nothing when the page sent no view state', () => {

@@ -8,7 +8,7 @@ import { UserCtx, UserContext } from '../../common/decorators/user-context.decor
 import { AGENT_PROVIDERS, AgentProvider } from './agent-config';
 import { AgentService, AgentSettingsView } from './agent.service';
 import { agentErrorForClient, perfanaMcpSpec, startAgentRun } from './agent-runtime';
-import { buildAgentInstructions } from './performance-engineer.skill';
+import { buildAgentInstructions, withViewState } from './performance-engineer.skill';
 
 class AgentChatDto {
   /** AI SDK UIMessage[]: the whole conversation so far, as useChat sends it. */
@@ -131,7 +131,7 @@ export class AgentController {
       const apiUrl = process.env.AGENT_PERFANA_API_URL || `http://127.0.0.1:${process.env.PORT || 3001}/api`;
       const webUrl = process.env.FRONTEND_URL || 'http://localhost:4001';
       const mcp = perfanaMcpSpec(token, apiUrl, webUrl);
-      const instructions = buildAgentInstructions({ testRunId: dto.testRunId, webUrl, today: new Date(), viewState: dto.viewState });
+      const instructions = buildAgentInstructions({ testRunId: dto.testRunId, webUrl, today: new Date() });
       const run = await startAgentRun(resolved.config, mcp, instructions);
       close = run.close;
 
@@ -140,7 +140,7 @@ export class AgentController {
         model: run.model,
         ...(run.instructions ? { instructions: run.instructions } : {}),
         ...(run.tools ? { tools: run.tools } : {}),
-        messages: await ai.convertToModelMessages(dto.messages as never),
+        messages: await ai.convertToModelMessages(withViewState(dto.messages, dto.viewState) as never),
         stopWhen: ai.isStepCount(40),
         abortSignal: abort.signal,
         onEnd: finish,
