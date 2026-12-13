@@ -173,6 +173,10 @@ export interface PublicShareResponse {
  */
 export interface ReportListItem {
   id: string;
+  /** 1 for the first report of a lineage; each regenerate from the builder adds one. */
+  version_number?: number;
+  /** The lineage's first report id; null on that report itself. */
+  version_group_id?: string | null;
   test_run_id: string;
   template_name: string;
   name: string;
@@ -205,6 +209,8 @@ export interface ReportListResponse {
  */
 export interface ReportSummary {
   total_reports: number;
+  /** Distinct reports; absent from an API older than the versions change. */
+  report_count?: number;
   completed_reports: number;
   pending_reports: number;
   failed_reports: number;
@@ -218,6 +224,11 @@ export interface ReportSummary {
  */
 export interface ReportDetail {
   id: string;
+  version_number?: number;
+  /** The lineage's first report; null on that report itself. */
+  version_group_id?: string | null;
+  /** What the report was generated from. Null for reports made before version history. */
+  configuration?: ReportConfiguration | null;
   test_run_id: string;
   /** Null once the template has been deleted; the report itself is kept. */
   template_id: string | null;
@@ -326,6 +337,8 @@ export interface GenerateReportFromTemplateRequest {
  */
 export interface GenerateAdHocReportRequest {
   test_run_id: string;
+  /** Regenerate this report as its next version instead of starting a new report. */
+  version_of_report_id?: string;
   name: string;
   sections: ReportSectionConfig[];
   styling?: ReportStyling;
@@ -460,6 +473,68 @@ export async function generateAdHocReport(
     throw new Error(errorMessage);
   }
 
+  return response.json();
+}
+
+/** What a report was generated from: the builder's sections, styling and language. */
+export interface ReportConfiguration {
+  sections: ReportSectionConfig[];
+  styling?: ReportStyling;
+  language?: string | null;
+}
+
+export interface ReportVersion {
+  id: string;
+  name: string;
+  generated_by: string;
+  status: ReportStatus;
+  version_number: number;
+  created_at: string;
+  completed_at?: string | null;
+}
+
+export interface ReportFieldChange {
+  path: string;
+  from: unknown;
+  to: unknown;
+}
+
+export interface ReportSectionDiff {
+  change: 'added' | 'removed' | 'changed';
+  type: string;
+  title: string | null;
+  fields: ReportFieldChange[];
+}
+
+/** The change from an earlier version (`from`) to a later one (`to`). */
+export interface ReportVersionDiff {
+  from: { id: string; version_number: number; generated_by: string; created_at: string };
+  to: { id: string; version_number: number; generated_by: string; created_at: string };
+  language: { from: string | null; to: string | null } | null;
+  styling: ReportFieldChange[];
+  sections: ReportSectionDiff[];
+  /** Sections identical on both sides. */
+  unchanged: number;
+}
+
+async function reportErrorMessage(response: Response, fallback: string): Promise<string> {
+  const body = await response.json().catch(() => null);
+  return body && typeof body === 'object' && 'message' in body ? String((body as { message: unknown }).message) : fallback;
+}
+
+/** Every version of a report, oldest first. */
+export async function listReportVersions(reportId: string): Promise<ReportVersion[]> {
+  const response = await authenticatedFetch(`reports/${reportId}/versions`);
+  if (!response.ok) throw new Error(await reportErrorMessage(response, 'Failed to load report versions'));
+  return response.json();
+}
+
+/** What changed from the version `fromId` to the version `reportId`. */
+export async function compareReportVersions(reportId: string, fromId: string): Promise<ReportVersionDiff> {
+  const response = await authenticatedFetch(
+    `reports/${reportId}/versions/diff?from=${encodeURIComponent(fromId)}`,
+  );
+  if (!response.ok) throw new Error(await reportErrorMessage(response, 'Failed to compare versions'));
   return response.json();
 }
 

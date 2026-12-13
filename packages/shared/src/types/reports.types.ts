@@ -559,8 +559,10 @@ export interface TemplateListResponse {
  * Report summary for test run card
  */
 export interface ReportSummary {
-  /** Total number of reports */
+  /** Total number of reports, counting every version */
   total_reports: number;
+  /** Distinct reports: a report and its later versions count once */
+  report_count: number;
   /** Number of completed reports */
   completed_reports: number;
   /** Number of pending/processing reports */

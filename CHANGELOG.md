@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.162] - 2026-12-13
+
+### Added
+- **Report versions.** Editing a generated report and generating again now saves a new **version** of that report, not a separate report. Every version of one report is listed together under its newest row, which has an expand control for the older ones. **Versions** opens the history of a report: who generated each version and when, and the content changes from the version before it, as `-`/`+` lines in git diff style with a little context. Styling is not compared. Reports generated before this version have no earlier versions to diff against.
+- **Edit a section from the report viewer.** Each section of a report shows an edit icon in the viewer. Clicking it closes the viewer and opens the report editor on that section. The icons are added in the viewer only, so downloads and printed copies do not carry them. A report generated before this version has no icons until it is generated again.
+- **Report templates can be edited from the viewer.** The viewer's **Edit report** button opens the report in the editor, as the card's edit action does.
+- **`report_count` on the Reports card summary.** The collapsed card's number counts distinct reports, and a **versions** badge shows the total when a report has more than one version.
+
+### Changed
+- **Report HTML marks each section's position.** Section markers (`data-section-index`) carry the section's place in the sorted order, so the viewer and the editor agree on which section is which.
+
 ## [0.2.97.161] - 2026-12-12
 
 ### Added

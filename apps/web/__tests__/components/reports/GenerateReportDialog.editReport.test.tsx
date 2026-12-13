@@ -66,6 +66,19 @@ describe('GenerateReportDialog opened on a generated report', () => {
     expect(screen.getByText('Report intro')).toBeInTheDocument();
   });
 
+  it('opens straight on the section the viewer asked for', () => {
+    openOn({ ...reportToEdit, focusSectionIndex: 1 });
+
+    expect(screen.getByLabelText('Section Title')).toHaveValue('Apdex overview');
+    expect(screen.getAllByText('Section Configuration')).toHaveLength(1);
+  });
+
+  it('opens on no section when the index is out of range', () => {
+    openOn({ ...reportToEdit, focusSectionIndex: 7 });
+
+    expect(screen.getByText('Select a section on the left to configure it.')).toBeInTheDocument();
+  });
+
   it('still starts at the starting point for a new report', () => {
     openOn(null);
 

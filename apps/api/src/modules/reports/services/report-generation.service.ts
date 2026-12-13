@@ -30,6 +30,7 @@ import { ReportGenerationValidatorService } from './report-generation-validator.
 import { ReportUtilsService } from './report-utils.service';
 import { ReportHtmlCompilerService } from './report-html-compiler.service';
 import { withReportLanguage } from '../renderers/i18n';
+import { diffConfigurations, type ConfigurationDiff } from './report-version-diff';
 
 
 // ==================== Interfaces ====================
@@ -71,6 +72,11 @@ export interface CreateAdHocReportOptions {
   roles?: string[];
   /** 'agent' when the AI agent or an API key asked; stamped on a template saved from this report. */
   authorKind?: 'user' | 'agent';
+  /**
+   * Regenerating an existing report from the builder: the new report joins that report's version
+   * lineage instead of starting its own. Must be in the same test run.
+   */
+  versionOfReportId?: string;
 }
 
 /**
@@ -101,6 +107,8 @@ export interface ReportListResponse {
  */
 export interface ReportSummaryResponse {
   totalReports: number;
+  /** Distinct reports: a report and its later versions count once. */
+  reportCount: number;
   completedReports: number;
   pendingReports: number;
   failedReports: number;
@@ -133,6 +141,7 @@ export interface HtmlGenerationResult {
  */
 const emptyReportSummary = (): ReportSummaryResponse => ({
   totalReports: 0,
+  reportCount: 0,
   completedReports: 0,
   pendingReports: 0,
   failedReports: 0,
@@ -400,6 +409,14 @@ export class ReportGenerationService {
         name: reportName,
         generated_by: options.generatedBy,
         language: options.language ?? null,
+        // Snapshot now: the template may be edited before this report is ever compared or reopened.
+        configuration: {
+          sections: template.sections,
+          styling: template.styling,
+          language: options.language ?? null,
+        },
+        version_group_id: null,
+        version_number: 1,
         status: 'pending' as ReportStatus,
         share_enabled: false, // public only once someone asks: see assertCanChangeSharing
         retry_count: 0,
@@ -526,12 +543,33 @@ export class ReportGenerationService {
         );
       }
 
+      // Regenerating from the builder: join the previous report's lineage. The previous report is
+      // read through findById, so the caller must be able to see it; it must also be this run's,
+      // or a version would show another run's sections under this run's name.
+      let versionGroupId: string | null = null;
+      let versionNumber = 1;
+      if (options.versionOfReportId) {
+        const previous = await this.findById(options.versionOfReportId, userId, roles);
+        if (previous.test_run_id !== testRun.id) {
+          throw new ValidationException('A report can only be regenerated as a version within its own test run');
+        }
+        versionGroupId = previous.version_group_id ?? previous.id;
+        versionNumber = await this.nextVersionNumber(versionGroupId);
+      }
+
       const report = this.reportRepo.create({
         test_run_id: testRun.id,
         template_id: templateId,
         name: options.name,
         generated_by: options.generatedBy,
         language: options.language ?? null,
+        configuration: {
+          sections: options.sections,
+          styling: options.styling || this.utils.getDefaultStyling(),
+          language: options.language ?? null,
+        },
+        version_group_id: versionGroupId,
+        version_number: versionNumber,
         status: 'pending' as ReportStatus,
         share_enabled: false, // public only once someone asks: see assertCanChangeSharing
         retry_count: 0,
@@ -621,6 +659,57 @@ export class ReportGenerationService {
       this.logger.error(`Failed to find report: ${(error as Error).message}`);
       throw new DatabaseException('Failed to find report', error);
     }
+  }
+
+  /** Highest version in a lineage, plus one. Reads the whole lineage: the root row may be deleted. */
+  private async nextVersionNumber(versionGroupId: string): Promise<number> {
+    const row = await withRequestEm(this.reportRepo)
+      .createQueryBuilder('r')
+      .select('MAX(r.version_number)', 'max')
+      .where('r.version_group_id = :root OR r.id = :root', { root: versionGroupId })
+      .getRawOne<{ max: number | null }>();
+    return (row?.max ?? 1) + 1;
+  }
+
+  /**
+   * Every version of the report's lineage, oldest first. Metadata only: the HTML and PDF of each
+   * version stay in their own rows and are read on demand.
+   */
+  async listVersions(reportId: string, userId: string, roles: string[]): Promise<GeneratedReport[]> {
+    const report = await this.findById(reportId, userId, roles);
+    const root = report.version_group_id ?? report.id;
+    return withRequestEm(this.reportRepo).find({
+      where: [{ id: root }, { version_group_id: root }],
+      select: ['id', 'name', 'generated_by', 'status', 'version_number', 'created_at', 'completed_at'],
+      order: { version_number: 'ASC', created_at: 'ASC' },
+    });
+  }
+
+  /**
+   * What changed in the configuration from `fromId` to `toId`, two versions of one lineage. Both
+   * must be readable by the caller; a report made before version history has no configuration
+   * recorded and cannot be compared.
+   */
+  async compareVersions(
+    toId: string,
+    fromId: string,
+    userId: string,
+    roles: string[],
+  ): Promise<{ from: GeneratedReport; to: GeneratedReport; diff: ConfigurationDiff }> {
+    const to = await this.findById(toId, userId, roles);
+    const from = await this.findById(fromId, userId, roles);
+    const rootOf = (r: GeneratedReport) => r.version_group_id ?? r.id;
+    if (rootOf(to) !== rootOf(from)) {
+      throw new ValidationException('Only versions of the same report can be compared');
+    }
+    if (!to.configuration || !from.configuration) {
+      throw new ValidationException('This version was made before version history and has no recorded configuration to compare');
+    }
+    return {
+      from,
+      to,
+      diff: diffConfigurations(from.configuration, to.configuration),
+    };
   }
 
   /**
@@ -791,6 +880,8 @@ export class ReportGenerationService {
       });
 
       const totalReports = reports.length;
+      // A later version carries its lineage's first id, so each lineage counts once.
+      const reportCount = new Set(reports.map((r) => r.version_group_id ?? r.id)).size;
       const completedReports = reports.filter((r) => r.status === 'pdf_complete' || r.status === 'html_complete').length;
       const pendingReports = reports.filter((r) => r.status === 'pending' || r.status === 'processing').length;
       const failedReports = reports.filter((r) => r.status === 'failed').length;
@@ -802,6 +893,7 @@ export class ReportGenerationService {
 
       return {
         totalReports,
+        reportCount,
         completedReports,
         pendingReports,
         failedReports,

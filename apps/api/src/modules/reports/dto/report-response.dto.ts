@@ -175,6 +175,19 @@ export class ReportListItemDto {
   generated_by!: string;
 
   @ApiProperty({
+    description: 'Version number within the report lineage (1 = first)',
+    example: 1,
+  })
+  version_number!: number;
+
+  @ApiProperty({
+    description: 'Id of the lineage first report; null on that report itself',
+    type: String,
+    nullable: true,
+  })
+  version_group_id!: string | null;
+
+  @ApiProperty({
     description: 'Current status',
     example: 'html_complete',
     enum: REPORT_STATUS_VALUES,
@@ -270,10 +283,16 @@ export class ReportListResponseDto {
  */
 export class ReportSummaryDto {
   @ApiProperty({
-    description: 'Total number of reports',
+    description: 'Total number of generated reports, counting every version',
     example: 10,
   })
   total_reports!: number;
+
+  @ApiProperty({
+    description: 'Distinct reports: a report and its later versions count once',
+    example: 4,
+  })
+  report_count!: number;
 
   @ApiProperty({
     description: 'Number of completed reports',
@@ -372,6 +391,24 @@ export class ReportDetailDto {
     example: 'john.doe@example.com',
   })
   generated_by!: string;
+
+  @ApiProperty({
+    description: 'Version number within the report lineage (1 = first)',
+    example: 1,
+  })
+  version_number!: number;
+
+  @ApiProperty({
+    description: 'Id of the lineage first report; null on that report itself',
+    type: String,
+    nullable: true,
+  })
+  version_group_id!: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Sections, styling and language the report was generated from. Null before version history (migration 1858).',
+  })
+  configuration?: { sections: unknown[]; styling?: unknown; language?: string | null } | null;
 
   @ApiPropertyOptional({
     description: 'HTML content (only included if requested)',

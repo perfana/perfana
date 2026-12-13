@@ -279,19 +279,24 @@ export default function TestRunDetailsPage() {
   // report summary on every page render once a report had settled.
   const onReportSnackbar = useCallback((message: string) => showToast(message), [showToast]);
 
-  // Reopens a generated report's configuration in the builder. The configuration is the template the
-  // report was generated from, so a report whose template was deleted has nothing to read back.
-  const handleEditReport = useCallback(async (report: ReportListItem) => {
+  // Reopens a generated report in the builder. The configuration the report was made from is the
+  // starting point; a report made before version history has none, and then its template is the only
+  // record of it. The template is linked either way, so changes can be saved back to it at exit.
+  const handleEditReport = useCallback(async (report: ReportListItem, focusSectionIndex?: number) => {
     try {
       const detail = await getReport(report.id);
-      if (!detail.template_id) {
-        showToast("This report's template was deleted, so its configuration can no longer be read back.");
+      const template = detail.template_id ? await getTemplate(detail.template_id).catch(() => null) : null;
+      const sections = detail.configuration?.sections ?? template?.sections;
+      if (!sections) {
+        showToast("This report's configuration can no longer be read back: its template was deleted and it has no recorded configuration.");
         return;
       }
-      const template = await getTemplate(detail.template_id);
       // Only a language the web build offers: an unknown code would sit in the select with no option behind it.
       const language = REPORT_LANGUAGES.find((lang) => lang === detail.language) ?? null;
-      setReportToEdit({ sections: template.sections, language });
+      // An index is only meaningful against the report's own configuration: a template fallback may
+      // list the sections in another order than the report was rendered with.
+      const focus = detail.configuration ? focusSectionIndex : undefined;
+      setReportToEdit({ reportId: detail.id, reportName: detail.name, sections, language, template, focusSectionIndex: focus });
       setGenerateReportDialogOpen(true);
     } catch (err) {
       showToast(`Could not open the report for editing: ${err instanceof Error ? err.message : 'unknown error'}`);

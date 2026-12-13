@@ -326,6 +326,14 @@ export class GenerateAdHocReportDto {
   @IsOptional()
   @IsIn(REPORT_LANGUAGES)
   language?: ReportLanguage;
+
+  @ApiPropertyOptional({
+    description:
+      'Regenerate an existing report as its next version. The new report joins that report\'s version lineage and must be in the same test run.',
+  })
+  @IsOptional()
+  @IsUUID('4', { message: 'version_of_report_id must be a valid UUID' })
+  version_of_report_id?: string;
 }
 
 /**

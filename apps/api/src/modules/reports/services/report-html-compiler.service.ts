@@ -322,11 +322,17 @@ export class ReportHtmlCompilerService {
     // in the document, and prose/index links pointing at it must resolve to
     // where it landed, not to nothing. Both branches below go through this one
     // prepend so they can never drift apart.
-    const withAnchor = (section: ReportSectionConfig, html: string): string => {
+    //
+    // Every section also gets an empty marker carrying its position in sortedSections. The viewer
+    // draws its edit icon there and opens the editor on that position, which is the position the
+    // editor sorts the same configuration to. A marker is present whether or not the section has an
+    // anchor, so a section that reserves no slug still has an edit icon.
+    const withAnchor = (index: number, section: ReportSectionConfig, html: string): string => {
       const anchor = anchors.get(section);
+      const marker = `<div class="report-section-edit-marker" data-section-index="${index}"></div>`;
       return anchor
-        ? `<a id="${this.utils.escapeHtml(anchor)}" class="section-anchor" aria-hidden="true"></a>\n${html}`
-        : html;
+        ? `${marker}<a id="${this.utils.escapeHtml(anchor)}" class="section-anchor" aria-hidden="true"></a>\n${html}`
+        : `${marker}${html}`;
     };
 
     const renderedSections: string[] = [];
@@ -352,6 +358,7 @@ export class ReportHtmlCompilerService {
             authored,
           );
         renderedSections.push(withAnchor(
+          i,
           authored,
           notice && !notice.replace ? applyRetentionNotice(sectionHtml, sectionTitle, notice) : sectionHtml,
         ));
@@ -361,6 +368,7 @@ export class ReportHtmlCompilerService {
         );
         renderedSections.push(
           withAnchor(
+            i,
             authored,
             this.placeholderRenderer.renderErrorSection(section, (error as Error).message),
           ),

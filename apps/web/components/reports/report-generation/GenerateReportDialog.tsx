@@ -134,10 +134,23 @@ export interface GenerateReportDialogProps {
   reportToEdit?: ReportToEdit | null;
 }
 
-/** A generated report's configuration, read back from the template it was generated from. */
+/**
+ * A generated report's configuration, reopened for editing. Generating from it adds a version to
+ * that report's lineage rather than a new report.
+ */
 export interface ReportToEdit {
+  /** The report being edited; the generated result becomes its next version. */
+  reportId?: string;
+  reportName?: string;
   sections: ReportSectionConfig[];
+  /** Position, in the order `sections` sorts to, of the section to open first (the viewer's edit icon). */
+  focusSectionIndex?: number;
   language?: ReportLanguage | null;
+  /**
+   * The template the report came from, loaded so that "save changes to template" is offered when the
+   * builder's sections differ from it. Null once that template was deleted.
+   */
+  template?: TemplateDetail | null;
 }
 
 // ==================== Section Configuration ====================
@@ -260,10 +273,16 @@ export function GenerateReportDialog({
       // Opening on a generated report: its configuration is where the builder starts. Whatever template
       // an earlier session loaded is not this report's, so the changes check must not compare against it.
       if (reportToEdit && !isTemplateBuilder) {
-        setSelectedTemplate(null);
-        setTemplateFingerprint(null);
+        // The linked template is what the changes check compares against: the builder opens on the
+        // report's own configuration, so a difference from the template is offered for saving at exit.
+        const template = reportToEdit.template ?? null;
+        setSelectedTemplate(template);
+        setTemplateFingerprint(template ? sectionsFingerprint(sortByOrder(template.sections ?? [])) : null);
         setSections(sortByOrder(reportToEdit.sections));
-        setSectionKeys(freshKeys(reportToEdit.sections.length));
+        const keys = freshKeys(reportToEdit.sections.length);
+        setSectionKeys(keys);
+        const focus = reportToEdit.focusSectionIndex;
+        if (focus !== undefined && focus >= 0 && focus < keys.length) setSelectedKey(keys[focus] ?? null);
       }
     }
   }
@@ -635,16 +654,18 @@ export function GenerateReportDialog({
 
       const result = await generateAdHocReport({
         test_run_id: testRunId,
-        // Name after the source template (the meaningful differentiator) so the
-        // report list is recognizable; timestamp keeps repeat runs unique. Cap
-        // the template portion at 200 chars — report name is varchar(255) with a
-        // @Length(1,255) DTO guard, and template names can be up to 255.
-        name: `${(selectedTemplate?.name ?? 'Ad-hoc report').slice(0, 200)} - ${new Date().toLocaleString()}`,
+        // Editing a report keeps its name: the new result is its next version, not a new report.
+        // Otherwise name after the source template (the meaningful differentiator) so the report
+        // list is recognizable; timestamp keeps repeat runs unique. Cap the template portion at
+        // 200 chars — report name is varchar(255) with a @Length(1,255) DTO guard.
+        name: reportToEdit?.reportName
+          ?? `${(selectedTemplate?.name ?? 'Ad-hoc report').slice(0, 200)} - ${new Date().toLocaleString()}`,
         sections,
         styling: {},
         save_as_template: saveAsTemplate,
         template_name: saveAsTemplate ? templateName.trim() : undefined,
         language: reportLanguage || undefined,
+        version_of_report_id: reportToEdit?.reportId,
       });
 
       // Report generation started - parent component will handle polling

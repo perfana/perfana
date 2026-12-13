@@ -10,7 +10,17 @@ import {
   Generated,
 } from 'typeorm';
 import { TestRun } from './test-run.entity';
-import { ReportTemplate } from './report-template.entity';
+import { ReportTemplate, ReportSectionConfig, ReportStyling } from './report-template.entity';
+
+/**
+ * What a report was generated from: enough to diff two versions and to reopen the builder on
+ * exactly that configuration, independent of the template since edited. Migration 1858.
+ */
+export interface ReportConfigurationSnapshot {
+  sections: ReportSectionConfig[];
+  styling?: ReportStyling;
+  language?: string | null;
+}
 
 /**
  * Report generation status values.
@@ -55,6 +65,7 @@ export interface ReportFileMetadata {
 @Index('idx_generated_reports_share_id', ['share_id'], { unique: true })
 @Index('idx_generated_reports_status', ['status'])
 @Index('idx_generated_reports_created_at', ['created_at'])
+@Index('idx_generated_reports_version_group_id', ['version_group_id'])
 export class GeneratedReport {
   // Phase 5a — DELETE-only audit policy: report rows are background-job output
   // (status flow, file storage, retry counters, share telemetry are all
@@ -151,6 +162,22 @@ export class GeneratedReport {
 
   @Column({ type: 'varchar', length: 100, default: 'application/pdf' })
   mime_type!: string;
+
+  // ========================================
+  // Versions (migration 1858)
+  // ========================================
+
+  // The lineage's first report; NULL on that report itself. Regenerating from the builder adds a row
+  // with the same value and version_number + 1.
+  @Column({ type: 'uuid', nullable: true })
+  version_group_id!: string | null;
+
+  @Column({ type: 'integer', default: 1 })
+  version_number!: number;
+
+  // NULL on reports made before migration 1858: they have no configuration to diff or reopen.
+  @Column({ type: 'jsonb', nullable: true })
+  configuration!: ReportConfigurationSnapshot | null;
 
   @Column({ type: 'jsonb', nullable: true })
   file_metadata?: ReportFileMetadata;
