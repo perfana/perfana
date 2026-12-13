@@ -101,7 +101,6 @@ const EXPANDED_ROWS = 18;
 const PREVIEW_SX = {
   flex: 1,
   p: 1.5,
-  minHeight: 96,
   overflow: 'auto',
   fontSize: '0.875rem',
   bgcolor: 'background.default',
@@ -348,13 +347,14 @@ export function MarkdownField({
 
   // Memoised: this runs on every keystroke and the parent re-renders every
   // section card when the value propagates.
-  const previewHtml = useMemo(
-    () =>
-      markdown
-        ? renderMarkdown(value, { styled: false })
-        : renderPlainText(value, { styled: false }),
-    [markdown, value],
-  );
+  // Rendered only while previewing: the region is not mounted otherwise, and this
+  // would otherwise run on every keystroke in the default Edit view.
+  const previewHtml = useMemo(() => {
+    if (!previewing) return '';
+    return markdown
+      ? renderMarkdown(value, { styled: false })
+      : renderPlainText(value, { styled: false });
+  }, [previewing, markdown, value]);
 
   const surface = (
     <Box
@@ -567,7 +567,9 @@ export function MarkdownField({
         <Box
           role="region"
           aria-label={`${label} preview`}
-          sx={{ ...PREVIEW_SX, ...(expanded ? { minHeight: 200 } : {}) }}
+          // Same height as the editor it replaces: its rows at the input's 1.4375em line
+          // height, plus the 12px top and bottom padding both boxes carry.
+          sx={{ ...PREVIEW_SX, minHeight: `calc(${expanded ? EXPANDED_ROWS : rows} * 1.4375em + 24px)` }}
           // Safe without a sanitizer: both renderers escape the whole source before
           // emitting their first tag, so no author HTML can reach the DOM. Covered
           // by packages/shared/src/utils/__tests__/markdown.spec.ts.

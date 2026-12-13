@@ -423,6 +423,32 @@ const TOOLBAR_FIELD_SX = {
   '&:hover': { bgcolor: 'action.hover' },
 } as const;
 
+// Keeps what is being typed apart from the stored size. Writing Number('') (0) into
+// the config and showing `size || 11` snapped a cleared box back to 11 before the
+// next digit could land. Only a number is written up; an emptied box shows the
+// stored size again on blur.
+function FontSizeField({ value, onCommit }: { value: number; onCommit: (size: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+  return (
+    <TextField
+      variant="standard"
+      type="number"
+      value={draft}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        if (e.target.value !== '' && Number.isFinite(Number(e.target.value))) onCommit(Number(e.target.value));
+      }}
+      onBlur={() => setDraft(String(value))}
+      slotProps={{ input: { disableUnderline: true } }}
+      sx={{ width: 40, ...TOOLBAR_FIELD_SX }}
+      inputProps={{ min: 8, max: 24, 'aria-label': 'Font size' }}
+    />
+  );
+}
+
 // A text block has no accompanying text — its Content field already is the
 // text, so the shell gets no text/onTextChange and renders no second editor.
 export function TextBlockConfigForm({ config, onChange, testRunId, allSections }: TextBlockConfigFormProps) {
@@ -459,14 +485,9 @@ export function TextBlockConfigForm({ config, onChange, testRunId, allSections }
         toolbarExtra={
           // Flat, like the icon buttons beside them: the standard variant has no outline or underline.
           <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', ml: 0.5 }}>
-            <TextField
-              variant="standard"
-              type="number"
+            <FontSizeField
               value={config.fontSize || 11}
-              onChange={(e) => onChange({ ...config, fontSize: Number(e.target.value) })}
-              slotProps={{ input: { disableUnderline: true } }}
-              sx={{ width: 40, ...TOOLBAR_FIELD_SX }}
-              inputProps={{ min: 8, max: 24, 'aria-label': 'Font size' }}
+              onCommit={(fontSize) => onChange({ ...config, fontSize })}
             />
             <Select
               variant="standard"

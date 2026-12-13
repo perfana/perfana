@@ -291,6 +291,31 @@ describe('TextBlockConfigForm', () => {
     expect(onChange).toHaveBeenCalledWith({ alignment: 'center', content: '## Summary' });
   });
 
+  it('lets the font size be cleared and retyped without snapping back to 11', () => {
+    // Clearing wrote Number('') = 0 into the config, and the box showed `size || 11`,
+    // so the emptied box re-filled with 11 before the next digit landed.
+    const onChange = jest.fn();
+    render(<TextBlockConfigForm config={{ fontSize: 14 }} onChange={onChange} />);
+    const size = screen.getByLabelText('Font size');
+
+    fireEvent.change(size, { target: { value: '' } });
+    expect(size).toHaveValue(null);
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.change(size, { target: { value: '18' } });
+    expect(onChange).toHaveBeenLastCalledWith({ fontSize: 18 });
+  });
+
+  it('shows the stored font size again when a cleared box loses focus', () => {
+    render(<TextBlockConfigForm config={{ fontSize: 14 }} onChange={jest.fn()} />);
+    const size = screen.getByLabelText('Font size');
+
+    fireEvent.change(size, { target: { value: '' } });
+    fireEvent.blur(size);
+
+    expect(size).toHaveValue(14);
+  });
+
   it('always edits as markdown, with no switch to turn it off', () => {
     // The switch is gone: markdown is the only mode a text block is authored in.
     // It existed as an off ramp for blocks written before markdown rendering, and
