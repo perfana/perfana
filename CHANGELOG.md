@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.165] - 2026-12-13
+
+### Security
+- **Critical undici advisories closed.** `@perfana/shared` now resolves undici 6.29.2 (SNYK-JS-UNDICI-23775807, SNYK-JS-UNDICI-23775839, both critical, plus SNYK-JS-UNDICI-23775829 and SNYK-JS-UNDICI-23775836).
+- **Patch and minor bumps for Snyk findings:** axios 1.22.0 (SSRF, prototype pollution, confused deputy), ws 8.23.2, multer 2.5.0, msgpackr 2.1.4 (via bullmq), engine.io 6.6.13 (via socket.io), tar-fs 3.1.4 and tar-fs 2.1.6 under dockerode.
+
 ## [0.2.97.164] - 2026-12-13
 
 ### Added
