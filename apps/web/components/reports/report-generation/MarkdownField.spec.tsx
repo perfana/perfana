@@ -20,6 +20,11 @@ function setupControlled(initial = '') {
   return screen.getByRole('textbox') as HTMLTextAreaElement;
 }
 
+// The preview is a view of its own, opened from the Edit / Preview toggle.
+function openPreview() {
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+}
+
 // Selecting text in jsdom needs the range set explicitly before the toolbar reads it.
 function select(textarea: HTMLTextAreaElement, from: number, to: number) {
   textarea.focus();
@@ -63,8 +68,36 @@ describe('MarkdownField', () => {
     expect(onChange).toHaveBeenCalledWith('## checkout');
   });
 
+  it('shows the source by default and the preview only once toggled', () => {
+    const { textarea } = setup('## Summary\n\nThe **p95** rose');
+
+    expect(textarea).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Content preview' })).toBeNull();
+
+    openPreview();
+
+    expect(screen.getByRole('region', { name: 'Content preview' })).toBeVisible();
+    expect(textarea).not.toBeVisible();
+    // Keeps the caret and the toolbar's selection logic: the textarea is hidden, not unmounted.
+    expect(textarea.isConnected).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+    expect(textarea).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Content preview' })).toBeNull();
+  });
+
+  it('hides the formatting tools while previewing, so they cannot edit a hidden textarea', () => {
+    setup('text');
+    openPreview();
+
+    expect(screen.queryByLabelText('Bold')).toBeNull();
+    expect(screen.queryByLabelText('Insert value')).toBeNull();
+  });
+
   it('renders a live preview of the current value', () => {
     setup('## Summary\n\nThe **p95** rose');
+    openPreview();
     const preview = screen.getByLabelText('Content preview');
 
     expect(preview.querySelector('h2')).toHaveTextContent('Summary');
@@ -143,10 +176,13 @@ describe('MarkdownField', () => {
     render(
       <MarkdownField label="Content" value={'- not a list'} onChange={jest.fn()} markdown={false} />,
     );
+    openPreview();
     const preview = screen.getByLabelText('Content preview');
 
     expect(preview).toHaveTextContent('- not a list');
     expect(preview.querySelector('ul')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     // Not merely hidden — not rendered. Writing markdown syntax into a field
     // that will print it literally is the one thing this mode must prevent.
     expect(screen.queryByLabelText('Bold')).toBeNull();
@@ -166,6 +202,7 @@ describe('MarkdownField', () => {
         markdown={false}
       />,
     );
+    openPreview();
     const paragraph = screen.getByLabelText('Content preview').querySelector('p')!;
 
     expect(paragraph.textContent).toBe('line one\nline two');
@@ -333,7 +370,6 @@ describe('MarkdownField', () => {
 
     expect(screen.getByRole('textbox', { name: 'Content' })).toBeInTheDocument();
     expect(screen.getByRole('toolbar', { name: 'Content formatting' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Content preview' })).toBeInTheDocument();
     // aria-describedby deliberately absent: pointing it at the live preview made
     // screen readers read back the whole document on every refocus.
     expect(screen.getByRole('textbox', { name: 'Content' })).not.toHaveAttribute(
@@ -343,6 +379,7 @@ describe('MarkdownField', () => {
 
   it('renders the preview without the print inline styles so the theme can own it', () => {
     setup('## Summary');
+    openPreview();
     const heading = screen.getByLabelText('Content preview').querySelector('h2')!;
 
     expect(heading.getAttribute('style')).toBeNull();
@@ -350,11 +387,13 @@ describe('MarkdownField', () => {
 
   it('shows placeholder copy in the preview until something is typed', () => {
     const { textarea, onChange } = setup('');
+    openPreview();
 
     expect(screen.getByLabelText('Content preview')).toHaveTextContent(
       'Preview appears here as you type',
     );
 
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.change(textarea, { target: { value: 'hello' } });
     expect(onChange).toHaveBeenCalledWith('hello');
   });
