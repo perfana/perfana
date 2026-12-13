@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { chartTypeOf } from '@/lib/charts';
 import { useComments } from '../../comments/CommentsContext';
 import { viewOf, type CompareView } from '@/lib/test-run-comments';
 import type { CompareSeries } from '../types/compare.types';
@@ -42,7 +43,9 @@ export function useCompareCommentView(compare: CompareData, showToast: (message:
             yAxesFormat: s.yAxesFormat,
             isAggregated: s.isAggregated,
           })),
-          chartType: c.displayConfig.chartType ?? 'line',
+          // A saved preset's display config is stored JSON, so an unknown type is read as `line` here,
+          // as the Graphs card does; sent as is, the API refuses the whole comment.
+          chartType: chartTypeOf(c.displayConfig.chartType),
           ...(c.selectedTestRun ? { baselineTestRunId: c.selectedTestRun.test_run_id } : {}),
         };
       }),
@@ -59,7 +62,7 @@ export function useCompareCommentView(compare: CompareData, showToast: (message:
     if (!request || !view || consumed.current.has(request.key)) return;
     consumed.current.add(request.key);
     const c = latest.current;
-    const previous = { series: c.addedSeries, baseline: c.selectedTestRun, chartType: c.displayConfig.chartType ?? 'line' };
+    const previous = { series: c.addedSeries, baseline: c.selectedTestRun, chartType: chartTypeOf(c.displayConfig.chartType) };
     const apply = (v: typeof previous) => {
       latest.current.setAddedSeries(v.series);
       latest.current.setSelectedTestRun(v.baseline);

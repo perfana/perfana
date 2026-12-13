@@ -75,6 +75,12 @@ describe('useCompareCommentView', () => {
     expect(capture?.()).toEqual(expect.objectContaining({ kind: 'compare', chartType: 'bars' }));
   });
 
+  // A preset's display config is stored JSON, so a type outside the six reaches the card unchecked.
+  it('records a stored chart type the card does not know as line, so the API accepts the comment', () => {
+    renderHook(() => useCompareCommentView(compareData({ displayConfig: { chartType: 'pie' } }), jest.fn()));
+    expect(capture?.()).toEqual(expect.objectContaining({ chartType: 'line' }));
+  });
+
   it('replays the chart type, and Undo restores the one it replaced', () => {
     const data = compareData({ displayConfig: { chartType: 'area' } });
     const showToast = jest.fn();

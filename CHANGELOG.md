@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.168] - 2026-12-13
+
+### Fixed
+- **Graphs and Compare comments record the chart type they were drawn with.** A comment on either card kept its series, zoom, axis mode and baseline, but not the chart type, so "Restore view" replayed a bar or run-mean chart as a line. The chart type is now recorded and restored, with Undo putting back the one it replaced. A comment from before this version restores as a line chart. A Compare preset with a chart type this version does not know is recorded as a line, so the comment still posts.
+
 ## [0.2.97.167] - 2026-12-13
 
 ### Security
