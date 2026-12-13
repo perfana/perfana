@@ -827,13 +827,17 @@ describe('ReportCard', () => {
         expect(reportsApi.listReports).toHaveBeenCalled();
       });
 
+      // The Reporting tab's poll also reads these, so compare against the counts before the trigger
+      // rather than an exact total.
+      const summaryBefore = (reportsApi.getReportSummary as jest.Mock).mock.calls.length;
+      const listBefore = (reportsApi.listReports as jest.Mock).mock.calls.length;
+
       // Trigger refresh by changing refreshTrigger prop
       rerender(<ReportCard {...defaultProps} expanded={true} refreshTrigger={1} />);
 
       await waitFor(() => {
-        // Should call APIs again after initial call
-        expect(reportsApi.getReportSummary).toHaveBeenCalledTimes(2);
-        expect(reportsApi.listReports).toHaveBeenCalledTimes(2);
+        expect((reportsApi.getReportSummary as jest.Mock).mock.calls.length).toBeGreaterThan(summaryBefore);
+        expect((reportsApi.listReports as jest.Mock).mock.calls.length).toBeGreaterThan(listBefore);
       });
     });
 

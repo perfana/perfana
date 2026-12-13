@@ -314,7 +314,9 @@ export function ReportCard({
       }
       if (!cancelled) timer = setTimeout(tick, REPORT_POLL_MS);
     };
-    timer = setTimeout(tick, REPORT_POLL_MS);
+    // Refetch at once when the tab is shown: a timer re-armed on show would leave a report made
+    // while hidden on screen for up to REPORT_POLL_MS.
+    void tick();
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
