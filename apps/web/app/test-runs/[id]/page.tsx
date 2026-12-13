@@ -126,6 +126,8 @@ export default function TestRunDetailsPage() {
   const [generateReportDialogOpen, setGenerateReportDialogOpen] = useState(false);
   // Set when the dialog reopens a generated report's configuration; null for a new report.
   const [reportToEdit, setReportToEdit] = useState<ReportToEdit | null>(null);
+  // The report whose viewer the builder's "Back to viewer" reopens; a new object per request.
+  const [viewerReturn, setViewerReturn] = useState<{ reportId: string } | null>(null);
   const [reportRefreshTrigger, setReportRefreshTrigger] = useState(0);
 
   // Report viewer state (for viewing generated reports)
@@ -279,10 +281,20 @@ export default function TestRunDetailsPage() {
   // report summary on every page render once a report had settled.
   const onReportSnackbar = useCallback((message: string) => showToast(message), [showToast]);
 
+  // Closes the builder and reopens the viewer on the report it was opened from (see ReportCard).
+  const handleBackToViewer = useCallback(() => {
+    setGenerateReportDialogOpen(false);
+    if (reportToEdit?.reportId) setViewerReturn({ reportId: reportToEdit.reportId });
+  }, [reportToEdit]);
+
   // Reopens a generated report in the builder. The configuration the report was made from is the
   // starting point; a report made before version history has none, and then its template is the only
   // record of it. The template is linked either way, so changes can be saved back to it at exit.
-  const handleEditReport = useCallback(async (report: ReportListItem, focusSectionIndex?: number) => {
+  const handleEditReport = useCallback(async (
+    report: ReportListItem,
+    focusSectionIndex?: number,
+    options?: { returnToViewer?: boolean },
+  ) => {
     try {
       const detail = await getReport(report.id);
       const template = detail.template_id ? await getTemplate(detail.template_id).catch(() => null) : null;
@@ -296,7 +308,15 @@ export default function TestRunDetailsPage() {
       // An index is only meaningful against the report's own configuration: a template fallback may
       // list the sections in another order than the report was rendered with.
       const focus = detail.configuration ? focusSectionIndex : undefined;
-      setReportToEdit({ reportId: detail.id, reportName: detail.name, sections, language, template, focusSectionIndex: focus });
+      setReportToEdit({
+        reportId: detail.id,
+        reportName: detail.name,
+        sections,
+        language,
+        template,
+        focusSectionIndex: focus,
+        returnToViewer: options?.returnToViewer,
+      });
       setGenerateReportDialogOpen(true);
     } catch (err) {
       showToast(`Could not open the report for editing: ${err instanceof Error ? err.message : 'unknown error'}`);
@@ -528,6 +548,7 @@ export default function TestRunDetailsPage() {
                     setGenerateReportDialogOpen(true);
                   }}
                   onEditReport={handleEditReport}
+                  reopenViewerFor={viewerReturn}
                   onSnackbar={onReportSnackbar}
                   refreshTrigger={reportRefreshTrigger}
                 />
@@ -575,6 +596,7 @@ export default function TestRunDetailsPage() {
         <GenerateReportDialog
           open={generateReportDialogOpen}
           onClose={() => setGenerateReportDialogOpen(false)}
+          onBackToViewer={handleBackToViewer}
           reportToEdit={reportToEdit}
           // The human test_run_id, as every other consumer on this page and the compare card
           // pass it. The report endpoints accept either form, but the URL-panel series lookup
@@ -606,7 +628,6 @@ export default function TestRunDetailsPage() {
         }}
         reportId={reportViewerReportId}
         reportName={testRun?.test_run_id || 'Report'}
-        defaultFullscreen={true}
         onError={(error) => showToast(error)}
       />
     </Box>

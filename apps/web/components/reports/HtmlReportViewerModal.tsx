@@ -7,7 +7,7 @@
  *
  * Features:
  * - Sandboxed iframe for security (no script execution, no form submission)
- * - Fullscreen mode toggle
+ * - Always full screen, so the report has the whole window
  * - Loading and error states
  * - Download as PDF option
  * - Responsive design
@@ -29,7 +29,6 @@ import {
   Dialog,
   DialogTitle,
   DialogContent,
-  DialogActions,
   Button,
   Box,
   Typography,
@@ -38,15 +37,11 @@ import {
   CircularProgress,
   Alert,
   Slide,
-  useMediaQuery,
-  useTheme,
   Snackbar,
 } from '@mui/material';
 import type { TransitionProps } from '@mui/material/transitions';
 import {
   Close as CloseIcon,
-  Fullscreen as FullscreenIcon,
-  FullscreenExit as FullscreenExitIcon,
   Refresh as RefreshIcon,
   OpenInNew as OpenInNewIcon,
   PictureAsPdf as PdfIcon,
@@ -76,8 +71,6 @@ export interface HtmlReportViewerModalProps {
   reportName?: string;
   /** Pre-loaded HTML content (optional - if provided, skips fetch) */
   htmlContent?: string;
-  /** Whether to start in fullscreen mode */
-  defaultFullscreen?: boolean;
   /** Whether to show the toolbar actions */
   showToolbar?: boolean;
   /** Callback when the report is loaded successfully */
@@ -187,7 +180,6 @@ export function HtmlReportViewerModal({
   shareId,
   reportName = 'Report',
   htmlContent: initialHtmlContent,
-  defaultFullscreen = false,
   showToolbar = true,
   onLoad,
   onError,
@@ -195,14 +187,10 @@ export function HtmlReportViewerModal({
   onShowVersions,
   onEditSection,
 }: HtmlReportViewerModalProps) {
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-
   // State
   const [loading, setLoading] = useState(!initialHtmlContent);
   const [error, setError] = useState<string | null>(null);
   const [htmlContent, setHtmlContent] = useState<string | null>(initialHtmlContent || null);
-  const [isFullscreen, setIsFullscreen] = useState(defaultFullscreen || isMobile);
   const [displayName, setDisplayName] = useState(reportName);
 
   // Update displayName when reportName prop changes
@@ -256,6 +244,16 @@ export function HtmlReportViewerModal({
   }, []);
 
   // Fetch report content
+  // Parents pass onLoad/onError inline, so they change identity on every render. They are read through
+  // refs here: a fetch that depended on them ran again on each parent render, and its loading state
+  // unmounted the iframe, which the reader saw as the report reloading.
+  const onLoadRef = useRef(onLoad);
+  const onErrorRef = useRef(onError);
+  useEffect(() => {
+    onLoadRef.current = onLoad;
+    onErrorRef.current = onError;
+  });
+
   const fetchReportContent = useCallback(async () => {
     // Skip if we have initial content
     if (initialHtmlContent) {
@@ -292,18 +290,18 @@ export function HtmlReportViewerModal({
       }
 
       setHtmlContent(content);
-      onLoad?.();
+      onLoadRef.current?.();
     } catch (err) {
       const errorMessage =
         err && typeof err === 'object' && 'message' in err
           ? (err as Error).message
           : 'Failed to load report';
       setError(errorMessage);
-      onError?.(errorMessage);
+      onErrorRef.current?.(errorMessage);
     } finally {
       setLoading(false);
     }
-  }, [reportId, shareId, initialHtmlContent, reportName, onLoad, onError]);
+  }, [reportId, shareId, initialHtmlContent, reportName]);
 
   // Fetch content when modal opens
   useEffect(() => {
@@ -324,11 +322,6 @@ export function HtmlReportViewerModal({
       setDisplayName(reportName);
     }
   }, [open, initialHtmlContent, reportName]);
-
-  // Handle fullscreen toggle
-  const handleFullscreenToggle = useCallback(() => {
-    setIsFullscreen((prev) => !prev);
-  }, []);
 
   // Handle refresh
   const handleRefresh = useCallback(() => {
@@ -655,21 +648,6 @@ export function HtmlReportViewerModal({
           </IconButton>
         </Tooltip>
 
-        {/* Fullscreen toggle */}
-        <Tooltip title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}>
-          <IconButton
-            size="small"
-            onClick={handleFullscreenToggle}
-            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-          >
-            {isFullscreen ? (
-              <FullscreenExitIcon fontSize="small" />
-            ) : (
-              <FullscreenIcon fontSize="small" />
-            )}
-          </IconButton>
-        </Tooltip>
-
         {/* Close */}
         <Tooltip title="Close">
           <IconButton
@@ -688,18 +666,10 @@ export function HtmlReportViewerModal({
     <Dialog
       open={open}
       onClose={onClose}
-      fullScreen={isFullscreen}
-      maxWidth="lg"
-      fullWidth
+      fullScreen
       TransitionComponent={SlideTransition}
       aria-labelledby="html-report-viewer-title"
       aria-describedby="html-report-viewer-content"
-      PaperProps={{
-        sx: {
-          height: isFullscreen ? '100%' : '80vh',
-          maxHeight: isFullscreen ? '100%' : '90vh',
-        },
-      }}
     >
       {/* Dialog Title with Actions */}
       <DialogTitle
@@ -744,21 +714,6 @@ export function HtmlReportViewerModal({
         {!loading && !error && renderContent()}
       </DialogContent>
 
-      {/* Dialog Actions - Only show when not fullscreen */}
-      {!isFullscreen && (
-        <DialogActions
-          sx={{
-            borderTop: '1px solid',
-            borderColor: 'divider',
-            px: 2,
-            py: 1,
-          }}
-        >
-          <Button onClick={onClose} color="inherit">
-            Close
-          </Button>
-        </DialogActions>
-      )}
 
       {/* Snackbar for notifications */}
       <Snackbar

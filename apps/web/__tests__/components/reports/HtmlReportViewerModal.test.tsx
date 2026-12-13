@@ -17,6 +17,13 @@ import React from 'react';
 import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { HtmlReportViewerModal } from '@/components/reports/HtmlReportViewerModal';
+import { getReport } from '@/lib/api/reports';
+
+jest.mock('@/lib/api/reports', () => ({
+  ...jest.requireActual('@/lib/api/reports'),
+  getReport: jest.fn(),
+  getPublicReport: jest.fn(),
+}));
 
 const HTML_CONTENT = '<html><body><a href="#slo-results">Jump</a><h2 id="slo-results">SLO</h2></body></html>';
 
@@ -37,6 +44,22 @@ describe('HtmlReportViewerModal iframe delivery', () => {
   afterEach(() => {
     jest.clearAllMocks();
     cleanup();
+  });
+
+  it('does not refetch or remount the report when the parent re-renders with new callbacks', async () => {
+    (getReport as jest.Mock).mockResolvedValue({ name: 'Live', html_content: HTML_CONTENT });
+    // A fresh onError on every render, as the test-run page passes it.
+    const Parent = ({ tick }: { tick: number }) => (
+      <HtmlReportViewerModal open reportId="report-1" onClose={jest.fn()} onError={() => tick} />
+    );
+
+    const { rerender } = render(<Parent tick={0} />);
+    const iframe = await screen.findByTitle('Report: Live');
+    rerender(<Parent tick={1} />);
+    rerender(<Parent tick={2} />);
+
+    expect(getReport).toHaveBeenCalledTimes(1);
+    expect(screen.getByTitle('Report: Live')).toBe(iframe);
   });
 
   it('assigns the iframe a blob: src and never sets srcDoc', async () => {

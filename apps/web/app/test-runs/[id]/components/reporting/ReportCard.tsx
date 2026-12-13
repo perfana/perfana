@@ -128,7 +128,13 @@ export interface ReportCardProps {
   /** Callback when View Report is clicked */
   _onViewReport?: (reportId: string) => void;
   /** Callback when Edit is clicked: reopens the report's configuration in the builder */
-  onEditReport?: (report: ReportListItem, focusSectionIndex?: number) => void;
+  onEditReport?: (
+    report: ReportListItem,
+    focusSectionIndex?: number,
+    options?: { returnToViewer?: boolean },
+  ) => void;
+  /** Asks the card to reopen the viewer on a report, after the builder it was left for closes. */
+  reopenViewerFor?: { reportId: string } | null;
   /** Callback for snackbar notifications */
   onSnackbar?: (message: string, severity?: SnackbarSeverity) => void;
   /** Custom class name */
@@ -149,6 +155,7 @@ export function ReportCard({
   onGenerateReport,
   _onViewReport,
   onEditReport,
+  reopenViewerFor,
   onSnackbar,
   className,
   refreshTrigger = 0,
@@ -396,11 +403,21 @@ export function ReportCard({
     }, 300);
   }, []);
 
-  // Edit the report being viewed: close the viewer and reopen its configuration in the builder
+  // Reopen the viewer on a report once the builder it was left for has closed. Keyed on the request
+  // object, so a re-render with a new handleViewReport identity does not open the viewer again.
+  const handledReopen = useRef<object | null>(null);
+  useEffect(() => {
+    if (!reopenViewerFor || handledReopen.current === reopenViewerFor) return;
+    handledReopen.current = reopenViewerFor;
+    void handleViewReport(reopenViewerFor.reportId);
+  }, [reopenViewerFor, handleViewReport]);
+
+  // Edit the report being viewed: close the viewer and reopen its configuration in the builder.
+  // The builder offers to return here, so the viewer is reopened from there when it is left.
   const handleEditFromViewer = useCallback((sectionIndex?: number) => {
     const report = reports.find((r) => r.id === viewerReportId);
     handleCloseViewerModal();
-    if (report && onEditReport) onEditReport(report, sectionIndex);
+    if (report && onEditReport) onEditReport(report, sectionIndex, { returnToViewer: true });
   }, [reports, viewerReportId, handleCloseViewerModal, onEditReport]);
 
   // Handle copy share link

@@ -121,6 +121,8 @@ export interface ReportScope {
 export interface GenerateReportDialogProps {
   open: boolean;
   onClose: () => void;
+  /** Closes the builder and reopens the report viewer it was opened from (see `ReportToEdit.returnToViewer`). */
+  onBackToViewer?: () => void;
   testRunId?: string; // Optional for template builder mode
   scope: ReportScope;
   onSuccess?: (reportId: string, jobId: string) => void;
@@ -142,6 +144,8 @@ export interface ReportToEdit {
   /** The report being edited; the generated result becomes its next version. */
   reportId?: string;
   reportName?: string;
+  /** Opened from the report viewer: the header offers to go back there instead of to the template. */
+  returnToViewer?: boolean;
   sections: ReportSectionConfig[];
   /** Position, in the order `sections` sorts to, of the section to open first (the viewer's edit icon). */
   focusSectionIndex?: number;
@@ -214,7 +218,8 @@ const STARTING_POINT_SX = {
 export function GenerateReportDialog({
   open,
   onClose,
-  testRunId,
+  onBackToViewer,
+testRunId,
   scope,
   onSuccess,
   onError,
@@ -236,6 +241,8 @@ export function GenerateReportDialog({
   // section and then putting it back reads as unchanged. Only a report built from a template has
   // one: a report from scratch has nothing to save the changes to.
   const [templateFingerprint, setTemplateFingerprint] = useState<string | null>(null);
+  // The sections a generated report was opened with. Back to viewer regenerates it only when they changed.
+  const [reportBaseline, setReportBaseline] = useState<string | null>(null);
   // Set while the "save changes to the template?" prompt is up, to what the user was doing.
   const [pendingExit, setPendingExit] = useState<TemplateChangesExit | null>(null);
   const [savingTemplateChanges, setSavingTemplateChanges] = useState(false);
@@ -269,6 +276,7 @@ export function GenerateReportDialog({
       setPendingExit(null);
       setTemplateSaveError(null);
       setReportLanguage(reportToEdit?.language ?? '');
+      setReportBaseline(reportToEdit && !isTemplateBuilder ? sectionsFingerprint(sortByOrder(reportToEdit.sections)) : null);
       setSelectedKey(null);
       // Opening on a generated report: its configuration is where the builder starts. Whatever template
       // an earlier session loaded is not this report's, so the changes check must not compare against it.
@@ -318,6 +326,9 @@ export function GenerateReportDialog({
     selectedTemplate !== null &&
     templateFingerprint !== null &&
     currentFingerprint !== templateFingerprint;
+  // Sections changed since the report was opened: leaving for the viewer generates them as a new version.
+  const hasReportChanges =
+    open && !isTemplateBuilder && reportBaseline !== null && currentFingerprint !== reportBaseline;
 
   // Template-level baseline: sections that compare against a baseline test run
   // can all be pointed at one run from a single dropdown.
@@ -692,8 +703,16 @@ export function GenerateReportDialog({
     setTemplateSaveError(null);
     if (exit === 'generate') void handleGenerate();
     else if (exit === 'back-to-templates') setShowTemplateSelector(true);
+    else if (exit === 'back-to-viewer') {
+      // Changed sections are persisted as the report's next version; the viewer opens on it when it is ready.
+      if (hasReportChanges) void handleGenerate();
+      else onBackToViewer?.();
+    }
     else onClose();
   };
+
+  // A report opened from the viewer returns there instead of to a template: its header button says so.
+  const viewerReturn = !isTemplateBuilder && !!reportToEdit?.returnToViewer && !!onBackToViewer;
 
   /** Every way out of the builder goes through here, so none of them loses changes silently. */
   const requestExit = (exit: TemplateChangesExit) => {
@@ -813,10 +832,17 @@ export function GenerateReportDialog({
                 sx={{ maxWidth: 280, minWidth: 0 }}
               />
             </Tooltip>
-            <Button size="small" sx={{ ml: 'auto' }} onClick={() => requestExit('back-to-templates')}>
-              Back to Template
-            </Button>
+            {!viewerReturn && (
+              <Button size="small" sx={{ ml: 'auto' }} onClick={() => requestExit('back-to-templates')}>
+                Back to Template
+              </Button>
+            )}
           </>
+        )}
+        {viewerReturn && !showTemplateSelector && (
+          <Button size="small" sx={{ ml: 'auto' }} onClick={() => requestExit('back-to-viewer')}>
+            Back to viewer
+          </Button>
         )}
       </DialogTitle>
 
