@@ -19,6 +19,7 @@ import { useComments, useGraphMarkers } from '../comments/CommentsContext';
 import { convertFromAPISeriesConfig, convertToSeriesConfigDto } from './utils/graph-formatters';
 import { viewOf, type MarkerChartContext } from '@/lib/test-run-comments';
 import { usePresetDeepLink } from '../shared/usePresetDeepLink';
+import { useAgentCardState } from '@/components/agent/agent-card-state';
 
 /** Most series a marker records (the API's MARKER_MAX_SERIES, the card links' wildcard cap). */
 const MARKER_MAX_SERIES = 50;
@@ -56,6 +57,20 @@ export default function GraphsCard({
     fetchSeriesData: graphsData.fetchSeriesData,
   });
   usePresetDeepLink('graphs', graphsPresets.presets, graphsPresets.handleLoadPreset);
+
+  // What Ask Perfana sees of this card: the chart the user built, not the points behind it.
+  useAgentCardState('graphs', 'Graphs', {
+    chartName: graphsData.chartName,
+    axisMode: graphsData.axisMode,
+    zoomed: graphsData.zoomRange !== null,
+    series: graphsData.addedSeries.map((s) => ({
+      dashboard: s.dashboardLabel,
+      panel: s.panelTitle,
+      metric: s.metricName,
+      source: s.source,
+      hidden: s.hidden ?? false,
+    })),
+  });
 
   // Handle expand/collapse with auto-focus
   const handleGraphsExpand = () => {

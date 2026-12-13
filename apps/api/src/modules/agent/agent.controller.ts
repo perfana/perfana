@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpException, HttpStatus, Logger, ParseUUIDPipe, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsObject, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
 import type { Request, Response } from 'express';
 import { SkipRls } from '../../common/db/skip-rls.decorator';
 import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
@@ -20,6 +20,11 @@ class AgentChatDto {
   @IsString()
   @MaxLength(255)
   testRunId?: string;
+
+  /** The run page's cards as the user left them, `{ [card]: { title, state } }`. Shape is not checked here: it is formatted as data. */
+  @IsOptional()
+  @IsObject()
+  viewState?: Record<string, unknown>;
 }
 
 class UpdateAgentSettingsDto {
@@ -126,7 +131,7 @@ export class AgentController {
       const apiUrl = process.env.AGENT_PERFANA_API_URL || `http://127.0.0.1:${process.env.PORT || 3001}/api`;
       const webUrl = process.env.FRONTEND_URL || 'http://localhost:4001';
       const mcp = perfanaMcpSpec(token, apiUrl, webUrl);
-      const instructions = buildAgentInstructions({ testRunId: dto.testRunId, webUrl, today: new Date() });
+      const instructions = buildAgentInstructions({ testRunId: dto.testRunId, webUrl, today: new Date(), viewState: dto.viewState });
       const run = await startAgentRun(resolved.config, mcp, instructions);
       close = run.close;
 

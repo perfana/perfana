@@ -198,6 +198,34 @@ describe('ReportCard', () => {
     });
   });
 
+  describe('Reports made outside the card', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('re-reads the summary while the tab is shown, and the list only when a count moves', async () => {
+      render(<ReportCard {...defaultProps} expanded />);
+      await jest.advanceTimersByTimeAsync(0);
+      const summaryCalls = () => (reportsApi.getReportSummary as jest.Mock).mock.calls.length;
+      const listCalls = () => (reportsApi.listReports as jest.Mock).mock.calls.length;
+      const summaryBefore = summaryCalls();
+      const listBefore = listCalls();
+
+      // Nothing moved: the summary is read again, the list is not.
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(summaryCalls()).toBeGreaterThan(summaryBefore);
+      expect(listCalls()).toBe(listBefore);
+
+      // A report appeared from outside the card: the list is read again too.
+      (reportsApi.getReportSummary as jest.Mock).mockResolvedValue({
+        ...mockSummary,
+        total_reports: mockSummary.total_reports + 1,
+        pending_reports: mockSummary.pending_reports + 1,
+      });
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(listCalls()).toBeGreaterThan(listBefore);
+    });
+  });
+
   describe('Rendering - Collapsed State', () => {
     it('should render collapsed card with Reports title', async () => {
       render(<ReportCard {...defaultProps} />);
