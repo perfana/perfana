@@ -6,6 +6,9 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { GenerateReportDialog, type ReportToEdit } from '@/components/reports/report-generation/GenerateReportDialog';
+import { generateAdHocReport } from '@/lib/api/reports';
+
+beforeEach(() => jest.clearAllMocks());
 
 jest.mock('@/lib/api/reports', () => ({
   ...jest.requireActual('@/lib/api/reports'),
@@ -64,6 +67,62 @@ describe('GenerateReportDialog opened on a generated report', () => {
     expect(screen.getByLabelText('Section Title')).toHaveValue('Apdex overview');
     expect(screen.getAllByText('Section Configuration')).toHaveLength(1);
     expect(screen.getByText('Report intro')).toBeInTheDocument();
+  });
+
+  it('opens straight on the section the viewer asked for', () => {
+    openOn({ ...reportToEdit, focusSectionIndex: 1 });
+
+    expect(screen.getByLabelText('Section Title')).toHaveValue('Apdex overview');
+    expect(screen.getAllByText('Section Configuration')).toHaveLength(1);
+  });
+
+  it('opens on no section when the index is out of range', () => {
+    openOn({ ...reportToEdit, focusSectionIndex: 7 });
+
+    expect(screen.getByText('Select a section on the left to configure it.')).toBeInTheDocument();
+  });
+
+  it('offers Back to viewer, not Back to Template, for a report opened from the viewer', () => {
+    const onBackToViewer = jest.fn();
+    const props = { onClose: jest.fn(), onBackToViewer, scope, testRunId: 'run-1' };
+    const { rerender } = render(<GenerateReportDialog open={false} {...props} reportToEdit={null} />);
+    rerender(<GenerateReportDialog open {...props} reportToEdit={{ ...reportToEdit, returnToViewer: true }} />);
+
+    expect(screen.queryByRole('button', { name: 'Back to Template' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to viewer' }));
+    expect(onBackToViewer).toHaveBeenCalledTimes(1);
+  });
+
+  it('Back to viewer on an untouched report only returns to the viewer', () => {
+    const onBackToViewer = jest.fn();
+    const props = { onClose: jest.fn(), onBackToViewer, scope, testRunId: 'run-1' };
+    const { rerender } = render(<GenerateReportDialog open={false} {...props} reportToEdit={null} />);
+    rerender(<GenerateReportDialog open {...props} reportToEdit={{ ...reportToEdit, reportId: 'report-1', returnToViewer: true }} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to viewer' }));
+    expect(onBackToViewer).toHaveBeenCalledTimes(1);
+    expect(generateAdHocReport).not.toHaveBeenCalled();
+  });
+
+  it('Back to viewer on a changed report generates it as a new version, then the viewer opens on it', async () => {
+    const onBackToViewer = jest.fn();
+    const onSuccess = jest.fn();
+    (generateAdHocReport as jest.Mock).mockResolvedValue({ report_id: 'report-2', job_id: 'job-2' });
+    const props = { onClose: jest.fn(), onBackToViewer, onSuccess, scope, testRunId: 'run-1' };
+    const { rerender } = render(<GenerateReportDialog open={false} {...props} reportToEdit={null} />);
+    rerender(<GenerateReportDialog open {...props} reportToEdit={{ ...reportToEdit, reportId: 'report-1', reportName: 'Weekly', returnToViewer: true }} />);
+
+    fireEvent.click(screen.getByText('Report intro'));
+    fireEvent.change(screen.getByLabelText('Section Title'), { target: { value: 'Changed intro' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to viewer' }));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('report-2', 'job-2'));
+    expect(onBackToViewer).not.toHaveBeenCalled();
+    expect(generateAdHocReport).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Weekly',
+      version_of_report_id: 'report-1',
+      sections: expect.arrayContaining([expect.objectContaining({ title: 'Changed intro' })]),
+    }));
   });
 
   it('still starts at the starting point for a new report', () => {

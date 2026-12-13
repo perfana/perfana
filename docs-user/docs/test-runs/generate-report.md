@@ -91,10 +91,40 @@ The report viewer has these buttons in its title bar:
 | **Generate and Download PDF** | Renders the report as a PDF and downloads it. |
 | **Copy Share URL** | Copies the public link. Disabled while sharing is off. |
 | **Open in new tab** | Opens the report on its own page. |
-| **Fullscreen** | Fills the screen with the report. |
+| **Edit report** | Opens the report in the builder, with its sections as they were when it was generated. See [Edit a report and its versions](#edit-a-report-and-its-versions). |
+| **Report versions** | Opens the list of the report's versions and the changes between them. |
 
 A report is a snapshot of the run when it was generated. Re-evaluating the run, adding comments or
 changing SLOs afterwards does not change it: generate a new report to include them.
+
+## Edit a report and its versions
+
+Editing a report and generating it again does not create a second report. It creates a new
+**version** of the same report, so the Reports card shows one row per report, with its newest
+version on top and the earlier ones tucked under it.
+
+- **Edit a report.** Open it in the viewer and click **Edit report**, or click the edit icon on a
+  section to open the builder on that section. Change what you need and click **Generate Report**;
+  the result is the next version. The builder's **Back to viewer** button, shown for a report you
+  opened from the viewer, leaves the builder for that report. If you changed its sections, the button
+  first generates them as the report's next version and opens that version in the viewer when it is
+  ready; if you changed nothing, it just returns you to the current report. If you also changed the
+  template the report was made from, Perfana asks whether to save those template changes too.
+- **Edit one section from the viewer.** Each section of the report shows a small edit icon. Click it
+  to open the builder on that section. Reports generated before this feature have no section icons;
+  generate the report again to get them.
+- **Show the earlier versions.** A report with earlier versions shows a **v2**, **v3** and so on
+  chip on its row, and an expand arrow that shows the earlier versions. The card's count and its
+  **versions** badge count reports, not versions.
+- **Compare versions.** Click **Report versions** in the viewer, or the history icon on a row, to open
+  **Versions of &lt;report&gt;**. It lists each version with its number, when it was generated and who
+  generated it. Click **Changes from v&lt;n&gt;** on a version to see what changed since the version
+  before it. The changes are shown as added and removed lines, with a few lines of context, for the
+  sections and their settings.
+
+Changes can be shown only between versions generated with this feature. A report made before it has
+no recorded settings, so **Changes from v1** on the version generated after it shows an error instead
+of a list of changes.
 
 Deleting a report removes it and its share link. Deleting a template does not delete the reports
 made from it.

@@ -64,6 +64,7 @@ import {
   Share as ShareIcon,
   Settings as SettingsIcon,
   Edit as EditIcon,
+  History as HistoryIcon,
 } from '@mui/icons-material';
 import {
   getReportSummary,
@@ -86,6 +87,8 @@ import { PublishToConfluenceDialog } from './PublishToConfluenceDialog';
 import { safeConfluenceHref } from '@/lib/confluence';
 import SoftBadge from '../shared/SoftBadge';
 import { HtmlReportViewerModal } from '@/components/reports/HtmlReportViewerModal';
+import { ReportVersionsDialog } from './ReportVersionsDialog';
+import { groupReportRows } from '@/lib/report-version-rows';
 
 // ==================== Types ====================
 
@@ -125,7 +128,13 @@ export interface ReportCardProps {
   /** Callback when View Report is clicked */
   _onViewReport?: (reportId: string) => void;
   /** Callback when Edit is clicked: reopens the report's configuration in the builder */
-  onEditReport?: (report: ReportListItem) => void;
+  onEditReport?: (
+    report: ReportListItem,
+    focusSectionIndex?: number,
+    options?: { returnToViewer?: boolean },
+  ) => void;
+  /** Asks the card to reopen the viewer on a report, after the builder it was left for closes. */
+  reopenViewerFor?: { reportId: string } | null;
   /** Callback for snackbar notifications */
   onSnackbar?: (message: string, severity?: SnackbarSeverity) => void;
   /** Custom class name */
@@ -146,6 +155,7 @@ export function ReportCard({
   onGenerateReport,
   _onViewReport,
   onEditReport,
+  reopenViewerFor,
   onSnackbar,
   className,
   refreshTrigger = 0,
@@ -172,6 +182,10 @@ export function ReportCard({
   // Which report's share menu is open, and what it is anchored to
   const [shareMenu, setShareMenu] = useState<{ anchor: HTMLElement; report: ReportListItem } | null>(null);
   const [confluenceReport, setConfluenceReport] = useState<ReportListItem | null>(null);
+  // Lineages whose earlier versions are shown under their newest row
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  // Report whose version history is open (from the list or from the viewer)
+  const [versionsOf, setVersionsOf] = useState<{ id: string; name: string } | null>(null);
 
   // Snackbar callback - defined early to avoid initialization errors
   const handleSnackbar = useCallback(
@@ -389,6 +403,23 @@ export function ReportCard({
     }, 300);
   }, []);
 
+  // Reopen the viewer on a report once the builder it was left for has closed. Keyed on the request
+  // object, so a re-render with a new handleViewReport identity does not open the viewer again.
+  const handledReopen = useRef<object | null>(null);
+  useEffect(() => {
+    if (!reopenViewerFor || handledReopen.current === reopenViewerFor) return;
+    handledReopen.current = reopenViewerFor;
+    void handleViewReport(reopenViewerFor.reportId);
+  }, [reopenViewerFor, handleViewReport]);
+
+  // Edit the report being viewed: close the viewer and reopen its configuration in the builder.
+  // The builder offers to return here, so the viewer is reopened from there when it is left.
+  const handleEditFromViewer = useCallback((sectionIndex?: number) => {
+    const report = reports.find((r) => r.id === viewerReportId);
+    handleCloseViewerModal();
+    if (report && onEditReport) onEditReport(report, sectionIndex, { returnToViewer: true });
+  }, [reports, viewerReportId, handleCloseViewerModal, onEditReport]);
+
   // Handle copy share link
   const handleCopyShareLink = useCallback(async (report: ReportListItem) => {
     if (!report.share_enabled) {
@@ -520,7 +551,7 @@ export function ReportCard({
       {/* Primary KPI Display */}
       <Box sx={{ py: 1 }}>
         <KPIDisplay
-          value={loading ? '—' : error ? 'Error' : summary?.total_reports ?? 0}
+          value={loading ? '—' : error ? 'Error' : summary?.report_count ?? summary?.total_reports ?? 0}
           label="Reports"
           loading={loading}
           color={!summary?.total_reports ? 'neutral' : 'primary'}
@@ -540,6 +571,9 @@ export function ReportCard({
 
         {!loading && !error && summary && summary.total_reports > 0 && (
           <>
+            {summary.report_count !== undefined && summary.total_reports > summary.report_count && (
+              <SoftBadge count={summary.total_reports} label="versions" color="neutral" />
+            )}
             {summary.completed_reports > 0 && (
               <SoftBadge count={summary.completed_reports} label="ready" color="green" />
             )}
@@ -629,15 +663,50 @@ export function ReportCard({
               </TableRow>
             </TableHead>
             <TableBody>
-              {reports.map((report) => (
-                <TableRow key={report.id} hover>
-                  <TableCell>
-                    <Typography variant="body2" noWrap sx={{ maxWidth: 200 }}>
-                      {report.name}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {report.template_name}
-                    </Typography>
+              {groupReportRows(reports, openGroups).map(({ report, groupSize, isOlder, groupKey }) => {
+                const groupOpen = openGroups.has(groupKey);
+                const toggleGroup = () =>
+                  setOpenGroups((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(groupKey)) next.delete(groupKey);
+                    else next.add(groupKey);
+                    return next;
+                  });
+                const earlier = groupSize - 1;
+                return (
+                <TableRow
+                  key={report.id}
+                  hover
+                  sx={isOlder ? { bgcolor: 'action.hover' } : undefined}
+                >
+                  <TableCell sx={isOlder ? { pl: 5 } : undefined}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                      {!isOlder && groupSize > 1 && (
+                        <IconButton
+                          size="small"
+                          aria-expanded={groupOpen}
+                          aria-label={
+                            groupOpen
+                              ? `Hide earlier versions of ${report.name}`
+                              : `Show ${earlier} earlier version${earlier === 1 ? '' : 's'} of ${report.name}`
+                          }
+                          onClick={toggleGroup}
+                        >
+                          {groupOpen ? <ExpandLess fontSize="small" /> : <ExpandMore fontSize="small" />}
+                        </IconButton>
+                      )}
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="body2" noWrap sx={{ maxWidth: 200 }}>
+                          {report.name}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {report.template_name}
+                        </Typography>
+                      </Box>
+                      {((report.version_number ?? 1) > 1 || groupSize > 1) && (
+                        <Chip size="small" variant="outlined" label={`v${report.version_number ?? 1}`} />
+                      )}
+                    </Box>
                   </TableCell>
                   <TableCell>
                     <Chip
@@ -682,6 +751,20 @@ export function ReportCard({
                         </Tooltip>
                       )}
 
+                      {/* Versions: each regeneration from the builder adds one */}
+                      <Tooltip title="Versions and changes">
+                        <span>
+                          <IconButton
+                            size="small"
+                            aria-label={`Versions of ${report.name}`}
+                            onClick={() => setVersionsOf({ id: report.id, name: report.name })}
+                            disabled={!isCompletedStatus(report.status)}
+                          >
+                            <HistoryIcon fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+
                       {/* Share */}
                       <Tooltip title={report.share_enabled ? 'Shared: anyone with the link can view it' : 'Share Report'}>
                         <span>
@@ -711,7 +794,8 @@ export function ReportCard({
                     </Box>
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         </TableContainer>
@@ -992,7 +1076,19 @@ export function ReportCard({
         reportName={viewerReportName}
         htmlContent={viewerHtmlContent}
         onError={(error) => handleSnackbar(error, 'error')}
+        onEdit={onEditReport && viewerReportId ? () => handleEditFromViewer() : undefined}
+        onEditSection={onEditReport && viewerReportId ? handleEditFromViewer : undefined}
+        onShowVersions={viewerReportId ? () => setVersionsOf({ id: viewerReportId, name: viewerReportName }) : undefined}
       />
+
+      {versionsOf && (
+        <ReportVersionsDialog
+          open
+          onClose={() => setVersionsOf(null)}
+          reportId={versionsOf.id}
+          reportName={versionsOf.name}
+        />
+      )}
     </Box>
   );
 }

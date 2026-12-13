@@ -12,7 +12,7 @@ import {
 } from '@mui/material';
 
 /** What the user was doing when the builder asked: it decides the wording and what happens next. */
-export type TemplateChangesExit = 'generate' | 'close' | 'back-to-templates';
+export type TemplateChangesExit = 'generate' | 'close' | 'back-to-templates' | 'back-to-viewer';
 
 export interface SaveTemplateChangesDialogProps {
   /** Null while closed. */
@@ -41,6 +41,11 @@ const COPY: Record<TemplateChangesExit, { body: string; discard: string; save: s
   },
   'back-to-templates': {
     body: 'You changed sections of this report. Do you want to save those changes to the template before choosing another starting point? Otherwise they are lost.',
+    discard: 'Discard changes',
+    save: 'Save to template',
+  },
+  'back-to-viewer': {
+    body: 'You changed sections of this report. Do you want to save those changes to the template as well before going back to the report? The report is saved with its changes either way.',
     discard: 'Discard changes',
     save: 'Save to template',
   },

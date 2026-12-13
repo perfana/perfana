@@ -470,6 +470,27 @@ describe('ReportHtmlCompilerService', () => {
         expect(textPos).toBeLessThan(sloPos);
       });
 
+      it('marks each section with its position in the sorted order, for the viewer edit icon', async () => {
+        const sections: ReportSectionConfig[] = [
+          makeSection('slo', 2),
+          makeSection('header', 0),
+          makeSection('text_block', 1),
+        ];
+
+        headerRenderer.renderHeaderSection.mockResolvedValue('<div>HEADER</div>');
+        textBlockRenderer.renderTextBlockSection.mockReturnValue('<div>TEXT</div>');
+        sloRenderer.renderSloSection.mockResolvedValue('<div>SLO</div>');
+
+        const result = await service.renderSections(sections, null, null);
+
+        // Sorted order is header, text, slo: the index is the position in that order, not in the input.
+        const markers = [...result.matchAll(/data-section-index="(\d+)"/g)].map((m) => m[1]);
+        expect(markers).toEqual(['0', '1', '2']);
+        expect(result.indexOf('data-section-index="0"')).toBeLessThan(result.indexOf('HEADER'));
+        expect(result.indexOf('data-section-index="1"')).toBeLessThan(result.indexOf('TEXT'));
+        expect(result.indexOf('data-section-index="2"')).toBeLessThan(result.indexOf('SLO'));
+      });
+
       it('should not mutate the original sections array when sorting', async () => {
         const sections: ReportSectionConfig[] = [
           makeSection('slo', 2),

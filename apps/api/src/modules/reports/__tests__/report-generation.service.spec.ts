@@ -979,6 +979,32 @@ describe('ReportGenerationService', () => {
       expect(result.totalDownloads).toBe(5);
     });
 
+    it('counts each lineage once in reportCount, but every version in totalReports', async () => {
+      // Arrange: one report with two versions (the later carries its lineage's first id), plus a separate report
+      const mockTestRun = createMockTestRun();
+      const mockReports = [
+        createMockReport({ id: 'report-v2', version_group_id: 'report-v1', version_number: 2 }),
+        createMockReport({ id: 'report-v1', version_group_id: null, version_number: 1 }),
+        createMockReport({ id: 'report-other', version_group_id: null, version_number: 1 }),
+      ];
+      const mockQueryBuilder = {
+        leftJoin: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(mockTestRun),
+      };
+      (testRunRepo.createQueryBuilder as jest.Mock).mockReturnValue(mockQueryBuilder);
+      testRunRepo.findOne.mockResolvedValue(mockTestRun);
+      reportRepo.find.mockResolvedValue(mockReports);
+
+      // Act
+      const result = await service.getSummary('test-run-id', 'test-user', ['admin']);
+
+      // Assert
+      expect(result.totalReports).toBe(3);
+      expect(result.reportCount).toBe(2);
+    });
+
     it('should return zero counts when no reports exist', async () => {
       // Arrange
       const mockTestRun = createMockTestRun();

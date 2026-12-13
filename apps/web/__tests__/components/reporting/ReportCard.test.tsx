@@ -375,6 +375,45 @@ describe('ReportCard', () => {
       });
     });
 
+    it('counts distinct reports, and says how many versions they hold', async () => {
+      (reportsApi.getReportSummary as jest.Mock).mockResolvedValue({
+        total_reports: 2,
+        report_count: 1,
+        completed_reports: 2,
+        pending_reports: 0,
+        failed_reports: 0,
+        total_downloads: 0,
+        total_share_views: 0,
+      });
+
+      render(<ReportCard {...defaultProps} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('kpi-value')).toHaveTextContent('1');
+        expect(screen.getByText('versions')).toBeInTheDocument();
+        expect(screen.getByText('ready')).toBeInTheDocument();
+      });
+    });
+
+    it('shows no versions badge when every report is a single version', async () => {
+      (reportsApi.getReportSummary as jest.Mock).mockResolvedValue({
+        total_reports: 2,
+        report_count: 2,
+        completed_reports: 2,
+        pending_reports: 0,
+        failed_reports: 0,
+        total_downloads: 0,
+        total_share_views: 0,
+      });
+
+      render(<ReportCard {...defaultProps} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('kpi-value')).toHaveTextContent('2');
+      });
+      expect(screen.queryByText('versions')).not.toBeInTheDocument();
+    });
+
     it('should display zero reports when summary has no reports', async () => {
       (reportsApi.getReportSummary as jest.Mock).mockResolvedValue({
         total_reports: 0,

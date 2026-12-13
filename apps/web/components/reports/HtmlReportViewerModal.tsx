@@ -7,7 +7,7 @@
  *
  * Features:
  * - Sandboxed iframe for security (no script execution, no form submission)
- * - Fullscreen mode toggle
+ * - Always full screen, so the report has the whole window
  * - Loading and error states
  * - Download as PDF option
  * - Responsive design
@@ -29,7 +29,6 @@ import {
   Dialog,
   DialogTitle,
   DialogContent,
-  DialogActions,
   Button,
   Box,
   Typography,
@@ -38,20 +37,18 @@ import {
   CircularProgress,
   Alert,
   Slide,
-  useMediaQuery,
-  useTheme,
   Snackbar,
 } from '@mui/material';
 import type { TransitionProps } from '@mui/material/transitions';
 import {
   Close as CloseIcon,
-  Fullscreen as FullscreenIcon,
-  FullscreenExit as FullscreenExitIcon,
   Refresh as RefreshIcon,
   OpenInNew as OpenInNewIcon,
   PictureAsPdf as PdfIcon,
   Download as DownloadIcon,
   Share as ShareIcon,
+  Edit as EditIcon,
+  History as HistoryIcon,
 } from '@mui/icons-material';
 import { forwardRef, type ReactElement, type Ref } from 'react';
 import { getReport, getPublicReport, buildShareUrl, generatePdf, downloadPdf } from '@/lib/api/reports';
@@ -74,14 +71,74 @@ export interface HtmlReportViewerModalProps {
   reportName?: string;
   /** Pre-loaded HTML content (optional - if provided, skips fetch) */
   htmlContent?: string;
-  /** Whether to start in fullscreen mode */
-  defaultFullscreen?: boolean;
   /** Whether to show the toolbar actions */
   showToolbar?: boolean;
   /** Callback when the report is loaded successfully */
   onLoad?: () => void;
   /** Callback when loading the report fails */
   onError?: (error: string) => void;
+  /** Opens the report in the builder to edit it and regenerate as a new version */
+  onEdit?: () => void;
+  /** Opens the version history of this report */
+  onShowVersions?: () => void;
+  /**
+   * Opens the report editor on one section. Given the section's position in the report, and an edit
+   * icon is drawn beside each section in the report body.
+   */
+  onEditSection?: (sectionIndex: number) => void;
+}
+
+/**
+ * The edit icon drawn into a report section's marker. The report has no script of its own, so the
+ * icon and its click handler are added from the app side, through the frame's same-origin document
+ * (IFRAME_SANDBOX allows same-origin). They are never part of the stored HTML, so a download or
+ * print of the report does not carry them.
+ */
+const EDIT_STYLE_ID = 'perfana-section-edit-style';
+const EDIT_STYLE = `
+  .report-section-edit { position: relative; height: 0; }
+  .report-section-edit-button {
+    position: absolute; right: 0; top: 6px; z-index: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; padding: 0; border: 1px solid #c4cad4; border-radius: 6px;
+    background: #ffffff; color: #1f2a37; cursor: pointer; font: inherit;
+  }
+  .report-section-edit-button:hover, .report-section-edit-button:focus-visible { background: #eef2f7; }
+  .report-section-edit-button svg { width: 16px; height: 16px; }
+  @media print { .report-section-edit-button { display: none; } }
+`;
+const PENCIL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
+
+/**
+ * Adds an edit icon to every section marker in a loaded report, and routes its click to
+ * `onEditSection`. Safe to call once per document load: it skips a document it already decorated.
+ */
+export function decorateSectionEdits(doc: Document, onEditSection: (sectionIndex: number) => void): void {
+  if (doc.getElementById(EDIT_STYLE_ID)) return;
+  const style = doc.createElement('style');
+  style.id = EDIT_STYLE_ID;
+  style.textContent = EDIT_STYLE;
+  doc.head.appendChild(style);
+  doc.querySelectorAll<HTMLElement>('[data-section-index]').forEach((marker) => {
+    const index = Number(marker.dataset.sectionIndex);
+    if (!Number.isInteger(index)) return;
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'report-section-edit-button';
+    button.dataset.sectionIndex = String(index);
+    button.setAttribute('aria-label', 'Edit this section');
+    button.title = 'Edit this section';
+    button.innerHTML = PENCIL_SVG;
+    marker.classList.add('report-section-edit');
+    marker.appendChild(button);
+  });
+  doc.addEventListener('click', (event) => {
+    const target = event.target as Element | null;
+    const button = target?.closest?.('.report-section-edit-button') as HTMLElement | null | undefined;
+    if (!button) return;
+    event.preventDefault();
+    onEditSection(Number(button.dataset.sectionIndex));
+  });
 }
 
 // ==================== Transition Component ====================
@@ -123,19 +180,17 @@ export function HtmlReportViewerModal({
   shareId,
   reportName = 'Report',
   htmlContent: initialHtmlContent,
-  defaultFullscreen = false,
   showToolbar = true,
   onLoad,
   onError,
+  onEdit,
+  onShowVersions,
+  onEditSection,
 }: HtmlReportViewerModalProps) {
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-
   // State
   const [loading, setLoading] = useState(!initialHtmlContent);
   const [error, setError] = useState<string | null>(null);
   const [htmlContent, setHtmlContent] = useState<string | null>(initialHtmlContent || null);
-  const [isFullscreen, setIsFullscreen] = useState(defaultFullscreen || isMobile);
   const [displayName, setDisplayName] = useState(reportName);
 
   // Update displayName when reportName prop changes
@@ -189,6 +244,16 @@ export function HtmlReportViewerModal({
   }, []);
 
   // Fetch report content
+  // Parents pass onLoad/onError inline, so they change identity on every render. They are read through
+  // refs here: a fetch that depended on them ran again on each parent render, and its loading state
+  // unmounted the iframe, which the reader saw as the report reloading.
+  const onLoadRef = useRef(onLoad);
+  const onErrorRef = useRef(onError);
+  useEffect(() => {
+    onLoadRef.current = onLoad;
+    onErrorRef.current = onError;
+  });
+
   const fetchReportContent = useCallback(async () => {
     // Skip if we have initial content
     if (initialHtmlContent) {
@@ -225,18 +290,18 @@ export function HtmlReportViewerModal({
       }
 
       setHtmlContent(content);
-      onLoad?.();
+      onLoadRef.current?.();
     } catch (err) {
       const errorMessage =
         err && typeof err === 'object' && 'message' in err
           ? (err as Error).message
           : 'Failed to load report';
       setError(errorMessage);
-      onError?.(errorMessage);
+      onErrorRef.current?.(errorMessage);
     } finally {
       setLoading(false);
     }
-  }, [reportId, shareId, initialHtmlContent, reportName, onLoad, onError]);
+  }, [reportId, shareId, initialHtmlContent, reportName]);
 
   // Fetch content when modal opens
   useEffect(() => {
@@ -257,11 +322,6 @@ export function HtmlReportViewerModal({
       setDisplayName(reportName);
     }
   }, [open, initialHtmlContent, reportName]);
-
-  // Handle fullscreen toggle
-  const handleFullscreenToggle = useCallback(() => {
-    setIsFullscreen((prev) => !prev);
-  }, []);
 
   // Handle refresh
   const handleRefresh = useCallback(() => {
@@ -476,6 +536,10 @@ export function HtmlReportViewerModal({
             display: 'block',
           }}
           aria-label={`HTML report viewer for ${displayName}`}
+          onLoad={() => {
+            const doc = iframeRef.current?.contentDocument;
+            if (doc && onEditSection) decorateSectionEdits(doc, onEditSection);
+          }}
         />
       </Box>
     );
@@ -527,6 +591,37 @@ export function HtmlReportViewerModal({
           </IconButton>
         </Tooltip>
 
+        {/* Edit in builder (regenerates as a new version) */}
+        {onEdit && (
+          <Tooltip title="Edit report">
+            <span>
+              <IconButton
+                size="small"
+                onClick={onEdit}
+                disabled={loading || !!error}
+                aria-label="Edit report"
+              >
+                <EditIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
+
+        {/* Version history */}
+        {onShowVersions && (
+          <Tooltip title="Report versions">
+            <span>
+              <IconButton
+                size="small"
+                onClick={onShowVersions}
+                aria-label="Report versions"
+              >
+                <HistoryIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
+
         {/* Copy Share URL */}
         <Tooltip title={shareId ? 'Copy Share URL' : "Sharing is off. Turn it on from this report's share menu in the list"}>
           <span>
@@ -553,21 +648,6 @@ export function HtmlReportViewerModal({
           </IconButton>
         </Tooltip>
 
-        {/* Fullscreen toggle */}
-        <Tooltip title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}>
-          <IconButton
-            size="small"
-            onClick={handleFullscreenToggle}
-            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-          >
-            {isFullscreen ? (
-              <FullscreenExitIcon fontSize="small" />
-            ) : (
-              <FullscreenIcon fontSize="small" />
-            )}
-          </IconButton>
-        </Tooltip>
-
         {/* Close */}
         <Tooltip title="Close">
           <IconButton
@@ -586,18 +666,10 @@ export function HtmlReportViewerModal({
     <Dialog
       open={open}
       onClose={onClose}
-      fullScreen={isFullscreen}
-      maxWidth="lg"
-      fullWidth
+      fullScreen
       TransitionComponent={SlideTransition}
       aria-labelledby="html-report-viewer-title"
       aria-describedby="html-report-viewer-content"
-      PaperProps={{
-        sx: {
-          height: isFullscreen ? '100%' : '80vh',
-          maxHeight: isFullscreen ? '100%' : '90vh',
-        },
-      }}
     >
       {/* Dialog Title with Actions */}
       <DialogTitle
@@ -642,21 +714,6 @@ export function HtmlReportViewerModal({
         {!loading && !error && renderContent()}
       </DialogContent>
 
-      {/* Dialog Actions - Only show when not fullscreen */}
-      {!isFullscreen && (
-        <DialogActions
-          sx={{
-            borderTop: '1px solid',
-            borderColor: 'divider',
-            px: 2,
-            py: 1,
-          }}
-        >
-          <Button onClick={onClose} color="inherit">
-            Close
-          </Button>
-        </DialogActions>
-      )}
 
       {/* Snackbar for notifications */}
       <Snackbar
