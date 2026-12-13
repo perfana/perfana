@@ -19,8 +19,10 @@ function compareData(over: Record<string, unknown> = {}) {
     selectedTestRun: run('App-00006'),
     baselineOptions: [run('control-group'), run('App-00006'), run('App-00007')],
     baselineOptionsLoaded: true,
+    displayConfig: { chartType: 'line' },
     setAddedSeries: jest.fn(),
     setSelectedTestRun: jest.fn(),
+    setDisplayConfig: jest.fn(),
     ...over,
   } as never;
 }
@@ -66,6 +68,25 @@ describe('useCompareCommentView', () => {
     showToast.mock.calls[0]![1].onClick();
     expect(d.setSelectedTestRun!).toHaveBeenLastCalledWith(expect.objectContaining({ test_run_id: 'App-00006' }));
     expect(d.setAddedSeries!).toHaveBeenLastCalledWith([expect.objectContaining({ metricName: 'used' })]);
+  });
+
+  it('records the chart type the comparison drew with', () => {
+    renderHook(() => useCompareCommentView(compareData({ displayConfig: { chartType: 'bars' } }), jest.fn()));
+    expect(capture?.()).toEqual(expect.objectContaining({ kind: 'compare', chartType: 'bars' }));
+  });
+
+  it('replays the chart type, and Undo restores the one it replaced', () => {
+    const data = compareData({ displayConfig: { chartType: 'area' } });
+    const showToast = jest.fn();
+    ctx.viewRequest = {
+      ...request(),
+      comment: { ...request().comment, chartContext: { kind: 'compare', series: [series('rt')], chartType: 'bars' } } as unknown as RunComment,
+    };
+    renderHook(() => useCompareCommentView(data, showToast));
+    const d = data as unknown as Record<string, jest.Mock>;
+    expect(d.setDisplayConfig!).toHaveBeenCalledWith(expect.objectContaining({ chartType: 'bars' }));
+    showToast.mock.calls[0]![1].onClick();
+    expect(d.setDisplayConfig!).toHaveBeenLastCalledWith(expect.objectContaining({ chartType: 'area' }));
   });
 
   it('keeps the current baseline when the recorded one is no longer offered', () => {

@@ -52,6 +52,19 @@ describe('useGraphsData.loadView', () => {
     expect(result.current.chartDataLoading).toBe(false);
   });
 
+  it('restores the chart type a view was saved with, and falls back to line for a view without one', async () => {
+    fetchMock.mockResolvedValue(ok([{ metric_name: 'a', time: '2026-11-20T10:00:00Z', value: 1 }]));
+    const { result } = renderHook(() => useGraphsData({ testRun: null, testRunId: 'run', graphsExpanded: true }));
+    await act(async () => {
+      await result.current.loadView({ series: [series('a', 1, 'a')], range: null, axisMode: 'overlay', title: null, chartType: 'bars' });
+    });
+    expect(result.current.chartType).toBe('bars');
+    await act(async () => {
+      await result.current.loadView({ series: [series('a', 1, 'a')], range: null, axisMode: 'overlay', title: null });
+    });
+    expect(result.current.chartType).toBe('line');
+  });
+
   it('answers how many series came back with no points', async () => {
     fetchMock.mockResolvedValue(ok([{ metric_name: 'a', time: '2026-11-20T10:00:00Z', value: 1 }]));
     const { result } = renderHook(() => useGraphsData({ testRun: null, testRunId: 'run', graphsExpanded: true }));

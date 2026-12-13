@@ -362,12 +362,15 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
     range: ChartTimeRange | null;
     axisMode: AxisDisplayMode;
     title: string | null;
+    /** Absent means `line`, as a view from before the chart type was recorded. */
+    chartType?: GraphChartType;
   }): Promise<number> => {
     const request = ++zoomRequestRef.current;
     setAddedSeries(view.series);
     setZoomRange(view.range);
     setAxisMode(view.axisMode);
     setChartName(view.title);
+    setChartType(view.chartType ?? 'line');
     setSeriesData(new Map());
     if (view.series.length === 0) return 0;
     setChartDataLoading(true);

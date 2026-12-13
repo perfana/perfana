@@ -126,6 +126,7 @@ export default function GraphsCard({
       }),
       ...(g.zoomRange ? { xRange: [g.zoomRange.from, g.zoomRange.to] as [string, string] } : {}),
       axisMode: g.axisMode,
+      chartType: g.chartType,
       ...(g.customChartName ? { title: g.customChartName.slice(0, 255) } : {}),
     };
   }, [showToast]);
@@ -157,6 +158,7 @@ export default function GraphsCard({
       series: g.addedSeries,
       range: g.zoomRange,
       axisMode: g.axisMode,
+      chartType: g.chartType,
       title: g.customChartName,
     };
     const seq = viewRequest.comment.markerSeq;
@@ -166,6 +168,7 @@ export default function GraphsCard({
       range: ctx.xRange ? { from: ctx.xRange[0], to: ctx.xRange[1] } : null,
       axisMode: ctx.axisMode === 'split' ? 'split' : 'overlay',
       title: ctx.title ?? null,
+      chartType: ctx.chartType,
     })
       .then((missing) => {
         // A story walk (silent) shows no per-step Undo; its Exit restores the whole walk.

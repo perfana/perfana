@@ -42,6 +42,12 @@ export const MARKER_MAX_SERIES = 50;
 export const CHART_CONTEXT_MAX_BYTES = 64 * 1024;
 
 /**
+ * The chart types a Graphs or Compare card draws with (the web's `GraphChartType`). Declared on
+ * the view DTOs so a value outside the set is refused rather than stored.
+ */
+export const CHART_TYPES = ['line', 'step', 'area', 'bars', 'points', 'summary'] as const;
+
+/**
  * The Graphs view a marker was placed on, replayed by "Restore view" and the deep link.
  * `series` uses the graph-preset series shape, so replay is the preset load path.
  */
@@ -72,6 +78,11 @@ export class ChartContextDto {
   @IsString()
   @Length(0, 255)
   title?: string;
+
+  @ApiPropertyOptional({ enum: CHART_TYPES, description: 'The chart type the card drew with; absent = line' })
+  @IsOptional()
+  @IsIn(CHART_TYPES)
+  chartType?: (typeof CHART_TYPES)[number];
 }
 
 /** A Trends series, as the Trends card's presets store it. */
@@ -133,6 +144,11 @@ export class CompareChartContextDto {
   @IsString()
   @Length(1, 255)
   baselineTestRunId?: string;
+
+  @ApiPropertyOptional({ enum: CHART_TYPES, description: 'The chart type the comparison drew with; absent = line' })
+  @IsOptional()
+  @IsIn(CHART_TYPES)
+  chartType?: (typeof CHART_TYPES)[number];
 }
 
 /**
