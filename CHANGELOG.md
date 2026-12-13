@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.168] - 2026-12-13
+
+### Changed
+- **Text blocks edit in one view.** The report builder's text block editor shows the markdown source by default. **Preview** replaces the source instead of showing a second copy below it. The editor is 12 rows tall, and Font size and Alignment sit in its header.
+
+### Fixed
+- **Clearing the text block's font size no longer snaps back to 11.** The box keeps what is typed until a number is entered, and shows the stored size again on blur.
+- **The text block preview no longer renders on every keystroke** while the editor is in Edit view, and it is the same height as the editor, so toggling does not move the sections below.
+
 ## [0.2.97.167] - 2026-12-13
 
 ### Security
