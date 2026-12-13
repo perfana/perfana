@@ -415,6 +415,40 @@ interface TextBlockConfigFormProps {
   allSections?: ReportSectionConfig[];
 }
 
+// Matches the header's icon buttons: small type, no outline, a hover tint.
+const TOOLBAR_FIELD_SX = {
+  fontSize: '0.8125rem',
+  borderRadius: 1,
+  '& .MuiInputBase-input, & .MuiSelect-select': { py: 0.5, px: 1 },
+  '&:hover': { bgcolor: 'action.hover' },
+} as const;
+
+// Keeps what is being typed apart from the stored size. Writing Number('') (0) into
+// the config and showing `size || 11` snapped a cleared box back to 11 before the
+// next digit could land. Only a number is written up; an emptied box shows the
+// stored size again on blur.
+function FontSizeField({ value, onCommit }: { value: number; onCommit: (size: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+  return (
+    <TextField
+      variant="standard"
+      type="number"
+      value={draft}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        if (e.target.value !== '' && Number.isFinite(Number(e.target.value))) onCommit(Number(e.target.value));
+      }}
+      onBlur={() => setDraft(String(value))}
+      slotProps={{ input: { disableUnderline: true } }}
+      sx={{ width: 40, ...TOOLBAR_FIELD_SX }}
+      inputProps={{ min: 8, max: 24, 'aria-label': 'Font size' }}
+    />
+  );
+}
+
 // A text block has no accompanying text — its Content field already is the
 // text, so the shell gets no text/onTextChange and renders no second editor.
 export function TextBlockConfigForm({ config, onChange, testRunId, allSections }: TextBlockConfigFormProps) {
@@ -445,30 +479,32 @@ export function TextBlockConfigForm({ config, onChange, testRunId, allSections }
         onChange={(content) => onChange({ ...config, content })}
         markdown={config.markdown ?? TEXT_BLOCK_MARKDOWN_DEFAULT}
         placeholder="Write your text here, or use the buttons above to format it"
+        // ponytail: fixed rows, not autosize — the expand button covers anything longer.
+        rows={12}
         linkTargets={linkTargets}
+        toolbarExtra={
+          // Flat, like the icon buttons beside them: the standard variant has no outline or underline.
+          <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', ml: 0.5 }}>
+            <FontSizeField
+              value={config.fontSize || 11}
+              onCommit={(fontSize) => onChange({ ...config, fontSize })}
+            />
+            <Select
+              variant="standard"
+              disableUnderline
+              value={config.alignment || 'left'}
+              onChange={(e) => onChange({ ...config, alignment: e.target.value as TextBlockConfig['alignment'] })}
+              sx={{ width: 84, ...TOOLBAR_FIELD_SX }}
+              inputProps={{ 'aria-label': 'Alignment' }}
+            >
+              <MenuItem value="left">Left</MenuItem>
+              <MenuItem value="center">Center</MenuItem>
+              <MenuItem value="right">Right</MenuItem>
+              <MenuItem value="justify">Justify</MenuItem>
+            </Select>
+          </Box>
+        }
       />
-      <Box sx={{ display: 'flex', gap: 2 }}>
-        <TextField
-          label="Font Size"
-          type="number"
-          value={config.fontSize || 11}
-          onChange={(e) => onChange({ ...config, fontSize: Number(e.target.value) })}
-          size="small"
-          sx={{ width: 120 }}
-          inputProps={{ min: 8, max: 24 }}
-        />
-        <Select
-          value={config.alignment || 'left'}
-          onChange={(e) => onChange({ ...config, alignment: e.target.value as TextBlockConfig['alignment'] })}
-          size="small"
-          sx={{ flex: 1 }}
-        >
-          <MenuItem value="left">Left</MenuItem>
-          <MenuItem value="center">Center</MenuItem>
-          <MenuItem value="right">Right</MenuItem>
-          <MenuItem value="justify">Justify</MenuItem>
-        </Select>
-      </Box>
     </SectionConfigShell>
   );
 }
