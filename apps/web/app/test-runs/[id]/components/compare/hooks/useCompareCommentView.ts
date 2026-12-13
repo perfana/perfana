@@ -42,6 +42,7 @@ export function useCompareCommentView(compare: CompareData, showToast: (message:
             yAxesFormat: s.yAxesFormat,
             isAggregated: s.isAggregated,
           })),
+          chartType: c.displayConfig.chartType ?? 'line',
           ...(c.selectedTestRun ? { baselineTestRunId: c.selectedTestRun.test_run_id } : {}),
         };
       }),
@@ -58,10 +59,11 @@ export function useCompareCommentView(compare: CompareData, showToast: (message:
     if (!request || !view || consumed.current.has(request.key)) return;
     consumed.current.add(request.key);
     const c = latest.current;
-    const previous = { series: c.addedSeries, baseline: c.selectedTestRun };
+    const previous = { series: c.addedSeries, baseline: c.selectedTestRun, chartType: c.displayConfig.chartType ?? 'line' };
     const apply = (v: typeof previous) => {
       latest.current.setAddedSeries(v.series);
       latest.current.setSelectedTestRun(v.baseline);
+      latest.current.setDisplayConfig({ ...latest.current.displayConfig, chartType: v.chartType });
     };
     const wanted = view.baselineTestRunId ?? null;
     const baseline = wanted ? (c.baselineOptions.find((r) => r.test_run_id === wanted) ?? null) : null;
@@ -79,6 +81,8 @@ export function useCompareCommentView(compare: CompareData, showToast: (message:
       ),
       // A baseline no longer offered keeps the current one rather than clearing it.
       baseline: baseline ?? c.selectedTestRun,
+      // Absent on a comment from before the chart type was recorded: `line`, as the card draws by default.
+      chartType: view.chartType ?? 'line',
     });
     const lost = wanted && !baseline && !pendingBaseline.current ? ` · baseline ${wanted} is no longer available` : '';
     if (request.silent) {

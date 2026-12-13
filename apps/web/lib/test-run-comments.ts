@@ -1,6 +1,6 @@
 import { authenticatedFetch } from '@/lib/api';
 import { COMMENT_UNREAD_WINDOW_DAYS, type CommentAuthorKind, type CommentCardKey, type CommentTag, type ConfigCommentView, type DiffCommentView } from '@perfana/shared/constants/comment-cards';
-import type { SeriesConfig as PresetSeries } from '@/lib/graph-presets';
+import type { GraphChartType, SeriesConfig as PresetSeries } from '@/lib/graph-presets';
 
 /**
  * The Graphs view a marker was placed on. `series` is the graph-preset series shape, so
@@ -13,6 +13,8 @@ export interface MarkerChartContext {
   xRange?: [string, string];
   axisMode?: 'overlay' | 'split';
   title?: string;
+  /** The chart type the card drew with; absent on a comment from before it was recorded (`line`). */
+  chartType?: GraphChartType;
 }
 
 /** A series as the Trends and Compare presets store it; each card maps it back to its own shape. */
@@ -45,6 +47,8 @@ export interface CompareView {
   kind: 'compare';
   series: ViewSeries[];
   baselineTestRunId?: string;
+  /** The chart type the comparison drew with; absent on a comment from before it was recorded (`line`). */
+  chartType?: GraphChartType;
 }
 
 /**
