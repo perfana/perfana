@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.163] - 2026-12-13
+
+### Fixed
+- **Back to viewer keeps the edits.** Leaving the report builder with **Back to viewer** after changing a section now generates the report's next version, and the viewer opens on it. An untouched report just returns to the viewer. The template-changes prompt no longer says changes are lost.
+- **The report viewer always fills the window.** The smaller dialog and its Fullscreen toggle are gone.
+- **The report no longer reloads when you scroll.** The viewer refetched the report whenever its parent re-rendered with new callbacks, and the reload blanked the iframe.
+
 ## [0.2.97.162] - 2026-12-13
 
 ### Added
