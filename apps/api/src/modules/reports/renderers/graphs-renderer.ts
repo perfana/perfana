@@ -132,7 +132,7 @@ export class GraphsRenderer {
     // presets draws only those.
     const comparePresetIds = idsOf('comparePresetIds');
     const compare = comparePresetIds.length > 0
-      ? await this.dataFetcher.getComparePresetSeries(comparePresetIds, userId, roles)
+      ? await this.dataFetcher.getComparePresetSeries(comparePresetIds, testRun.testRunId, userId, roles)
       : { presets: [] as ComparePresetSeries[], foundIds: [] as string[] };
     const compareMissing = comparePresetIds.length - compare.foundIds.length;
     if (compareMissing > 0) {

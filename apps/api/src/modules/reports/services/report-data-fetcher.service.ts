@@ -4029,23 +4029,35 @@ export class ReportDataFetcherService {
    *
    * A preset saved against the control group keeps that sentinel out of `baselineTestRunId`,
    * which is set null: a report has no pooled series to draw as a line from the group.
+   *
+   * Scoped to the REPORT run's organization in every context, background jobs included: a
+   * preset id is caller-named section config, so a preset of another organization is dropped,
+   * and its baseline is dropped too when that run belongs to another organization than the
+   * report's. The baseline is checked here rather than at the caller, because the caller
+   * reads it with no organization filter when there is no user.
    */
   async getComparePresetSeries(
     presetIds: string[],
+    reportTestRunId: string,
     userId: string = '',
     roles: string[] = [],
   ): Promise<{ presets: ComparePresetSeries[]; foundIds: string[] }> {
     if (presetIds.length === 0) return { presets: [], foundIds: [] };
     try {
-      const orgFilter = await this.resolveOrgFilter(userId, roles, 2, 'cp');
+      const orgFilter = await this.resolveOrgFilter(userId, roles, 3, 'cp');
       presetIds = presetIds.filter(isUuid);
       const rows: Array<{ id: string; name: string; baseline_test_run_id: string | null; series_config: SeriesConfig[] | null; display_config: { chartType?: unknown } | null }> =
         await withRequestEm(this.testRunRepo).query(
-          `SELECT cp.id, cp.name, cp.baseline_test_run_id, cp.series_config, cp.display_config
+          `SELECT cp.id, cp.name,
+                  CASE WHEN bt.organization_id = rt.organization_id THEN cp.baseline_test_run_id END AS baseline_test_run_id,
+                  cp.series_config, cp.display_config
            FROM compare_filter_presets cp
+           JOIN test_runs rt ON rt.test_run_id = $2
+           LEFT JOIN test_runs bt ON bt.test_run_id = cp.baseline_test_run_id
            WHERE cp.id = ANY($1::uuid[])
+             AND cp.organization_id = rt.organization_id
              ${orgFilter.clause}`,
-          [presetIds, ...orgFilter.params],
+          [presetIds, reportTestRunId, ...orgFilter.params],
         );
 
       const byId = new Map(rows.map((r) => [r.id, r]));
