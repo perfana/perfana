@@ -4,7 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.2.97.166] - 2026-12-13
+## [0.2.97.167] - 2026-12-13
+
+### Security
+- **Compare presets in a report are read only from the report's organization.** A background report render has no caller, so the preset lookup had no organization filter, and the baseline run a preset named was read without a check. A section could draw another organization's series. A preset of another organization is now dropped, and so is a baseline run of another organization, which leaves the preset with no baseline.
+
+### Added
+- **Chart types in reports.** A graph or compare preset in a report's Custom Graphs section is drawn with its saved chart type: line, step, area, bars, points or run mean. A run mean in a report is one bar per series over the whole test, and a compare preset's run mean puts the baseline's bar beside the current run's.
+- **Chart type on the Compare card is saved with its preset**, and the MCP `save_comparison` tool accepts `chartType`.
+- **Bars in reports show a tooltip on hover** with the series, time and value (or the mean and point count for a run mean), and highlight their legend row.
+- **Compare presets can be added to a report's Custom Graphs section**, through `comparePresetIds` in the report builder and the MCP tool.
+
 
 ### Added
 - **Chart types on the Graphs and Compare charts.** Line, step, area, bars, points, and a new **run mean** view. Run mean draws the whole-test mean of each series as one bar: on Graphs, grouped by transaction with one bar per panel (for example the percentiles); on Compare, a baseline bar beside the current run's bar. The Graphs choice is saved in presets and the agent can set it with `save_graph`. The Compare choice is shared by every row and is not saved in presets.
