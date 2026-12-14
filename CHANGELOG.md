@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.169] - 2026-12-14
+
+### Fixed
+- **Comparisons band chips hide a panel with no matching row, heading included.** Ticking regressions, warnings or within range in a report's Comparisons section hid the metric rows, but a panel left with none kept its heading and empty column header. The panel block now goes with its rows.
+
 ## [0.2.97.168] - 2026-12-13
 
 ### Changed

@@ -11,6 +11,25 @@ import { JSDOM } from 'jsdom';
 import { REPORT_GROUP_FILTER_CSS } from './report-style';
 import { withReportLanguage } from './i18n';
 
+/** Splits a selector list on its top-level commas: one inside `:has(…)` or `:not(…)` belongs to its selector. */
+const topLevelSelectors = (list: string): string[] => {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = '';
+  for (const ch of list) {
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    if (ch === ',' && depth === 0) {
+      parts.push(current);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  parts.push(current);
+  return parts.map((s) => s.trim()).filter(Boolean);
+};
+
 /**
  * What the shipped filter CSS hides in a rendered section, read off the CSS itself.
  *
@@ -23,7 +42,7 @@ import { withReportLanguage } from './i18n';
 const hiddenByFilterCss = (doc: Document): Set<Element> => {
   const screen = /@media screen \{([\s\S]*?)\n {4}\}/.exec(REPORT_GROUP_FILTER_CSS)?.[1] ?? '';
   const selectors = [...screen.matchAll(/([^{}]+)\{\s*display: none;\s*\}/g)]
-    .flatMap((rule) => rule[1]!.split(',').map((s) => s.trim()).filter(Boolean));
+    .flatMap((rule) => topLevelSelectors(rule[1]!));
   expect(selectors.length).toBeGreaterThan(0);
   const hidden = new Set<Element>();
   for (const selector of selectors) {
@@ -1000,6 +1019,61 @@ describe('ComparisonsRenderer', () => {
       // Ticking the other band too shows both again.
       tick(doc, '.report-group:first-of-type [data-band-filter="ok"] > input');
       expect(shownRows(groups[0]!)).toEqual(['ok', 'ok', 'warning']);
+    });
+
+    it('hides a panel with no ticked-band row whole, heading and header row included', async () => {
+      dataFetcher.getBaselineRunComparison.mockResolvedValue({
+        source: 'performance-metrics',
+        rows: [
+          { panelTitle: 'CPU', label: 'cpu-ok', diffPercent: 2 },
+          { panelTitle: 'IO', label: 'io-bad', diffPercent: 200 },
+        ].map(({ panelTitle, label, diffPercent }) => ({
+          group: `Perf / ${panelTitle}`, dashboardLabel: 'Perf', panelTitle, label,
+          metrics: [{ key: 'avg', current: 100 + diffPercent, baseline: 100, diffPercent }],
+        })),
+        metrics: ['avg'],
+      } as never);
+      const html = await renderer.renderComparisonsSection(bandSection(), makeTestRun(), 'u', ['user']);
+      const doc = new JSDOM(html).window.document;
+      const shownPanels = () => [...doc.querySelectorAll('[data-panel-block]')]
+        .filter((panel) => !hiddenByFilterCss(doc).has(panel))
+        .map((panel) => panel.querySelector('h4')?.textContent);
+
+      expect(shownPanels()).toEqual(['CPU', 'IO']);
+      tick(doc, '.report-band-filter [data-band-filter="regression"] > input');
+      expect(shownPanels()).toEqual(['IO']);
+      tick(doc, '.report-band-filter [data-band-filter="regression"] > input', false);
+      tick(doc, '.report-band-filter [data-band-filter="ok"] > input');
+      expect(shownPanels()).toEqual(['CPU']);
+    });
+
+    it('keeps a panel holding two bands while either of them is ticked', async () => {
+      dataFetcher.getBaselineRunComparison.mockResolvedValue({
+        source: 'performance-metrics',
+        rows: [
+          { panelTitle: 'MIX', label: 'mix-warn', diffPercent: 30 },
+          { panelTitle: 'MIX', label: 'mix-ok', diffPercent: 2 },
+          { panelTitle: 'IO', label: 'io-bad', diffPercent: 200 },
+        ].map(({ panelTitle, label, diffPercent }) => ({
+          group: `Perf / ${panelTitle}`, dashboardLabel: 'Perf', panelTitle, label,
+          metrics: [{ key: 'avg', current: 100 + diffPercent, baseline: 100, diffPercent }],
+        })),
+        metrics: ['avg'],
+      } as never);
+      const html = await renderer.renderComparisonsSection(bandSection(), makeTestRun(), 'u', ['user']);
+      const doc = new JSDOM(html).window.document;
+      const shownPanels = () => [...doc.querySelectorAll('[data-panel-block]')]
+        .filter((panel) => !hiddenByFilterCss(doc).has(panel))
+        .map((panel) => panel.querySelector('h4')?.textContent);
+
+      expect(shownPanels()).toEqual(['MIX', 'IO']);
+      tick(doc, '.report-band-filter [data-band-filter="warning"] > input');
+      expect(shownPanels()).toEqual(['MIX']);
+      tick(doc, '.report-band-filter [data-band-filter="warning"] > input', false);
+      tick(doc, '.report-band-filter [data-band-filter="regression"] > input');
+      expect(shownPanels()).toEqual(['IO']);
+      tick(doc, '.report-band-filter [data-band-filter="warning"] > input');
+      expect(shownPanels()).toEqual(['MIX', 'IO']);
     });
 
     it('leaves a section with a single group open', async () => {
