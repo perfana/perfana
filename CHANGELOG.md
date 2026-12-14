@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.170] - 2026-12-14
+
+### Fixed
+- **Loading a Compare preset now shows its dashboard, panel and metric in the picker.** The series were added, but the Dashboards, Panels and Series columns showed nothing selected. The picker now walks to the preset's first series and ticks it, without adding anything again.
+- **Unticking a dashboard or panel in the Compare picker removes its series from the Compare section**, as unticking a metric already did. The Clear buttons on those two columns do the same. Graphs and Trends use the same picker and get the same behaviour.
+
 ## [0.2.97.169] - 2026-12-14
 
 ### Fixed

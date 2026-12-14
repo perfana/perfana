@@ -62,6 +62,7 @@ import {
   LinkableCard,
   MetricSeriesRef,
   OpenCardLinkContext,
+  OpenCardLinkOptions,
   PerformanceAnalysisDrillDownContext,
 } from './components/shared/metric-card-links';
 import { TabActiveContext } from './context/TabActiveContext';
@@ -262,8 +263,8 @@ export default function TestRunDetailsPage() {
   const consumedCardLinks = useRef(new Set<string>()).current;
   const lastCardLinkRequestId = useRef(0);
   const cardLinkContext = useMemo(() => ({ request: cardLinkRequest, consumed: consumedCardLinks }), [cardLinkRequest, consumedCardLinks]);
-  const openCardLink = useCallback((card: LinkableCard, ref: MetricSeriesRef) => {
-    setCardLinkRequest({ card, ref, id: ++lastCardLinkRequestId.current });
+  const openCardLink = useCallback((card: LinkableCard, ref: MetricSeriesRef, options?: OpenCardLinkOptions) => {
+    setCardLinkRequest({ card, ref, id: ++lastCardLinkRequestId.current, focusOnly: options?.focusOnly ?? false });
     revealCard(card);
   }, [revealCard]);
   // A card's "Open in …" of all its series: the target card adds them (useCardSeriesTransfer).

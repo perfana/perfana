@@ -9,6 +9,7 @@ import { percentDiffScaled } from './comparison-bands';
 import { ChartSvgService } from './chart-svg.service';
 import { JSDOM } from 'jsdom';
 import { REPORT_GROUP_FILTER_CSS } from './report-style';
+import { REPORT_INTERACTIVITY_SCRIPT } from './report-interactivity';
 import { withReportLanguage } from './i18n';
 
 /** Splits a selector list on its top-level commas: one inside `:has(…)` or `:not(…)` belongs to its selector. */
@@ -1076,6 +1077,58 @@ describe('ComparisonsRenderer', () => {
       expect(shownPanels()).toEqual(['MIX', 'IO']);
     });
 
+    it('sorts a Comparisons table by its header in the downloaded file', async () => {
+      dataFetcher.getBaselineRunComparison.mockResolvedValue({
+        source: 'performance-metrics',
+        rows: [
+          { panelTitle: 'CPU', label: 'zeta', diffPercent: 5, current: 2, baseline: 1.9 },
+          { panelTitle: 'CPU', label: 'alpha', diffPercent: 40, current: 5.85, baseline: 4.4 },
+        ].map(({ panelTitle, label, diffPercent, current, baseline }) => ({
+          group: `Perf / ${panelTitle}`, dashboardLabel: 'Perf', panelTitle, label,
+          metrics: [{ key: 'avg', current, baseline, diffPercent }],
+        })),
+        metrics: ['avg'],
+      } as never);
+      const html = await renderer.renderComparisonsSection(bandSection(), makeTestRun(), 'u', ['user']);
+      const dom = new JSDOM(`<!doctype html><body>${html}</body>`, { runScripts: 'outside-only' });
+      // JSDOM parses asynchronously: the script's init waits on DOMContentLoaded, as a browser's does.
+      await new Promise<void>((resolve) => {
+        if (dom.window.document.readyState !== 'loading') resolve();
+        else dom.window.document.addEventListener('DOMContentLoaded', () => resolve());
+      });
+      dom.window.eval(REPORT_INTERACTIVITY_SCRIPT.replace(/^<script>/, '').replace(/<\/script>$/, ''));
+      const doc = dom.window.document;
+      const labels = (): string[] => Array.from(doc.querySelectorAll('.comparisons-section tbody tr'))
+        .map((tr) => (tr.textContent ?? '').replace(/\s+/g, ' ').trim());
+      expect(labels()[0]).toContain('zeta');
+      (doc.querySelectorAll('.comparisons-section thead th')[0] as HTMLElement).click();
+      expect(labels()[0]).toContain('alpha');
+    });
+
+    it('shows the % change by default and the absolute change once Δ is set to Abs', async () => {
+      dataFetcher.getBaselineRunComparison.mockResolvedValue({
+        source: 'performance-metrics',
+        rows: [{ panelTitle: 'CPU', label: 'cpu-up', diffPercent: 32.8, current: 5.85, baseline: 4.4 }]
+          .map(({ panelTitle, label, diffPercent, current, baseline }) => ({
+            group: `Perf / ${panelTitle}`, dashboardLabel: 'Perf', panelTitle, label,
+            metrics: [{ key: 'avg', current, baseline, diffPercent }],
+          })),
+        metrics: ['avg'],
+      } as never);
+      const html = await renderer.renderComparisonsSection(bandSection(), makeTestRun(), 'u', ['user']);
+      const doc = new JSDOM(html).window.document;
+      const percent = doc.querySelector('[data-delta="percentage"]')!;
+      const absolute = doc.querySelector('[data-delta="absolute"]')!;
+
+      expect(percent.textContent).toContain('+32.8%');
+      expect(absolute.textContent).toContain('+1.45');
+      expect(hiddenByFilterCss(doc).has(absolute)).toBe(true);
+      expect(hiddenByFilterCss(doc).has(percent)).toBe(false);
+      tick(doc, '.report-delta-filter input[value="absolute"]');
+      expect(hiddenByFilterCss(doc).has(percent)).toBe(true);
+      expect(hiddenByFilterCss(doc).has(absolute)).toBe(false);
+    });
+
     it('leaves a section with a single group open', async () => {
       dataFetcher.getBaselineRunComparison.mockResolvedValue({
         source: 'performance-metrics',
@@ -1090,8 +1143,9 @@ describe('ComparisonsRenderer', () => {
 
       // One collapsed group would hide the whole section behind a click.
       expect(html).toMatch(/<details class="report-group" data-band-scope[^>]*\sopen>/);
-      // Nothing to filter between.
-      expect(html).not.toContain('report-group-filter');
+      // Nothing to filter between. (The Δ toggle shares the filter styling, so match the
+      // Show-only radiogroup's own class attribute, not the bare class name.)
+      expect(html).not.toContain('class="report-group-filter"');
     });
 
     it('collapses the scenario groups of the perf-test fallback the same way', async () => {
@@ -1127,7 +1181,7 @@ describe('ComparisonsRenderer', () => {
         makeTestRun(), 'u', ['user'],
       );
       expect(single).toMatch(/<details class="report-group" data-band-scope[^>]*\sopen>/);
-      expect(single).not.toContain('report-group-filter');
+      expect(single).not.toContain('class="report-group-filter"');
     });
   });
 

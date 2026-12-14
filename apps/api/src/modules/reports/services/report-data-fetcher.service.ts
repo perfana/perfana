@@ -159,6 +159,11 @@ function sameControllerChain(a: ControllerRef[], b: ControllerRef[]): boolean {
  * A graph preset's stored series as panel selectors, deduped. Shared by the Custom Graphs
  * section (presets) and the Comments section (a Graphs marker's recorded view, which stores
  * the same series shape), so both resolve a series the same way.
+ *
+ * The panel id travels with the selector. A saved title is only a name: perf-test panels are
+ * renamed for display (`Transaction RT Avg` is stored, `Transaction RT` is what a preset
+ * saved), and a title match finds nothing. `getMetricsTimeSeries` filters on the id when it
+ * is present, so the title is kept only so the series keeps the name it was saved under.
  */
 export function selectorsFromPresetSeries(
   series: ReadonlyArray<{ dashboardLabel?: string; panelTitle?: string; metricName?: string; panelId?: number }>,
@@ -168,6 +173,7 @@ export function selectorsFromPresetSeries(
   for (const s of series) {
     const selector: MetricsPanelSelector = {
       dashboardLabel: s.dashboardLabel,
+      panelId: s.panelId,
       panelTitle: s.panelTitle,
       metricName: s.metricName,
       // The graphs card offers a run-wide aggregate that has no ds_metrics rows; the
@@ -175,7 +181,7 @@ export function selectorsFromPresetSeries(
       // report queries a metric name that was never written.
       aggregate: presetAggregateSpec(s) ?? undefined,
     };
-    const key = `${selector.dashboardLabel}\u0000${selector.panelTitle}\u0000${selector.metricName}`;
+    const key = `${selector.dashboardLabel}\u0000${selector.panelId ?? ''}\u0000${selector.panelTitle}\u0000${selector.metricName}`;
     if (seen.has(key)) continue;
     seen.add(key);
     panels.push(selector);
