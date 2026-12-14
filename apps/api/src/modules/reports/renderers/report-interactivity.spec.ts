@@ -286,4 +286,66 @@ describe('report interactivity script', () => {
       document.documentElement.lang = '';
     }
   });
+
+  describe('Show only radios tick the row chips of their section', () => {
+    // Two groups, each with a regression and an ok chip; the radiogroup is a sibling of the
+    // groups, as the comparisons section renders it.
+    const SECTION = `
+      <section class="comparisons-section">
+        <div class="report-group-filter" role="radiogroup">
+          <label><input type="radio" name="g" value="all" checked></label>
+          <label><input type="radio" name="g" value="regression"></label>
+          <label><input type="radio" name="g" value="ok"></label>
+        </div>
+        ${['Checkout', 'Search'].map((name) => `
+          <details data-band-scope>
+            <summary>${name}</summary>
+            <div class="report-band-filter">
+              <label data-band-filter="regression"><input type="checkbox" value="regression"></label>
+              <label data-band-filter="ok"><input type="checkbox" value="ok"></label>
+            </div>
+          </details>`).join('')}
+      </section>`;
+
+    const checked = (): string[] =>
+      Array.from(document.querySelectorAll<HTMLInputElement>('.report-band-filter input:checked'))
+        .map((input) => input.value);
+    const pick = (value: string): void => {
+      document.querySelector<HTMLInputElement>(`.report-group-filter input[value="${value}"]`)!.click();
+    };
+
+    it('ticks the picked band in every group of the section', () => {
+      document.body.innerHTML = SECTION;
+      runScript();
+      pick('regression');
+      expect(checked()).toEqual(['regression', 'regression']);
+    });
+
+    it('unticks the other bands when a different band is picked', () => {
+      document.body.innerHTML = SECTION;
+      runScript();
+      pick('regression');
+      pick('ok');
+      expect(checked()).toEqual(['ok', 'ok']);
+    });
+
+    it('unticks every chip when "All" is picked', () => {
+      document.body.innerHTML = SECTION;
+      runScript();
+      pick('regression');
+      pick('all');
+      expect(checked()).toEqual([]);
+    });
+
+    it('leaves the chips of another section alone', () => {
+      document.body.innerHTML = `${SECTION}${SECTION}`;
+      runScript();
+      pick('regression');
+      const sections = document.querySelectorAll('.comparisons-section');
+      const ticked = (section: Element) =>
+        Array.from(section.querySelectorAll<HTMLInputElement>('.report-band-filter input:checked')).length;
+      expect(ticked(sections[0]!)).toBe(2);
+      expect(ticked(sections[1]!)).toBe(0);
+    });
+  });
 });

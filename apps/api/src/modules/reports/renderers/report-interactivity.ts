@@ -310,7 +310,30 @@ export const REPORT_INTERACTIVITY_SCRIPT = `<script>
     applyFilter();
   }
 
+  // A comparisons section's "Show only" radio also ticks the matching row chip in each of its
+  // groups, so the groups and their rows agree. "All" unticks them. The radio and the groups are
+  // siblings in the section, so the chips are looked up from the radio's parent. Each chip is
+  // ticked by hand, so it dispatches its own change event: the table's row counter listens for it.
+  function bindShowOnly() {
+    var radios = document.querySelectorAll('.report-group-filter input[type="radio"]');
+    for (var i = 0; i < radios.length; i++) {
+      radios[i].addEventListener('change', function (event) {
+        var radio = event.target;
+        if (!radio.checked) return;
+        var section = radio.closest('.report-group-filter').parentNode;
+        var chips = section.querySelectorAll('.report-band-filter input[type="checkbox"]');
+        for (var c = 0; c < chips.length; c++) {
+          var next = radio.value !== 'all' && chips[c].value === radio.value;
+          if (chips[c].checked === next) continue;
+          chips[c].checked = next;
+          chips[c].dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      });
+    }
+  }
+
   function init() {
+    bindShowOnly();
     var tables = document.querySelectorAll('.table-scroll table');
     for (var i = 0; i < tables.length; i++) {
       // A nested table is a detail block inside another table's row; the outer
