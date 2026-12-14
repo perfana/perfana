@@ -502,14 +502,15 @@ export function deltaText(diffPercent: number | string | null | undefined): stri
   return `${deltaArrow(pct)} ${pct > 0 ? '+' : ''}${formatPercent(pct)}`;
 }
 
-/**
- * Delta chip: arrow + signed percentage, colored by what the movement MEANS
- * (status), not by its raw direction. Zero/missing → neutral em-dash chip.
- */
 /** The delta's pill. data-pill: the Confluence converter turns it into a status lozenge of the same colour. */
 function deltaPill(kind: PillKind, content: string): string {
   return `<span data-pill="${kind}" style="display:inline-flex; align-items:center; gap:3px; padding:2px 8px; border-radius:999px; overflow-wrap:normal; font-size:11.5px; font-weight:700; font-variant-numeric:tabular-nums; background:${PILL_FILLS[kind].bg}; color:${PILL_FILLS[kind].fg};">${content}</span>`;
 }
+
+/**
+ * Delta chip: arrow + signed percentage, colored by what the movement MEANS
+ * (status), not by its raw direction. Zero/missing → neutral em-dash chip.
+ */
 
 export function deltaChip(
   diffPercent: number | string | null | undefined,

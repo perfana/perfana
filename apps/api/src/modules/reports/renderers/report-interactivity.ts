@@ -314,8 +314,10 @@ export const REPORT_INTERACTIVITY_SCRIPT = `<script>
   // groups, so the groups and their rows agree. "All" unticks them. The radio and the groups are
   // siblings in the section, so the chips are looked up from the radio's parent. Each chip is
   // ticked by hand, so it dispatches its own change event: the table's row counter listens for it.
+  // The Δ mode radios share the .report-group-filter class but are not a Show-only choice: left in,
+  // picking Abs or % would untick every band chip of the section.
   function bindShowOnly() {
-    var radios = document.querySelectorAll('.report-group-filter input[type="radio"]');
+    var radios = document.querySelectorAll('.report-group-filter:not(.report-delta-filter) input[type="radio"]');
     for (var i = 0; i < radios.length; i++) {
       radios[i].addEventListener('change', function (event) {
         var radio = event.target;

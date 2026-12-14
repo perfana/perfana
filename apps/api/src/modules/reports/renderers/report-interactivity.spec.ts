@@ -337,6 +337,19 @@ describe('report interactivity script', () => {
       expect(checked()).toEqual([]);
     });
 
+    it('leaves the band chips alone when the Δ mode changes', () => {
+      // The Δ radios carry .report-group-filter too; picking one is not a Show-only choice.
+      document.body.innerHTML = SECTION.replace('</section>', `
+        <div class="report-group-filter report-delta-filter" role="radiogroup">
+          <label><input type="radio" name="d" value="percentage" checked></label>
+          <label><input type="radio" name="d" value="absolute"></label>
+        </div></section>`);
+      runScript();
+      pick('regression');
+      document.querySelector<HTMLInputElement>('.report-delta-filter input[value="absolute"]')!.click();
+      expect(checked()).toEqual(['regression', 'regression']);
+    });
+
     it('leaves the chips of another section alone', () => {
       document.body.innerHTML = `${SECTION}${SECTION}`;
       runScript();
