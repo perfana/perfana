@@ -133,3 +133,29 @@ it('counts what is added in the footer, not what is staged', async () => {
   await openSeriesColumn();
   expect(screen.getByText(/1 series added/)).toBeInTheDocument();
 });
+
+it('unticking a panel removes the series it has on the card, as unticking a series does', async () => {
+  // Compare shows what the card holds. Unticking the panel hides its series in the picker, so they
+  // must leave the card too, or they stay drawn with nothing ticked to say where they came from.
+  const { onRemoveSeries } = setup([added('used')]);
+  await openSeriesColumn();
+  onRemoveSeries.mockClear();
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Heap' }));
+  expect(onRemoveSeries).toHaveBeenCalledWith(added('used'));
+});
+
+it('unticking a dashboard removes the series on its panels', async () => {
+  const { onRemoveSeries } = setup([added('used')]);
+  await openSeriesColumn();
+  onRemoveSeries.mockClear();
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'JVM' }));
+  expect(onRemoveSeries).toHaveBeenCalledWith(added('used'));
+});
+
+it('ticking a panel does not remove anything', async () => {
+  const { onRemoveSeries } = setup([added('used')]);
+  await openSeriesColumn();
+  expect(onRemoveSeries).not.toHaveBeenCalled();
+});

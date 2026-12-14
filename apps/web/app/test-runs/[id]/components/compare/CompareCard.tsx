@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useCallback, useContext, useRef } from 'react';
 import { Box, Card, CardContent, Collapse } from '@mui/material';
 
 // Types
@@ -9,7 +9,7 @@ import { CompareCardProps } from './types';
 // Hooks
 import { useCompareData, useCompareHandlers, useComparePresets, useCompareCommentView } from './hooks';
 import { usePresetDeepLink } from '../shared/usePresetDeepLink';
-import { useCardSeriesTransfer } from '../shared/metric-card-links';
+import { OpenCardLinkContext, useCardSeriesTransfer } from '../shared/metric-card-links';
 
 // Components
 import { CompareCollapsedView, CompareExpandedContent } from './components';
@@ -75,7 +75,19 @@ export default function CompareCard({
     setShowPercentiles: compareData.setShowPercentiles,
     setDisplayConfig: compareData.setDisplayConfig,
   });
-  usePresetDeepLink('compare', comparePresets.presets, comparePresets.applyPreset);
+  // Loading a preset adds its series, but the picker kept showing nothing of them: its dashboard,
+  // panel and ticks are walked here after the series land (a focus-only link, which adds nothing).
+  const openCardLink = useContext(OpenCardLinkContext);
+  const { applyPreset } = comparePresets;
+  const applyPresetAndFocus = useCallback((preset: Parameters<typeof applyPreset>[0]) => {
+    void applyPreset(preset).then(() => {
+      const first = (preset.series_config ?? []).find((s) => !s.isAggregated);
+      if (first && openCardLink) {
+        openCardLink('compare', { dashboardLabel: first.dashboardLabel, panelId: first.panelId, metricName: first.metricName }, { focusOnly: true });
+      }
+    });
+  }, [applyPreset, openCardLink]);
+  usePresetDeepLink('compare', comparePresets.presets, applyPresetAndFocus);
 
   // Handle expand/collapse
   const handleCompareExpand = () => {
@@ -154,7 +166,7 @@ export default function CompareCard({
               presets={comparePresets.presets}
               presetsLoading={comparePresets.presetsLoading}
               currentUserId={comparePresets.currentUserId}
-              onApplyPreset={comparePresets.applyPreset}
+              onApplyPreset={applyPresetAndFocus}
               onDeletePreset={comparePresets.deletePreset}
               onSavePresetClick={() => comparePresets.setSavePresetModalOpen(true)}
               relatedTestRuns={compareData.relatedTestRuns}
