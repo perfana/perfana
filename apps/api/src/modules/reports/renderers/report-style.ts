@@ -257,6 +257,34 @@ export const REPORT_GROUP_FILTER_CSS = `
       outline: 2px solid ${ACCENT};
       outline-offset: 2px;
     }
+
+    /* The Show diff as switch (deltaModeFilter): one segmented control. It has no tone, so the
+       tone dot is dropped (content: none keeps it out of the layout) and the checked segment is ink. */
+    .report-delta-filter .report-delta-switch {
+      display: inline-flex;
+      padding: 2px;
+      border: 1px solid ${REPORT_COLORS.controlBorder};
+      border-radius: 999px;
+      background: ${REPORT_COLORS.controlBg};
+    }
+
+    .report-delta-filter .report-delta-switch label {
+      min-height: 28px;
+      padding: 0 14px;
+      gap: 0;
+      border: 0;
+      background: transparent;
+      color: ${REPORT_COLORS.secondaryInk};
+    }
+
+    .report-delta-filter .report-delta-switch label::before {
+      content: none;
+    }
+
+    .report-delta-filter .report-delta-switch label:has(input:checked) {
+      background: ${REPORT_COLORS.ink};
+      color: #ffffff;
+    }
 ${GROUP_FILTER_TONES.map(([band, dot, fill]) => `
     .report-group-filter [data-band-pick="${band}"] {
       --tone-dot: ${dot};
@@ -314,6 +342,10 @@ ${PANEL_BAND_SETS.map((bands) => {
         display: none;
       }`;
 }).join('')}
+      .comparisons-section:has(.report-delta-filter input[value="absolute"]:checked) [data-delta="percentage"],
+      .comparisons-section:has(.report-delta-filter input[value="percentage"]:checked) [data-delta="absolute"] {
+        display: none;
+      }
     }
 
     @media print {
@@ -474,20 +506,44 @@ export function deltaText(diffPercent: number | string | null | undefined): stri
  * Delta chip: arrow + signed percentage, colored by what the movement MEANS
  * (status), not by its raw direction. Zero/missing → neutral em-dash chip.
  */
+/** The delta's pill. data-pill: the Confluence converter turns it into a status lozenge of the same colour. */
+function deltaPill(kind: PillKind, content: string): string {
+  return `<span data-pill="${kind}" style="display:inline-flex; align-items:center; gap:3px; padding:2px 8px; border-radius:999px; overflow-wrap:normal; font-size:11.5px; font-weight:700; font-variant-numeric:tabular-nums; background:${PILL_FILLS[kind].bg}; color:${PILL_FILLS[kind].fg};">${content}</span>`;
+}
+
 export function deltaChip(
   diffPercent: number | string | null | undefined,
   thresholds: DiffThresholds = DEFAULT_THRESHOLDS,
   higherIsWorse = true,
 ): string {
   const pct = toFiniteNumber(diffPercent);
-  // data-pill: the Confluence converter turns the delta into a status lozenge of the same colour.
-  const chipStyle = (kind: PillKind, content: string): string =>
-    `<span data-pill="${kind}" style="display:inline-flex; align-items:center; gap:3px; padding:2px 8px; border-radius:999px; overflow-wrap:normal; font-size:11.5px; font-weight:700; font-variant-numeric:tabular-nums; background:${PILL_FILLS[kind].bg}; color:${PILL_FILLS[kind].fg};">${content}</span>`;
   if (pct == null || pct === 0) {
-    return chipStyle('neutral', '—');
+    return deltaPill('neutral', '—');
   }
   const status = statusFor(pct, thresholds, higherIsWorse);
-  return chipStyle(STATUS_PILL_KIND[status], `${deltaArrow(pct)} ${pct > 0 ? '+' : ''}${formatPercent(pct)}`);
+  return deltaPill(STATUS_PILL_KIND[status], `${deltaArrow(pct)} ${pct > 0 ? '+' : ''}${formatPercent(pct)}`);
+}
+
+/**
+ * The absolute change, the chip the "Abs" choice of a Comparisons section's Δ filter shows
+ * instead of `deltaChip`'s percentage. Coloured by the percentage's band, because the thresholds
+ * are percentages. A true zero (or a change gated to none) is an em-dash, as in `deltaChip`.
+ */
+export function absoluteDeltaChip(
+  absolute: number | null,
+  diffPercent: number | string | null | undefined,
+  thresholds: DiffThresholds = DEFAULT_THRESHOLDS,
+  higherIsWorse = true,
+): string {
+  const abs = toFiniteNumber(absolute);
+  if (abs == null || abs === 0) {
+    return deltaPill('neutral', '—');
+  }
+  const pct = toFiniteNumber(diffPercent);
+  const kind: PillKind = pct == null || pct === 0
+    ? 'neutral'
+    : STATUS_PILL_KIND[statusFor(pct, thresholds, higherIsWorse)];
+  return deltaPill(kind, `${deltaArrow(abs)} ${abs > 0 ? '+' : ''}${formatNum(abs)}`);
 }
 
 // ---------------------------------------------------------------------------

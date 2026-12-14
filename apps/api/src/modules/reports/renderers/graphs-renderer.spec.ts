@@ -960,25 +960,22 @@ describe('GraphsRenderer', () => {
     });
   });
 
-  describe('quality', () => {
+  describe('size', () => {
     const viewBox = (html: string) => (html.match(/viewBox="0 0 (\d+) (\d+)"/) ?? []).slice(1).join('x');
 
-    it('sizes the chart by the quality setting', async () => {
+    it('always draws at the high size, whatever a section saved before the picker went', async () => {
       dataFetcher.getMetricsTimeSeries.mockResolvedValue([makePanel()]);
 
+      expect(viewBox(await renderer.renderGraphsSection(makeSection(), makeTestRun()))).toBe('1400x460');
       expect(viewBox(await renderer.renderGraphsSection(
-        makeSection({ config: { quality: 'low' } }), makeTestRun()))).toBe('700x240');
-      expect(viewBox(await renderer.renderGraphsSection(
-        makeSection({ config: { quality: 'high' } }), makeTestRun()))).toBe('1400x460');
-      expect(viewBox(await renderer.renderGraphsSection(
-        makeSection(), makeTestRun()))).toBe('1000x320');
+        makeSection({ config: { quality: 'low' } }), makeTestRun()))).toBe('1400x460');
     });
 
-    it('lets an explicit size win over quality', async () => {
+    it('lets an explicit size win', async () => {
       dataFetcher.getMetricsTimeSeries.mockResolvedValue([makePanel()]);
 
       const html = await renderer.renderGraphsSection(
-        makeSection({ config: { quality: 'low', chartWidth: 1200, chartHeight: 400 } }), makeTestRun(),
+        makeSection({ config: { chartWidth: 1200, chartHeight: 400 } }), makeTestRun(),
       );
 
       expect(viewBox(html)).toBe('1200x400');

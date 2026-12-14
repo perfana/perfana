@@ -2,7 +2,7 @@
 
 import type { PerfanaEvent } from '@/lib/events';
 import React from 'react';
-import { Box, Typography, Chip, Collapse, CircularProgress, IconButton, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Box, Typography, Chip, Collapse, CircularProgress, IconButton, ToggleButton, ToggleButtonGroup, Button } from '@mui/material';
 import { ExpandMore, ExpandLess, ArrowUpward, ArrowDownward, UnfoldMore } from '@mui/icons-material';
 import {
   MetricComparison,
@@ -27,6 +27,7 @@ import {
   bandOf,
   worstBand,
   gatedDiffPercent,
+  absoluteDelta,
   BAND_COLORS,
   Band,
   DiffThresholds,
@@ -76,8 +77,15 @@ interface MetricsComparisonTableProps {
 const fmt = (v: number | null | undefined, unit?: string): string =>
   v == null ? '—' : formatCompareNumber(v, unit);
 
-function DeltaChip({ diff, thresholds, higherIsBetter }: { diff: number | null; thresholds: DiffThresholds; higherIsBetter?: boolean | null }) {
-  if (diff == null || diff === 0) {
+/**
+ * The change chip. `amount` is what it prints: the % change, or the absolute change in the
+ * panel's units, per the Δ toggle. The colour is always the % change's band, because the
+ * thresholds are percentages, so switching the toggle never recolours a cell.
+ */
+function DeltaChip({ diff, amount, mode, thresholds, higherIsBetter }: {
+  diff: number | null; amount: number | null; mode: SortMode; thresholds: DiffThresholds; higherIsBetter?: boolean | null;
+}) {
+  if (amount == null || amount === 0) {
     return (
       <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', px: 1, py: 0.25,
         borderRadius: '999px', bgcolor: 'action.hover', color: 'text.secondary',
@@ -86,12 +94,13 @@ function DeltaChip({ diff, thresholds, higherIsBetter }: { diff: number | null; 
   }
   const band = bandOf(diff, thresholds, higherIsBetter);
   const color = BAND_COLORS[band];
-  const arrow = diff > 0 ? '▲' : '▼';
+  const arrow = amount > 0 ? '▲' : '▼';
+  const shown = mode === 'absolute' ? formatCompareNumber(amount) : `${amount.toFixed(1)}%`;
   return (
     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, px: 1, py: 0.25,
       borderRadius: '999px', bgcolor: `${color}22`, color, fontSize: '0.72rem', fontWeight: 700,
       fontVariantNumeric: 'tabular-nums' }}>
-      {arrow} {diff > 0 ? '+' : ''}{diff.toFixed(1)}%
+      {arrow} {amount > 0 ? '+' : ''}{shown}
     </Box>
   );
 }
@@ -148,10 +157,15 @@ export function sortValueOf(c: MetricComparison | undefined, mode: SortMode, min
   return d == null ? NaN : d;
 }
 
-function Cell({ c, thresholds }: { c: MetricComparison | undefined; thresholds: DiffThresholds }) {
+function Cell({ c, thresholds, mode }: { c: MetricComparison | undefined; thresholds: DiffThresholds; mode: SortMode }) {
   if (!c) return <Box sx={{ px: 2, py: 1.5, textAlign: 'right', color: 'text.secondary' }}>—</Box>;
   const d = gatedDiffPercent(c.current_value, c.selected_value, c.percentage_difference, thresholds.minAbsolute, c.yAxesFormat);
   const band = bandOf(d, thresholds, c.higherIsBetter);
+  // A gated percentage (under minAbsolute) is "no change" in both modes, so its absolute
+  // change reads as none too rather than as a small real number.
+  const amount = d === 0 ? 0
+    : mode === 'absolute' ? absoluteDelta(c.current_value, c.selected_value, c.yAxesFormat)
+    : d;
   return (
     <Box sx={{ px: 2, py: 1.5, display: 'flex', flexDirection: 'column', gap: 0.75, alignItems: 'flex-end' }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
@@ -162,7 +176,7 @@ function Cell({ c, thresholds }: { c: MetricComparison | undefined; thresholds: 
           vs {fmt(c.selected_value, c.yAxesFormat)}
         </Typography>
       </Box>
-      <DeltaChip diff={d} thresholds={thresholds} higherIsBetter={c.higherIsBetter} />
+      <DeltaChip diff={d} amount={amount} mode={mode} thresholds={thresholds} higherIsBetter={c.higherIsBetter} />
       <MagnitudeBar diff={d} band={band} />
     </Box>
   );
@@ -220,7 +234,9 @@ export default function MetricsComparisonTable({
     [displayConfig, onDisplayConfigChange],
   );
 
-  // Band filter driven by the panel status chips. Empty = show all.
+  // Band filter driven by the status chips, the card's overall bar and each panel's header.
+  // Empty = show all. Keys are the three chip bands: a neutral row is counted and filtered as
+  // "within range" (`statusKey`), so the counts and the filter can never disagree about it.
   const [bandFilter, setBandFilter] = React.useState<Set<Band>>(new Set());
   const toggleBand = (b: Band) =>
     setBandFilter(prev => {
@@ -228,6 +244,24 @@ export default function MetricsComparisonTable({
       if (next.has(b)) next.delete(b); else next.add(b);
       return next;
     });
+  const statusKey = (b: Band): Exclude<Band, 'neutral'> => (b === 'bad' || b === 'warn' ? b : 'good');
+
+  const bandChip = (band: Band, count: number, label: string) => {
+    const active = bandFilter.has(band);
+    const dimmed = bandFilter.size > 0 && !active;
+    return (
+      <Chip size="small" label={`${count} ${label}`} onClick={() => toggleBand(band)}
+        variant={active ? 'filled' : 'outlined'}
+        aria-pressed={active}
+        sx={{
+          cursor: 'pointer', fontWeight: 700, color: BAND_COLORS[band],
+          bgcolor: active ? `${BAND_COLORS[band]}33` : `${BAND_COLORS[band]}22`,
+          borderColor: active ? BAND_COLORS[band] : 'transparent',
+          opacity: dimmed ? 0.45 : 1,
+          '&:hover': { bgcolor: `${BAND_COLORS[band]}3a` },
+        }} />
+    );
+  };
 
   const onHeaderClick = (key: string) => {
     if (sortKey === key) setSortDir(d => (d === 'asc' ? 'desc' : 'asc'));
@@ -290,6 +324,18 @@ export default function MetricsComparisonTable({
       return c ? gatedDiffPercent(c.current_value, c.selected_value, c.percentage_difference, thresholds.minAbsolute, c.yAxesFormat) : null;
     });
 
+  // The overall status chips count every panel's rows, leaving out the "All aggregated" roll-up
+  // exactly as the panel headers do, so the bar's totals are the panel totals added up.
+  const overall = { bad: 0, warn: 0, good: 0 };
+  let overallDirectionKnown = false;
+  dashboards.forEach(panels => panels.forEach(rows => {
+    if (rows.some(r => r.higherIsBetter != null)) overallDirectionKnown = true;
+    rows.forEach(row => {
+      if (row.isAggregated) return;
+      overall[statusKey(worstBand(rowDiffs(row), thresholds, row.higherIsBetter))]++;
+    });
+  }));
+
   const legendDot = (color: string, label: string) => (
     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
       <Box component="span" sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: color }} /> {label}
@@ -301,18 +347,18 @@ export default function MetricsComparisonTable({
       {/* Legend */}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2.5, mb: 3,
         color: 'text.secondary', fontSize: '0.78rem' }}>
-        <span>Each cell: <strong>current</strong> · vs {againstControlGroup ? 'control group' : 'baseline'} · Δ%. Bar shows the size of the change; its colour judges it by the metric&apos;s direction (higher or lower is better, from its compare config), or by size alone when it has none.</span>
+        <span>Each cell: <strong>current</strong> · vs {againstControlGroup ? 'control group' : 'baseline'} · Δ as % or absolute (the Δ by toggle). Bar shows the % size of the change; its colour judges it by the metric&apos;s direction (higher or lower is better, from its compare config), or by size alone when it has none.</span>
         {legendDot(BAND_COLORS.good, `≤ ${displayConfig.warningThreshold}%`)}
         {legendDot(BAND_COLORS.warn, `${displayConfig.warningThreshold}–${displayConfig.regressionThreshold}%`)}
         {legendDot(BAND_COLORS.bad, `> ${displayConfig.regressionThreshold}%`)}
         {displayConfig.minAbsolute > 0 && <span>changes &lt; {displayConfig.minAbsolute} treated as none</span>}
         <Box component="span" sx={{ ml: 'auto', display: 'inline-flex', alignItems: 'center', gap: 1 }}>
-          <span style={{ color: 'inherit' }}>Sort Δ by</span>
+          <span style={{ color: 'inherit' }}>Δ by</span>
           <ToggleButtonGroup size="small" exclusive value={sortMode}
-            onChange={(_e, v: SortMode | null) => v && setSortMode(v)} aria-label="Sort magnitude mode"
+            onChange={(_e, v: SortMode | null) => v && setSortMode(v)} aria-label="Delta magnitude mode"
             sx={{ '& .MuiToggleButton-root': { py: 0, px: 0.75, fontSize: '0.65rem', minHeight: 20, textTransform: 'none' } }}>
-            <ToggleButton value="absolute" aria-label="Sort by absolute difference">Abs</ToggleButton>
-            <ToggleButton value="percentage" aria-label="Sort by percentage difference">%</ToggleButton>
+            <ToggleButton value="absolute" aria-label="Show absolute difference">Abs</ToggleButton>
+            <ToggleButton value="percentage" aria-label="Show percentage difference">%</ToggleButton>
           </ToggleButtonGroup>
         </Box>
         <Box component="span" sx={{ color: 'text.disabled' }}>
@@ -320,10 +366,26 @@ export default function MetricsComparisonTable({
         </Box>
       </Box>
 
+      {/* Overall status filter: the panel headers' chips, counted over the whole card. Selecting
+          one shows only the panels that have such a row, and only those rows inside them. */}
+      <Box role="group" aria-label="Filter by status"
+        sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2.5 }}>
+        <Typography variant="caption" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em',
+          color: 'text.secondary', mr: 0.5 }}>Status</Typography>
+        {bandChip('bad', overall.bad, overallDirectionKnown ? 'regressions' : 'large changes')}
+        {bandChip('warn', overall.warn, overallDirectionKnown ? 'warnings' : 'notable changes')}
+        {bandChip('good', overall.good, 'within range')}
+        {bandFilter.size > 0 && (
+          <Button size="small" onClick={() => setBandFilter(new Set())} sx={{ textTransform: 'none', fontWeight: 700 }}>
+            Clear
+          </Button>
+        )}
+      </Box>
+
       {Array.from(dashboards.entries())
         .filter(([, panels]) => !bandFilter.size ||
           Array.from(panels.values()).some(rows =>
-            rows.some(row => bandFilter.has(worstBand(rowDiffs(row), thresholds, row.higherIsBetter)))))
+            rows.some(row => bandFilter.has(statusKey(worstBand(rowDiffs(row), thresholds, row.higherIsBetter))))))
         .map(([dashLabel, panels]) => (
         <Box key={dashLabel} sx={{ mb: 4 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, pl: 1.5,
@@ -335,11 +397,11 @@ export default function MetricsComparisonTable({
           </Box>
 
           {Array.from(panels.entries()).map(([panelLabel, rows]) => {
-            const bandByRow = new Map(rows.map(row => [row, worstBand(rowDiffs(row), thresholds, row.higherIsBetter)]));
+            const bandByRow = new Map(rows.map(row => [row, statusKey(worstBand(rowDiffs(row), thresholds, row.higherIsBetter))]));
             // The aggregate row summarises the transactions beside it, so counting it
             // alongside them double-counts: "3 regressions" could mean two transactions
-            // plus their own roll-up. It is excluded from the tallies and from the
-            // band-chip filter, and always rendered.
+            // plus their own roll-up. It is excluded from the tallies, but NOT from the
+            // status filter: under "Regressions" only the roll-up's own regression stays.
             // With no known direction a large move is not a regression, only a large move.
             const directionKnown = rows.some(r => r.higherIsBetter != null);
             let reg = 0, warn = 0, ok = 0;
@@ -348,7 +410,7 @@ export default function MetricsComparisonTable({
               if (b === 'bad') reg++; else if (b === 'warn') warn++; else ok++;
             });
             const visibleRows = bandFilter.size
-              ? rows.filter(row => row.isAggregated || bandFilter.has(bandByRow.get(row)!))
+              ? rows.filter(row => bandFilter.has(bandByRow.get(row)!))
               : rows;
             // Hide panels with nothing matching the active filter.
             if (bandFilter.size && visibleRows.length === 0) return null;
@@ -366,22 +428,6 @@ export default function MetricsComparisonTable({
             const panelUnits = new Set(rows.map(r => unitLabel(r.yAxesFormat)));
             const panelUnit = panelUnits.size === 1 ? [...panelUnits][0] : '';
 
-            const statChip = (band: Band, count: number, label: string) => {
-              const active = bandFilter.has(band);
-              const dimmed = bandFilter.size > 0 && !active;
-              return (
-                <Chip size="small" label={`${count} ${label}`} onClick={() => toggleBand(band)}
-                  variant={active ? 'filled' : 'outlined'}
-                  aria-pressed={active}
-                  sx={{
-                    cursor: 'pointer', fontWeight: 700, color: BAND_COLORS[band],
-                    bgcolor: active ? `${BAND_COLORS[band]}33` : `${BAND_COLORS[band]}22`,
-                    borderColor: active ? BAND_COLORS[band] : 'transparent',
-                    opacity: dimmed ? 0.45 : 1,
-                    '&:hover': { bgcolor: `${BAND_COLORS[band]}3a` },
-                  }} />
-              );
-            };
             return (
               <Box key={panelLabel} sx={{ mb: 2.5, border: '1px solid', borderColor: 'divider',
                 borderRadius: 1, overflow: 'hidden' }}>
@@ -397,9 +443,9 @@ export default function MetricsComparisonTable({
                     )}
                   </Box>
                   <Box sx={{ display: 'flex', gap: 0.75 }}>
-                    {reg > 0 && statChip('bad', reg, directionKnown ? 'regressions' : 'large changes')}
-                    {warn > 0 && statChip('warn', warn, directionKnown ? 'warnings' : 'notable changes')}
-                    {ok > 0 && statChip('good', ok, 'within range')}
+                    {reg > 0 && bandChip('bad', reg, directionKnown ? 'regressions' : 'large changes')}
+                    {warn > 0 && bandChip('warn', warn, directionKnown ? 'warnings' : 'notable changes')}
+                    {ok > 0 && bandChip('good', ok, 'within range')}
                   </Box>
                 </Box>
 
@@ -458,7 +504,7 @@ export default function MetricsComparisonTable({
                           )}
                         </Box>
                         {columns.map((col) => (
-                          <Cell key={col} c={row.byColumn[col]} thresholds={thresholds} />
+                          <Cell key={col} c={row.byColumn[col]} thresholds={thresholds} mode={sortMode} />
                         ))}
                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           {/* URL/perf-test panels are aggregate-only (no ds_metrics time-series), so no graph. */}

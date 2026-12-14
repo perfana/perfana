@@ -31,14 +31,10 @@ import {
 import { chartColor } from './chart-tokens';
 
 /**
- * What "quality" means for a server-rendered SVG: how much room the chart gets.
- * There is no raster resolution to trade, so size is the honest reading.
+ * Every Custom Graphs chart is drawn at the high size. The quality picker was removed:
+ * an SVG has no raster resolution to trade, and the largest size is the one that reads.
  */
-const QUALITY_SIZES: Record<string, { width: number; height: number }> = {
-  low: { width: 700, height: 240 },
-  standard: { width: 1000, height: 320 },
-  high: { width: 1400, height: 460 },
-};
+const CHART_SIZE = { width: 1400, height: 460 };
 
 /** Trend presets follow the Trends section's window: since the last change point, the current run and at most this many before it. */
 const TREND_PRESET_MAX_RUNS = 10;
@@ -88,9 +84,8 @@ export class GraphsRenderer {
     // Quality picks the chart's rendered size — the only dimension an inline SVG
     // has to trade. An explicit chartWidth/chartHeight still wins, so a template
     // that set them keeps its size.
-    const quality = QUALITY_SIZES[String(config.quality ?? 'standard')] ?? QUALITY_SIZES.standard!;
-    const chartWidth = (config.chartWidth as number) || quality.width;
-    const chartHeight = (config.chartHeight as number) || quality.height;
+    const chartWidth = (config.chartWidth as number) || CHART_SIZE.width;
+    const chartHeight = (config.chartHeight as number) || CHART_SIZE.height;
     const showLegend = config.showLegends !== false;
 
     if (!testRun) {

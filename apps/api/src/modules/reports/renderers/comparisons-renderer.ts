@@ -23,6 +23,7 @@ import {
   type ReportBand,
   chip,
   sectionText,
+  absoluteDeltaChip,
   deltaChip,
   emptyState,
   escapeHtml,
@@ -452,6 +453,16 @@ export class ComparisonsRenderer {
     ): number | null =>
       gatedDiffPercent(m.current, m.baseline, m.diffPercent, thresholds.minAbsolute, unit, baselineUnit);
 
+    // The difference of the two values in the units they print, as `absoluteDelta` does on the web.
+    const absoluteChange = (
+      m: { current: number | null; baseline: number | null },
+      unit?: string | null,
+      baselineUnit?: string | null,
+    ): number | null =>
+      m.current == null || m.baseline == null
+        ? null
+        : toUnitScale(m.current, unit ?? undefined) - toUnitScale(m.baseline, (baselineUnit ?? unit) ?? undefined);
+
     // Rank a band color for row accents / worst-of-row aggregation.
     const rankFor = (hex: string): number =>
       hex === REPORT_COLORS.dot.bad ? 2 : hex === REPORT_COLORS.dot.warn ? 1 : 0;
@@ -498,6 +509,9 @@ export class ComparisonsRenderer {
       baselineUnit?: string | null,
     ): string => {
       const d = effDiff(m, unit, baselineUnit);
+      // A change gated to none stays none in both chips; otherwise the absolute change is the
+      // difference of the two values as they print.
+      const abs = d === 0 ? 0 : absoluteChange(m, unit, baselineUnit);
       const dot = bandColor(d, thresholds);
       let left = 50, width = 0;
       if (d != null) {
@@ -510,7 +524,8 @@ export class ComparisonsRenderer {
             <span style="font-size:15px; font-weight:700; color:${REPORT_COLORS.ink}; font-variant-numeric:tabular-nums;">${escapeHtml(scaled(m.current, unit))}</span>
             <span style="font-size:12px; font-weight:600; color:${REPORT_COLORS.mutedInk}; font-variant-numeric:tabular-nums;">vs ${escapeHtml(scaled(m.baseline, baselineUnit ?? unit))}</span>
           </div>
-          ${deltaChip(d, thresholds)}
+          <span data-delta="percentage">${deltaChip(d, thresholds)}</span>
+          <span data-delta="absolute">${absoluteDeltaChip(abs, d, thresholds)}</span>
           <div style="position:relative; width:110px; height:4px; border-radius:2px; background:#edf0f3;">
             <div style="position:absolute; left:50%; top:-2px; width:1px; height:8px; background:#ccd0d6;"></div>
             <div style="position:absolute; top:0; height:100%; border-radius:2px; left:${left}%; width:${width}%; background:${dot};"></div>
@@ -550,6 +565,24 @@ export class ComparisonsRenderer {
         <span class="report-group-filter-label" aria-hidden="true">${t('Show rows')}</span>
         ${present.map(([band, kind, label]) => bandFilterChip(t(label, { count: bands[band] }), kind, band)).join('')}
       </div>`;
+    };
+
+    /**
+     * The "Δ by" choice: each row's chips show the % change or the absolute change, and this
+     * radio group decides which the screen shows. Both chips are in the markup (`data-delta`),
+     * so the choice needs no script; the hiding rules are screen-only, like the filters above.
+     * The radio group sits before the groups, as `groupFilter` does, because the CSS reaches
+     * them with `~`.
+     */
+    const deltaModeFilter = (): string => {
+      const name = `report-delta-mode-${randomUUID()}`;
+      return `<div class="report-group-filter report-delta-filter" role="radiogroup" aria-label="${t('Show diff as')}">
+      <span class="report-group-filter-label" aria-hidden="true">${t('Show diff as')}</span>
+      <span class="report-delta-switch">
+        <label><input type="radio" name="${name}" value="percentage" checked>%</label>
+        <label><input type="radio" name="${name}" value="absolute">${t('Abs')}</label>
+      </span>
+    </div>`;
     };
 
     // Name the two runs being compared explicitly, so the report is unambiguous
@@ -856,6 +889,7 @@ export class ComparisonsRenderer {
       ${sectionText(text)}
       ${legend}
       ${groupFilter()}
+      ${deltaModeFilter()}
       ${bodyHtml}
     </section>`;
   }

@@ -67,6 +67,8 @@ export const CHARTS: Record<string, string> = {
   'Within range': 'Binnen bereik',
   'Show only groups with': 'Toon alleen groepen met',
   'Show only': 'Toon alleen',
+  'Show diff as': 'Toon verschil als',
+  'Abs': 'Abs',
   'Hosts': 'Hosts',
   '{count} metrics': '{count} metrieken',
   'Metric': 'Metriek',

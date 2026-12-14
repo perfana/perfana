@@ -1333,7 +1333,6 @@ export interface GraphsConfig {
    */
   comparePresetIds?: string[];
   panels?: string[];
-  quality?: 'low' | 'standard' | 'high';
   showLegends?: boolean;
   /**
    * Draw only the analysis time range (plus a thin margin), with each Y axis
@@ -1518,16 +1517,6 @@ export function GraphsConfigForm({ config, onChange, text, onTextChange, testRun
         </Typography>
       )}
 
-      <Select
-        value={config.quality || 'standard'}
-        onChange={(e) => onChange({ ...config, quality: e.target.value as GraphsConfig['quality'] })}
-        fullWidth
-        size="small"
-      >
-        <MenuItem value="low">Low Quality</MenuItem>
-        <MenuItem value="standard">Standard Quality</MenuItem>
-        <MenuItem value="high">High Quality</MenuItem>
-      </Select>
       <FormControlLabel
         control={
           <Switch
