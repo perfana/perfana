@@ -20,10 +20,29 @@ import { withReportLanguage } from './i18n';
  * jsdom's selector engine evaluates these `:has()` rules, except an adjacent-sibling step
  * after a `:not(:has())` scope, so that arm (a row's graph) is resolved by hand.
  */
+/** Splits a selector list on its top-level commas: one inside `:has(…)` or `:not(…)` belongs to its selector. */
+const topLevelSelectors = (list: string): string[] => {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = '';
+  for (const ch of list) {
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    if (ch === ',' && depth === 0) {
+      parts.push(current);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  parts.push(current);
+  return parts.map((s) => s.trim()).filter(Boolean);
+};
+
 const hiddenByFilterCss = (doc: Document): Set<Element> => {
   const screen = /@media screen \{([\s\S]*?)\n {4}\}/.exec(REPORT_GROUP_FILTER_CSS)?.[1] ?? '';
   const selectors = [...screen.matchAll(/([^{}]+)\{\s*display: none;\s*\}/g)]
-    .flatMap((rule) => rule[1]!.split(',').map((s) => s.trim()).filter(Boolean));
+    .flatMap((rule) => topLevelSelectors(rule[1]!));
   expect(selectors.length).toBeGreaterThan(0);
   const hidden = new Set<Element>();
   for (const selector of selectors) {
@@ -1000,6 +1019,32 @@ describe('ComparisonsRenderer', () => {
       // Ticking the other band too shows both again.
       tick(doc, '.report-group:first-of-type [data-band-filter="ok"] > input');
       expect(shownRows(groups[0]!)).toEqual(['ok', 'ok', 'warning']);
+    });
+
+    it('hides a panel with no ticked-band row whole, heading and header row included', async () => {
+      dataFetcher.getBaselineRunComparison.mockResolvedValue({
+        source: 'performance-metrics',
+        rows: [
+          { panelTitle: 'CPU', label: 'cpu-ok', diffPercent: 2 },
+          { panelTitle: 'IO', label: 'io-bad', diffPercent: 200 },
+        ].map(({ panelTitle, label, diffPercent }) => ({
+          group: `Perf / ${panelTitle}`, dashboardLabel: 'Perf', panelTitle, label,
+          metrics: [{ key: 'avg', current: 100 + diffPercent, baseline: 100, diffPercent }],
+        })),
+        metrics: ['avg'],
+      } as never);
+      const html = await renderer.renderComparisonsSection(bandSection(), makeTestRun(), 'u', ['user']);
+      const doc = new JSDOM(html).window.document;
+      const shownPanels = () => [...doc.querySelectorAll('[data-panel-block]')]
+        .filter((panel) => !hiddenByFilterCss(doc).has(panel))
+        .map((panel) => panel.querySelector('h4')?.textContent);
+
+      expect(shownPanels()).toEqual(['CPU', 'IO']);
+      tick(doc, '.report-band-filter [data-band-filter="regression"] > input');
+      expect(shownPanels()).toEqual(['IO']);
+      tick(doc, '.report-band-filter [data-band-filter="regression"] > input', false);
+      tick(doc, '.report-band-filter [data-band-filter="ok"] > input');
+      expect(shownPanels()).toEqual(['CPU']);
     });
 
     it('leaves a section with a single group open', async () => {

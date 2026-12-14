@@ -154,14 +154,28 @@ const GROUP_FILTER_TONES = [
 const BANDS = ['regression', 'warning', 'ok'] as const satisfies readonly ReportBand[];
 
 /**
+ * Every set of bands a panel block can hold, except the full set: a panel that holds all three
+ * is never hidden (some band is always ticked when a filter is on), so it needs no rule. A block
+ * carries its set as `data-panel-bands` ("regression ok", in band order), and a rule hides it
+ * when that value is exactly one of these and none of the set is ticked. An exact attribute
+ * value, not a list of `:not([data-…])` checks: jsdom's selector engine rejects a `:not(:has())`
+ * scope followed by a compound that itself has a `:not()`, and a browser needs no such shape.
+ */
+const PANEL_BAND_SETS: ReportBand[][] = [
+  ['regression'], ['warning'], ['ok'],
+  ['regression', 'warning'], ['regression', 'ok'], ['warning', 'ok'],
+];
+
+/**
  * The comparisons section's two filters, with no script: the "Show only" radios over
  * whole groups, and each group's band chips over its own rows.
  *
  * Inputs plus `:has()`, not the interactivity script, because the in-app viewer and the
  * public share page load the report into an iframe with no `allow-scripts` — a script-built
  * control would work only in a downloaded HTML file, never where reports are read. The
- * renderer stamps each group `data-has-<band>` and emits the radios (`groupFilter` in
- * `comparisons-renderer.ts`) and, at the top of each group's content, the chip checkboxes
+ * renderer stamps each group `data-has-<band>`, each panel block its exact band set in
+ * `data-panel-bands` (so a panel with no ticked-band row goes whole, heading included), and emits
+ * the radios (`groupFilter` in `comparisons-renderer.ts`) and, at the top of each group's content, the chip checkboxes
  * (`bandFilterChip`); rows carry `data-band`, and a row's chart follows it as an unbanded
  * row. The chips are not in the `<summary>`: there a fast double-click on a closed group
  * opened it AND filtered it. The heading keeps the same counts as plain chips.
@@ -286,6 +300,17 @@ ${BANDS.map((band) => {
   return `
       ${scope} tr[data-band="${band}"],
       ${scope} tr[data-band="${band}"] + tr:not([data-band]) {
+        display: none;
+      }`;
+}).join('')}
+${PANEL_BAND_SETS.map((bands) => {
+  // Same anchoring as the row rules above: the group, with some band ticked and none of this
+  // panel's bands ticked; the panel must hold exactly this set.
+  // One negation over the list, not one per band: jsdom refuses chained `:not(:has())` here.
+  const ticked = bands.map((band) => `.report-band-filter input[value="${band}"]:checked`).join(', ');
+  const scope = `[data-band-scope]:has(.report-band-filter input:checked):not(:has(${ticked}))`;
+  return `
+      ${scope} [data-panel-block][data-panel-bands="${bands.join(' ')}"] {
         display: none;
       }`;
 }).join('')}

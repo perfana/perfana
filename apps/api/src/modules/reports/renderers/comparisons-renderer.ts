@@ -763,7 +763,12 @@ export class ComparisonsRenderer {
           }).join('');
 
           // The panel heads its own table, so neither it nor the unit is repeated down a column.
-          return `<div style="margin-top:18px;">
+          // Its bands ride on the block too: a band chip that leaves the panel with no row hides
+          // the whole block, heading and header row included (REPORT_GROUP_FILTER_CSS).
+          const panelBands = (['regression', 'warning', 'ok'] as const)
+            .filter((band) => rows.some((row) => BAND_FOR_RANK[worstRank(row)] === band))
+            .join(' ');
+          return `<div data-panel-block data-panel-bands="${panelBands}" style="margin-top:18px;">
             <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
               <h4 style="margin:0; font-size:13px; font-weight:700; color:${REPORT_COLORS.mutedInk}; text-transform:uppercase; letter-spacing:0.05em;">${this.utils.escapeHtml(panel)}</h4>
               ${chip(t('{count} metrics', { count: formatInt(rows.length) }), 'neutral')}
