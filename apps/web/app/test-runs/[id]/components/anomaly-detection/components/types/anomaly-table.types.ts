@@ -73,6 +73,17 @@ export interface AnomalyDetectionTableProps {
   diffSortMode: DiffSortMode;
   onSortChange: (key: AnomalySortKey) => void;
   onDiffSortModeChange: (mode: DiffSortMode) => void;
+
+  /** Series groups whose pods are rarely measured together; their rows carry a warning. */
+  misalignedGroups?: MisalignedGroup[];
+}
+
+export interface MisalignedGroup {
+  applicationDashboardId: string;
+  panelId: number;
+  group: string;
+  members: number;
+  avgMembers: number;
 }
 
 export interface ThresholdComparisonData {

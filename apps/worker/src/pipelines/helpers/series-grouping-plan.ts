@@ -589,13 +589,22 @@ export function buildGroupedStatisticsSQL(runCount: number): string {
 
       -- One point per group per timestamp. COUNT(*) is the members reporting at that instant:
       -- uniq_ds_metrics_upsert allows one row per raw series per time.
-      grouped_points AS (
+      --
+      -- The second grouping set is one row per MEMBER (time NULL, member_name set), for the
+      -- alignment check's per-member first/last timestamp. A grouping set shares the one scan of
+      -- the raw rows; an array_agg of member names per point was the alternative, and its
+      -- internal-state aggregate is budgeted at 8 kB per group by the planner, which can turn it
+      -- off the hash aggregate on a dashboard-wide rule with hundreds of thousands of points.
+      grouped_all AS (
           SELECT
               m.test_run_id,
               m.application_dashboard_id,
               m.panel_id,
               s.group_name,
               m.time,
+              m.metric_name AS member_name,
+              MIN(m.time) AS first_time,
+              MAX(m.time) AS last_time,
               -- All four states in the one GROUP BY pass, unconditionally. Which of them become
               -- series is decided below, per group, from aggregations; computing a state nobody
               -- reads costs a scalar accumulator, where making the SQL itself conditional on what
@@ -637,7 +646,16 @@ export function buildGroupedStatisticsSQL(runCount: number): string {
             AND m.ramp_up = false
             AND m.value IS NOT NULL
             AND m.application_dashboard_id IN (SELECT id FROM allowed_dashboards)
-          GROUP BY m.test_run_id, m.application_dashboard_id, m.panel_id, s.group_name, m.time
+          GROUP BY GROUPING SETS (
+              (m.test_run_id, m.application_dashboard_id, m.panel_id, s.group_name, m.time),
+              (m.test_run_id, m.application_dashboard_id, m.panel_id, s.group_name, m.metric_name)
+          )
+      ),
+
+      -- Inlined at each reference (a filter over the materialised grouped_all), so the points are
+      -- not copied into a second tuplestore.
+      grouped_points AS NOT MATERIALIZED (
+          SELECT * FROM grouped_all WHERE member_name IS NULL
       ),
 
       -- The statistics chain's input.
@@ -682,11 +700,43 @@ export function buildGroupedStatisticsSQL(runCount: number): string {
     buildStatisticsCtes('points') +
     `,
 
+      -- Alignment is judged only where members were alive TOGETHER. A pod that stopped early (a
+      -- restart, a scale-down, a rollout) leaves one member per timestamp for the rest of the
+      -- run, which is the truth about the source and not a misalignment; averaging over the
+      -- whole run read it as one. Each member's span is its first and last reported timestamp.
+      -- Members alive at each timestamp of a renamed group (an unrenamed one is a single series
+      -- and cannot be misaligned): a running sum over span events, +1 at a member's first
+      -- timestamp, -1 after its last. Ordered by (time, ord) so at an equal time a span starts
+      -- before the point and ends after it. A sort over points plus two events per member; a
+      -- range join of points to spans was points x members on exactly the misaligned groups.
+      span_events AS (
+          SELECT test_run_id, application_dashboard_id, panel_id, group_name, first_time AS time, 0 AS ord,
+                 0::bigint AS member_count, 1 AS delta
+          FROM grouped_all WHERE member_name IS NOT NULL AND renamed
+          UNION ALL
+          SELECT test_run_id, application_dashboard_id, panel_id, group_name, time, 1, member_count, 0
+          FROM grouped_points WHERE renamed
+          UNION ALL
+          SELECT test_run_id, application_dashboard_id, panel_id, group_name, last_time, 2, 0, -1
+          FROM grouped_all WHERE member_name IS NOT NULL AND renamed
+      ),
+      alive_points AS (
+          SELECT test_run_id, application_dashboard_id, panel_id, group_name, ord, member_count,
+                 SUM(delta) OVER (PARTITION BY test_run_id, application_dashboard_id, panel_id, group_name
+                                  ORDER BY time, ord) AS alive
+          FROM span_events
+      ),
+
+      -- No row (so avg_members stays NULL, "not judged") for a group whose members never
+      -- overlapped, or overlapped for too few timestamps to call: a handful of points on a
+      -- sparse panel is noise, not a property of the source.
       alignment AS (
           SELECT test_run_id, application_dashboard_id, panel_id, group_name,
                  AVG(member_count)::real AS avg_members
-          FROM grouped_points
+          FROM alive_points
+          WHERE ord = 1 AND alive >= 2
           GROUP BY test_run_id, application_dashboard_id, panel_id, group_name
+          HAVING COUNT(*) >= ${ALIGNMENT_MIN_TIMESTAMPS}
       ),
 
       -- Data-modifying CTEs run exactly once whether or not they are read.
@@ -736,6 +786,13 @@ export function membersPerGroup(rows: MembershipRow[]): Map<string, number> {
 
 /** A group with ≥ 2 members averaging fewer than this many per timestamp is not aligned. */
 export const MISALIGNED_AVG_MEMBERS = 1.2;
+
+/**
+ * Fewest timestamps with two or more members alive before alignment is judged at all. Below it
+ * `avg_members` stays NULL and nothing warns. `ponytail:` fixed floor; make it per rule if a
+ * deliberately sparse source needs judging.
+ */
+export const ALIGNMENT_MIN_TIMESTAMPS = 10;
 
 export function alignmentKey(row: { test_run_id: unknown; application_dashboard_id: unknown; panel_id: unknown; group_name: unknown }): string {
   return key(String(row.test_run_id), String(row.application_dashboard_id), Number(row.panel_id), String(row.group_name));
