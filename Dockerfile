@@ -201,6 +201,9 @@ RUN chmod -R g=u apps/web/public apps/web/.next
 # glibc build for the TARGET arch. npm ci above runs on Alpine for the build platform, so it
 # installs only the musl build for that arch, which cannot start on the glibc distroless runtime
 # (spawn fails with ENOENT: no /lib/ld-musl-*). Version and integrity come from the lockfile.
+# Copied into the api image only, never into runtime-prep: that stage is the /app every other
+# image copies whole, and the binary is ~430 MB unpacked (~200 MB compressed) that nothing but
+# the api runs.
 # ================================================================================================
 FROM --platform=$BUILDPLATFORM security-base AS claude-cli
 ARG TARGETARCH
@@ -291,7 +294,6 @@ COPY --from=builder --chown=nonroot:nonroot /app/apps/mcp/dist ./apps/mcp/dist
 COPY --from=builder --chown=nonroot:nonroot /app/apps/mcp/skills ./apps/mcp/skills
 COPY --from=builder --chown=nonroot:nonroot /app/apps/mcp/node_modules ./apps/mcp/node_modules
 COPY --from=builder --chown=nonroot:nonroot /app/node_modules ./node_modules
-COPY --from=claude-cli --chown=nonroot:nonroot /cli/out/ ./node_modules/@anthropic-ai/
 COPY --from=builder --chown=nonroot:nonroot /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder --chown=nonroot:nonroot /app/packages/shared/package.json ./packages/shared/package.json
 COPY --from=builder --chown=nonroot:nonroot /app/package.json ./package.json
@@ -366,6 +368,8 @@ WORKDIR /app
 
 # Copy runtime files from prep stage
 COPY --from=runtime-prep --chown=nonroot:0 /app ./
+# The Claude Code CLI for the in-app agent's claude-code provider; only this image runs it.
+COPY --from=claude-cli --chown=nonroot:0 /cli/out/ ./node_modules/@anthropic-ai/
 
 # Environment variables for production
 ENV NODE_ENV=production \

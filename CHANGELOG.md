@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.172] - 2026-12-15
+
+### Changed
+- **The web, worker, grafana-sync and report images are about 200 MB smaller.** The Claude Code CLI that the in-app agent's claude-code provider runs (about 430 MB unpacked) was copied into the shared `/app` every image is built from. It is now copied into the api image only, the one image that runs it.
+
 ## [0.2.97.171] - 2026-12-15
 
 ### Fixed
