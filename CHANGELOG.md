@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.173] - 2026-12-15
+
+### Fixed
+- **A Loki panel whose dashboard was deleted says so instead of "No data for this run."** The worker skips a Loki panel with no `application_dashboards` row and only logs it, so the card showed an empty panel that read like a quiet application. It now says the panel was not collected because its dashboard was deleted, and how to restore it.
+- **Saving a Loki panel recreates its dashboard when it is missing.** The collector's error says to re-save the panel in the Loki tab, but saving an existing panel never recreated the row. It does now, under the same id, so data collected before the delete is found again. A run already analysed needs a force re-fetch re-evaluate afterwards.
+
 ## [0.2.97.172] - 2026-12-15
 
 ### Changed
