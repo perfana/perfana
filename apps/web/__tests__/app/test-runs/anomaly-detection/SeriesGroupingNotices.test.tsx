@@ -144,49 +144,15 @@ describe('SeriesGroupingNotices', () => {
     expect(screen.getByText(/Recalculation requested/)).toBeInTheDocument();
   });
 
-  it('warns about one misaligned group on a single line, and explains it on expand', async () => {
-    route([], { stale: [], misaligned: [{ applicationDashboardId: 'dash-1', panelId: 7, group: 'api', members: 3, avgMembers: 1 }] });
-    const user = userEvent.setup();
-    renderNotices();
-    expect(await screen.findByText(/"api" on Memory per pod: its 3 pods are rarely measured at the same moment .*, so its totals and averages are unreliable\./)).toBeInTheDocument();
-    expect(screen.queryByText(/the total shows one pod instead of all of them/)).not.toBeInTheDocument();
-
-    const toggle = screen.getByRole('button', { name: 'Details' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await user.click(toggle);
-    const hide = screen.getByRole('button', { name: 'Hide' });
-    expect(hide).toHaveAttribute('aria-expanded', 'true');
-    const explanation = screen.getByText(/the total shows one pod instead of all of them/);
-    // aria-controls names the details region, and only while that region exists.
-    expect(document.getElementById(hide.getAttribute('aria-controls') ?? '')).toContainElement(explanation);
-
-    await user.click(hide);
-    await waitFor(() =>
-      expect(screen.queryByText(/the total shows one pod instead of all of them/)).not.toBeInTheDocument(),
-    );
-    expect(screen.getByRole('button', { name: 'Details' })).not.toHaveAttribute('aria-controls');
-  });
-
-  it('collapses several misaligned groups into one counted line, listing each on expand', async () => {
-    route([], {
-      stale: [],
-      misaligned: [
-        { applicationDashboardId: 'dash-1', panelId: 7, group: 'api', members: 3, avgMembers: 1 },
-        { applicationDashboardId: 'dash-1', panelId: 8, group: 'checkout', members: 2, avgMembers: 1.2 },
-      ],
-    });
-    const user = userEvent.setup();
-    renderNotices();
-
-    expect(await screen.findByText('2 series groups combine pods that are rarely measured at the same moment, so their totals and averages are unreliable.')).toBeInTheDocument();
-    expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(screen.queryByText(/"api" on/)).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Details' }));
-    expect(screen.getByText(/"api" on Memory per pod: its 3 pods are rarely measured at the same moment \(on average 1\.0 at a time\)/)).toBeInTheDocument();
-    expect(screen.getByText(/"checkout" on panel 8: its 2 pods are rarely measured at the same moment \(on average 1\.2 at a time\)/)).toBeInTheDocument();
-    // The explanation is said once, not once per group.
-    expect(screen.getAllByText(/the total shows one pod instead of all of them/)).toHaveLength(1);
+  // Misaligned groups are marked on their own rows (AnomalyTableRow), never as a banner here.
+  it('hands the misaligned groups up instead of drawing a banner', async () => {
+    const misaligned = [{ applicationDashboardId: 'dash-1', panelId: 7, group: 'api', members: 3, avgMembers: 1 }];
+    route([], { stale: [], misaligned });
+    const onMisalignedChange = jest.fn();
+    renderNotices({ onMisalignedChange });
+    await waitFor(() => expect(onMisalignedChange).toHaveBeenCalledWith(misaligned));
+    expect(screen.queryByText(/rarely measured at the same moment/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('series-grouping-notices')).not.toBeInTheDocument();
   });
 
   it('renders nothing when both endpoints return empty', async () => {

@@ -25,6 +25,8 @@ import StaleTooltipContent from '../StaleTooltipContent';
 import { anomalyItemKey, anomalyItemLabel } from '../../utils';
 import RowCommentButton from '../../../comments/RowCommentButton';
 import type { CommentItemCounts } from '@/lib/test-run-comments';
+import type { MisalignedGroup } from '../types';
+import { MISALIGNED_EXPLANATION, misalignedRowText } from '@/components/series-grouping/labels';
 
 function TextCell({ value, mono = false }: { value: string | null | undefined; mono?: boolean }) {
   const display = value || '-';
@@ -57,6 +59,8 @@ interface AnomalyTableRowProps {
   hasActionMenu: boolean;
   /** Comment thread counts per anchored item on this card. */
   commentCounts?: CommentItemCounts;
+  /** Set when this row is a series of a group whose pods are rarely measured together. */
+  misaligned?: MisalignedGroup;
 }
 
 export function AnomalyTableRow({
@@ -72,6 +76,7 @@ export function AnomalyTableRow({
   onStaleChipClick,
   hasActionMenu,
   commentCounts = {},
+  misaligned,
 }: AnomalyTableRowProps) {
   const classification = row.classification || 'unclassified';
   const displayInfo = getClassificationDisplayInfo(classification);
@@ -156,7 +161,29 @@ export function AnomalyTableRow({
       <TextCell value={row.panel_title} />
 
       {/* Metric */}
-      <TextCell value={row.metric_name} mono />
+      {misaligned ? (
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, minWidth: 0 }}>
+          <TextCell value={row.metric_name} mono />
+          <Tooltip
+            title={
+              <>
+                <Typography variant="body2">{misalignedRowText(misaligned.members, misaligned.avgMembers)}</Typography>
+                <Typography variant="body2" sx={{ mt: 0.5 }}>{MISALIGNED_EXPLANATION}</Typography>
+              </>
+            }
+          >
+            <WarningAmber
+              fontSize="small"
+              color="warning"
+              aria-label={misalignedRowText(misaligned.members, misaligned.avgMembers)}
+              onClick={(e) => e.stopPropagation()}
+              sx={{ flexShrink: 0 }}
+            />
+          </Tooltip>
+        </Box>
+      ) : (
+        <TextCell value={row.metric_name} mono />
+      )}
 
       {/* Classification */}
       <Chip

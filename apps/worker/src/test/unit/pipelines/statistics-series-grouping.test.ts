@@ -543,8 +543,8 @@ describe('buildGroupedStatisticsSQL', () => {
     // re-adding the bug unqualified — `bool_or(track_member_count)` — passes everything above,
     // and `PREPARE` still answers `column "track_member_count" does not exist`. Same 42703, same
     // aborted transaction, same silently frozen statistics. So the `grouped_points` body is
-    // checked separately: every aggregate in it reads through an alias, or is COUNT(*).
-    const body = /grouped_points AS \(([\s\S]*?)\n {6}\),/.exec(sql);
+    // checked separately (the `grouped_all` CTE): every aggregate in it reads through an alias, or is COUNT(*).
+    const body = /grouped_all AS \(([\s\S]*?)\n {6}\),/.exec(sql);
     expect(body).not.toBeNull();
     const unqualified = [
       ...body![1]!
@@ -582,11 +582,17 @@ describe('buildGroupedStatisticsSQL', () => {
   // in). Alignment is judged only where two members were alive, and only on enough timestamps.
   test('judges alignment only where members overlap, and only on enough timestamps', () => {
     const sql = buildGroupedStatisticsSQL(1);
-    expect(sql).toContain('array_agg(m.metric_name) AS member_names');
-    expect(sql).toContain('AND gp.time BETWEEN ms.first_time AND ms.last_time');
-    expect(sql).toMatch(/overlap_points AS \([\s\S]*HAVING COUNT\(\*\) >= 2/);
+    // Spans come from a second grouping set in the same scan, never an array_agg (planner budgets
+    // 8 kB per group for it) or a second read of ds_metrics.
+    expect(sql.replace(/--[^\n]*/g, '')).not.toContain('array_agg');
+    expect(sql).toContain('GROUP BY GROUPING SETS');
+    expect((sql.match(/FROM ds_metrics m/g) ?? []).length).toBe(1);
+    // Alive members come from a running sum over span events, never a range join of points to
+    // spans (points x members on a misaligned group).
+    expect(sql).not.toMatch(/BETWEEN\s+\w+\.first_time/);
+    expect(sql).toContain('SUM(delta) OVER');
     expect(sql).toMatch(
-      new RegExp(`alignment AS \\([\\s\\S]*FROM overlap_points[\\s\\S]*HAVING COUNT\\(\\*\\) >= ${ALIGNMENT_MIN_TIMESTAMPS}`),
+      new RegExp(`alignment AS \\([\\s\\S]*WHERE ord = 1 AND alive >= 2[\\s\\S]*HAVING COUNT\\(\\*\\) >= ${ALIGNMENT_MIN_TIMESTAMPS}`),
     );
   });
 

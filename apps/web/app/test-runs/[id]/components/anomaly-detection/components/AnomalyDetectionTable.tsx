@@ -52,6 +52,7 @@ export default function AnomalyDetectionTable({
   diffSortMode,
   onSortChange,
   onDiffSortModeChange,
+  misalignedGroups = [],
 }: AnomalyDetectionTableProps) {
   // Rendered only while the card is expanded, so counts are fetched only then.
   const commentCounts = useCommentItemCounts('anomaly', true);
@@ -113,6 +114,13 @@ export default function AnomalyDetectionTable({
           const isExpanded = expandedRows.has(rowKey);
           const isLast = index === paginatedData.length - 1;
           const hasActionMenu = Boolean(onDeleteAnomaly) || (hasDrillDownOptions && isPerformanceTestMetricsDashboard(row));
+          // A misaligned group has 2+ pods, so it is always renamed and its rows are `<group> (<agg>)`.
+          const misaligned = misalignedGroups.find(
+            (g) =>
+              g.applicationDashboardId === row.application_dashboard_id &&
+              g.panelId === Number(row.panel_id) &&
+              row.metric_name.startsWith(`${g.group} (`),
+          );
 
           return (
             <React.Fragment key={rowKey}>
@@ -129,6 +137,7 @@ export default function AnomalyDetectionTable({
                 onStaleChipClick={() => handlers.handleStaleChipClick(row)}
                 commentCounts={commentCounts}
                 hasActionMenu={hasActionMenu}
+                misaligned={misaligned}
               />
 
               <AnomalyExpandedContent
