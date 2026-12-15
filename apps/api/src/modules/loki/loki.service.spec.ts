@@ -51,7 +51,7 @@ function build(opts: { canModify?: boolean; canAccess?: boolean; caps?: string[]
   sutRepo.findOne.mockResolvedValue({ id: SUT, organization_id: ORG_A, team_id: null });
   grafanaRepo.findOne.mockResolvedValue(grafana);
   configRepo.findOne.mockResolvedValue({ id: CFG, organizationId: ORG_A, grafanaInstanceId: GI, datasourceUid: 'loki', levelLabel: 'detected_level', label: 'logs', grafanaInstance: grafana });
-  return { service, configRepo, mappingRepo, queryRepo, grafanaRepo, sutRepo, testRunRepo, dataSource, authz, audit };
+  return { service, configRepo, mappingRepo, queryRepo, grafanaRepo, sutRepo, metricsSourceRepo, testRunRepo, dataSource, authz, audit };
 }
 
 describe('LokiService connections', () => {
@@ -340,6 +340,18 @@ describe('LokiService run summary', () => {
     const inserted = b.dataSource.manager.query.mock.calls.find((c) => String(c[0]).includes('INSERT INTO application_dashboards'));
     expect(inserted).toBeDefined();
     expect(saved.applicationDashboardId).toBe((inserted![1] as unknown[])[0]);
+  });
+
+  it('keeps the stored ids when the dashboard row is alive', async () => {
+    // Value: protects=an edit never moves a panel to a re-derived dashboard or metrics source; fails_when=updateQuery re-derives the ids on every save (an imported panel lands on an empty dashboard, a renamed connection forks its source); why_new=review finding on the restore; seam=none; no_claim=the SQL against Postgres (mocked)
+    const b = build();
+    b.queryRepo.findOne.mockResolvedValueOnce({ id: 'q1', ...LEVEL_PANEL, systemUnderTestId: SUT, testEnvironment: 'acc', workload: 'load' } as never);
+    b.dataSource.manager.query.mockImplementation((async (sql: string) =>
+      sql.includes('SELECT 1 FROM application_dashboards') ? [{ '?column?': 1 }] : []) as never);
+    const saved = await b.service.updateQuery('q1', { panelTitle: 'Renamed' }, 'u', []);
+    expect(saved).toMatchObject({ applicationDashboardId: 'dash', metricsSourceId: 'ms' });
+    expect(b.dataSource.manager.query.mock.calls.some((c) => String(c[0]).includes('INSERT INTO'))).toBe(false);
+    expect(b.metricsSourceRepo.upsert).not.toHaveBeenCalled();
   });
 
   it('shows no error rate when the level label is on none of the lines, even with a per-application snapshot', async () => {

@@ -533,14 +533,21 @@ export class LokiService {
     if (dto.maxSeries !== undefined) entity.maxSeries = dto.maxSeries;
     if (dto.enabled !== undefined) entity.enabled = dto.enabled;
     entity.updatedBy = userId;
-    // Restore the panel's dashboard rows if they were deleted (the collector skips a panel without
-    // them and tells the user to re-save it). Idempotent, and the id is deterministic, so the
-    // series collected before the delete are found again.
-    const sut = await this.loadSut(entity.systemUnderTestId, userId, roles, 'write', 'Loki panel not found');
-    const config = await this.requireSameOrgConfig(entity.lokiConfigId, sut, userId, roles);
-    const { applicationDashboardId, metricsSourceId } = await this.ensureArtificialDashboard(sut, entity, entity.dashboardLabel, config);
-    entity.applicationDashboardId = applicationDashboardId;
-    entity.metricsSourceId = metricsSourceId;
+    // Restore the panel's dashboard rows only if they were deleted (the collector skips a panel without
+    // them and tells the user to re-save it). The id is deterministic, so the series collected before
+    // the delete are found again. A live dashboard keeps its stored ids: re-deriving them on every edit
+    // would move an imported panel (another id scheme) to an empty dashboard, and the metrics-source
+    // upsert keys on the connection's label, so a renamed connection would fork its source.
+    const dashboardGone = !entity.applicationDashboardId || (await withRequestQuery(this.dataSource).query(
+      'SELECT 1 FROM application_dashboards WHERE id = $1', [entity.applicationDashboardId],
+    ) as unknown[]).length === 0;
+    if (dashboardGone) {
+      const sut = await this.loadSut(entity.systemUnderTestId, userId, roles, 'write', 'Loki panel not found');
+      const config = await this.requireSameOrgConfig(entity.lokiConfigId, sut, userId, roles);
+      const { applicationDashboardId, metricsSourceId } = await this.ensureArtificialDashboard(sut, entity, entity.dashboardLabel, config);
+      entity.applicationDashboardId = applicationDashboardId;
+      entity.metricsSourceId = entity.metricsSourceId ?? metricsSourceId;
+    }
     const saved = await this.saveUnique(this.queryRepo, entity, `Panel ${entity.panelId} already exists on "${entity.dashboardLabel}" for this workload`);
     this.auditService.logUpdate(before as unknown as OwnedResource, saved as unknown as OwnedResource, { organizationIdOverride: saved.organizationId });
     return saved;
