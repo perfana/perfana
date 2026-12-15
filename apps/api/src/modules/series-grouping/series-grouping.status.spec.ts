@@ -75,6 +75,14 @@ describe('SeriesGroupingInsightsService.status', () => {
       ]);
     });
 
+    it("does not count the SLO check's artificial no-data row as a series to group", async () => {
+      const { service, db } = makeService(routes({ rules: [rule('r1', 1)] }));
+
+      await service.status('run-001', [ORG_A]);
+      const sql = db.calls.find((c) => c.sql.includes('sg:stat-panels'))?.sql ?? '';
+      expect(sql).toMatch(/NOT \(metric_name = 'default' AND is_constant AND pct_agg IS NULL\)/);
+    });
+
     it('rule-changed: the membership was computed with a different version of the rule', async () => {
       const { service } = makeService(
         routes({

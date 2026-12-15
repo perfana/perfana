@@ -50,7 +50,7 @@ import {
   type SeriesGroupingRuleResponse,
 } from '@/lib/api/series-grouping';
 import { useSeriesGroupingPreview } from './useSeriesGroupingPreview';
-import { AGGREGATION_LABELS, presetLabel } from './labels';
+import { AGGREGATION_LABELS, MISALIGNED_EXPLANATION, misalignedGroupText, presetLabel } from './labels';
 
 export interface SeriesGroupingDialogContext {
   systemId: string;
@@ -685,9 +685,8 @@ export default function SeriesGroupingDialog({
             ))}
             {misaligned.map((a) => (
               <Alert key={`align-${a.panelId}-${a.group}`} severity="warning">
-                &quot;{a.group}&quot; on {panelTitle(a.panelId)}: its {a.members} members report at different
-                timestamps (on average {a.avgMembers.toFixed(1)} per timestamp), so the group&apos;s values are
-                mostly single pods. Grouping assumes a source that aligns its samples.
+                {misalignedGroupText(a.group, panelTitle(a.panelId), a.members, a.avgMembers)}.{' '}
+                {MISALIGNED_EXPLANATION}
               </Alert>
             ))}
           </Box>

@@ -16,6 +16,10 @@ import {
 } from '@/lib/api/series-grouping';
 import SeriesGroupingDialog from '@/components/series-grouping/SeriesGroupingDialog';
 import { useCopyTargets } from '@/components/series-grouping/useCopyTargets';
+import {
+  MISALIGNED_EXPLANATION,
+  misalignedGroupText,
+} from '@/components/series-grouping/labels';
 
 /** Suggestion banners shown before the rest are summarised. */
 export const MAX_SUGGESTIONS_SHOWN = 3;
@@ -53,8 +57,6 @@ export interface SeriesGroupingNoticesProps {
 
 const EMPTY_STATUS: SeriesGroupingStatus = { stale: [], misaligned: [] };
 
-const MISALIGNED_EXPLANATION =
-  "When a group's members never share a timestamp, its values are mostly single pods. Grouping assumes a source that aligns its samples.";
 
 /**
  * Every misaligned group in one dense line, however many there are: one group reads its own
@@ -64,7 +66,9 @@ function MisalignedGroupsNotice({ lines }: { lines: { id: string; text: string }
   const [open, setOpen] = useState(false);
   const detailsId = useId();
   const summary =
-    lines.length === 1 ? `${lines[0]?.text}.` : `${lines.length} series groups have members that report at different timestamps.`;
+    lines.length === 1
+      ? `${lines[0]?.text}, so its totals and averages are unreliable.`
+      : `${lines.length} series groups combine pods that are rarely measured at the same moment, so their totals and averages are unreliable.`;
   return (
     <Alert
       severity="warning"
@@ -295,7 +299,7 @@ export function SeriesGroupingNotices({
         <MisalignedGroupsNotice
           lines={status.misaligned.map((m) => ({
             id: `misaligned-${m.applicationDashboardId}-${m.panelId}-${m.group}`,
-            text: `"${m.group}" on ${titleOf(m.applicationDashboardId, m.panelId)}: its ${m.members} members report at different timestamps (on average ${m.avgMembers.toFixed(1)} per timestamp)`,
+            text: misalignedGroupText(m.group, titleOf(m.applicationDashboardId, m.panelId), m.members, m.avgMembers),
           }))}
         />
       )}

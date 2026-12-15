@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.174] - 2026-12-15
+
+### Fixed
+- **The "Grouping rules changed" notice no longer sticks after a recalculation.** A panel with no data gets a placeholder `default` statistics row from the SLO check, and a dashboard-wide grouping rule then counted that panel as one the run had not been grouped for. The worker groups from the raw data, where the panel has none, so recalculating could never clear the notice. The placeholder row is no longer counted.
+- **A pod that stops early no longer reads as "reporting at different timestamps".** The alignment check averaged the pods per timestamp over the whole run, so a pod lost to a restart, scale-down or rollout looked like a misaligned source. It is now judged only where two or more pods were running at the same time, and only once there are at least 10 such timestamps; a sparse panel below that is not judged. Existing runs keep their stored result until their statistics are recalculated.
+
+### Changed
+- **The misaligned-group warning says what goes wrong.** It now reads "its pods are rarely measured at the same moment, so its totals and averages are unreliable", and the details explain that each point then holds just one pod, so the total shows one pod and the pod count reads 1. The anomaly card and the grouping dialog share one text.
+
 ## [0.2.97.173] - 2026-12-15
 
 ### Fixed

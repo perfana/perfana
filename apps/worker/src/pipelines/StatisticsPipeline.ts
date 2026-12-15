@@ -483,6 +483,8 @@ export class StatisticsPipeline extends BasePipelineTypeORM {
     const members = membersPerGroup(membership);
     for (const row of alignment) {
       const count = members.get(alignmentKey(row as never)) ?? 0;
+      // NULL means "not judged" (too little overlap); Number(null) is 0 and would read as misaligned.
+      if (row.avg_members === null || row.avg_members === undefined) {continue;}
       const avg = Number(row.avg_members);
       if (count >= 2 && Number.isFinite(avg) && avg < MISALIGNED_AVG_MEMBERS) {
         const sample = membership.find((m) => alignmentKey(m) === alignmentKey(row as never));

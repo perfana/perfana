@@ -9,6 +9,7 @@ import { StatisticsPipeline } from '../../../pipelines/StatisticsPipeline.js';
 import {
   buildMembership,
   buildGroupedExclusion,
+  ALIGNMENT_MIN_TIMESTAMPS,
   buildGroupedStatisticsSQL,
   derivedCompareConfigParams,
   derivedSeriesConfigRows,
@@ -313,6 +314,18 @@ describe('StatisticsPipeline — series grouping', () => {
       expect(warnings.find((w: string) => w.includes('timestamps are not aligned'))).toContain('"api" has 2 members');
     });
 
+    // NULL avg_members means "not judged" (members never overlapped long enough). Number(null)
+    // is 0, which would read as the worst possible alignment.
+    test('does not warn for a group whose alignment was not judged', async () => {
+      alignmentRows = [
+        { test_run_id: 'run-a', application_dashboard_id: DASH, panel_id: 7, group_name: 'api', avg_members: null },
+      ];
+      await pipeline.execute({ testRunIds: ['run-a'] });
+
+      const warnings = logger.warn.mock.calls.map((c: unknown[]) => String(c.at(-1)));
+      expect(warnings.some((w: string) => w.includes('timestamps are not aligned'))).toBe(false);
+    });
+
     test('does not warn when members share timestamps', async () => {
       await pipeline.execute({ testRunIds: ['run-a'] });
 
@@ -562,6 +575,19 @@ describe('buildGroupedStatisticsSQL', () => {
     }
     expect(sql).toContain('COUNT(*) AS member_count');
     expect(sql).toContain("CROSS JOIN LATERAL unnest(string_to_array(NULLIF(gp.aggregations, ''), ','))");
+  });
+
+  // A pod that stopped early leaves one member per timestamp for the rest of the run; averaged
+  // over the whole run that read as misaligned (2026-12-15, a run whose second pod died six minutes
+  // in). Alignment is judged only where two members were alive, and only on enough timestamps.
+  test('judges alignment only where members overlap, and only on enough timestamps', () => {
+    const sql = buildGroupedStatisticsSQL(1);
+    expect(sql).toContain('array_agg(m.metric_name) AS member_names');
+    expect(sql).toContain('AND gp.time BETWEEN ms.first_time AND ms.last_time');
+    expect(sql).toMatch(/overlap_points AS \([\s\S]*HAVING COUNT\(\*\) >= 2/);
+    expect(sql).toMatch(
+      new RegExp(`alignment AS \\([\\s\\S]*FROM overlap_points[\\s\\S]*HAVING COUNT\\(\\*\\) >= ${ALIGNMENT_MIN_TIMESTAMPS}`),
+    );
   });
 
   test('every aggregation has its own arm, so none falls through to the average', () => {

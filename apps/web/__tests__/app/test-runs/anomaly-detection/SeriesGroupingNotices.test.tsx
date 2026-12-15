@@ -148,21 +148,21 @@ describe('SeriesGroupingNotices', () => {
     route([], { stale: [], misaligned: [{ applicationDashboardId: 'dash-1', panelId: 7, group: 'api', members: 3, avgMembers: 1 }] });
     const user = userEvent.setup();
     renderNotices();
-    expect(await screen.findByText(/"api" on Memory per pod: its 3 members report at/)).toBeInTheDocument();
-    expect(screen.queryByText(/Grouping assumes a source that aligns its samples/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/"api" on Memory per pod: its 3 pods are rarely measured at the same moment .*, so its totals and averages are unreliable\./)).toBeInTheDocument();
+    expect(screen.queryByText(/the total shows one pod instead of all of them/)).not.toBeInTheDocument();
 
     const toggle = screen.getByRole('button', { name: 'Details' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await user.click(toggle);
     const hide = screen.getByRole('button', { name: 'Hide' });
     expect(hide).toHaveAttribute('aria-expanded', 'true');
-    const explanation = screen.getByText(/Grouping assumes a source that aligns its samples/);
+    const explanation = screen.getByText(/the total shows one pod instead of all of them/);
     // aria-controls names the details region, and only while that region exists.
     expect(document.getElementById(hide.getAttribute('aria-controls') ?? '')).toContainElement(explanation);
 
     await user.click(hide);
     await waitFor(() =>
-      expect(screen.queryByText(/Grouping assumes a source that aligns its samples/)).not.toBeInTheDocument(),
+      expect(screen.queryByText(/the total shows one pod instead of all of them/)).not.toBeInTheDocument(),
     );
     expect(screen.getByRole('button', { name: 'Details' })).not.toHaveAttribute('aria-controls');
   });
@@ -178,15 +178,15 @@ describe('SeriesGroupingNotices', () => {
     const user = userEvent.setup();
     renderNotices();
 
-    expect(await screen.findByText('2 series groups have members that report at different timestamps.')).toBeInTheDocument();
+    expect(await screen.findByText('2 series groups combine pods that are rarely measured at the same moment, so their totals and averages are unreliable.')).toBeInTheDocument();
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.queryByText(/"api" on/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Details' }));
-    expect(screen.getByText(/"api" on Memory per pod: its 3 members report at .* \(on average 1\.0 per timestamp\)/)).toBeInTheDocument();
-    expect(screen.getByText(/"checkout" on panel 8: its 2 members report at .* \(on average 1\.2 per timestamp\)/)).toBeInTheDocument();
+    expect(screen.getByText(/"api" on Memory per pod: its 3 pods are rarely measured at the same moment \(on average 1\.0 at a time\)/)).toBeInTheDocument();
+    expect(screen.getByText(/"checkout" on panel 8: its 2 pods are rarely measured at the same moment \(on average 1\.2 at a time\)/)).toBeInTheDocument();
     // The explanation is said once, not once per group.
-    expect(screen.getAllByText(/Grouping assumes a source that aligns its samples/)).toHaveLength(1);
+    expect(screen.getAllByText(/the total shows one pod instead of all of them/)).toHaveLength(1);
   });
 
   it('renders nothing when both endpoints return empty', async () => {

@@ -618,6 +618,10 @@ export function buildGroupedStatisticsSQL(runCount: number): string {
               -- transaction. The DELETE rolled back with it, so every run kept its previous
               -- statistics and the only symptom was a number that silently never moved.
               COUNT(*) AS member_count,
+              -- Which members reported here, for the alignment check's per-member spans. Read
+              -- off this CTE rather than off ds_metrics again: a second reference to the raw
+              -- rows is a second scan of the grouped panels.
+              array_agg(m.metric_name) AS member_names,
               MIN(m.dashboard_uid) AS dashboard_uid,
               MIN(m.panel_title) AS panel_title,
               MIN(m.dashboard_label) AS dashboard_label,
@@ -682,11 +686,42 @@ export function buildGroupedStatisticsSQL(runCount: number): string {
     buildStatisticsCtes('points') +
     `,
 
+      -- Alignment is judged only where members were alive TOGETHER. A pod that stopped early (a
+      -- restart, a scale-down, a rollout) leaves one member per timestamp for the rest of the
+      -- run, which is the truth about the source and not a misalignment; averaging over the
+      -- whole run read it as one. Each member's span is its first and last reported timestamp.
+      member_spans AS (
+          SELECT gp.test_run_id, gp.application_dashboard_id, gp.panel_id, gp.group_name, mn.member,
+                 MIN(gp.time) AS first_time, MAX(gp.time) AS last_time
+          FROM grouped_points gp
+          CROSS JOIN LATERAL unnest(gp.member_names) AS mn(member)
+          GROUP BY gp.test_run_id, gp.application_dashboard_id, gp.panel_id, gp.group_name, mn.member
+      ),
+
+      -- The group's timestamps that fall inside the spans of at least two members.
+      overlap_points AS (
+          SELECT gp.test_run_id, gp.application_dashboard_id, gp.panel_id, gp.group_name, gp.time,
+                 MIN(gp.member_count) AS member_count
+          FROM grouped_points gp
+          INNER JOIN member_spans ms
+            ON ms.test_run_id = gp.test_run_id
+           AND ms.application_dashboard_id = gp.application_dashboard_id
+           AND ms.panel_id = gp.panel_id
+           AND ms.group_name = gp.group_name
+           AND gp.time BETWEEN ms.first_time AND ms.last_time
+          GROUP BY gp.test_run_id, gp.application_dashboard_id, gp.panel_id, gp.group_name, gp.time
+          HAVING COUNT(*) >= 2
+      ),
+
+      -- No row (so avg_members stays NULL, "not judged") for a group whose members never
+      -- overlapped, or overlapped for too few timestamps to call: a handful of points on a
+      -- sparse panel is noise, not a property of the source.
       alignment AS (
           SELECT test_run_id, application_dashboard_id, panel_id, group_name,
                  AVG(member_count)::real AS avg_members
-          FROM grouped_points
+          FROM overlap_points
           GROUP BY test_run_id, application_dashboard_id, panel_id, group_name
+          HAVING COUNT(*) >= ${ALIGNMENT_MIN_TIMESTAMPS}
       ),
 
       -- Data-modifying CTEs run exactly once whether or not they are read.
@@ -736,6 +771,13 @@ export function membersPerGroup(rows: MembershipRow[]): Map<string, number> {
 
 /** A group with ≥ 2 members averaging fewer than this many per timestamp is not aligned. */
 export const MISALIGNED_AVG_MEMBERS = 1.2;
+
+/**
+ * Fewest timestamps with two or more members alive before alignment is judged at all. Below it
+ * `avg_members` stays NULL and nothing warns. `ponytail:` fixed floor; make it per rule if a
+ * deliberately sparse source needs judging.
+ */
+export const ALIGNMENT_MIN_TIMESTAMPS = 10;
 
 export function alignmentKey(row: { test_run_id: unknown; application_dashboard_id: unknown; panel_id: unknown; group_name: unknown }): string {
   return key(String(row.test_run_id), String(row.application_dashboard_id), Number(row.panel_id), String(row.group_name));

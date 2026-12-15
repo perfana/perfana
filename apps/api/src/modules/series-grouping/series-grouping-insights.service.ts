@@ -480,6 +480,9 @@ export class SeriesGroupingInsightsService {
 
     // A dashboard-wide rule covers the panels the run actually has series for, so the panel list
     // comes from the statistics; a rule on a panel the run has no series for has nothing to group.
+    // The SLO check's no-data placeholder (DataAggregator.createArtificialMetricStatistic: `default`,
+    // constant, no sketch) is not a series: the worker groups from ds_metrics, where that panel has
+    // no rows, so it never gets membership and counting it made the stale notice permanent.
     const dashboardIds = Array.from(new Set(rules.map((r) => r.applicationDashboardId)));
     const statPanels: Array<{ application_dashboard_id: string; panel_id: number }> =
       dashboardIds.length === 0
@@ -488,7 +491,8 @@ export class SeriesGroupingInsightsService {
             `/* sg:stat-panels */
              SELECT DISTINCT application_dashboard_id, panel_id
              FROM ds_metric_statistics
-             WHERE test_run_id = $1 AND application_dashboard_id = ANY($2::uuid[])`,
+             WHERE test_run_id = $1 AND application_dashboard_id = ANY($2::uuid[])
+               AND NOT (metric_name = 'default' AND is_constant AND pct_agg IS NULL)`,
             [run.testRunId, dashboardIds],
           );
 
