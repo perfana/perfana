@@ -172,9 +172,12 @@ RUN cd packages/shared && npm run build
 RUN npm run build
 
 # Clean up build artifacts and dev dependencies
+# npm ci on Alpine installs the musl Claude Code CLI (~390MB). No image runs it: the api gets
+# the glibc build from the claude-cli stage, and nothing else uses the agent SDK.
 RUN rm -rf node_modules \
     && npm ci --only=production --ignore-scripts \
     && npm cache clean --force \
+    && rm -rf node_modules/@anthropic-ai/claude-agent-sdk-linux-*-musl \
     && rm -rf /tmp/* /var/tmp/* /root/.npm \
     && rm -rf apps/web/.next/cache \
     && rm -rf apps/web/.next/trace \
