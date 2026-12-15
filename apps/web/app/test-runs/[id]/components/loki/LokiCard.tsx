@@ -919,7 +919,13 @@ function PanelSummary({ panel, commentCounts, app, service, serviceLabel, link }
         </Box>
       </Box>
       {rows.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">No data for this run.</Typography>
+        panel.dashboardMissing ? (
+          <Typography variant="body2" color="warning.main">
+            Not collected: this panel&apos;s dashboard was deleted, so the worker skipped it. Save the panel again in the system&apos;s Loki tab to restore it, then re-evaluate this run with force re-fetch while Loki still holds the window.
+          </Typography>
+        ) : (
+          <Typography variant="body2" color="text.secondary">No data for this run.</Typography>
+        )
       ) : (
         <Table size="small" sx={{ '& td, & th': { px: 1 } }}>
           <TableHead>
