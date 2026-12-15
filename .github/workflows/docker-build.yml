@@ -82,7 +82,7 @@ jobs:
             type=raw,value=${{ needs.read-version.outputs.version }},enable=${{ github.event_name == 'push' }}
 
       - name: Build and push
-        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
@@ -113,7 +113,7 @@ jobs:
       # starts and keeps the build-time CSP. Rebuild amd64 only (every layer is
       # a cache hit from the push build above) and prove the writes land.
       - name: Build web image for the OpenShift UID check
-        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
@@ -171,7 +171,7 @@ jobs:
             type=raw,value=${{ needs.read-version.outputs.version }},enable=${{ github.event_name == 'push' }}
 
       - name: Build and push
-        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
@@ -230,7 +230,7 @@ jobs:
             type=raw,value=${{ needs.read-version.outputs.version }},enable=${{ github.event_name == 'push' }}
 
       - name: Build and push
-        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
@@ -294,7 +294,7 @@ jobs:
             type=raw,value=${{ needs.read-version.outputs.version }},enable=${{ github.event_name == 'push' }}
 
       - name: Build and push
-        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
@@ -358,7 +358,7 @@ jobs:
             type=raw,value=${{ needs.read-version.outputs.version }},enable=${{ github.event_name == 'push' }}
 
       - name: Build and push
-        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
@@ -417,7 +417,7 @@ jobs:
             type=raw,value=${{ needs.read-version.outputs.version }},enable=${{ github.event_name == 'push' }}
 
       - name: Build and push
-        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile.migrations
