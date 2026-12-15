@@ -225,12 +225,30 @@ export function processBatchedResponses(
         }
 
         const jsonResponse = responseAny.response;
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const _statusCode = responseAny.status;
+        const statusCode: number | undefined = responseAny.status;
 
+        // 2. Batch-level Grafana API errors: a 4xx/5xx with no per-query `results`
+        // (401 bad credentials, 403, 404, 502 from a proxy). Without this every query
+        // read as "No result found", indistinguishable from a panel with no data.
+        // A 400 that does carry `results` falls through: its queries are judged one by one.
+        if (typeof statusCode === 'number' && statusCode >= 400 && !jsonResponse?.results) {
+          const detail = typeof jsonResponse === 'string'
+            ? jsonResponse.slice(0, 200)
+            : (jsonResponse?.message ?? jsonResponse?.error);
+          results.push({
+            panel,
+            data: null,
+            errors: mappings.map((mapping) => ({
+              target_index: mapping.target_index,
+              status_code: statusCode,
+              message: `Grafana answered HTTP ${statusCode}${detail ? `: ${detail}` : ''}`,
+              type: 'batchError',
+            })),
+          });
+          continue;
+        }
 
-
-        // 2. Process individual query results within the batch
+        // 3. Process individual query results within the batch
         // CRITICAL: Even HTTP 400 responses can contain valid individual query results
         const responseResults = jsonResponse.results || {};
         const panelData: { results: Record<string, unknown> } = { results: {} };
