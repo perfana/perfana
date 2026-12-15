@@ -16,6 +16,7 @@ import {
   Alert,
   FormControl,
   FormControlLabel,
+  Checkbox,
   Switch,
 } from '@mui/material';
 import {
@@ -34,6 +35,8 @@ interface GrafanaFormDialogProps {
   visiblePasswords: Set<string>;
   testingConnection: boolean;
   proxyConfigured: boolean;
+  /** Edit only: the instance has an API key stored, so offer to remove it. */
+  hasStoredApiKey?: boolean;
   onClose: () => void;
   onSubmit: (data: CreateGrafanaInstanceFormData) => void;
   onTestConnection: (data: CreateGrafanaInstanceFormData) => void;
@@ -47,6 +50,7 @@ export function GrafanaFormDialog({
   visiblePasswords,
   testingConnection,
   proxyConfigured,
+  hasStoredApiKey = false,
   onClose,
   onSubmit,
   onTestConnection,
@@ -122,19 +126,6 @@ export function GrafanaFormDialog({
               <Divider sx={{ mb: 2 }} />
             </Grid>
 
-            <Grid size={{ xs: 12 }}>
-              <TextField
-                label="API Key (Optional)"
-                placeholder={isEdit ? 'Leave blank to keep existing' : 'glsa_...'}
-                type="password"
-                fullWidth
-                variant="outlined"
-                autoComplete="new-password"
-                {...form.register('apiKey')}
-                error={!!form.formState.errors.apiKey}
-                helperText={form.formState.errors.apiKey?.message || (isEdit ? 'Leave blank to keep the existing API key' : 'Grafana Service Account token (recommended)')}
-              />
-            </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
               <TextField
                 label="Username (Optional)"
@@ -171,6 +162,39 @@ export function GrafanaFormDialog({
               />
             </Grid>
 
+            {/* Last on purpose: a browser password manager fills the password field that follows
+                the username, and with the API key first it filled the login password in here, which
+                then won over username/password and was sent as a Bearer token. */}
+            <Grid size={{ xs: 12 }}>
+              <TextField
+                label="API Key (Optional)"
+                placeholder={isEdit ? 'Leave blank to keep existing' : 'glsa_...'}
+                type="password"
+                fullWidth
+                variant="outlined"
+                autoComplete="new-password"
+                disabled={form.watch('clearApiKey') ?? false}
+                {...form.register('apiKey')}
+                error={!!form.formState.errors.apiKey}
+                helperText={form.formState.errors.apiKey?.message || (isEdit
+                  ? 'Leave blank to keep the existing API key. When set, it is used instead of username/password.'
+                  : 'Grafana Service Account token (recommended). When set, it is used instead of username/password.')}
+              />
+              {isEdit && hasStoredApiKey && (
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={form.watch('clearApiKey') ?? false}
+                      onChange={(e) => {
+                        form.setValue('clearApiKey', e.target.checked);
+                        if (e.target.checked) form.setValue('apiKey', '');
+                      }}
+                    />
+                  }
+                  label="Remove the stored API key and connect with username/password"
+                />
+              )}
+            </Grid>
             <Grid size={{ xs: 12 }}>
               <Typography variant="subtitle2" gutterBottom sx={{ mt: 2 }}>
                 Instance Type

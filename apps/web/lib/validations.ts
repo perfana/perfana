@@ -29,6 +29,9 @@ export const createGrafanaInstanceSchema = z.object({
   serverUrl: z.string().url('Invalid URL format').optional().or(z.literal('')),
   orgId: z.string().min(1, 'Organization ID is required').max(50, 'Organization ID must be less than 50 characters'),
   apiKey: z.string().optional(),
+  // Edit only: remove the stored API key. A blank apiKey means "keep it", so without this
+  // flag an instance could never be moved from a token to basic auth from the UI.
+  clearApiKey: z.boolean().optional(),
   username: z.string().max(255, 'Username must be less than 255 characters').optional(),
   password: z.string().optional(),
   snapshotInstance: z.boolean().optional(),

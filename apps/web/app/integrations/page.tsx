@@ -506,6 +506,7 @@ export default function IntegrationsPage() {
         visiblePasswords={grafana.visiblePasswords}
         testingConnection={grafana.testingConnection}
         proxyConfigured={proxyConfigured}
+        hasStoredApiKey={!!grafana.selectedInstance?.apiKey}
         onClose={grafana.closeDialogs}
         onSubmit={grafana.editDialogOpen ? grafana.handleUpdate : grafana.handleCreate}
         onTestConnection={grafana.handleTestConnection}

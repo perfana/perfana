@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.171] - 2026-12-15
+
+### Fixed
+- **A Grafana 401 is reported as a 401.** When Grafana refused a whole request (bad credentials, 403, a proxy error), every panel was logged as "No result found for query A", the same words as a panel with no data. Each panel now carries `Grafana answered HTTP 401: Unauthorized`, and the worker logs one error line naming the instance and whether the stored API key or the username/password was refused.
+- **A stored Grafana API key can be removed in the edit dialog.** A blank API Key field keeps the stored key, and a stored key is always used instead of username/password, so an instance could not be moved to basic auth without SQL. The edit dialog now offers "Remove the stored API key and connect with username/password".
+
+### Changed
+- **The Grafana dialog asks for username and password before the API key**, and says a key takes precedence. With the key field first, a browser password manager could fill the login password into it, and that key then replaced the working username/password.
+
 ## [0.2.97.170] - 2026-12-14
 
 ### Fixed
