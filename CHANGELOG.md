@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 - **Duration percentiles come from every trace found.** The summary's p50, p95 and max use all search candidates. Span and error figures still use the analysed sample, so a large search no longer narrows the percentiles.
 - **"Sampler" is now "Request"** in the request filter on the Distributed Tracing and Dynatrace cards and in the error drill-down. Stored data is unchanged.
+
 ## [0.2.97.176] - 2026-12-16
 
 ### Changed

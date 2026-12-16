@@ -85,11 +85,13 @@ function describeComparison(p: {
   mode: CompareMode;
   runWindows: RunWindows;
   baselineTestRunId: string | null;
+  // The tracing service's sample size: a change to it makes the shown result stale too
+  sampleSize?: number;
 }): string {
   const against = p.mode === 'within'
     ? `${formatRunOffset(p.runWindows.current[0])}–${formatRunOffset(p.runWindows.current[1])} vs ${formatRunOffset(p.runWindows.baseline[0])}–${formatRunOffset(p.runWindows.baseline[1])} of this run`
     : `vs run ${p.baselineTestRunId}`;
-  return `${p.serviceName}: ${[p.scenario, p.transaction, p.sampler].filter(Boolean).join(' / ')} ${against}`;
+  return `${p.serviceName}: ${[p.scenario, p.transaction, p.sampler].filter(Boolean).join(' / ')} ${against} (${p.sampleSize ?? 'default'} traces)`;
 }
 
 /**
@@ -132,6 +134,7 @@ export default function TracesDiffTab({
     mode: compareMode,
     runWindows,
     baselineTestRunId: selectedBaseline?.test_run_id ?? null,
+    sampleSize,
   });
   const stale = analysisResult !== null && resultFor !== null && resultFor !== liveFor;
 
@@ -291,6 +294,7 @@ export default function TracesDiffTab({
         mode: compareMode,
         runWindows,
         baselineTestRunId: windows.baselineTestRunId,
+        sampleSize,
       }));
 
       if (result.error) {
