@@ -48,15 +48,23 @@ Below the summary, the traces of the run's whole time window appear with your fi
     - **Two time ranges in this run**: drag the **Baseline range** and **Compare range** sliders, for example the first and last ten minutes, to see what changed as the run went on. Each slider shows its offset from the start of the run and the clock time. They start at the first and last third of the run.
 2. Select **Compare Traces**. This can take a while with many traces.
 
+If you change the selection after comparing, the result stays on screen dimmed, with a **Compare again** button. Its heading names the selection it was made for.
+
 The result shows:
 
 - **Trace Count**, **Avg Duration**, **Avg Span Count** and **Overall Status**, against the baseline;
 - **Per-Request Breakdown**, when no sampler is chosen. Click a request to compare just that one.
 - **Span Performance Comparison**: the 15 spans that changed most;
-- **Root Cause Analysis**: the likely causes;
+- **Root Cause Analysis**: the spans whose time grew, each marked as a likely cause or not (see below);
 - **Span Composition Changes**, **Execution Pattern Changes**, **Contention Analysis** and **Error Analysis**.
 
 Perfana looks at up to 50 traces per side and analyses 20 of them, so the result is a sample.
+
+**Root Cause Analysis** lists the spans whose average duration grew, ranked by **Share of slowdown**:
+
+- **Share of slowdown** is the span's part of the growth in its own time, the time it spends outside the spans it calls. The shares of all the slowed spans add up to 100%, and the list shows the ten largest. A parent span whose slowdown comes entirely from its children shows 0%.
+- The shares are weighted per call, not by how often a span runs. A span that runs once for each request weighs the same, per call, as one that runs ten times.
+- A row is a **likely cause** when its own time grew by more than 10%. Its confidence (low, medium or high) rests on how much its own time grew and how much of the slowdown it accounts for. A row that is not a likely cause still shows its time, because the spans it calls got slower.
 
 **Troubleshooting**
 

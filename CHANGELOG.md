@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.2.97.176] - 2026-12-16
 
 ### Changed
-- **"Share of slowdown" in Trace Analysis adds up to 100%.** Each slowed span's share is now its part of the own-time growth across all slowed spans, not of the duration increase. Duration shares overlapped, because a parent's duration includes its children's, so they summed past 100%. Confidence still uses the duration share, so verdicts do not change. Reports and stored results keep their values until the analysis runs again.
+- **"Share of slowdown" in Trace Analysis adds up to 100%.** Each slowed span's share is now its part of the own-time growth across all slowed spans, not of the duration increase. Duration shares overlapped, because a parent's duration includes its children's, so they summed past 100%. Confidence still uses the duration share, so verdicts do not change. Trace analysis is computed on each comparison, so the next one shows the new shares.
 
 ### Fixed
 - **Traces Diff says when its result is stale.** A result that no longer matches the selection gets a "Compare again" banner and is dimmed, the current range is labelled, and the disabled tab explains what to select.

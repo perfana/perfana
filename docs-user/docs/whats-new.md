@@ -21,6 +21,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### Changed
 
+- **Root-cause shares add up to 100%.** In a Traces Diff's **Root Cause Analysis**, **Share of slowdown** is each slowed span's part of the growth in its own time, so the shares of all slowed spans add up to 100%. They used to overlap, because a parent's duration includes its children's, and could total more than 100%. Whether a span is a likely cause is unchanged (v0.2.97.176). See [The Distributed Tracing card](test-runs/tracing-card.md#traces-diff).
 - **Text blocks edit in one view.** The report builder's text block editor shows the markdown source by default. **Preview** replaces the source with the rendered text instead of showing it below, and the editor is taller. Font size and alignment sit in the editor's header. See [Generate and share a report](test-runs/generate-report.md).
 - **The report viewer always fills the window.** It no longer opens as a smaller dialog, and the Fullscreen button is gone with it. Close it with the X in its title bar.
 - **Test run cards refresh on their own.** When a run's analysis or completion changes, the cards on its page (Performance Analysis, Graphs, Trends, Compare, SLOs, anomaly detection, reports, events, deep links and the log and tracing cards) update without a reload, and keep their content on screen while they do. Data from a collection source such as Dynatrace, Loki, Splunk or Elasticsearch appears once the analysis next updates the run, not as it arrives.

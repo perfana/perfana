@@ -46,6 +46,16 @@ TraceAnalysisService (facade) ──▶ API endpoints
 - **Service topology** — Understand service dependencies
 - **Latency analysis** — Identify slow spans and bottlenecks
 
+## Root causes
+
+`RootCauseAnalyzer` (`services/analyzers/root-cause.analyzer.ts`) ranks the spans whose average duration grew between the two sides. Three things about its numbers:
+
+- `contributionToTotalIncrease` (**Share of slowdown** on the card) is the span's own-time growth divided by the own-time growth summed over all slowed spans, so the shares add up to 100% before the top-10 cut (v0.2.97.176). Duration cannot be the basis: a parent's duration includes its children's, so duration shares overlap and sum past 100%.
+- `calculateConfidence` still scores on the duration share, `contributionToTotal`, so the verdicts did not change when the displayed share did. Do not feed it the displayed share.
+- Both are per call (totals divided by `callCount`), so a span's weight does not depend on how often it runs.
+
+Nothing is stored: the analysis is computed on each request from Tempo.
+
 ## Frontend Integration
 
 Trace analysis appears in the **Root Cause Analysis** tab alongside:
