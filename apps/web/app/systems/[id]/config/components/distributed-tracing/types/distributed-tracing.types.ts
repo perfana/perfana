@@ -33,6 +33,8 @@ export interface TracingServiceFormData {
   service_names: string[];
   /** Text as typed; blank means the default. Parsed by parseSampleSize. */
   sample_size: string;
+  /** Text as typed; blank means the default. Parsed by parseFetchConcurrency. */
+  fetch_concurrency: string;
 }
 
 /**
@@ -48,17 +50,35 @@ export const TRACE_SAMPLE_SIZE = { DEFAULT: 20, MIN: 5, MAX: 100 } as const;
 export function parseSampleSize(
   raw: string,
 ): { ok: true; value: number | null } | { ok: false; error: string } {
+  return parseBoundedWhole(raw, TRACE_SAMPLE_SIZE.MIN, TRACE_SAMPLE_SIZE.MAX);
+}
+
+/**
+ * Trace bodies fetched from Tempo at once. Mirrors TRACE_FETCH_CONCURRENCY in @perfana/shared;
+ * the bounds are repeated here for the same reason as TRACE_SAMPLE_SIZE.
+ */
+export const TRACE_FETCH_CONCURRENCY = { DEFAULT: 5, MIN: 1, MAX: 20 } as const;
+
+/** Parse the fetch-concurrency field, with the same blank-means-default rule as the sample size. */
+export function parseFetchConcurrency(
+  raw: string,
+): { ok: true; value: number | null } | { ok: false; error: string } {
+  return parseBoundedWhole(raw, TRACE_FETCH_CONCURRENCY.MIN, TRACE_FETCH_CONCURRENCY.MAX);
+}
+
+function parseBoundedWhole(
+  raw: string,
+  min: number,
+  max: number,
+): { ok: true; value: number | null } | { ok: false; error: string } {
   const text = raw.trim();
   if (text === '') return { ok: true, value: null };
   const value = Number(text);
   if (!Number.isInteger(value)) {
     return { ok: false, error: 'Enter a whole number' };
   }
-  if (value < TRACE_SAMPLE_SIZE.MIN || value > TRACE_SAMPLE_SIZE.MAX) {
-    return {
-      ok: false,
-      error: `Enter a number from ${TRACE_SAMPLE_SIZE.MIN} to ${TRACE_SAMPLE_SIZE.MAX}`,
-    };
+  if (value < min || value > max) {
+    return { ok: false, error: `Enter a number from ${min} to ${max}` };
   }
   return { ok: true, value };
 }
@@ -73,6 +93,7 @@ export const INITIAL_FORM_DATA: TracingServiceFormData = {
   tracing_instance_id: '',
   service_names: [],
   sample_size: '',
+  fetch_concurrency: '',
 };
 
 /**
@@ -134,6 +155,7 @@ export function serviceToFormData(service: TracingService): TracingServiceFormDa
     tracing_instance_id: service.tracingInstanceId,
     service_names: service.serviceNames,
     sample_size: service.sampleSize == null ? '' : String(service.sampleSize),
+    fetch_concurrency: service.fetchConcurrency == null ? '' : String(service.fetchConcurrency),
   };
 }
 
@@ -145,6 +167,7 @@ export function formDataToPayload(
   systemId: string
 ): Record<string, unknown> {
   const sample = parseSampleSize(formData.sample_size);
+  const concurrency = parseFetchConcurrency(formData.fetch_concurrency);
   return {
     systemUnderTestId: systemId,
     testEnvironment: formData.level !== 'system' ? formData.environment : undefined,
@@ -154,5 +177,6 @@ export function formDataToPayload(
     // null is sent explicitly when blank, so clearing the field resets to the default.
     // An invalid value is never sent: the dialog and the save both refuse it first.
     sampleSize: sample.ok ? sample.value : undefined,
+    fetchConcurrency: concurrency.ok ? concurrency.value : undefined,
   };
 }

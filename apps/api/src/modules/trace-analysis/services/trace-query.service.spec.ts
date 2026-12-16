@@ -1,6 +1,7 @@
 import { TempoService } from '../../tempo/tempo.service';
 import {
   TraceQueryService,
+  fetchShortfallWarning,
   sampleSizeOf,
   sliceWindow,
   spreadSample,
@@ -69,7 +70,7 @@ describe('sliceWindow', () => {
 });
 
 describe('TraceQueryService time-slice sampling', () => {
-  let tempo: { searchTraces: jest.Mock; getMultipleTraces: jest.Mock };
+  let tempo: { searchTraces: jest.Mock; getMultipleTraces: jest.Mock; fetchTraces: jest.Mock };
   let service: TraceQueryService;
 
   // Every slice answers with its own traces, plus any `extra` a test adds to each one
@@ -85,6 +86,14 @@ describe('TraceQueryService time-slice sampling', () => {
       // Echo one trace per requested id, so the fetched count equals the sample size
       getMultipleTraces: jest.fn((_: string, ids: string[]) =>
         Promise.resolve(ids.map((traceId) => ({ traceId }))),
+      ),
+      fetchTraces: jest.fn((_: string, ids: string[]) =>
+        Promise.resolve({
+          traces: ids.map((traceId) => ({ traceId })),
+          requested: ids.length,
+          rateLimited: 0,
+          failed: 0,
+        }),
       ),
     };
     service = new TraceQueryService(tempo as unknown as TempoService);
@@ -141,8 +150,8 @@ describe('TraceQueryService time-slice sampling', () => {
     await service.searchAndFetchComparisonTraces(query, { ...query, testRunId: 'run-0' });
 
     expect(tempo.searchTraces).toHaveBeenCalledTimes(16);
-    expect(tempo.getMultipleTraces).toHaveBeenCalledTimes(2);
-    for (const call of tempo.getMultipleTraces.mock.calls) {
+    expect(tempo.fetchTraces).toHaveBeenCalledTimes(2);
+    for (const call of tempo.fetchTraces.mock.calls) {
       expect(call[1]).toHaveLength(20);
       expect(call[1]).toContain('s0-0');
       expect(call[1]).toContain('s7-49');
@@ -168,7 +177,7 @@ describe('TraceQueryService time-slice sampling', () => {
       { ...query, testRunId: 'run-0', sampleSize: 50 },
     );
 
-    const sizes = tempo.getMultipleTraces.mock.calls.map((call) => call[1].length);
+    const sizes = tempo.fetchTraces.mock.calls.map((call) => call[1].length);
     expect(sizes.sort((a, b) => a - b)).toEqual([5, 50]);
   });
 
@@ -178,6 +187,60 @@ describe('TraceQueryService time-slice sampling', () => {
     await service.searchAndFetchTraces(query);
 
     expect(tempo.getMultipleTraces.mock.calls[0][1]).toHaveLength(20);
+  });
+
+  it('fetches the two sides one after the other, not in a burst', async () => {
+    mockSlices();
+    let inFlight = 0;
+    let maxInFlight = 0;
+    tempo.fetchTraces.mockImplementation(async (_: string, ids: string[]) => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await Promise.resolve();
+      await Promise.resolve();
+      inFlight--;
+      return { traces: ids.map((traceId) => ({ traceId })), requested: ids.length, rateLimited: 0, failed: 0 };
+    });
+
+    await service.searchAndFetchComparisonTraces(query, { ...query, testRunId: 'run-0' });
+
+    expect(tempo.fetchTraces).toHaveBeenCalledTimes(2);
+    // Never both sides at once: that doubled burst is what Tempo throttles
+    expect(maxInFlight).toBe(1);
+  });
+
+  it('names the rate limit, against the sample, when Tempo throttles a side', async () => {
+    mockSlices();
+    tempo.fetchTraces
+      .mockResolvedValueOnce({ traces: [{ traceId: 'a' }, { traceId: 'b' }, { traceId: 'c' }], requested: 20, rateLimited: 17, failed: 0 })
+      .mockResolvedValueOnce({ traces: [], requested: 20, rateLimited: 20, failed: 0 });
+
+    const result = await service.searchAndFetchComparisonTraces(query, { ...query, testRunId: 'run-0' });
+
+    expect(result.warnings).toEqual([
+      'Analyzed 3 of 20 sampled current traces (400 found): 17 rate-limited by Tempo (HTTP 429)',
+      'Analyzed 0 of 20 sampled baseline traces (400 found): 20 rate-limited by Tempo (HTTP 429)',
+    ]);
+  });
+
+  it('reports a full success with no shortfall warning, even when the search found far more', async () => {
+    mockSlices();
+
+    const result = await service.searchAndFetchComparisonTraces(query, { ...query, testRunId: 'run-0' });
+
+    expect(result.warnings).toEqual([]);
+  });
+});
+
+describe('fetchShortfallWarning', () => {
+  it('returns null when every requested trace came back', () => {
+    expect(fetchShortfallWarning('current', { traces: [{ traceId: 'a' }] as never, requested: 1, rateLimited: 0, failed: 0 }, 9)).toBeNull();
+  });
+
+  it('separates failures from rate limits', () => {
+    expect(
+      fetchShortfallWarning('baseline', { traces: [], requested: 4, rateLimited: 1, failed: 3 }, 150),
+    ).toBe('Analyzed 0 of 4 sampled baseline traces (150 found): 1 rate-limited by Tempo (HTTP 429), 3 failed');
   });
 });
 

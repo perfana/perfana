@@ -69,6 +69,8 @@ interface TracesDiffTabProps {
   onSamplerChange?: (sampler: string | null) => void;
   /** Traces analysed per side, from the tracing service's settings. Omitted means the server default. */
   sampleSize?: number;
+  /** Trace bodies fetched from Tempo at once, from the same settings. Omitted means the server default. */
+  fetchConcurrency?: number;
   /** Told the baseline and the result on screen, for a comment written on this tab; null on unmount. */
   onDiffStateChange?: (state: DiffTabReport | null) => void;
 }
@@ -106,6 +108,7 @@ export default function TracesDiffTab({
   sampler,
   onSamplerChange,
   sampleSize,
+  fetchConcurrency,
   onDiffStateChange,
 }: TracesDiffTabProps) {
   // State
@@ -280,6 +283,7 @@ export default function TracesDiffTab({
         transaction,
         sampler: effectiveSampler || undefined,
         sampleSize,
+        fetchConcurrency,
         ...windows,
       };
 

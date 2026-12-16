@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Box,
+  Button,
   CircularProgress,
   Table,
   TableBody,
@@ -26,19 +27,23 @@ interface TraceSummaryPanelProps {
   endTime: string | null | undefined;
   // From the tracing service's settings; omitted means the server default.
   sampleSize?: number;
+  // How many trace bodies are fetched from Tempo at once; omitted means the server default.
+  fetchConcurrency?: number;
 }
 
+// `forKey` is the selection the result was asked for. A result for another selection is shown as stale.
 type State =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'done'; summary: TraceRunSummary }
-  | { status: 'error'; message: string };
+  | { status: 'done'; summary: TraceRunSummary; forKey: string }
+  | { status: 'error'; message: string; forKey: string };
 
 const ms = (v: number): string => (v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${Math.round(v)} ms`);
 
 /**
  * What this test run's traces show for one request: counts, duration, error rate, where the
  * time goes and the most frequent error spans. No baseline; comparing runs is on Traces Diff.
+ * The API is asked only when the user presses Summarise, so changing a filter costs nothing.
  */
 export function TraceSummaryPanel({
   testRunId,
@@ -50,22 +55,30 @@ export function TraceSummaryPanel({
   startTime,
   endTime,
   sampleSize,
+  fetchConcurrency,
 }: TraceSummaryPanelProps) {
   const [state, setState] = useState<State>({ status: 'idle' });
-  // Only the latest request may write: filters change faster than the summary returns.
+  // Only the latest request may write. Pressing Summarise again replaces the request in flight.
   const seq = useRef(0);
+  const controllerRef = useRef<AbortController | null>(null);
   const ready = Boolean(scenario && transaction && startTime);
 
-  useEffect(() => {
+  // The selection a summary would describe right now.
+  const liveKey = JSON.stringify([
+    testRunId, tracingInstanceId, serviceName, scenario, transaction, sampler,
+    startTime, endTime, sampleSize, fetchConcurrency,
+  ]);
+
+  // Leaving the page cancels the request, so its reply is never read.
+  useEffect(() => () => controllerRef.current?.abort(), []);
+
+  const summarise = () => {
+    if (!scenario || !transaction || !startTime) return;
     const mine = ++seq.current;
-    if (!scenario || !transaction || !startTime) {
-      setState({ status: 'idle' });
-      return;
-    }
-    setState({ status: 'loading' });
-    // Changing a filter aborts the request it replaces, so the browser stops waiting on it and the
-    // reply is never read. The seq check below stays as the guard for a reply that beats the abort.
+    controllerRef.current?.abort();
     const controller = new AbortController();
+    controllerRef.current = controller;
+    setState({ status: 'loading' });
     summarizeTraces(
       {
         testRunId,
@@ -75,6 +88,7 @@ export function TraceSummaryPanel({
         transaction,
         sampler: sampler || undefined,
         sampleSize,
+        fetchConcurrency,
         startTime,
         // a running run has no end yet: its window runs to now
         endTime: endTime || new Date().toISOString(),
@@ -82,19 +96,17 @@ export function TraceSummaryPanel({
       controller.signal,
     )
       .then((summary) => {
-        if (mine === seq.current) setState({ status: 'done', summary });
+        if (mine === seq.current) setState({ status: 'done', summary, forKey: liveKey });
       })
       .catch((err: unknown) => {
         if (mine !== seq.current || controller.signal.aborted) return;
         setState({
           status: 'error',
           message: err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'Failed to summarise traces',
+          forKey: liveKey,
         });
       });
-    return () => controller.abort();
-    // scenario, transaction and startTime are checked above; the effect is keyed on the request itself
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [testRunId, tracingInstanceId, serviceName, scenario, transaction, sampler, startTime, endTime, sampleSize]);
+  };
 
   if (!ready) {
     return (
@@ -104,13 +116,37 @@ export function TraceSummaryPanel({
     );
   }
 
+  const hasResult = state.status === 'done' || state.status === 'error';
+  const stale = hasResult && state.forKey !== liveKey;
+
   return (
     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2, mb: 3 }}>
-      {(state.status === 'idle' || state.status === 'loading') && (
-        <Box display="flex" alignItems="center" gap={1}>
-          <CircularProgress size={16} />
-          <Typography variant="body2" color="text.secondary">Summarising traces...</Typography>
-        </Box>
+      <Box display="flex" alignItems="center" gap={2} sx={{ mb: hasResult || state.status === 'loading' ? 2 : 0 }}>
+        <Button
+          variant="outlined"
+          size="small"
+          onClick={summarise}
+          disabled={state.status === 'loading'}
+        >
+          {hasResult ? 'Summarise again' : 'Summarise traces'}
+        </Button>
+        {state.status === 'idle' && (
+          <Typography variant="body2" color="text.secondary">
+            Set the filters, then summarise this run&apos;s traces for them.
+          </Typography>
+        )}
+        {state.status === 'loading' && (
+          <Box display="flex" alignItems="center" gap={1}>
+            <CircularProgress size={16} />
+            <Typography variant="body2" color="text.secondary">Summarising traces...</Typography>
+          </Box>
+        )}
+      </Box>
+
+      {stale && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          The filters have changed since this summary. Summarise again to update it.
+        </Alert>
       )}
 
       {state.status === 'error' && <Alert severity="warning">Trace summary unavailable: {state.message}</Alert>}

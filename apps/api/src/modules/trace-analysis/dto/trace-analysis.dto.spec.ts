@@ -60,3 +60,28 @@ describe('sampleSize on the trace analysis request bodies', () => {
     ]);
   });
 });
+
+describe('fetchConcurrency on the trace analysis request bodies', () => {
+  it.each([
+    ['summary', SummarizeTracesDto, base],
+    ['compare', CompareTracesDto, compareBase],
+  ] as const)('accepts an omitted value on %s', async (_name, cls, body) => {
+    expect(await errorsFor(cls, body)).toEqual([]);
+  });
+
+  it.each([
+    ['summary', SummarizeTracesDto, base],
+    ['compare', CompareTracesDto, compareBase],
+  ] as const)('accepts the bounds on %s', async (_name, cls, body) => {
+    expect(await errorsFor(cls, { ...body, fetchConcurrency: 1 })).toEqual([]);
+    expect(await errorsFor(cls, { ...body, fetchConcurrency: 20 })).toEqual([]);
+  });
+
+  it.each([
+    ['summary', SummarizeTracesDto, base],
+    ['compare', CompareTracesDto, compareBase],
+  ] as const)('rejects a value outside 1-20 on %s', async (_name, cls, body) => {
+    expect(await errorsFor(cls, { ...body, fetchConcurrency: 0 })).toEqual(['fetchConcurrency']);
+    expect(await errorsFor(cls, { ...body, fetchConcurrency: 21 })).toEqual(['fetchConcurrency']);
+  });
+});

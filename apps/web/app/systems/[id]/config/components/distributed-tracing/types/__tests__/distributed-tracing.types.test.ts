@@ -2,8 +2,10 @@ import type { TracingService } from '@/lib/distributed-tracing';
 import {
   formDataToPayload,
   INITIAL_FORM_DATA,
+  parseFetchConcurrency,
   parseSampleSize,
   serviceToFormData,
+  TRACE_FETCH_CONCURRENCY,
   TRACE_SAMPLE_SIZE,
 } from '../distributed-tracing.types';
 
@@ -76,5 +78,42 @@ describe('serviceToFormData and formDataToPayload', () => {
   it('leaves the size out of the payload when it is invalid, so nothing bad is sent', () => {
     const payload = formDataToPayload({ ...INITIAL_FORM_DATA, sample_size: '500' }, 'sut-1');
     expect(payload.sampleSize).toBeUndefined();
+  });
+});
+
+describe('parseFetchConcurrency', () => {
+  it('treats a blank field as the default, sent as null', () => {
+    expect(parseFetchConcurrency('  ')).toEqual({ ok: true, value: null });
+  });
+
+  it('accepts whole numbers including both bounds', () => {
+    expect(parseFetchConcurrency(String(TRACE_FETCH_CONCURRENCY.MIN))).toEqual({ ok: true, value: 1 });
+    expect(parseFetchConcurrency(String(TRACE_FETCH_CONCURRENCY.MAX))).toEqual({ ok: true, value: 20 });
+  });
+
+  it('refuses a number outside 1-20, a fraction or text', () => {
+    expect(parseFetchConcurrency('0').ok).toBe(false);
+    expect(parseFetchConcurrency('21').ok).toBe(false);
+    expect(parseFetchConcurrency('2.5').ok).toBe(false);
+    expect(parseFetchConcurrency('many').ok).toBe(false);
+  });
+
+  it('keeps the bounds the API enforces', () => {
+    expect(TRACE_FETCH_CONCURRENCY).toEqual({ DEFAULT: 5, MIN: 1, MAX: 20 });
+  });
+});
+
+describe('fetchConcurrency in the form and payload', () => {
+  it('shows a stored value and sends the parsed one', () => {
+    const form = serviceToFormData({ ...service(), fetchConcurrency: 8 } as TracingService);
+    expect(form.fetch_concurrency).toBe('8');
+    expect(formDataToPayload(form, 'sut-1')).toHaveProperty('fetchConcurrency', 8);
+  });
+
+  it('sends an explicit null when the field is blank, and leaves an invalid value out', () => {
+    expect(formDataToPayload({ ...INITIAL_FORM_DATA, fetch_concurrency: '' }, 'sut-1'))
+      .toHaveProperty('fetchConcurrency', null);
+    expect(formDataToPayload({ ...INITIAL_FORM_DATA, fetch_concurrency: '99' }, 'sut-1').fetchConcurrency)
+      .toBeUndefined();
   });
 });

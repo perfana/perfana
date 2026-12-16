@@ -31,7 +31,8 @@ To change it later, use **Settings** on the connection's card on the Integration
 4. Choose the **Tracing Instance**.
 5. Under **Service Names**, type each service to trace and press Enter.
 6. Optionally set **Traces to analyse**, from 5 to 100. This is how many traces the Summary and Traces Diff read in full. Leave it blank for 20. A larger number gives steadier span and error figures, but each trace is fetched in full, so the analysis takes longer.
-7. Save.
+7. Optionally set **Fetches at once**, from 1 to 20. This is how many trace bodies Perfana requests from Tempo in parallel. Leave it blank for 5. If the analysis warns that Tempo rate-limited some fetches (HTTP 429), lower this number.
+8. Save.
 
 **Troubleshooting**
 

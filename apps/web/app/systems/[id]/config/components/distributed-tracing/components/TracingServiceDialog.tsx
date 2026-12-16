@@ -22,7 +22,9 @@ import {
   TracingServiceFormData,
   ConfigLevel,
   TRACE_SAMPLE_SIZE,
+  TRACE_FETCH_CONCURRENCY,
   parseSampleSize,
+  parseFetchConcurrency,
 } from '../types';
 
 interface TracingServiceDialogProps {
@@ -52,6 +54,8 @@ export function TracingServiceDialog({
 }: TracingServiceDialogProps) {
   const sample = parseSampleSize(formData.sample_size);
   const sampleSizeError = sample.ok ? null : sample.error;
+  const concurrency = parseFetchConcurrency(formData.fetch_concurrency);
+  const fetchConcurrencyError = concurrency.ok ? null : concurrency.error;
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
@@ -197,6 +201,29 @@ export function TracingServiceDialog({
                 `Leave blank for ${TRACE_SAMPLE_SIZE.DEFAULT}. A larger sample is slower to load, since each trace is fetched in full.`
             }
           />
+
+          {/* Fetches at once: how many trace bodies go to Tempo in parallel */}
+          <TextField
+            label="Fetches at once"
+            type="number"
+            value={formData.fetch_concurrency}
+            onChange={(e) => onFormChange('fetch_concurrency', e.target.value)}
+            disabled={saving}
+            error={fetchConcurrencyError !== null}
+            slotProps={{
+              htmlInput: {
+                min: TRACE_FETCH_CONCURRENCY.MIN,
+                max: TRACE_FETCH_CONCURRENCY.MAX,
+                step: 1,
+              },
+            }}
+            placeholder={String(TRACE_FETCH_CONCURRENCY.DEFAULT)}
+            helperText={
+              fetchConcurrencyError ??
+              `How many trace bodies are requested from Tempo at once, ${TRACE_FETCH_CONCURRENCY.MIN}-${TRACE_FETCH_CONCURRENCY.MAX}. ` +
+                `Leave blank for ${TRACE_FETCH_CONCURRENCY.DEFAULT}. Lower it if Tempo rate-limits the fetch (HTTP 429).`
+            }
+          />
         </Box>
       </DialogContent>
       <DialogActions>
@@ -207,7 +234,7 @@ export function TracingServiceDialog({
           onClick={onSubmit}
           variant="contained"
           startIcon={<SaveIcon />}
-          disabled={saving || sampleSizeError !== null}
+          disabled={saving || sampleSizeError !== null || fetchConcurrencyError !== null}
         >
           {saving ? 'Saving...' : 'Save'}
         </Button>

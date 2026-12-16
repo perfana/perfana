@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { TracingInstance } from '@perfana/shared';
 import { TempoController } from './tempo.controller';
 import { TempoService } from './tempo.service';
+import { TraceCacheService } from './trace-cache.service';
 import { ProxyModule } from '../proxy/proxy.module';
 import { CommonModule } from '../../common/common.module';
 
@@ -13,7 +14,7 @@ import { CommonModule } from '../../common/common.module';
     CommonModule, // Provides AuthorizationService for the instance access check
   ],
   controllers: [TempoController],
-  providers: [TempoService],
+  providers: [TempoService, TraceCacheService],
   exports: [TempoService],
 })
 export class TempoModule {}
