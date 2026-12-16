@@ -50,6 +50,11 @@ export interface TracingInstance {
   tracing_ui: 'tempo' | 'jaeger' | 'elastic';
   tracing_iframe_allowed: boolean;
   use_proxy?: boolean;
+  /** '[MASKED]' when a key is stored. */
+  api_key?: string;
+  username?: string;
+  /** '[MASKED]' when a password is stored. */
+  password?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -382,6 +387,9 @@ export async function createTracingInstance(data: {
   tracingUi: 'tempo' | 'jaeger' | 'elastic';
   tracingIframeAllowed: boolean;
   useProxy?: boolean;
+  apiKey?: string;
+  username?: string;
+  password?: string;
   organizationId?: string;
 }): Promise<TracingInstance> {
   const response = await authenticatedFetch('/tracing-instances', {
@@ -409,6 +417,11 @@ export async function updateTracingInstance(
     tracingUi: 'tempo' | 'jaeger' | 'elastic';
     tracingIframeAllowed: boolean;
     useProxy?: boolean;
+    /** Omit to keep the stored key, '' to remove it. */
+    apiKey?: string;
+    username?: string;
+    /** Omit to keep the stored password. */
+    password?: string;
   }
 ): Promise<TracingInstance> {
   const response = await authenticatedFetch(`/tracing-instances/${id}`, {
@@ -416,7 +429,11 @@ export async function updateTracingInstance(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
-  if (!response.ok) throw new Error('Failed to update tracing instance');
+  if (!response.ok) {
+    // Surface the API's reason (e.g. secrets must be re-entered after a host change).
+    const body = await response.json().catch(() => null) as { message?: unknown } | null;
+    throw new Error(typeof body?.message === 'string' ? body.message : 'Failed to update tracing instance');
+  }
   return response.json();
 }
 

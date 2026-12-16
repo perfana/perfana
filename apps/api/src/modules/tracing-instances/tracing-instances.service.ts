@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TracingInstance as TracingInstanceEntity, OwnedResource } from '@perfana/shared';
@@ -13,6 +13,16 @@ import {
   TracingInstanceQuery,
   TestConnectionDto,
 } from './dto/tracing-instance.dto';
+
+/** scheme://host:port of a URL, or the raw value when it does not parse ('' for none). */
+function originOf(url: string | null | undefined): string {
+  if (!url) return '';
+  try {
+    return new URL(url).origin;
+  } catch {
+    return url;
+  }
+}
 
 /**
  * Service responsible for managing Tracing instances.
@@ -57,6 +67,15 @@ export class TracingInstancesService {
     return first;
   }
 
+  /** apiKey/password are `select: false` on the entity; load them for masking and for update. */
+  private findWithCredentials(id: string): Promise<TracingInstanceEntity | null> {
+    return withRequestEm(this.tracingInstanceRepo)
+      .createQueryBuilder('ti')
+      .addSelect(['ti.apiKey', 'ti.password'])
+      .where('ti.id = :id', { id })
+      .getOne();
+  }
+
   private mapEntityToDto(entity: TracingInstanceEntity): TracingInstanceResponseDto {
     return {
       id: entity.id,
@@ -65,6 +84,10 @@ export class TracingInstancesService {
       tracing_api_url: entity.tracingApiUrl,
       tracing_ui: entity.tracingUi,
       tracing_iframe_allowed: entity.tracingIframeAllowed,
+      use_proxy: entity.useProxy,
+      api_key: entity.apiKey ? '[MASKED]' : undefined,
+      username: entity.username,
+      password: entity.password ? '[MASKED]' : undefined,
       created_at: entity.createdAt.toISOString(),
       updated_at: entity.updatedAt.toISOString(),
     };
@@ -88,6 +111,7 @@ export class TracingInstancesService {
 
       const queryBuilder = withRequestEm(this.tracingInstanceRepo)
         .createQueryBuilder('ti')
+        .addSelect(['ti.apiKey', 'ti.password']) // select: false; read only to mask them
         .orderBy('ti.created_at', 'DESC');
 
       // Organization filtering
@@ -141,9 +165,7 @@ export class TracingInstancesService {
     try {
       this.logger.debug(`findOne: id=${id}, userId=${userId}`);
 
-      const entity = await withRequestEm(this.tracingInstanceRepo).findOne({
-        where: { id }
-      });
+      const entity = await this.findWithCredentials(id);
 
       if (!entity) {
         throw new NotFoundException(`Tracing instance with id ${id} not found`);
@@ -197,6 +219,9 @@ export class TracingInstancesService {
         tracingUi: createDto.tracingUi,
         tracingIframeAllowed: createDto.tracingIframeAllowed || false,
         useProxy: createDto.useProxy || false,
+        apiKey: createDto.apiKey || undefined,
+        username: createDto.username || undefined,
+        password: createDto.password || undefined,
         createdBy: userId,
         updatedBy: userId,
         organizationId,
@@ -237,7 +262,7 @@ export class TracingInstancesService {
       // Check if user is org-admin in any organization
       await this.requireOrgAdmin(userId, roles);
 
-      const entity = await withRequestEm(this.tracingInstanceRepo).findOne({ where: { id } });
+      const entity = await this.findWithCredentials(id);
 
       if (!entity) {
         throw new NotFoundException(`Tracing instance with id ${id} not found`);
@@ -260,6 +285,18 @@ export class TracingInstancesService {
       // resolvable.
       const before = Object.assign(new TracingInstanceEntity(), entity);
 
+      // A stored secret follows the API URL it was entered for. Moving the URL to another
+      // origin while keeping it would let anyone who can edit the instance send the key to a
+      // server of their choosing, so the move must re-supply every stored secret (or remove it).
+      if (updateDto.tracingApiUrl !== undefined && originOf(updateDto.tracingApiUrl) !== originOf(entity.tracingApiUrl)) {
+        const resupplied = (v: string | undefined) => v !== undefined && v !== '[MASKED]';
+        if ((entity.apiKey && !resupplied(updateDto.apiKey)) || (entity.password && !resupplied(updateDto.password))) {
+          throw new BadRequestException(
+            'The Backend API URL moved to another host: enter the API key and password again, or remove them.',
+          );
+        }
+      }
+
       // Update only provided fields
       if (updateDto.label !== undefined) entity.label = updateDto.label;
       if (updateDto.tracingUrl !== undefined) entity.tracingUrl = updateDto.tracingUrl;
@@ -267,6 +304,11 @@ export class TracingInstancesService {
       if (updateDto.tracingUi !== undefined) entity.tracingUi = updateDto.tracingUi;
       if (updateDto.tracingIframeAllowed !== undefined) entity.tracingIframeAllowed = updateDto.tracingIframeAllowed;
       if (updateDto.useProxy !== undefined) entity.useProxy = updateDto.useProxy;
+      // Ignore the '[MASKED]' sentinel so a masked read can never overwrite the real secret.
+      // An empty apiKey removes the stored key (null, so TypeORM writes it), as for Grafana.
+      if (updateDto.apiKey !== undefined && updateDto.apiKey !== '[MASKED]') entity.apiKey = updateDto.apiKey || (null as unknown as undefined);
+      if (updateDto.username !== undefined) entity.username = updateDto.username || (null as unknown as undefined);
+      if (updateDto.password !== undefined && updateDto.password !== '[MASKED]') entity.password = updateDto.password || (null as unknown as undefined);
 
       // Track who updated the instance
       entity.updatedBy = userId;

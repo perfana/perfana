@@ -16,6 +16,7 @@ import {
   InputLabel,
   Select,
   MenuItem,
+  Checkbox,
 } from '@mui/material';
 import { UseFormReturn } from 'react-hook-form';
 import { TracingInstance } from '@/lib/distributed-tracing';
@@ -27,6 +28,8 @@ interface TracingFormDialogProps {
   form: UseFormReturn<CreateTracingInstanceFormData>;
   testingConnection: boolean;
   proxyConfigured: boolean;
+  /** Edit only: the instance being edited has an API key stored. */
+  hasStoredApiKey?: boolean;
   onClose: () => void;
   onSubmit: (data: CreateTracingInstanceFormData) => void;
   onTestConnection: (data: CreateTracingInstanceFormData) => void;
@@ -38,6 +41,7 @@ export function TracingFormDialog({
   form,
   testingConnection,
   proxyConfigured,
+  hasStoredApiKey = false,
   onClose,
   onSubmit,
   onTestConnection,
@@ -97,8 +101,67 @@ export function TracingFormDialog({
                 sx={{ mb: 2 }}
                 {...form.register('tracingApiUrl')}
                 error={!!form.formState.errors.tracingApiUrl}
-                helperText={form.formState.errors.tracingApiUrl?.message || "Tempo's HTTP API (usually port 3200), called by the Perfana server. Needed for Traces Diff; the Tracing URL above is not used for it."}
+                helperText={form.formState.errors.tracingApiUrl?.message || "Tempo's HTTP API (usually port 3200), called by the Perfana server. Needed for Traces Diff; the Tracing URL above is not used for it. Through Grafana: https://<grafana>/api/datasources/proxy/uid/<tempo-uid>, with a Grafana API key below."}
               />
+            )}
+            {form.watch('tracingUi') === 'tempo' && (
+              <>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+                  Credentials for the Backend API URL. Leave empty when Tempo needs none.
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
+                  <TextField
+                    label="Username (Optional)"
+                    fullWidth
+                    variant="outlined"
+                    autoComplete="off"
+                    {...form.register('username')}
+                    error={!!form.formState.errors.username}
+                    helperText={form.formState.errors.username?.message || 'For basic authentication'}
+                  />
+                  <TextField
+                    label="Password (Optional)"
+                    type="password"
+                    placeholder={isEdit ? 'Leave blank to keep existing' : undefined}
+                    fullWidth
+                    variant="outlined"
+                    autoComplete="new-password"
+                    {...form.register('password')}
+                    helperText={isEdit ? 'Leave blank to keep the existing password' : 'For basic authentication'}
+                  />
+                </Box>
+                {/* After username/password on purpose: a password manager fills the field that
+                    follows the username, and a login password landing here would win as a Bearer token. */}
+                <TextField
+                  label="API Key (Optional)"
+                  placeholder={isEdit ? 'Leave blank to keep existing' : 'glsa_...'}
+                  type="password"
+                  fullWidth
+                  variant="outlined"
+                  autoComplete="new-password"
+                  disabled={form.watch('clearApiKey') ?? false}
+                  sx={{ mb: hasStoredApiKey && isEdit ? 0 : 2 }}
+                  {...form.register('apiKey')}
+                  helperText={isEdit
+                    ? 'Leave blank to keep the existing API key. When set, it is used instead of username/password.'
+                    : 'Grafana service account token when the API URL goes through Grafana. When set, it is used instead of username/password.'}
+                />
+                {isEdit && hasStoredApiKey && (
+                  <FormControlLabel
+                    sx={{ mb: 1 }}
+                    control={
+                      <Checkbox
+                        checked={form.watch('clearApiKey') ?? false}
+                        onChange={(e) => {
+                          form.setValue('clearApiKey', e.target.checked);
+                          if (e.target.checked) form.setValue('apiKey', '');
+                        }}
+                      />
+                    }
+                    label="Remove the stored API key"
+                  />
+                )}
+              </>
             )}
             <FormControlLabel
               control={

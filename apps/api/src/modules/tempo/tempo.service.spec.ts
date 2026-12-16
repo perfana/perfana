@@ -135,9 +135,14 @@ describe('TempoService', () => {
         TempoService,
         {
           provide: getRepositoryToken(TracingInstance),
-          useValue: {
-            findOne: jest.fn(),
-            count: jest.fn(),
+          // getTracingInstance reads through a query builder (apiKey/password are select: false);
+          // its getOne delegates to findOne so each test stubs one thing.
+          useFactory: () => {
+            const findOne = jest.fn();
+            const qb = { addSelect: jest.fn(), where: jest.fn(), getOne: jest.fn(() => findOne()) };
+            qb.addSelect.mockReturnValue(qb);
+            qb.where.mockReturnValue(qb);
+            return { findOne, count: jest.fn(), createQueryBuilder: jest.fn(() => qb) };
           },
         },
         {
@@ -542,6 +547,49 @@ describe('TempoService', () => {
   // =========================================================================
   // healthCheck
   // =========================================================================
+
+  describe('credentials', () => {
+    const headersOfLastCall = () => (mockFetch.mock.calls[0][1] as RequestInit).headers as Record<string, string>;
+
+    it('sends no Authorization header for an instance without credentials', async () => {
+      repo.findOne.mockResolvedValue(makeInstance());
+      mockFetch.mockResolvedValue(makeOkResponse({ traces: [] }));
+      await service.searchTraces(makeSearchDto());
+      expect(headersOfLastCall().Authorization).toBeUndefined();
+    });
+
+    it('sends the API key as a Bearer token, ahead of username/password', async () => {
+      repo.findOne.mockResolvedValue(makeInstance({ apiKey: ' glsa_x\n', username: 'u', password: 'p' }));
+      mockFetch.mockResolvedValue(makeOkResponse({ traces: [] }));
+      await service.searchTraces(makeSearchDto());
+      expect(headersOfLastCall().Authorization).toBe('Bearer glsa_x');
+    });
+
+    it('sends basic auth for username/password, on trace fetch and health check too', async () => {
+      repo.findOne.mockResolvedValue(makeInstance({ username: 'u', password: 'p' }));
+      mockFetch.mockResolvedValue(makeOkResponse({ resourceSpans: [] }));
+      await service.getTraceDetails('instance-uuid-1', 'abc');
+      expect(headersOfLastCall().Authorization).toBe(`Basic ${Buffer.from('u:p').toString('base64')}`);
+      mockFetch.mockClear();
+      await service.healthCheck('instance-uuid-1');
+      expect(headersOfLastCall().Authorization).toBe(`Basic ${Buffer.from('u:p').toString('base64')}`);
+    });
+
+    it('names the instance and the missing credentials on a 401', async () => {
+      repo.findOne.mockResolvedValue(makeInstance());
+      mockFetch.mockResolvedValue(makeErrorResponse(401, '{"messageId":"auth.unauthorized"}'));
+      await expect(service.searchTraces(makeSearchDto())).rejects.toThrow(
+        /HTTP 401 from tracing instance "My Tempo" — it has no credentials configured/,
+      );
+    });
+
+    it('authHeaders returns the header for callers that query Tempo themselves', async () => {
+      repo.findOne.mockResolvedValue(makeInstance({ apiKey: 'k' }));
+      await expect(service.authHeaders('instance-uuid-1')).resolves.toEqual({ Authorization: 'Bearer k' });
+      repo.findOne.mockResolvedValue(makeInstance());
+      await expect(service.authHeaders('instance-uuid-1')).resolves.toEqual({});
+    });
+  });
 
   describe('healthCheck', () => {
     it('should return success when Tempo /ready responds with 200', async () => {

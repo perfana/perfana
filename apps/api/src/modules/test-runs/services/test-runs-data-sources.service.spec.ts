@@ -75,7 +75,7 @@ describe('TestRunsDataSourcesService — getConnectedSources (Dynatrace)', () =>
   const metricsSourceRepo = createMockRepository<MetricsSource>();
   const dynatraceConfigRepo = createMockRepository<DynatraceConfig>();
   const metricStatisticsRepo = createMockRepository<DsMetricStatistics>();
-  const tempoService = { searchTraces: jest.fn(), getTrace: jest.fn() } as unknown as TempoService;
+  const tempoService = { searchTraces: jest.fn(), getTrace: jest.fn(), authHeaders: jest.fn().mockResolvedValue({}) } as unknown as TempoService;
 
   beforeEach(async () => {
     jest.clearAllMocks();

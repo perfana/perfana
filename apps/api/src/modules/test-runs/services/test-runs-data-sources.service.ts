@@ -578,7 +578,7 @@ export class TestRunsDataSourcesService {
     try {
       const response = await fetch(searchUrl, {
         method: 'GET',
-        headers: { Accept: 'application/json' },
+        headers: { Accept: 'application/json', ...(await this.tempoService.authHeaders(instance.id)) },
         signal: AbortSignal.timeout(DOWNSTREAM_TIMEOUT_MS),
       });
 
@@ -652,7 +652,7 @@ export class TestRunsDataSourcesService {
     try {
       const response = await fetch(searchUrl, {
         method: 'GET',
-        headers: { Accept: 'application/json' },
+        headers: { Accept: 'application/json', ...(await this.tempoService.authHeaders(instance.id)) },
         signal: AbortSignal.timeout(DOWNSTREAM_TIMEOUT_MS),
       });
 
