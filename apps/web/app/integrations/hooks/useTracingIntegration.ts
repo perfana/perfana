@@ -19,7 +19,7 @@ import { SnackbarState } from '../types';
 
 /**
  * The PATCH body for an edit. Secrets are sent only when typed (blank means "keep the
- * stored one"); `clearApiKey` sends `apiKey: ''`, which removes the stored key.
+ * stored one"); `clearApiKey` / `clearPassword` send `''`, which removes the stored secret.
  */
 export function buildTracingUpdatePayload(data: CreateTracingInstanceFormData) {
   return {
@@ -31,7 +31,7 @@ export function buildTracingUpdatePayload(data: CreateTracingInstanceFormData) {
     useProxy: data.useProxy,
     username: data.username ?? '',
     ...(data.clearApiKey ? { apiKey: '' } : data.apiKey ? { apiKey: data.apiKey } : {}),
-    ...(data.password ? { password: data.password } : {}),
+    ...(data.clearPassword ? { password: '' } : data.password ? { password: data.password } : {}),
   };
 }
 
@@ -61,6 +61,7 @@ export function useTracingIntegration({ onSnackbar, organizationId }: UseTracing
       clearApiKey: false,
       username: '',
       password: '',
+      clearPassword: false,
     },
   });
 
@@ -78,6 +79,7 @@ export function useTracingIntegration({ onSnackbar, organizationId }: UseTracing
         clearApiKey: false,
         username: selectedInstance.username || '',
         password: '',
+        clearPassword: false,
       });
     }
   }, [editDialogOpen, selectedInstance, form]);

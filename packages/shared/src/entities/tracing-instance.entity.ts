@@ -46,14 +46,14 @@ export class TracingInstance {
   // reached through Grafana's datasource proxy needs a Grafana token or login, a Tempo behind
   // a gateway usually basic auth. The API key wins when both are set.
   //
-  // `select: false` on the two secrets is load-bearing: TracingService eager-loads its
+  // `select: false` on the credentials is load-bearing: TracingService eager-loads its
   // instance and GET /tracing-services returns those entities as they are, so a plain
-  // column would ship the DECRYPTED secret to the browser. Read them with an explicit
+  // column would ship the DECRYPTED secret (and the login name) to every org member. Read them with an explicit
   // addSelect (TempoService.getTracingInstance, TracingInstancesService).
   @Column({ type: 'text', nullable: true, name: 'api_key', select: false, transformer: encryptedColumnTransformer })
   apiKey?: string;
 
-  @Column({ type: 'varchar', length: 255, nullable: true })
+  @Column({ type: 'varchar', length: 255, nullable: true, select: false })
   username?: string;
 
   @Column({ type: 'text', nullable: true, select: false, transformer: encryptedColumnTransformer })

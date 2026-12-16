@@ -11,8 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **Editing a tracing instance no longer switches its proxy off.** The API did not return `use_proxy`, so the edit dialog loaded it as off and saved it that way.
 
 ### Security
-- The tracing instance's API key and password are never loaded unless asked for: `GET /tracing-services` returns tracing services with their instance attached, and plain columns would have sent the decrypted secrets to the browser.
+- The tracing instance's API key, username and password are never loaded unless asked for: `GET /tracing-services` returns tracing services with their instance attached, and plain columns would have sent the decrypted secrets to the browser.
 - Moving the Backend API URL to another host while a secret is stored is refused unless the secrets are entered again, so an editor cannot redirect the stored key to a server of their choosing.
+- A trace id must be hexadecimal before it reaches Tempo, so a crafted id with `../` cannot walk a request carrying the stored key to another path on the Grafana host.
+- The run page's slow- and error-trace searches now apply the same URL check and **Use proxy** setting as the rest of the Tempo calls.
+- The edit dialog can remove a stored password, so moving the API URL to another host never forces one to be kept.
 
 ## [0.2.97.174] - 2026-12-15
 

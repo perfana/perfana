@@ -117,6 +117,8 @@ export const createTracingInstanceSchema = z.object({
   clearApiKey: z.boolean().optional(),
   username: z.string().max(255, 'Username must be less than 255 characters').optional(),
   password: z.string().optional(),
+  // Edit only: remove the stored password (a blank one means "keep it").
+  clearPassword: z.boolean().optional(),
 })
 
 // Form field error helper

@@ -570,6 +570,7 @@ export default function IntegrationsPage() {
         testingConnection={tracing.testingConnection}
         proxyConfigured={proxyConfigured}
         hasStoredApiKey={!!tracing.selectedInstance?.api_key}
+        hasStoredPassword={!!tracing.selectedInstance?.password}
         onClose={tracing.closeDialogs}
         onSubmit={tracing.editDialogOpen ? tracing.handleUpdate : tracing.handleCreate}
         onTestConnection={tracing.handleTestConnection}

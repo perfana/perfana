@@ -67,11 +67,11 @@ export class TracingInstancesService {
     return first;
   }
 
-  /** apiKey/password are `select: false` on the entity; load them for masking and for update. */
+  /** apiKey/username/password are `select: false` on the entity; load them for masking and for update. */
   private findWithCredentials(id: string): Promise<TracingInstanceEntity | null> {
     return withRequestEm(this.tracingInstanceRepo)
       .createQueryBuilder('ti')
-      .addSelect(['ti.apiKey', 'ti.password'])
+      .addSelect(['ti.apiKey', 'ti.username', 'ti.password'])
       .where('ti.id = :id', { id })
       .getOne();
   }
@@ -111,7 +111,7 @@ export class TracingInstancesService {
 
       const queryBuilder = withRequestEm(this.tracingInstanceRepo)
         .createQueryBuilder('ti')
-        .addSelect(['ti.apiKey', 'ti.password']) // select: false; read only to mask them
+        .addSelect(['ti.apiKey', 'ti.username', 'ti.password']) // select: false; read only to mask them
         .orderBy('ti.created_at', 'DESC');
 
       // Organization filtering

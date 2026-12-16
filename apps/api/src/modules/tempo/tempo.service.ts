@@ -146,8 +146,14 @@ export class TempoService {
       throw new BadRequestException(`Invalid Tempo URL: ${urlValidation.error}`);
     }
 
+    // traceId arrives raw from the `POST /tempo/:traceId` path. Express decodes %2F and
+    // fetch resolves `..`, so an unchecked id could walk the request, with the stored
+    // credential, to any path on the Tempo/Grafana host. Trace ids are hex.
+    if (!/^[a-f0-9]+$/i.test(traceId)) {
+      throw new BadRequestException(`Invalid trace ID format: ${traceId}. Expected hex characters only.`);
+    }
     const baseUrl = instance.tracingApiUrl.replace(/\/$/, '');
-    const traceUrl = `${baseUrl}/api/traces/${traceId}`;
+    const traceUrl = `${baseUrl}/api/traces/${encodeURIComponent(traceId)}`;
 
     this.logger.debug(`Fetching trace: ${traceUrl}`);
 
@@ -482,10 +488,10 @@ export class TempoService {
   }
 
   private async getTracingInstance(id: string): Promise<TracingInstance> {
-    // apiKey/password are `select: false` on the entity; this is one of the few reads that needs them.
+    // apiKey/username/password are `select: false` on the entity; this is one of the few reads that needs them.
     const instance = await withRequestEm(this.tracingInstanceRepo)
       .createQueryBuilder('ti')
-      .addSelect(['ti.apiKey', 'ti.password'])
+      .addSelect(['ti.apiKey', 'ti.username', 'ti.password'])
       .where('ti.id = :id', { id })
       .getOne();
 

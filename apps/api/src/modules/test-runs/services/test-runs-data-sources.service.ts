@@ -13,6 +13,7 @@ import {
   TestRun,
   SystemUnderTest,
   TracingService,
+  TracingInstance,
   PyroscopeInstance,
   ApplicationDashboard,
   MetricsSource,
@@ -338,6 +339,25 @@ export class TestRunsDataSourcesService {
    * Validate that a traceId is a hex string. Tempo trace IDs vary in length
    * (can be shorter than 16 chars depending on the backend).
    */
+  /**
+   * GET options for a direct Tempo call: the instance's credentials and, when it is set to
+   * use one, the organization proxy, as TempoService applies to its own calls. Throws on a
+   * URL the SSRF guard refuses; callers sit inside a try that logs and returns [].
+   */
+  private async tempoRequestInit(instance: TracingInstance): Promise<RequestInit & { dispatcher?: unknown }> {
+    const urlValidation = validateExternalUrl(instance.tracingApiUrl ?? '');
+    if (!urlValidation.isValid) {
+      throw new Error(`Invalid Tempo URL: ${urlValidation.error}`);
+    }
+    const agents = await this.proxyResolver.resolve(instance.organizationId, instance.useProxy);
+    return {
+      method: 'GET',
+      headers: { Accept: 'application/json', ...(await this.tempoService.authHeaders(instance.id)) },
+      signal: AbortSignal.timeout(DOWNSTREAM_TIMEOUT_MS),
+      ...(agents ? { dispatcher: agents.dispatcher } : {}),
+    };
+  }
+
   private validateTraceId(traceId: string): void {
     if (!/^[a-f0-9]+$/i.test(traceId)) {
       throw new BadRequestException(`Invalid trace ID format: ${traceId}. Expected hex characters only.`);
@@ -577,10 +597,8 @@ export class TestRunsDataSourcesService {
 
     try {
       const response = await fetch(searchUrl, {
-        method: 'GET',
-        headers: { Accept: 'application/json', ...(await this.tempoService.authHeaders(instance.id)) },
-        signal: AbortSignal.timeout(DOWNSTREAM_TIMEOUT_MS),
-      });
+        ...(await this.tempoRequestInit(instance)),
+      } as RequestInit & { dispatcher?: unknown });
 
       if (!response.ok) {
         const text = await response.text();
@@ -651,10 +669,8 @@ export class TestRunsDataSourcesService {
 
     try {
       const response = await fetch(searchUrl, {
-        method: 'GET',
-        headers: { Accept: 'application/json', ...(await this.tempoService.authHeaders(instance.id)) },
-        signal: AbortSignal.timeout(DOWNSTREAM_TIMEOUT_MS),
-      });
+        ...(await this.tempoRequestInit(instance)),
+      } as RequestInit & { dispatcher?: unknown });
 
       if (!response.ok) {
         const text = await response.text();

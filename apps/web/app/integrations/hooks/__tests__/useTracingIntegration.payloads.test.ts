@@ -13,6 +13,7 @@ const base: CreateTracingInstanceFormData = {
   clearApiKey: false,
   username: '',
   password: '',
+  clearPassword: false,
 };
 
 describe('buildTracingUpdatePayload', () => {
@@ -30,5 +31,9 @@ describe('buildTracingUpdatePayload', () => {
 
   it("sends apiKey '' to remove the stored key, even if one was typed", () => {
     expect(buildTracingUpdatePayload({ ...base, clearApiKey: true, apiKey: 'typed' }).apiKey).toBe('');
+  });
+
+  it("sends password '' to remove the stored password, even if one was typed", () => {
+    expect(buildTracingUpdatePayload({ ...base, clearPassword: true, password: 'typed' }).password).toBe('');
   });
 });

@@ -30,6 +30,8 @@ interface TracingFormDialogProps {
   proxyConfigured: boolean;
   /** Edit only: the instance being edited has an API key stored. */
   hasStoredApiKey?: boolean;
+  /** Edit only: the instance being edited has a password stored. */
+  hasStoredPassword?: boolean;
   onClose: () => void;
   onSubmit: (data: CreateTracingInstanceFormData) => void;
   onTestConnection: (data: CreateTracingInstanceFormData) => void;
@@ -42,6 +44,7 @@ export function TracingFormDialog({
   testingConnection,
   proxyConfigured,
   hasStoredApiKey = false,
+  hasStoredPassword = false,
   onClose,
   onSubmit,
   onTestConnection,
@@ -126,10 +129,26 @@ export function TracingFormDialog({
                     fullWidth
                     variant="outlined"
                     autoComplete="new-password"
+                    disabled={form.watch('clearPassword') ?? false}
                     {...form.register('password')}
                     helperText={isEdit ? 'Leave blank to keep the existing password' : 'For basic authentication'}
                   />
                 </Box>
+                {isEdit && hasStoredPassword && (
+                  <FormControlLabel
+                    sx={{ mt: -1, mb: 1 }}
+                    control={
+                      <Checkbox
+                        checked={form.watch('clearPassword') ?? false}
+                        onChange={(e) => {
+                          form.setValue('clearPassword', e.target.checked);
+                          if (e.target.checked) form.setValue('password', '');
+                        }}
+                      />
+                    }
+                    label="Remove the stored password"
+                  />
+                )}
                 {/* After username/password on purpose: a password manager fills the field that
                     follows the username, and a login password landing here would win as a Bearer token. */}
                 <TextField
