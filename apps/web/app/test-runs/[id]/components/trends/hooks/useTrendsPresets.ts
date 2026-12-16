@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/contexts/auth-context';
 import { authenticatedFetch } from '@/lib/api';
-import { TrendsPresetsAPI, PresetType, TrendsSeriesConfig } from '@/lib/trends-presets';
+import { TrendsPresetsAPI, PresetType, TrendsSeriesConfig, type StoredTimeRange } from '@/lib/trends-presets';
 import { TrendsPreset } from '../TrendsPresetsTable';
 import { PresetFormData } from '../SaveTrendsPresetModal';
 import {
@@ -29,6 +29,8 @@ interface UseTrendsPresetsProps {
   setEvaluateType: (type: string) => void;
   setPresetName: (name: string | null) => void;
   setAddedSeries: (series: TrendsSeries[] | ((prev: TrendsSeries[]) => TrendsSeries[])) => void;
+  /** Puts the card's time range back to a preset's. Optional: a caller without it keeps its range. */
+  restoreTimeRange?: (stored: StoredTimeRange) => void;
 }
 
 export function useTrendsPresets({
@@ -45,6 +47,7 @@ export function useTrendsPresets({
   setEvaluateType,
   setPresetName,
   setAddedSeries,
+  restoreTimeRange,
 }: UseTrendsPresetsProps) {
   const { user } = useAuth();
   const currentUserId = user?.id;
@@ -130,6 +133,17 @@ export function useTrendsPresets({
         setEvaluateType(preset.evaluate_type);
       }
 
+      // Restore the time range it was saved with. A preset saved before ranges were stored
+      // leaves the card's range alone.
+      if (preset.time_range_unit && restoreTimeRange) {
+        restoreTimeRange({
+          time_range_unit: preset.time_range_unit,
+          time_range_value: preset.time_range_value ?? null,
+          time_range_from: preset.time_range_from ?? null,
+          time_range_to: preset.time_range_to ?? null,
+        });
+      }
+
       // Restore series config if present
       if (preset.series_config && Array.isArray(preset.series_config) && preset.series_config.length > 0) {
         // Filter out invalid entries (e.g. empty arrays, entries missing required fields)
@@ -173,6 +187,7 @@ export function useTrendsPresets({
     setSelectedDashboard,
     setSelectedMetric,
     setEvaluateType,
+    restoreTimeRange,
     setPresetName,
     setAddedSeries,
   ]);
@@ -248,7 +263,11 @@ export function useTrendsPresets({
         source: selectedSource,
         series_config: seriesConfig.length > 0 ? seriesConfig : undefined,
         created_for_test_run_id: presetData.created_for_test_run_id,
-        is_global: presetData.is_global
+        is_global: presetData.is_global,
+        time_range_unit: presetData.time_range_unit,
+        time_range_value: presetData.time_range_value,
+        time_range_from: presetData.time_range_from,
+        time_range_to: presetData.time_range_to,
       };
 
       const newPreset = await TrendsPresetsAPI.create(createRequest);

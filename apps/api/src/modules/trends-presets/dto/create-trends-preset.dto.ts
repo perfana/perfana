@@ -1,4 +1,4 @@
-import { IsString, IsBoolean, IsOptional, IsEnum, IsNumber, MaxLength, IsArray } from 'class-validator';
+import { IsString, IsBoolean, IsOptional, IsEnum, IsNumber, IsInt, Min, IsIn, IsDateString, MaxLength, IsArray } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -101,6 +101,30 @@ export class CreateTrendsPresetDto {
   @IsOptional()
   @Type(() => Object)
   series_config?: Record<string, unknown>[];
+
+  @ApiPropertyOptional({
+    description: "The card's time range: 'days' or 'months' (with time_range_value), or 'custom' (with time_range_from and time_range_to)",
+    enum: ['days', 'months', 'custom'],
+  })
+  @IsIn(['days', 'months', 'custom'])
+  @IsOptional()
+  time_range_unit?: 'days' | 'months' | 'custom';
+
+  @ApiPropertyOptional({ description: 'Count of days or months for a relative range', example: 7 })
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  time_range_value?: number;
+
+  @ApiPropertyOptional({ description: 'Start of a custom range (ISO 8601)', example: '2026-09-01T00:00:00Z' })
+  @IsDateString()
+  @IsOptional()
+  time_range_from?: string;
+
+  @ApiPropertyOptional({ description: 'End of a custom range (ISO 8601)', example: '2026-09-08T00:00:00Z' })
+  @IsDateString()
+  @IsOptional()
+  time_range_to?: string;
 
   @ApiProperty({
     description: 'Test run ID this preset was created for',

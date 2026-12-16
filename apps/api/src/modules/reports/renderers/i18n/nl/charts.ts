@@ -113,8 +113,8 @@ export const CHARTS: Record<string, string> = {
   '{count} presets': '{count} presets',
   'No aggregated performance-test data found for this test run.':
     'Geen geaggregeerde performancetestgegevens gevonden voor deze testrun.',
-  'No metric panels configured or discovered for this test run.':
-    'Geen metriekpanels ingesteld of gevonden voor deze testrun.',
+  'No charts selected. Choose graph, trends or compare presets in the section configuration.':
+    'Geen grafieken geselecteerd. Kies graph-, trends- of vergelijkpresets in de sectie-instellingen.',
   'No metrics data found for the selected panels.': 'Geen metriekgegevens gevonden voor de geselecteerde panels.',
   'The trends preset this section selects no longer exists. Re-select presets in the section configuration.':
     'De trendpreset die deze sectie selecteert bestaat niet meer. Selecteer opnieuw presets in de sectie-instellingen.',

@@ -79,6 +79,18 @@ export class TrendsPresetResponseDto {
   })
   series_config?: Record<string, unknown>[];
 
+  @ApiPropertyOptional({ description: "The card's time range unit, when one was saved", enum: ['days', 'months', 'custom'] })
+  time_range_unit?: 'days' | 'months' | 'custom' | null;
+
+  @ApiPropertyOptional({ description: 'Count of days or months for a relative range' })
+  time_range_value?: number | null;
+
+  @ApiPropertyOptional({ description: 'Start of a custom range (ISO 8601)' })
+  time_range_from?: string | null;
+
+  @ApiPropertyOptional({ description: 'End of a custom range (ISO 8601)' })
+  time_range_to?: string | null;
+
   @ApiProperty({
     description: 'Whether this preset is available to all users',
     example: false

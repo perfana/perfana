@@ -59,6 +59,19 @@ export class TrendsFilterPreset {
   @Column({ name: 'source', type: 'varchar', length: 20, nullable: true, default: 'grafana' })
   source?: string;
 
+  /** The card's time range (migration 1860): 'days' | 'months' with `timeRangeValue`, or 'custom' with the dates. NULL = none saved. */
+  @Column({ name: 'time_range_unit', type: 'varchar', length: 10, nullable: true })
+  timeRangeUnit?: 'days' | 'months' | 'custom' | null;
+
+  @Column({ name: 'time_range_value', type: 'int', nullable: true })
+  timeRangeValue?: number | null;
+
+  @Column({ name: 'time_range_from', type: 'timestamptz', nullable: true })
+  timeRangeFrom?: Date | null;
+
+  @Column({ name: 'time_range_to', type: 'timestamptz', nullable: true })
+  timeRangeTo?: Date | null;
+
   @Column({ name: 'dashboard_label', type: 'varchar', length: 255, nullable: true })
   dashboardLabel?: string;
 

@@ -1131,7 +1131,8 @@ labels a provisioned rule *From profile* / *From profile (edited)*, keyed on `or
 
 Not in v1, by design: the Compare card's inline hint, the "avg of 3 pods · baseline 5" table
 affordance, and a badge in the report section cascade (`MetricSelectionCascade`), which reads its
-names from `getAvailableMetricsPanels` and shows group names unbadged.
+names from `/metrics/ds-metrics/panels-by-dashboard` and `/metrics/ds-metrics/distinct-names` and
+shows group names unbadged.
 
 ### Performance Analysis live refresh is a client timer, and background callers wait for the latest request
 

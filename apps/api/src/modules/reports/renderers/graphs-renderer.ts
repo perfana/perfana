@@ -10,7 +10,8 @@ import {
   MetricsTimeSeriesPanel,
   TrendsPresetSeries,
 } from '../services/report-data-fetcher.service';
-import { CHANGE_POINT_WINDOW } from '../services/trend-window';
+import { CHANGE_POINT_WINDOW, trendAnchorOf, trendWindowBounds } from '../services/trend-window';
+import type { TrendRun } from '../services/report-data.types';
 import { t, reportLocale } from './i18n';
 import {
   sectionHeader,
@@ -43,7 +44,8 @@ const TREND_PRESET_MAX_RUNS = 10;
  * Renderer for Graphs section
  *
  * Displays custom metric graphs from ds_metrics time-series data as inline SVG charts.
- * Supports explicit panel selection or auto-discovery of available panels.
+ * Draws only what the section selects: graph, trends and compare presets, or an explicit panel list.
+ * Nothing is discovered for it, so a section with no selection draws no charts.
  */
 @Injectable()
 export class GraphsRenderer {
@@ -114,17 +116,14 @@ export class GraphsRenderer {
     const trendsPresetIds = idsOf('trendsPresetIds');
 
     // Trends presets are drawn after whatever the graph side produces: beside graph presets
-    // when there are any, beside the auto-discovered (or listed) panels otherwise — a
-    // template that had auto-discovery and gains a trends preset keeps its charts.
+    // when there are any, beside the listed panels otherwise.
     const trends = await this.dataFetcher.getTrendsPresetSeries(trendsPresetIds, userId, roles);
     const trendsMissing = trendsPresetIds.length - trends.foundIds.length;
     if (trendsMissing > 0) {
       this.logger.warn(`Graphs section: ${trendsMissing} of ${trendsPresetIds.length} trends presets no longer exist`);
     }
 
-    // Compare presets draw one current-vs-baseline chart each. They sit beside the other
-    // selections and never switch auto-discovery on, so a section holding only compare
-    // presets draws only those.
+    // Compare presets draw one current-vs-baseline chart each, beside the other selections.
     const comparePresetIds = idsOf('comparePresetIds');
     const compare = comparePresetIds.length > 0
       ? await this.dataFetcher.getComparePresetSeries(comparePresetIds, testRun.testRunId, userId, roles)
@@ -144,8 +143,7 @@ export class GraphsRenderer {
       const wanted = presetIds.length + trendsPresetIds.length + comparePresetIds.length;
       const missing = presetIds.length - foundIds.length;
       if (foundIds.length === 0 && trends.foundIds.length === 0 && compare.foundIds.length === 0) {
-        // Deliberately NOT falling through to auto-discovery: a template that
-        // asked for two presets must not silently render every panel in the run.
+        // Every selected preset is gone: say so rather than drawing an empty section.
         return this.renderMissingPresetsSection(title, text, wanted);
       }
       if (missing > 0) {
@@ -178,10 +176,6 @@ export class GraphsRenderer {
       // A trends-only template whose presets are gone: same rule as graph presets, never
       // a silent fall-through to every panel in the run.
       return this.renderMissingPresetsSection(title, text, trendsPresetIds.length);
-    } else if (comparePresetIds.length === 0) {
-      // Auto-discover available panels. Aggregated series (if enabled) are appended
-      // on top of these — not a substitute for them.
-      panels = await this.dataFetcher.getAvailableMetricsPanels(testRun.testRunId, userId, roles);
     }
 
     let timeSeriesData: MetricsTimeSeriesPanel[] = [];
@@ -207,7 +201,7 @@ export class GraphsRenderer {
         return this.renderNoDataSection(title, text, t('No aggregated performance-test data found for this test run.'));
       }
       if (panels.length === 0) {
-        return this.renderNoDataSection(title, text, t('No metric panels configured or discovered for this test run.'));
+        return this.renderNoDataSection(title, text, t('No charts selected. Choose graph, trends or compare presets in the section configuration.'));
       }
       return this.renderNoDataSection(title, text, t('No metrics data found for the selected panels.'));
     }
@@ -500,30 +494,58 @@ export class GraphsRenderer {
     let seriesCount = 0;
     if (presets.length === 0) return { charts, seriesCount };
 
-    const runs = await this.dataFetcher.getTrendRunWindow(testRun, TREND_PRESET_MAX_RUNS, userId, roles, CHANGE_POINT_WINDOW);
-    const runIds = runs.map((r) => r.testRunId);
-    // ponytail: x is the run's index, so `time` is a synthetic epoch; the label closes over
-    // the run list to render its start time. Real timestamps would cluster ad-hoc runs.
-    const labelOf = (dp: MetricsDataPoint) => {
-      const run = runs[dp.time.getTime()];
-      return run ? run.startTime.toLocaleString(reportLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    // A run set is the runs one preset draws over, with the labels and caches that go with
+    // them. Presets with no saved range share the last-N window; each saved range gets its
+    // own set, so two ranged presets over the same window share one query.
+    type RunSet = {
+      runIds: string[];
+      labelOf: (dp: MetricsDataPoint) => string;
+      toPoints: (valuesByRun: Record<string, number | null>) => MetricsDataPoint[];
+      aggregateValues: (
+        metric: TrendsPresetSeries['aggregates'][number]['metric'],
+        stat: TrendsPresetSeries['aggregates'][number]['stat'],
+      ) => Promise<Record<string, number | null>>;
     };
-    const toPoints = (valuesByRun: Record<string, number | null>) =>
-      runIds.map((id, i) => ({ time: new Date(i), value: valuesByRun[id] ?? null }));
-    // The run-wide aggregates are per (metric, stat), not per preset: two presets asking for
-    // the same one share one query.
-    const aggregateCache = new Map<string, Promise<Record<string, number | null>>>();
-    const aggregateValues = (metric: TrendsPresetSeries['aggregates'][number]['metric'], stat: TrendsPresetSeries['aggregates'][number]['stat']) => {
-      const key = `${metric}|${stat}`;
-      let p = aggregateCache.get(key);
-      if (!p) {
-        p = runIds.length > 0 ? this.dataFetcher.getAggregatedTrendValues(runIds, metric, stat) : Promise.resolve({});
-        aggregateCache.set(key, p);
+    const buildRunSet = (runs: TrendRun[]): RunSet => {
+      const runIds = runs.map((r) => r.testRunId);
+      // ponytail: x is the run's index, so `time` is a synthetic epoch; the label closes over
+      // the run list to render its start time. Real timestamps would cluster ad-hoc runs.
+      const labelOf = (dp: MetricsDataPoint) => {
+        const run = runs[dp.time.getTime()];
+        return run ? run.startTime.toLocaleString(reportLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+      };
+      const toPoints = (valuesByRun: Record<string, number | null>) =>
+        runIds.map((id, i) => ({ time: new Date(i), value: valuesByRun[id] ?? null }));
+      // The run-wide aggregates are per (metric, stat), not per preset: two presets asking for
+      // the same one share one query.
+      const aggregateCache = new Map<string, Promise<Record<string, number | null>>>();
+      const aggregateValues = (metric: TrendsPresetSeries['aggregates'][number]['metric'], stat: TrendsPresetSeries['aggregates'][number]['stat']) => {
+        const key = `${metric}|${stat}`;
+        let p = aggregateCache.get(key);
+        if (!p) {
+          p = runIds.length > 0 ? this.dataFetcher.getAggregatedTrendValues(runIds, metric, stat) : Promise.resolve({});
+          aggregateCache.set(key, p);
+        }
+        return p;
+      };
+      return { runIds, labelOf, toPoints, aggregateValues };
+    };
+    const runSets = new Map<string, Promise<RunSet>>();
+    const runSetFor = (preset: TrendsPresetSeries): Promise<RunSet> => {
+      const key = preset.window ? JSON.stringify(preset.window) : 'last-runs';
+      let set = runSets.get(key);
+      if (!set) {
+        const runs = preset.window
+          ? this.dataFetcher.getTrendRunsInWindow(testRun, trendWindowBounds(preset.window, trendAnchorOf(testRun)), userId, roles)
+          : this.dataFetcher.getTrendRunWindow(testRun, TREND_PRESET_MAX_RUNS, userId, roles, CHANGE_POINT_WINDOW);
+        set = runs.then(buildRunSet);
+        runSets.set(key, set);
       }
-      return p;
+      return set;
     };
 
     for (const [idx, preset] of presets.entries()) {
+      const { runIds, labelOf, toPoints, aggregateValues } = await runSetFor(preset);
       const title = `${preset.name} (${preset.stat})`;
       const trends = runIds.length > 0 && preset.selections.length > 0
         ? await this.dataFetcher.getMetricTrends(runIds, preset.selections, preset.stat)

@@ -10,8 +10,6 @@ import {
   SeriesGroupResolver,
   buildSeriesRelation,
   expandSeriesNames,
-  mapNamesToGroups,
-  seriesPanelKey,
   type ResolvedSeries,
   type SeriesGroup,
 } from '../../metrics/series-group-resolver';
@@ -29,7 +27,7 @@ import { AuthorizationService } from '../../../common/services/authorization.ser
 import { withOrgFilter } from '../../../common/utils/with-org-filter';
 import { percentDiff, percentDiffScaled } from '../renderers/comparison-bands';
 import { ALL_AGGREGATED_SERIES, aggregatedKindFor, getUrlPanel, isRequestPanel, isSyntheticAllAggregated, isUrlPanel, perfPanelTitle, presetAggregateSpec } from './url-perf-panels';
-import { CHANGE_POINT_WINDOW } from './trend-window';
+import { CHANGE_POINT_WINDOW, type TrendPresetWindow } from './trend-window';
 import { hostDashboardLabel } from '../../dynatrace/dynatrace.repository';
 import {
   loadControlGroupForRun,
@@ -3963,10 +3961,6 @@ export class ReportDataFetcherService {
   }
 
   /**
-   * Auto-discover available panels for a test run from ds_metrics.
-   * Used when no explicit panel selection is provided.
-   */
-  /**
    * The series a set of graph presets selects, flattened into panel selectors.
    *
    * A preset stores whole series identities (dashboard, panel, metric) rather
@@ -4258,8 +4252,13 @@ export class ReportDataFetcherService {
         series_config: Array<{
           dashboardLabel?: string; panelId?: number; panelTitle?: string; metricName?: string;
         }> | null;
+        time_range_unit: TrendPresetWindow['unit'] | null;
+        time_range_value: number | null;
+        time_range_from: Date | string | null;
+        time_range_to: Date | string | null;
       }> = await withRequestEm(this.testRunRepo).query(
-        `SELECT tp.id, tp.name, tp.evaluate_type, tp.series_config
+        `SELECT tp.id, tp.name, tp.evaluate_type, tp.series_config,
+                tp.time_range_unit, tp.time_range_value, tp.time_range_from, tp.time_range_to
          FROM trends_filter_presets tp
          WHERE tp.id = ANY($1::uuid[])
            ${orgFilter.clause}`,
@@ -4292,7 +4291,16 @@ export class ReportDataFetcherService {
           }
           selections.push({ dashboardLabel: series.dashboardLabel, panelId: series.panelId, metricNames: [series.metricName] });
         }
-        presets.push({ id, name: row.name, stat: stats[row.evaluate_type ?? 'avg'] ?? 'avg', selections, aggregates });
+        // Absent, not null, on a preset with no saved range: the shape it had before 1860.
+        const window: TrendPresetWindow | undefined = row.time_range_unit
+          ? {
+            unit: row.time_range_unit,
+            value: row.time_range_value,
+            from: row.time_range_from ? new Date(row.time_range_from) : null,
+            to: row.time_range_to ? new Date(row.time_range_to) : null,
+          }
+          : undefined;
+        presets.push({ id, name: row.name, stat: stats[row.evaluate_type ?? 'avg'] ?? 'avg', selections, aggregates, window });
       }
       return { presets, foundIds: presets.map((p) => p.id) };
     } catch (error) {
@@ -4344,6 +4352,48 @@ export class ReportDataFetcherService {
       return rows.reverse().map((r) => ({ testRunId: r.test_run_id, startTime: new Date(r.start_time) }));
     } catch (error) {
       this.logger.error('Failed to fetch trend run window:', error);
+      return [];
+    }
+  }
+
+  /**
+   * The runs a Trends preset's saved time range covers, oldest first. The same run filter as
+   * `getTrendRunWindow` (system, environment, workload, completed, not stale, organization),
+   * bounded by the window instead of the change-point floor, and capped at the newest 50.
+   */
+  async getTrendRunsInWindow(
+    testRun: TestRun,
+    bounds: { from: Date; to: Date },
+    userId: string = '',
+    roles: string[] = [],
+  ): Promise<TrendRun[]> {
+    try {
+      const orgFilter = await this.resolveOrgFilter(userId, roles, 6, 'tr');
+      const rows: Array<{ test_run_id: string; start_time: string }> = await withRequestEm(this.testRunRepo).query(
+        `SELECT tr.test_run_id, tr.start_time
+         FROM test_runs tr
+         WHERE tr.system_under_test_id = $1
+           AND tr.test_environment = $2
+           AND tr.workload = $3
+           AND tr.completed = true
+           AND tr.is_stale = false
+           AND tr.start_time >= $4
+           AND tr.start_time <= $5
+           ${orgFilter.clause}
+         ORDER BY tr.start_time DESC
+         LIMIT 50`,
+        [
+          testRun.systemUnderTestId,
+          testRun.testEnvironment,
+          testRun.workload,
+          bounds.from,
+          bounds.to,
+          ...orgFilter.params,
+        ],
+      );
+      return rows.reverse().map((r) => ({ testRunId: r.test_run_id, startTime: new Date(r.start_time) }));
+    } catch (error) {
+      this.logger.error('Failed to fetch trend runs in the preset window:', error);
       return [];
     }
   }
@@ -4431,109 +4481,5 @@ export class ReportDataFetcherService {
       cache.set(key, available);
     }
     return expandSeriesNames(await available, [panel.metricName]).groups;
-  }
-
-  async getAvailableMetricsPanels(
-    testRunId: string,
-    userId: string = '',
-    roles: string[] = [],
-  ): Promise<MetricsPanelSelector[]> {
-    try {
-      // Internal/system calls (no userId) or admin users bypass org filtering
-      const orgIds = userId ? await withOrgFilter(userId, roles, this.authzService) : null;
-      let orgClause = '';
-      const params: unknown[] = [testRunId];
-
-      if (orgIds !== null) {
-        const orgFilter = this.buildOrganizationFilterClause(2, orgIds, 'tr');
-        if (orgFilter.clause) {
-          orgClause = `AND EXISTS (SELECT 1 FROM test_runs tr WHERE tr.test_run_id = dm.test_run_id ${orgFilter.clause})`;
-          params.push(...orgFilter.params);
-        }
-      }
-
-      // A run with series groups offers the GROUP in place of the pods behind it. Probed first
-      // and by itself: a run without grouping goes on to the statement below, unchanged.
-      const grouping = this.seriesGroups
-        ? await this.seriesGroups.loadRun(withRequestEm(this.testRunRepo), testRunId)
-        : undefined;
-      if (this.seriesGroups && grouping && !grouping.isEmpty) {
-        const seriesGroups = this.seriesGroups;
-        // Needs every raw series of the run to fold them, so no LIMIT here; the cap of 20 is
-        // applied to what is offered, below.
-        const rawRows: Array<{ dashboard_label: string; panel_title: string; panel_id: number; metric_name: string }> =
-          await withRequestEm(this.testRunRepo).query(
-            `
-        SELECT DISTINCT
-          dm.dashboard_label,
-          dm.panel_title,
-          dm.panel_id,
-          dm.metric_name
-        FROM ds_metrics dm
-        WHERE dm.test_run_id = $1
-          ${orgClause}
-        ORDER BY dm.dashboard_label ASC, dm.panel_title ASC, dm.metric_name ASC
-      `,
-            params,
-          );
-
-        const namesByPanel = new Map<string, string[]>();
-        for (const row of rawRows) {
-          const key = seriesPanelKey(row.dashboard_label, row.panel_title, Number(row.panel_id));
-          namesByPanel.set(key, [...(namesByPanel.get(key) ?? []), row.metric_name]);
-        }
-        const offered = new Map<string, MetricsPanelSelector>();
-        for (const row of rawRows) {
-          const key = seriesPanelKey(row.dashboard_label, row.panel_title, Number(row.panel_id));
-          const groups = seriesGroups.groupsInRun(
-            grouping,
-            { dashboardLabel: row.dashboard_label, panelTitle: row.panel_title, panelId: Number(row.panel_id) },
-            namesByPanel.get(key) ?? [],
-          );
-          const names = groups.length > 0 ? mapNamesToGroups([row.metric_name], groups).names : [row.metric_name];
-          for (const name of names) {
-            const selector = {
-              dashboardLabel: row.dashboard_label || '',
-              panelTitle: row.panel_title || '',
-              metricName: name || '',
-            };
-            offered.set(`${selector.dashboardLabel}\u0000${selector.panelTitle}\u0000${selector.metricName}`, selector);
-          }
-        }
-        const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-        return [...offered.values()]
-          .sort(
-            (a, b) =>
-              byCodeUnit(a.dashboardLabel ?? '', b.dashboardLabel ?? '') ||
-              byCodeUnit(a.panelTitle ?? '', b.panelTitle ?? '') ||
-              byCodeUnit(a.metricName ?? '', b.metricName ?? ''),
-          )
-          .slice(0, 20);
-      }
-
-      const query = `
-        SELECT DISTINCT
-          dm.dashboard_label,
-          dm.panel_title,
-          dm.metric_name
-        FROM ds_metrics dm
-        WHERE dm.test_run_id = $1
-          ${orgClause}
-        ORDER BY dm.dashboard_label ASC, dm.panel_title ASC, dm.metric_name ASC
-        LIMIT 20
-      `;
-
-      const rows: Array<{ dashboard_label: string; panel_title: string; metric_name: string }> =
-        await withRequestEm(this.testRunRepo).query(query, params);
-
-      return rows.map((row) => ({
-        dashboardLabel: row.dashboard_label || '',
-        panelTitle: row.panel_title || '',
-        metricName: row.metric_name || '',
-      }));
-    } catch (error) {
-      this.logger.error('Failed to discover metrics panels:', error);
-      return [];
-    }
   }
 }
