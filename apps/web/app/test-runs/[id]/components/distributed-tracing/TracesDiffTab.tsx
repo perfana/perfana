@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Box,
   Typography,
@@ -12,6 +12,7 @@ import {
   Chip,
 } from '@mui/material';
 import { CompareArrows } from '@mui/icons-material';
+import { useTheme } from '@mui/material/styles';
 import { authenticatedFetch } from '@/lib/api';
 import {
   compareTraces,
@@ -28,6 +29,18 @@ import {
   runDurationSeconds,
   windowToIso,
 } from '../shared/WithinRunWindowsPicker';
+import { WithinRunRangesPanel } from './components/WithinRunRangesPanel';
+import { RunTraceChart } from './components/RunTraceChart';
+import type { TimeWindow } from './components/TraceDurationChart';
+
+const clockOf = (ms: number): string =>
+  new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+/** What the run-vs-run comparison compares, in words, for the result's key. */
+const runRangesText = (current: TimeWindow, baseline: TimeWindow | null): string =>
+  `this run ${clockOf(current[0])}–${clockOf(current[1])}, baseline ${
+    baseline ? `${clockOf(baseline[0])}–${clockOf(baseline[1])}` : 'whole run'
+  }`;
 
 interface RelatedTestRun {
   test_run_id: string;
@@ -89,10 +102,12 @@ function describeComparison(p: {
   baselineTestRunId: string | null;
   // The tracing service's sample size: a change to it makes the shown result stale too
   sampleSize?: number;
+  // Run mode: the time range each run's traces come from, so a range change makes a result stale
+  runRanges?: string;
 }): string {
   const against = p.mode === 'within'
     ? `${formatRunOffset(p.runWindows.current[0])}–${formatRunOffset(p.runWindows.current[1])} vs ${formatRunOffset(p.runWindows.baseline[0])}–${formatRunOffset(p.runWindows.baseline[1])} of this run`
-    : `vs run ${p.baselineTestRunId}`;
+    : `vs run ${p.baselineTestRunId}${p.runRanges ? ` (${p.runRanges})` : ''}`;
   return `${p.serviceName}: ${[p.scenario, p.transaction, p.sampler].filter(Boolean).join(' / ')} ${against} (${p.sampleSize ?? 'default'} traces)`;
 }
 
@@ -121,6 +136,32 @@ export default function TracesDiffTab({
     defaultRunWindows(runDurationSeconds(testRun.start_time, testRun.end_time))
   );
   const canCompare = compareMode === 'within' || !!selectedBaseline;
+  const theme = useTheme();
+  // Run mode: each run's compared time range, in epoch ms. Null means the whole run.
+  const [runRanges, setRunRanges] = useState<{ current: TimeWindow | null; baseline: TimeWindow | null }>({
+    current: null,
+    baseline: null,
+  });
+  const runStartMs = Date.parse(testRun.start_time);
+  const runEndMs = testRun.end_time ? Date.parse(testRun.end_time) : Date.now();
+  const currentRange = runRanges.current;
+  const baselineRange = runRanges.baseline;
+  const currentWindow = useMemo<TimeWindow>(
+    () => currentRange ?? [runStartMs, runEndMs],
+    [currentRange, runStartMs, runEndMs],
+  );
+  const baselineSpan = useMemo<TimeWindow | null>(
+    () =>
+      selectedBaseline?.start_time && selectedBaseline.end_time
+        ? [Date.parse(selectedBaseline.start_time), Date.parse(selectedBaseline.end_time)]
+        : null,
+    [selectedBaseline],
+  );
+  const baselineWindow = useMemo<TimeWindow | null>(
+    () => baselineRange ?? baselineSpan,
+    [baselineRange, baselineSpan],
+  );
+  const runModeRanges = compareMode === 'run' ? runRangesText(currentWindow, baselineWindow) : undefined;
 
   const [analysisResult, setAnalysisResult] = useState<TraceAnalysisResponse | null>(null);
   const [resultFor, setResultFor] = useState<string | null>(null);
@@ -138,6 +179,7 @@ export default function TracesDiffTab({
     runWindows,
     baselineTestRunId: selectedBaseline?.test_run_id ?? null,
     sampleSize,
+    runRanges: runModeRanges,
   });
   const stale = analysisResult !== null && resultFor !== null && resultFor !== liveFor;
 
@@ -253,13 +295,13 @@ export default function TracesDiffTab({
         currentStartTime: current.start,
         currentEndTime: current.end,
       };
-    } else if (selectedBaseline?.start_time && selectedBaseline.end_time) {
+    } else if (selectedBaseline && baselineWindow) {
       windows = {
         baselineTestRunId: selectedBaseline.test_run_id,
-        baselineStartTime: selectedBaseline.start_time,
-        baselineEndTime: selectedBaseline.end_time,
-        currentStartTime: testRun.start_time,
-        currentEndTime: testRun.end_time,
+        baselineStartTime: new Date(baselineWindow[0]).toISOString(),
+        baselineEndTime: new Date(baselineWindow[1]).toISOString(),
+        currentStartTime: new Date(currentWindow[0]).toISOString(),
+        currentEndTime: new Date(currentWindow[1]).toISOString(),
       };
     } else {
       setError('Please select a baseline test run with valid timestamps');
@@ -299,6 +341,7 @@ export default function TracesDiffTab({
         runWindows,
         baselineTestRunId: windows.baselineTestRunId,
         sampleSize,
+        runRanges: runModeRanges,
       }));
 
       if (result.error) {
@@ -377,11 +420,22 @@ export default function TracesDiffTab({
         endTime={testRun.end_time}
         value={runWindows}
         currentLabel="Current range"
-        onChange={(w) => {
-          setRunWindows(w);
-          invalidateCompare();
-        }}
       />
+      {compareMode === 'within' && (
+        <WithinRunRangesPanel
+          testRunId={testRun.test_run_id}
+          startTime={testRun.start_time}
+          endTime={testRun.end_time}
+          transaction={transaction}
+          sampler={sampler}
+          value={runWindows}
+          currentLabel="Current range"
+          onChange={(w) => {
+            setRunWindows(w);
+            invalidateCompare();
+          }}
+        />
+      )}
 
       {/* Baseline selector */}
       {compareMode === 'run' && (
@@ -394,6 +448,8 @@ export default function TracesDiffTab({
             value={selectedBaseline}
             onChange={(_event, newValue) => {
               setSelectedBaseline(newValue);
+              // A new baseline run has its own timeline: its range goes back to the whole run.
+              setRunRanges((r) => ({ ...r, baseline: null }));
               invalidateCompare();
             }}
             loading={fetchingBaselines}
@@ -435,6 +491,44 @@ export default function TracesDiffTab({
               );
             }}
           />
+        </Box>
+      )}
+
+      {/* Run mode: each run's response times, with its own range slider and its compared traces */}
+      {compareMode === 'run' && (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <RunTraceChart
+            testRunId={testRun.test_run_id}
+            startTime={testRun.start_time}
+            endTime={testRun.end_time}
+            transaction={transaction}
+            sampler={sampler}
+            label="Current run"
+            accent={theme.palette.primary.main}
+            samples={analysisResult?.currentSamples ?? []}
+            window={currentWindow}
+            onWindowChange={(w) => {
+              setRunRanges((r) => ({ ...r, current: w }));
+              invalidateCompare();
+            }}
+          />
+          {selectedBaseline && baselineWindow && (
+            <RunTraceChart
+              testRunId={selectedBaseline.test_run_id}
+              startTime={selectedBaseline.start_time ?? testRun.start_time}
+              endTime={selectedBaseline.end_time ?? testRun.end_time}
+              transaction={transaction}
+              sampler={sampler}
+              label="Baseline run"
+              accent={theme.palette.info.main}
+              samples={analysisResult?.baselineSamples ?? []}
+              window={baselineWindow}
+              onWindowChange={(w) => {
+                setRunRanges((r) => ({ ...r, baseline: w }));
+                invalidateCompare();
+              }}
+            />
+          )}
         </Box>
       )}
 
