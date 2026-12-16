@@ -115,6 +115,11 @@ export interface RootCauseAnalysis {
   isLikelyRootCause: boolean;
   confidence: ConfidenceLevel;
   explanation: string;
+  /**
+   * This span's share (0-100) of the own-time growth across all slowed spans in the run, so the
+   * shares of every slowed span sum to 100 before the top-10 cut. Own time, not duration: a parent's
+   * duration includes its children's, so duration shares overlap. Zero when the span's own time did not grow.
+   */
   contributionToTotalIncrease: number;
   // Hierarchy info
   parentSpanName?: string;

@@ -125,12 +125,12 @@ export default function TraceAnalysisReport({ analysis, onDrillDown }: TraceAnal
       {hasRootCauses && (
         <CollapsibleSection
           title="Root Cause Analysis"
-          subtitle={`${likelyRootCausesCount} likely root causes identified`}
+          subtitle={`${likelyRootCausesCount} likely ${likelyRootCausesCount === 1 ? 'cause' : 'causes'} · up to 10 slowed spans, ranked by share of slowdown`}
           expanded={expandedSections.rootCauses}
           onToggle={() => toggleSection('rootCauses')}
           badge={
             hasHighConfidenceRootCause ? (
-              <Chip label="High confidence" size="small" color="error" />
+              <Chip label="High-confidence cause" size="small" color="error" />
             ) : undefined
           }
         >

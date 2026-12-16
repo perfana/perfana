@@ -215,6 +215,12 @@ export function DistributedTracingExpandedContent({
           Traces Diff is available for Grafana Tempo only.
         </Typography>
       )}
+      {/* The tab's tooltip never shows: a disabled Tab takes no pointer events, so say it here. */}
+      {isTracesDiffSupported && !isTracesDiffEnabled && (
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: -2, mb: 2 }}>
+          Select a scenario and a transaction to enable Traces Diff.
+        </Typography>
+      )}
 
       {/* Summary Tab Content: current run only, above the trace viewer */}
       {viewModeTab === 0 && isTracesDiffSupported && currentServiceNameItem && currentService?.tracingInstance && (

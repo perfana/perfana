@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.176] - 2026-12-16
+
+### Changed
+- **"Share of slowdown" in Trace Analysis adds up to 100%.** Each slowed span's share is now its part of the own-time growth across all slowed spans, not of the duration increase. Duration shares overlapped, because a parent's duration includes its children's, so they summed past 100%. Confidence still uses the duration share, so verdicts do not change. Trace analysis is computed on each comparison, so the next one shows the new shares.
+- **Trace summaries and Traces Diff sample across the whole window.** Tempo returns only the first matches it scans, so one search saw whichever traces it reached first. Each side's window is now searched in 8 time slices of up to 50 traces each, the results are deduplicated, and 20 traces are sampled across them by duration. Each summary makes 8 Tempo searches per side, and a comparison makes 16.
+
+### Fixed
+- **Traces Diff says when its result is stale.** A result that no longer matches the selection gets a "Compare again" banner and is dimmed, the current range is labelled, and the disabled tab explains what to select.
+- **Root-cause rows read more plainly.** Each says whether it is a likely cause and why, where its slowdown sits, and names its numbers per call. A negative change shows one minus sign (`-2.27ms`), not `+-2.27ms`.
+
 ## [0.2.97.175] - 2026-12-16
 
 ### Fixed
