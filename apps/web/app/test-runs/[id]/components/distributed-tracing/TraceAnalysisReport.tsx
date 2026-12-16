@@ -94,7 +94,7 @@ export default function TraceAnalysisReport({ analysis, onDrillDown }: TraceAnal
         />
       </Box>
 
-      {/* Per-Sampler Breakdown */}
+      {/* Per-Request Breakdown */}
       {hasSamplerBreakdown && analysis.samplerBreakdown && (
         <CollapsibleSection
           title="Per-Request Breakdown"

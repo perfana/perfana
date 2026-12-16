@@ -245,7 +245,7 @@ export function ErrorDetailsDialog({
               </Typography>
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <DetailLabel label="Sampler" copyText={selectedError.samplerName} />
+              <DetailLabel label="Request" copyText={selectedError.samplerName} />
               <Typography variant="body1" sx={{ fontWeight: 600, mb: 2 }}>
                 {selectedError.samplerName}
               </Typography>

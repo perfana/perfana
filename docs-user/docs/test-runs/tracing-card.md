@@ -13,10 +13,10 @@ If Perfana cannot load the tracing configuration, the card still appears, with a
 
 ## Filter the requests
 
-Under **Request Filtering**, choose the **Scenario**, **Transaction** and **Sampler** of the load test, and optionally a **Min Duration (ms)** and **Max Duration (ms)**.
+Under **Request Filtering**, choose the **Scenario**, **Transaction** and **Request** of the load test, and optionally a **Min Duration (ms)** and **Max Duration (ms)**.
 
 - **Tempo** and **Elastic APM** match every request that starts with what you chose, so a scenario alone shows all its transactions.
-- **Jaeger** can only match a request name exactly. It filters on the request only when you choose a scenario, transaction and sampler; with less it shows all traces of the run.
+- **Jaeger** can only match a request name exactly. It filters on the request only when you choose a scenario, transaction and request; with less it shows all traces of the run.
 
 **View in Distributed Traces** in the ⋮ menu of a transaction (on Performance Analysis, Top 10 lists, Anomaly Detection or an SLO) opens this card with the filters filled in.
 
@@ -26,9 +26,9 @@ The **Summary** tab describes the traces of this test run's whole time window, w
 
 With Tempo, the summary shows:
 
-- **Traces**: how many traces were analysed, and how many the search found when that is more. Perfana analyses up to 20 traces, so the numbers describe that sample.
-- **Duration p50, p95 and max**.
-- **Error spans**: how many spans ended in an error, as a percentage.
+- **Traces**: how many traces were analysed, and how many the search found when that is more. Perfana analyses up to 20 traces, so the span and error figures describe that sample.
+- **Duration p50, p95 and max**: taken from every trace the search found, not only the analysed 20, since each search result already carries its duration.
+- **Error spans**: how many spans ended in an error, as a percentage. This describes the analysed sample.
 - **Where the time goes**: the spans with the most self time, that is time spent in the span itself and not in its child spans, with their call count, average and total self time, and error count.
 - **Most frequent errors**: the span names that ended in an error most often.
 
@@ -53,12 +53,12 @@ If you change the selection after comparing, the result stays on screen dimmed, 
 The result shows:
 
 - **Trace Count**, **Avg Duration**, **Avg Span Count** and **Overall Status**, against the baseline;
-- **Per-Request Breakdown**, when no sampler is chosen. Click a request to compare just that one.
+- **Per-Request Breakdown**, when no request is chosen. Click a request to compare just that one.
 - **Span Performance Comparison**: the 15 spans that changed most;
 - **Root Cause Analysis**: the spans whose time grew, each marked as a likely cause or not (see below);
 - **Span Composition Changes**, **Execution Pattern Changes**, **Contention Analysis** and **Error Analysis**.
 
-Perfana searches the run's time window in eight slices, up to 50 traces from each, and analyses a sample of 20 of the traces it finds. Searching slice by slice spreads the sample across the whole run rather than only its first traces. The sample is spread from the fastest trace to the slowest, so it describes the typical request as well as the slow tail. A warning says how many traces were found.
+Perfana searches the run's time window in eight slices, up to 50 traces from each, and analyses a sample of 20 of the traces it finds. Searching slice by slice spreads the sample across the whole run rather than only its first traces. The sample is spread from the fastest trace to the slowest, so it describes the typical request as well as the slow tail. The duration percentiles use every trace found, and the span and error figures use the sample. A warning says how many traces were found.
 
 **Root Cause Analysis** lists the spans whose average duration grew, ranked by **Share of slowdown**:
 
@@ -76,7 +76,7 @@ Perfana searches the run's time window in eight slices, up to 50 traces from eac
 | **Traces Diff** is disabled | Choose a scenario and transaction. |
 | *does not have an API URL configured* | Set **Backend API URL** on the tracing connection. |
 | *No traces found* | The load test does not send the test run id header, or the traces are no longer kept by the backend. |
-| Jaeger shows traces of other requests | Jaeger matches a request name exactly, so it filters on it only when scenario, transaction and sampler are all chosen. |
+| Jaeger shows traces of other requests | Jaeger matches a request name exactly, so it filters on it only when scenario, transaction and request are all chosen. |
 | The embedded view is blank | The tracing tool refuses to be embedded. Turn off **Allow Iframe Embedding** and use **Open in…**. |
 
 **Related**

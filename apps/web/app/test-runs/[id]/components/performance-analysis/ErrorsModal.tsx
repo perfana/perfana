@@ -146,7 +146,7 @@ export default function ErrorsModal({
       // "The error-details lookup is coarser than the row that opens it".
       setOccurrenceNote(
         errorGroup.count > 1
-          ? `One of ${errorGroup.count.toLocaleString()} occurrences on this sampler and URL`
+          ? `One of ${errorGroup.count.toLocaleString()} occurrences on this request and URL`
           : undefined,
       );
       setDetailsOpen(true);
@@ -226,7 +226,7 @@ export default function ErrorsModal({
                     <TableCell>Error Type</TableCell>
                     <TableCell>Code</TableCell>
                     <TableCell>Message</TableCell>
-                    <TableCell>Sampler</TableCell>
+                    <TableCell>Request</TableCell>
                     <TableCell>URL Pattern</TableCell>
                     <TableCell align="right">Errors / Total</TableCell>
                     <TableCell>Apdex</TableCell>

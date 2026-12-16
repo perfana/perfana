@@ -250,9 +250,9 @@ export class SummarizeTracesDto {
 export interface TraceRunSummary {
   /** Traces the search found in the window */
   totalCount: number;
-  /** Traces fetched and analysed (the search caps this) */
+  /** Traces fetched and analysed for spans and errors (the search caps this) */
   analyzedCount: number;
-  /** Null when no trace was analysed */
+  /** Percentiles over every trace the search found (totalCount), not the analysed sample. Null when no trace was analysed */
   durationMs: { min: number; p50: number; p95: number; max: number; avg: number } | null;
   /** Percent (0-100) of spans with an ERROR status */
   errorRate: number;

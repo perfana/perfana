@@ -127,7 +127,8 @@ export class TraceAnalysisService {
    * shows for the same window.
    */
   async summarizeTraces(dto: SummarizeTracesDto): Promise<TraceRunSummary> {
-    // ponytail: the search caps how many traces are fetched; percentiles describe that sample
+    // ponytail: the search caps how many traces are fetched; spans and errors describe that sample,
+    // while the duration percentiles read every candidate (each carries its durationMs from the search)
     const { searchResult, traces, warnings } = await this.traceQueryService.searchAndFetchTraces({
       tracingInstanceId: dto.tracingInstanceId,
       serviceName: dto.serviceName,
@@ -152,7 +153,9 @@ export class TraceAnalysisService {
       };
     }
 
-    const durations = traces.map((t) => t.durationMs).sort((a, b) => a - b);
+    // Every candidate the search found, not the fetched sample: the search result already carries
+    // each trace's duration, so the percentiles cost no extra fetches.
+    const durations = searchResult.traces.map((t) => t.durationMs).sort((a, b) => a - b);
     // nearest-rank percentile
     const pick = (p: number) => durations[Math.min(durations.length - 1, Math.ceil(p * durations.length) - 1)] ?? 0;
     const avg = durations.reduce((sum, d) => sum + d, 0) / durations.length;
