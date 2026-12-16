@@ -56,6 +56,10 @@ TraceAnalysisService (facade) ──▶ API endpoints
 
 Nothing is stored: the analysis is computed on each request from Tempo.
 
+## Sampling
+
+`TraceQueryService` splits each side's time window into `SEARCH_SLICES` (8) equal slices (`sliceWindow`) and runs one Tempo search per slice, each with `SLICE_SEARCH_LIMIT` (50) as its limit, so a side has at most 400 candidates. Tempo returns the first N matches it scans, so a single search over the whole window would only see the traces it reaches first. One search per slice spreads the candidates across the window. `searchTracesInSlices` combines the slices and drops a trace that two slices both return, since neighbouring slices share a boundary instant. It then sorts the candidates by `durationMs` (which the search result carries) and fetches 20 (`MAX_TRACES_TO_ANALYZE`) spread evenly across that order via `spreadSample`, always including the fastest and the slowest. Taking the slowest 20 would compare two tails and describe neither side's typical request. The comparison and the trace summary both sample this way. The sample covers the traces Tempo returned from each slice, not every trace in the window: a slice holding more than 50 matches contributes only the first 50 that Tempo returns.
+
 ## Frontend Integration
 
 Trace analysis appears in the **Root Cause Analysis** tab alongside:

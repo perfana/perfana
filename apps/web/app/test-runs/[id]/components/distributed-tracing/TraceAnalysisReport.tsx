@@ -125,7 +125,7 @@ export default function TraceAnalysisReport({ analysis, onDrillDown }: TraceAnal
       {hasRootCauses && (
         <CollapsibleSection
           title="Root Cause Analysis"
-          subtitle={`${likelyRootCausesCount} likely ${likelyRootCausesCount === 1 ? 'cause' : 'causes'} · ${analysis.rootCauses.length} slowed spans, ranked by share of slowdown`}
+          subtitle={`${likelyRootCausesCount} likely ${likelyRootCausesCount === 1 ? 'cause' : 'causes'} · up to 10 slowed spans, ranked by share of slowdown`}
           expanded={expandedSections.rootCauses}
           onToggle={() => toggleSection('rootCauses')}
           badge={

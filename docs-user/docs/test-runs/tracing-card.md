@@ -58,7 +58,7 @@ The result shows:
 - **Root Cause Analysis**: the spans whose time grew, each marked as a likely cause or not (see below);
 - **Span Composition Changes**, **Execution Pattern Changes**, **Contention Analysis** and **Error Analysis**.
 
-Perfana looks at up to 50 traces per side and analyses 20 of them, so the result is a sample.
+Perfana searches the run's time window in eight slices, up to 50 traces from each, and analyses a sample of 20 of the traces it finds. Searching slice by slice spreads the sample across the whole run rather than only its first traces. The sample is spread from the fastest trace to the slowest, so it describes the typical request as well as the slow tail. A warning says how many traces were found.
 
 **Root Cause Analysis** lists the spans whose average duration grew, ranked by **Share of slowdown**:
 
