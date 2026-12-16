@@ -238,7 +238,11 @@ export class TraceAnalysisService {
         topErrors: [],
         samples: traceSamples(searchResult.traces),
         warnings,
-        runTraces: await this.runTraceHint(dto),
+        // The hint is extra: if its run-wide search fails, the empty range is still served without it.
+        runTraces: await this.runTraceHint(dto).catch((error: unknown) => {
+          this.logger.warn('Run-wide trace hint failed; serving the empty range without it', error);
+          return undefined;
+        }),
       };
     }
 

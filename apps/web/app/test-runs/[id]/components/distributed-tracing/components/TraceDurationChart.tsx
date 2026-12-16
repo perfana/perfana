@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Box, Slider, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { Config, Data, Layout } from 'plotly.js';
@@ -79,7 +79,12 @@ export function TraceDurationChart({
   const theme = useTheme();
   // Local copy so the plot follows the slider while it is dragged; the caller hears about committed values.
   const [draft, setDraft] = useState<TimeWindow>(window);
-  useEffect(() => setDraft(window), [window]);
+  // A drag in progress keeps its draft. On a live run the window's end moves every render, so a parent
+  // re-render must not snap the handle back mid-drag.
+  const dragging = useRef(false);
+  useEffect(() => {
+    if (!dragging.current) setDraft(window);
+  }, [window]);
 
   const span = runEndMs - runStartMs;
   const step = Math.max(1000, Math.round(span / 500 / 1000) * 1000);
@@ -177,8 +182,14 @@ export function TraceDurationChart({
         value={draft}
         valueLabelDisplay="auto"
         valueLabelFormat={clock}
-        onChange={(_e, v) => setDraft(v as TimeWindow)}
-        onChangeCommitted={(_e, v) => onWindowChange(v as TimeWindow)}
+        onChange={(_e, v) => {
+          dragging.current = true;
+          setDraft(v as TimeWindow);
+        }}
+        onChangeCommitted={(_e, v) => {
+          dragging.current = false;
+          onWindowChange(v as TimeWindow);
+        }}
         getAriaLabel={() => 'Time range'}
         sx={{ mt: 1 }}
       />

@@ -91,7 +91,7 @@ export function TraceSummaryPanel({
       ? { testRunId, transactionName: transaction, samplerName: sampler || null }
       : null,
   );
-  // The traces of the range last summarised, plotted on the chart. Replaced by each summary; cleared by a filter change.
+  // The traces of the range last summarised, plotted on the chart. Replaced by each summary; a filter change hides them until then.
   const [plotted, setPlotted] = useState<{ key: string; samples: TraceSample[] } | null>(null);
   const filterKey = JSON.stringify([
     testRunId, tracingInstanceId, serviceName, scenario, transaction, sampler,
