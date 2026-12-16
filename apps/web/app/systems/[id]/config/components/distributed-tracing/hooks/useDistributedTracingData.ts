@@ -10,6 +10,7 @@ import {
   INITIAL_FORM_DATA,
   serviceToFormData,
   formDataToPayload,
+  parseSampleSize,
 } from '../types';
 
 export function useDistributedTracingData({
@@ -140,6 +141,10 @@ export function useDistributedTracingData({
     }
     if (formData.level === 'workload' && !formData.workload) {
       return 'Workload is required for workload level';
+    }
+    const sample = parseSampleSize(formData.sample_size);
+    if (!sample.ok) {
+      return `Traces to analyse: ${sample.error}`;
     }
     return null;
   };

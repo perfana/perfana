@@ -29,12 +29,12 @@ Opening a host's details saves its properties into the run's configuration, as `
 
 The **Services** tab has a tab per mapped service. Each has four sections.
 
-1. **Request Filtering**: choose the **Scenario**, **Transaction** and **Sampler** of the load test, and optionally a **Min Duration (ms)** and **Max Duration (ms)**. The links below use these filters.
+1. **Request Filtering**: choose the **Scenario**, **Transaction** and **Request** of the load test, and optionally a **Min Duration (ms)** and **Max Duration (ms)**. The links below use these filters.
 2. **Multidimensional Analysis**: opens Dynatrace's analysis of Response Times, Failure Rate, CPU Time, I/O Time, Database Calls, Service Calls, Wait Time or Lock Time for those requests.
 3. **Performance Insights**: opens Response Time Hotspots, Distributed Tracing (PurePaths), Outlier Analysis, Method Hotspots, Top Web Requests, Exception Analysis or Service Flow.
 4. **Performance Comparison**: pick another run of the workload in **Select Test Run for Comparison** and select **Compare in Dynatrace**, to open Dynatrace's service comparison of the two time windows. There is no default run.
 
-The buttons in sections 2 to 4 stay disabled until **Scenario**, **Transaction** and **Sampler** are all chosen.
+The buttons in sections 2 to 4 stay disabled until **Scenario**, **Transaction** and **Request** are all chosen.
 
 **View in Dynatrace** in the ⋮ menu of a transaction (on Performance Analysis, Top 10 lists, Anomaly Detection or an SLO) opens this card with the filters filled in. It is offered when the workload has at least one mapped service.
 
@@ -48,7 +48,7 @@ Every link covers the whole run, from its start to its end, including ramp-up an
 |---|---|
 | No Dynatrace card on the Root Cause Analysis tab | Nothing is mapped to this workload. Map hosts or services on the system's **Dynatrace** tab. |
 | A host's details show an error in one section | That Dynatrace call failed, for example because the API token lacks the scope it needs. The other sections are still current. |
-| The links are disabled | Choose a scenario, transaction and sampler. |
+| The links are disabled | Choose a scenario, transaction and request. |
 | Dynatrace opens, but shows no requests | The connection's request attributes are not set, or the load test does not send the matching headers. |
 | No **View in Dynatrace** menu item | The workload has hosts mapped but no services. |
 

@@ -172,7 +172,7 @@ describe('ErrorsModal details drill-down', () => {
     // Deliberately not "latest of this row": the details lookup keys only on
     // transaction/sampler/url, so it may return a sibling row's occurrence.
     expect(
-      await screen.findByText('One of 3 occurrences on this sampler and URL'),
+      await screen.findByText('One of 3 occurrences on this request and URL'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Latest of/)).not.toBeInTheDocument();
   });

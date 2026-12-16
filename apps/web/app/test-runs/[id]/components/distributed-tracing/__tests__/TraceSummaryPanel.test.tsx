@@ -88,6 +88,31 @@ describe('TraceSummaryPanel', () => {
     expect(screen.queryByText('first-error: 1')).not.toBeInTheDocument();
     expect(screen.getByText('second-error: 1')).toBeInTheDocument();
   });
+
+  it('aborts the request a filter change replaces, so its reply is never waited for', async () => {
+    mocked
+      .mockImplementationOnce(() => new Promise(() => {}) as never)
+      .mockResolvedValueOnce(summary as never);
+
+    const { rerender } = render(panel({ sampler: null }));
+    await waitFor(() => expect(mocked).toHaveBeenCalledTimes(1));
+    const firstSignal = mocked.mock.calls[0][1] as AbortSignal;
+    expect(firstSignal.aborted).toBe(false);
+
+    rerender(panel({ sampler: 'GET /pay' }));
+    expect(firstSignal.aborted).toBe(true);
+    expect(mocked.mock.calls[1][1]).toBeInstanceOf(AbortSignal);
+    expect(await screen.findByText('5 of 7')).toBeInTheDocument();
+  });
+
+  it('asks for the sample size the tracing service is configured with', async () => {
+    mocked.mockResolvedValue(summary as never);
+    render(panel({ sampleSize: 50 }));
+
+    await screen.findByText('5 of 7');
+    expect(mocked.mock.calls[0][0]).toMatchObject({ sampleSize: 50 });
+  });
+
   it('runs a running run\'s window to now, and sends nothing without a start time', async () => {
     mocked.mockResolvedValue(summary as never);
     const before = Date.now();

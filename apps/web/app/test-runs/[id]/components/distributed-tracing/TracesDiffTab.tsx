@@ -67,6 +67,8 @@ interface TracesDiffTabProps {
   transaction: string;
   sampler: string | null;
   onSamplerChange?: (sampler: string | null) => void;
+  /** Traces analysed per side, from the tracing service's settings. Omitted means the server default. */
+  sampleSize?: number;
   /** Told the baseline and the result on screen, for a comment written on this tab; null on unmount. */
   onDiffStateChange?: (state: DiffTabReport | null) => void;
 }
@@ -83,11 +85,13 @@ function describeComparison(p: {
   mode: CompareMode;
   runWindows: RunWindows;
   baselineTestRunId: string | null;
+  // The tracing service's sample size: a change to it makes the shown result stale too
+  sampleSize?: number;
 }): string {
   const against = p.mode === 'within'
     ? `${formatRunOffset(p.runWindows.current[0])}–${formatRunOffset(p.runWindows.current[1])} vs ${formatRunOffset(p.runWindows.baseline[0])}–${formatRunOffset(p.runWindows.baseline[1])} of this run`
     : `vs run ${p.baselineTestRunId}`;
-  return `${p.serviceName}: ${[p.scenario, p.transaction, p.sampler].filter(Boolean).join(' / ')} ${against}`;
+  return `${p.serviceName}: ${[p.scenario, p.transaction, p.sampler].filter(Boolean).join(' / ')} ${against} (${p.sampleSize ?? 'default'} traces)`;
 }
 
 /**
@@ -101,6 +105,7 @@ export default function TracesDiffTab({
   transaction,
   sampler,
   onSamplerChange,
+  sampleSize,
   onDiffStateChange,
 }: TracesDiffTabProps) {
   // State
@@ -129,6 +134,7 @@ export default function TracesDiffTab({
     mode: compareMode,
     runWindows,
     baselineTestRunId: selectedBaseline?.test_run_id ?? null,
+    sampleSize,
   });
   const stale = analysisResult !== null && resultFor !== null && resultFor !== liveFor;
 
@@ -273,6 +279,7 @@ export default function TracesDiffTab({
         scenario,
         transaction,
         sampler: effectiveSampler || undefined,
+        sampleSize,
         ...windows,
       };
 
@@ -287,6 +294,7 @@ export default function TracesDiffTab({
         mode: compareMode,
         runWindows,
         baselineTestRunId: windows.baselineTestRunId,
+        sampleSize,
       }));
 
       if (result.error) {

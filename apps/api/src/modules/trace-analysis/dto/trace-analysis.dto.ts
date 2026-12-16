@@ -1,5 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsUUID, IsDateString } from 'class-validator';
+import { IsString, IsOptional, IsUUID, IsDateString, IsInt, Min, Max } from 'class-validator';
+import { TRACE_SAMPLE_SIZE } from '@perfana/shared/entities';
+
+/** Shared by both request bodies: the tracing service's configured sample size, from the web. */
+const SAMPLE_SIZE_DOC =
+  `Traces fetched in full for analysis (${TRACE_SAMPLE_SIZE.MIN}-${TRACE_SAMPLE_SIZE.MAX}). ` +
+  `Omitted means the default of ${TRACE_SAMPLE_SIZE.DEFAULT}.`;
 
 export class CompareTracesDto {
   @ApiProperty({ description: 'Current test run ID' })
@@ -30,6 +36,13 @@ export class CompareTracesDto {
   @IsString()
   @IsOptional()
   sampler?: string;
+
+  @ApiPropertyOptional({ description: SAMPLE_SIZE_DOC, minimum: TRACE_SAMPLE_SIZE.MIN, maximum: TRACE_SAMPLE_SIZE.MAX })
+  @IsOptional()
+  @IsInt()
+  @Min(TRACE_SAMPLE_SIZE.MIN)
+  @Max(TRACE_SAMPLE_SIZE.MAX)
+  sampleSize?: number;
 
   @ApiProperty({ description: 'Current test run start time (ISO 8601)' })
   @IsDateString()
@@ -237,6 +250,13 @@ export class SummarizeTracesDto {
   @IsOptional()
   sampler?: string;
 
+  @ApiPropertyOptional({ description: SAMPLE_SIZE_DOC, minimum: TRACE_SAMPLE_SIZE.MIN, maximum: TRACE_SAMPLE_SIZE.MAX })
+  @IsOptional()
+  @IsInt()
+  @Min(TRACE_SAMPLE_SIZE.MIN)
+  @Max(TRACE_SAMPLE_SIZE.MAX)
+  sampleSize?: number;
+
   @ApiProperty({ description: 'Test run start time (ISO 8601)' })
   @IsDateString()
   startTime: string;
@@ -250,9 +270,9 @@ export class SummarizeTracesDto {
 export interface TraceRunSummary {
   /** Traces the search found in the window */
   totalCount: number;
-  /** Traces fetched and analysed (the search caps this) */
+  /** Traces fetched and analysed for spans and errors (the search caps this) */
   analyzedCount: number;
-  /** Null when no trace was analysed */
+  /** Percentiles over every trace the search found (totalCount), not the analysed sample. Null when no trace was analysed */
   durationMs: { min: number; p50: number; p95: number; max: number; avg: number } | null;
   /** Percent (0-100) of spans with an ERROR status */
   errorRate: number;

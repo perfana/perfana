@@ -24,6 +24,8 @@ interface TraceSummaryPanelProps {
   // Both are null while a run is queued or running; a running run's window ends now.
   startTime: string | null | undefined;
   endTime: string | null | undefined;
+  // From the tracing service's settings; omitted means the server default.
+  sampleSize?: number;
 }
 
 type State =
@@ -47,6 +49,7 @@ export function TraceSummaryPanel({
   sampler,
   startTime,
   endTime,
+  sampleSize,
 }: TraceSummaryPanelProps) {
   const [state, setState] = useState<State>({ status: 'idle' });
   // Only the latest request may write: filters change faster than the summary returns.
@@ -60,30 +63,38 @@ export function TraceSummaryPanel({
       return;
     }
     setState({ status: 'loading' });
-    summarizeTraces({
-      testRunId,
-      tracingInstanceId,
-      serviceName,
-      scenario,
-      transaction,
-      sampler: sampler || undefined,
-      startTime,
-      // a running run has no end yet: its window runs to now
-      endTime: endTime || new Date().toISOString(),
-    })
+    // Changing a filter aborts the request it replaces, so the browser stops waiting on it and the
+    // reply is never read. The seq check below stays as the guard for a reply that beats the abort.
+    const controller = new AbortController();
+    summarizeTraces(
+      {
+        testRunId,
+        tracingInstanceId,
+        serviceName,
+        scenario,
+        transaction,
+        sampler: sampler || undefined,
+        sampleSize,
+        startTime,
+        // a running run has no end yet: its window runs to now
+        endTime: endTime || new Date().toISOString(),
+      },
+      controller.signal,
+    )
       .then((summary) => {
         if (mine === seq.current) setState({ status: 'done', summary });
       })
       .catch((err: unknown) => {
-        if (mine !== seq.current) return;
+        if (mine !== seq.current || controller.signal.aborted) return;
         setState({
           status: 'error',
           message: err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'Failed to summarise traces',
         });
       });
+    return () => controller.abort();
     // scenario, transaction and startTime are checked above; the effect is keyed on the request itself
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [testRunId, tracingInstanceId, serviceName, scenario, transaction, sampler, startTime, endTime]);
+  }, [testRunId, tracingInstanceId, serviceName, scenario, transaction, sampler, startTime, endTime, sampleSize]);
 
   if (!ready) {
     return (
@@ -130,6 +141,12 @@ function SummaryBody({ summary }: { summary: TraceRunSummary }) {
           : `${summary.analyzedCount} of ${summary.totalCount}`} />
         {d && <Stat label="Duration p50" value={ms(d.p50)} />}
         {d && <Stat label="Duration p95" value={ms(d.p95)} />}
+        {/* durations cover every trace the search found; spans and errors cover the analysed sample */}
+        {summary.totalCount > summary.analyzedCount && (
+          <Typography variant="caption" color="text.secondary" sx={{ alignSelf: 'flex-end' }}>
+            Durations: all {summary.totalCount} traces found
+          </Typography>
+        )}
         {d && <Stat label="Duration max" value={ms(d.max)} />}
         <Stat label="Error spans" value={`${summary.errorSpanCount} (${summary.errorRate.toFixed(1)}%)`} />
       </Box>

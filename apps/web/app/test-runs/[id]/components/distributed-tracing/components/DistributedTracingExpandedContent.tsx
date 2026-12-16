@@ -233,6 +233,7 @@ export function DistributedTracingExpandedContent({
           sampler={selectedSampler}
           startTime={testRun.start_time}
           endTime={testRun.end_time}
+          sampleSize={currentService.sampleSize ?? undefined}
         />
       )}
       {viewModeTab === 0 && (
@@ -258,6 +259,7 @@ export function DistributedTracingExpandedContent({
           transaction={selectedTransaction!}
           sampler={selectedSampler}
           onSamplerChange={onSamplerChange}
+          sampleSize={currentService.sampleSize ?? undefined}
           onDiffStateChange={(st) => { diffState.current = st; }}
         />
       )}

@@ -139,6 +139,8 @@ export interface CompareTracesParams {
   scenario: string;
   transaction: string;
   sampler?: string;
+  /** Traces analysed per side. Omitted means the server default (20). */
+  sampleSize?: number;
   currentStartTime: string;
   currentEndTime: string;
   baselineStartTime: string;
@@ -174,6 +176,8 @@ export interface SummarizeTracesParams {
   scenario: string;
   transaction: string;
   sampler?: string;
+  /** Traces analysed. Omitted means the server default (20). */
+  sampleSize?: number;
   startTime: string;
   endTime: string;
 }
@@ -201,13 +205,17 @@ export interface TraceRunSummary {
 /**
  * Summarise one test run's traces for one request
  */
-export async function summarizeTraces(params: SummarizeTracesParams): Promise<TraceRunSummary> {
+export async function summarizeTraces(
+  params: SummarizeTracesParams,
+  signal?: AbortSignal,
+): Promise<TraceRunSummary> {
   const response = await authenticatedFetch('/trace-analysis/summary', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(params),
+    signal,
   });
 
   if (!response.ok) {

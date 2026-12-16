@@ -14,6 +14,12 @@ import { TracingUI } from './tracing-ui.enum';
 
 export { TracingUI };
 
+/**
+ * Traces the distributed-tracing summary and comparison analyse per request. NULL on a row
+ * means DEFAULT. Mirrored by the bounds in migration 1861 (CHECK) and by the web form.
+ */
+export const TRACE_SAMPLE_SIZE = { DEFAULT: 20, MIN: 5, MAX: 100 } as const;
+
 @Entity('tracing_services')
 @Index(['systemUnderTestId', 'testEnvironment', 'workload', 'tracingInstanceId'], { unique: true })
 export class TracingService {
@@ -25,6 +31,7 @@ export class TracingService {
     'workload',
     'tracingInstanceId',
     'serviceNames',
+    'sampleSize',
   ] as const;
 
   @PrimaryGeneratedColumn('uuid')
@@ -52,6 +59,9 @@ export class TracingService {
 
   @Column({ type: 'text', array: true, default: '{}', name: 'service_names' })
   serviceNames!: string[];
+
+  @Column({ type: 'integer', nullable: true, name: 'sample_size' })
+  sampleSize!: number | null;
 
   // Ownership tracking (RBAC Phase 2)
   @Column({ type: 'uuid', name: 'organization_id' })

@@ -340,7 +340,7 @@ function RequestFilteringSection({
           value={selectedSampler}
           onChange={(_event, newValue) => onSamplerChange(newValue)}
           disabled={!selectedTransaction}
-          renderInput={(params) => <TextField {...params} label="Sampler" placeholder="Select sampler" />}
+          renderInput={(params) => <TextField {...params} label="Request" placeholder="Select request" />}
         />
       </Box>
 
@@ -409,7 +409,7 @@ function AnalysisSection({
         </Typography>
         {!isFullFilterSelected && (
           <Typography variant="caption" color="warning.main" sx={{ display: 'block', mt: 1 }}>
-            Select Scenario, Transaction, and Sampler above to enable deeplinks
+            Select Scenario, Transaction, and Request above to enable deeplinks
           </Typography>
         )}
       </Box>
@@ -515,7 +515,7 @@ function ComparisonSection({
         </Typography>
         {!isFullFilterSelected && (
           <Typography variant="caption" color="warning.main" sx={{ display: 'block', mt: 1 }}>
-            Select Scenario, Transaction, and Sampler above to enable comparison
+            Select Scenario, Transaction, and Request above to enable comparison
           </Typography>
         )}
       </Box>

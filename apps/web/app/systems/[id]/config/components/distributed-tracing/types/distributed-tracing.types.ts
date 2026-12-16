@@ -31,6 +31,36 @@ export interface TracingServiceFormData {
   workload: string;
   tracing_instance_id: string;
   service_names: string[];
+  /** Text as typed; blank means the default. Parsed by parseSampleSize. */
+  sample_size: string;
+}
+
+/**
+ * Traces analysed per summary or comparison request. Mirrors TRACE_SAMPLE_SIZE in
+ * @perfana/shared; the web app cannot import that package, so the bounds are repeated here.
+ */
+export const TRACE_SAMPLE_SIZE = { DEFAULT: 20, MIN: 5, MAX: 100 } as const;
+
+/**
+ * Parse the sample-size field. Blank means "use the default" and is returned as null, which
+ * the API stores as NULL. Anything else must be a whole number in the allowed range.
+ */
+export function parseSampleSize(
+  raw: string,
+): { ok: true; value: number | null } | { ok: false; error: string } {
+  const text = raw.trim();
+  if (text === '') return { ok: true, value: null };
+  const value = Number(text);
+  if (!Number.isInteger(value)) {
+    return { ok: false, error: 'Enter a whole number' };
+  }
+  if (value < TRACE_SAMPLE_SIZE.MIN || value > TRACE_SAMPLE_SIZE.MAX) {
+    return {
+      ok: false,
+      error: `Enter a number from ${TRACE_SAMPLE_SIZE.MIN} to ${TRACE_SAMPLE_SIZE.MAX}`,
+    };
+  }
+  return { ok: true, value };
 }
 
 /**
@@ -42,6 +72,7 @@ export const INITIAL_FORM_DATA: TracingServiceFormData = {
   workload: '',
   tracing_instance_id: '',
   service_names: [],
+  sample_size: '',
 };
 
 /**
@@ -102,6 +133,7 @@ export function serviceToFormData(service: TracingService): TracingServiceFormDa
     workload: service.workload || '',
     tracing_instance_id: service.tracingInstanceId,
     service_names: service.serviceNames,
+    sample_size: service.sampleSize == null ? '' : String(service.sampleSize),
   };
 }
 
@@ -112,11 +144,15 @@ export function formDataToPayload(
   formData: TracingServiceFormData,
   systemId: string
 ): Record<string, unknown> {
+  const sample = parseSampleSize(formData.sample_size);
   return {
     systemUnderTestId: systemId,
     testEnvironment: formData.level !== 'system' ? formData.environment : undefined,
     workload: formData.level === 'workload' ? formData.workload : undefined,
     tracingInstanceId: formData.tracing_instance_id,
     serviceNames: formData.service_names,
+    // null is sent explicitly when blank, so clearing the field resets to the default.
+    // An invalid value is never sent: the dialog and the save both refuse it first.
+    sampleSize: sample.ok ? sample.value : undefined,
   };
 }

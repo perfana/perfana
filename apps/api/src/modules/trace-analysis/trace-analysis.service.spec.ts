@@ -44,8 +44,20 @@ const dto = {
 } as never;
 
 describe('TraceAnalysisService.summarizeTraces', () => {
-  const build = (traces: OTelTrace[], totalCount = traces.length, warnings: string[] = []) => {
-    const query = { searchAndFetchTraces: jest.fn().mockResolvedValue({ searchResult: { totalCount }, traces, warnings }) };
+  // `traces` is the fetched sample; `candidates` is every trace the search found (only durationMs is read from them)
+  const build = (
+    traces: OTelTrace[],
+    totalCount = traces.length,
+    warnings: string[] = [],
+    candidates: OTelTrace[] = traces,
+  ) => {
+    const query = {
+      searchAndFetchTraces: jest.fn().mockResolvedValue({
+        searchResult: { totalCount, traces: candidates },
+        traces,
+        warnings,
+      }),
+    };
     const analyzer = new TraceAnalyzerService(
       new SpanAggregationService(),
       null as never,
@@ -60,13 +72,17 @@ describe('TraceAnalysisService.summarizeTraces', () => {
     return new TraceAnalysisService(query as never, analyzer);
   };
 
-  it('reports counts and nearest-rank duration percentiles for the run', async () => {
-    const traces = [100, 200, 300, 400, 1000].map((d) => trace(d, [span(`s${d}`, 'Pay', d)]));
-    const summary = await build(traces, 7).summarizeTraces(dto);
+  it('takes duration percentiles from every trace found, and counts analysed traces separately', async () => {
+    // Seven candidates; only five were fetched. The two left out (150 and 900) must still count.
+    const sampled = [100, 200, 300, 400, 1000].map((d) => trace(d, [span(`s${d}`, 'Pay', d)]));
+    const found = [100, 150, 200, 300, 400, 900, 1000].map((d) => ({ durationMs: d }) as never as OTelTrace);
+    const summary = await build(sampled, 7, [], found).summarizeTraces(dto);
 
     expect(summary.totalCount).toBe(7);
     expect(summary.analyzedCount).toBe(5);
-    expect(summary.durationMs).toEqual({ min: 100, p50: 300, p95: 1000, max: 1000, avg: 400 });
+    // nearest-rank over the seven: p50 is the 4th value, p95 the 7th
+    expect(summary.durationMs).toMatchObject({ min: 100, p50: 300, p95: 1000, max: 1000 });
+    expect(summary.durationMs?.avg).toBeCloseTo(3050 / 7);
   });
 
   it('ranks spans by self time, so a parent is not credited with its child', async () => {
