@@ -25,7 +25,7 @@ export function describeWhereTimeWent(
   if (cause.selfDurationIncrease <= 0) {
     return 'Its own time did not grow. Its slowdown comes from the child spans it calls.';
   }
-  if (ownShareOfIncrease(cause) >= 0.5) {
+  if (ownShareOfIncrease(cause) > 0.5) {
     return 'Most of its slowdown is in its own processing.';
   }
   return 'Most of its slowdown is in the child spans it calls.';
@@ -38,9 +38,9 @@ export function formatDelta(value: number, digits: number): string {
 
 // Mirrors RootCauseAnalyzer.calculateConfidence in the API. Keep the two in step.
 const CONFIDENCE_RULES =
-  'Confidence is high when its own time grew by more than 50%, it accounts for more than 30% of the ' +
-  'slowdown and it ran at least 5 times. It is medium when its own time grew by more than 20% or it ' +
-  'accounts for more than 15% of the slowdown.';
+  "Confidence is high when its own time grew by more than 50%, its average duration accounts for more than 30% of the " +
+  "trace's slowdown and it ran at least 5 times. It is medium when its own time grew by more than 20% or its " +
+  "average duration accounts for more than 15% of the trace's slowdown.";
 
 /** Indent a child under its parent with one connector; the row's left padding does the rest. */
 function getTreePrefix(depth: number): React.ReactNode {
