@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.179] - 2026-12-16
+
+### Added
+- **Run-against-run trace comparison has response-time graphs.** Traces Diff in run mode draws each run's response times (avg, p90 and max) with its own range slider, so the baseline and the current run are each shown over their own time. The traces compared from each run are plotted in that run's colour.
+
+### Changed
+- **The trace comparison returns the traces it compared.** `POST /trace-analysis/compare` adds `currentSamples` and `baselineSamples`, the start and duration of each trace the comparison used, so the graphs can plot them. Older clients ignore the new fields.
+
 ## [0.2.97.178] - 2026-12-16
 
 ### Added
