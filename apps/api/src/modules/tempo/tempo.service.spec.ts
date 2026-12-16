@@ -14,7 +14,7 @@
  */
 
 import { Test, TestingModule } from '@nestjs/testing';
-import { Logger, BadRequestException, NotFoundException } from '@nestjs/common';
+import { HttpStatus, Logger, BadRequestException, NotFoundException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { AuthorizationService } from '../../common/services/authorization.service';
@@ -23,6 +23,7 @@ import { TracingInstance } from '@perfana/shared';
 import { TempoService } from './tempo.service';
 import { SearchTracesDto } from './dto/tempo.dto';
 import { ProxyResolverService } from '../proxy/proxy-resolver.service';
+import { TraceCacheService } from './trace-cache.service';
 
 // ---------------------------------------------------------------------------
 // Global fetch mock — replace the real global fetch before any test runs
@@ -128,6 +129,7 @@ function makeErrorResponse(status: number, text = 'error') {
 describe('TempoService', () => {
   let service: TempoService;
   let repo: jest.Mocked<Repository<TracingInstance>>;
+  let traceCache: { getMany: jest.Mock; setMany: jest.Mock };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -153,9 +155,18 @@ describe('TempoService', () => {
           provide: AuthorizationService,
           useValue: createAuthorizationServiceMock(),
         },
+        {
+          // Cache off by default in these tests: each test that needs hits stubs them.
+          provide: TraceCacheService,
+          useValue: {
+            getMany: jest.fn().mockResolvedValue(new Map()),
+            setMany: jest.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
 
+    traceCache = module.get(TraceCacheService);
     service = module.get<TempoService>(TempoService);
     repo = module.get(getRepositoryToken(TracingInstance));
 
@@ -486,6 +497,89 @@ describe('TempoService', () => {
   // getMultipleTraces
   // =========================================================================
 
+  describe('fetchTraces concurrency', () => {
+    /** Replace loadTraceDetails with one that records the most requests in flight at once. */
+    function trackInFlight(): () => number {
+      let inFlight = 0;
+      let peak = 0;
+      jest
+        .spyOn(service as unknown as { loadTraceDetails: (...args: unknown[]) => Promise<unknown> }, 'loadTraceDetails')
+        .mockImplementation(async (_instance: unknown, _base: unknown, traceId: unknown) => {
+          inFlight++;
+          peak = Math.max(peak, inFlight);
+          await new Promise((resolve) => setImmediate(resolve));
+          inFlight--;
+          return { traceId: traceId as string, spans: [], durationMs: 1, spanCount: 0 };
+        });
+      return () => peak;
+    }
+
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `a${i.toString().padStart(2, '0')}`);
+
+    beforeEach(() => {
+      repo.findOne.mockResolvedValue(makeInstance());
+    });
+
+    it('fetches the number of traces at once that the tracing service asks for', async () => {
+      const peak = trackInFlight();
+
+      await service.fetchTraces('instance-uuid-1', ids(12), 2);
+
+      expect(peak()).toBe(2);
+    });
+
+    it('fetches five at once when no value is given', async () => {
+      const peak = trackInFlight();
+
+      await service.fetchTraces('instance-uuid-1', ids(12));
+
+      expect(peak()).toBe(5);
+    });
+
+    it('never reads the cache or requests Tempo for a malformed id, and counts it as failed', async () => {
+      const seen: string[] = [];
+      traceCache.getMany.mockResolvedValue(new Map());
+      jest
+        .spyOn(service as unknown as { loadTraceDetails: (...args: unknown[]) => Promise<unknown> }, 'loadTraceDetails')
+        .mockImplementation(async (_i: unknown, _b: unknown, traceId: unknown) => {
+          seen.push(traceId as string);
+          return { traceId: traceId as string, spans: [], durationMs: 1, spanCount: 0 };
+        });
+
+      const result = await service.fetchTraces('instance-uuid-1', [
+        'abc123',
+        '../../admin',
+        'zz%2F..%2Fx',
+        'a0c/../b',
+      ]);
+
+      expect(traceCache.getMany).toHaveBeenCalledWith('instance-uuid-1', expect.any(String), ['abc123']);
+      expect(seen).toEqual(['abc123']);
+      expect(result.failed).toBe(3);
+      expect(result.traces.map((t) => t.traceId)).toEqual(['abc123']);
+    });
+
+    it('rejects a malformed id at loadTraceDetails itself, before any request', async () => {
+      const priv = service as unknown as {
+        loadTraceDetails: (i: unknown, b: unknown, id: string) => Promise<unknown>;
+      };
+      await expect(priv.loadTraceDetails(makeInstance(), 'https://tempo.example', '../../admin')).rejects.toThrow(
+        /Invalid trace ID format/,
+      );
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('clamps a value below the minimum to one, and one above the maximum to twenty', async () => {
+      const low = trackInFlight();
+      await service.fetchTraces('instance-uuid-1', ids(6), 0);
+      expect(low()).toBe(1);
+
+      const high = trackInFlight();
+      await service.fetchTraces('instance-uuid-1', ids(25), 500);
+      expect(high()).toBe(20);
+    });
+  });
+
   describe('getMultipleTraces', () => {
     it('should return traces for all provided IDs', async () => {
       // Arrange
@@ -541,6 +635,100 @@ describe('TempoService', () => {
       // Assert
       expect(result).toHaveLength(15);
       expect(mockFetch).toHaveBeenCalledTimes(15);
+    });
+
+    it('counts a 429 apart from other failures in fetchTraces', async () => {
+      // Arrange
+      repo.findOne.mockResolvedValue(makeInstance());
+      mockFetch
+        .mockResolvedValueOnce(makeOkResponse(makeOTLPTraceData()))
+        .mockResolvedValueOnce(makeErrorResponse(429, 'slow down'))
+        .mockResolvedValueOnce(makeErrorResponse(500, 'oops'));
+
+      // Act
+      const result = await service.fetchTraces('instance-uuid-1', ['a0c', 'a0d', 'a0e']);
+
+      // Assert
+      expect(result.requested).toBe(3);
+      expect(result.traces).toHaveLength(1);
+      expect(result.rateLimited).toBe(1);
+      expect(result.failed).toBe(1);
+    });
+
+    it('answers a 429 as HTTP 429, and logs it once per comparison rather than per trace', async () => {
+      // Arrange
+      repo.findOne.mockResolvedValue(makeInstance());
+      mockFetch.mockResolvedValue(makeErrorResponse(429, 'slow down'));
+      const errorSpy = jest.spyOn(
+        (service as unknown as { logger: { error: () => void } }).logger,
+        'error',
+      );
+
+      // Act & Assert
+      await expect(service.getTraceDetails('instance-uuid-1', 'a0c')).rejects.toMatchObject({
+        status: HttpStatus.TOO_MANY_REQUESTS,
+      });
+      expect(errorSpy).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
+
+    describe('trace cache', () => {
+      it('serves a cached trace without asking Tempo for it again', async () => {
+        // Arrange
+        repo.findOne.mockResolvedValue(makeInstance());
+        const cachedTrace = { traceId: 'a0c', spans: [], durationMs: 5, spanCount: 0 };
+        traceCache.getMany.mockResolvedValue(new Map([['a0c', cachedTrace]]));
+        mockFetch.mockResolvedValue(makeOkResponse(makeOTLPTraceData()));
+
+        // Act
+        const result = await service.fetchTraces('instance-uuid-1', ['a0c', 'a0d']);
+
+        // Assert — only the miss goes to Tempo, and the order is the caller's
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        expect(mockFetch.mock.calls[0][0]).toContain('a0d');
+        expect(result.traces.map((t) => t.traceId)).toEqual(['a0c', 'a0d']);
+        expect(result.cached).toBe(1);
+      });
+
+      it('writes the traces it fetched back to the cache, keyed by the instance and its Tempo URL', async () => {
+        // Arrange
+        repo.findOne.mockResolvedValue(makeInstance());
+        mockFetch.mockResolvedValue(makeOkResponse(makeOTLPTraceData()));
+
+        // Act
+        await service.fetchTraces('instance-uuid-1', ['a0c']);
+
+        // Assert
+        expect(traceCache.setMany).toHaveBeenCalledWith(
+          'instance-uuid-1',
+          'http://tempo:3200',
+          [expect.objectContaining({ traceId: 'a0c' })],
+        );
+      });
+
+      it('answers a single-trace read from the cache too', async () => {
+        // Arrange
+        repo.findOne.mockResolvedValue(makeInstance());
+        const cachedTrace = { traceId: 'a0c', spans: [], durationMs: 5, spanCount: 0 };
+        traceCache.getMany.mockResolvedValue(new Map([['a0c', cachedTrace]]));
+
+        // Act
+        const result = await service.getTraceDetails('instance-uuid-1', 'a0c');
+
+        // Assert
+        expect(result).toEqual(cachedTrace);
+        expect(mockFetch).not.toHaveBeenCalled();
+      });
+
+      it('does not consult the cache for an id that is not hex', async () => {
+        // Arrange
+        repo.findOne.mockResolvedValue(makeInstance());
+
+        // Act & Assert — the id check runs before any cache read or request
+        await expect(service.getTraceDetails('instance-uuid-1', '../x')).rejects.toThrow(/Invalid trace ID/);
+        expect(traceCache.getMany).not.toHaveBeenCalled();
+        expect(mockFetch).not.toHaveBeenCalled();
+      });
     });
   });
 

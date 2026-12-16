@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { TRACE_SAMPLE_SIZE } from '@perfana/shared/entities';
-import { TempoService } from '../../tempo/tempo.service';
+import { TempoService, TraceFetchResult } from '../../tempo/tempo.service';
 import {
   SearchTracesResponseDto,
   OTelTrace,
@@ -24,6 +24,11 @@ export interface TraceSearchQuery {
    * Omitted means TRACE_SAMPLE_SIZE.DEFAULT.
    */
   sampleSize?: number;
+  /**
+   * Trace bodies fetched from Tempo at once, from the tracing service's configured value.
+   * Omitted means TRACE_FETCH_CONCURRENCY.DEFAULT.
+   */
+  fetchConcurrency?: number;
 }
 
 /**
@@ -88,6 +93,29 @@ export function sliceWindow(
  * Traces to fetch in full for one side of a request. The DTO already bounds it; the clamp
  * keeps a caller that skips validation from fetching an unbounded number of traces.
  */
+/**
+ * What the comparison says about one side when fewer traces were analysed than
+ * were sampled. The denominator is the sample, not the search total: a full
+ * success at the default size reads "20 of 20", not "20 of 298".
+ */
+export function fetchShortfallWarning(
+  side: 'current' | 'baseline',
+  fetched: TraceFetchResult,
+  found: number,
+): string | null {
+  const missing = fetched.requested - fetched.traces.length;
+  if (missing <= 0) return null;
+  const reasons: string[] = [];
+  if (fetched.rateLimited > 0) {
+    reasons.push(`${fetched.rateLimited} rate-limited by Tempo (HTTP 429)`);
+  }
+  if (fetched.failed > 0) {
+    reasons.push(`${fetched.failed} failed`);
+  }
+  const why = reasons.length > 0 ? `: ${reasons.join(', ')}` : '';
+  return `Analyzed ${fetched.traces.length} of ${fetched.requested} sampled ${side} traces (${found} found)${why}`;
+}
+
 export function sampleSizeOf(query: Pick<TraceSearchQuery, 'sampleSize'>): number {
   const size = query.sampleSize ?? TRACE_SAMPLE_SIZE.DEFAULT;
   if (!Number.isFinite(size)) return TRACE_SAMPLE_SIZE.DEFAULT;
@@ -206,6 +234,7 @@ export class TraceQueryService {
       const traces = await this.tempoService.getMultipleTraces(
         query.tracingInstanceId,
         traceIds,
+        query.fetchConcurrency,
       );
 
       this.logger.log(`Fetched ${traces.length} traces`);
@@ -289,29 +318,36 @@ export class TraceQueryService {
       const currentTraceIds = sampleIds(currentSearchResult, sampleSizeOf(currentQuery));
       const baselineTraceIds = sampleIds(baselineSearchResult, sampleSizeOf(baselineQuery));
 
-      const [currentTraces, baselineTraces] = await Promise.all([
-        this.tempoService.getMultipleTraces(currentQuery.tracingInstanceId, currentTraceIds),
-        this.tempoService.getMultipleTraces(baselineQuery.tracingInstanceId, baselineTraceIds),
-      ]);
-
-      this.logger.log(
-        `Fetched ${currentTraces.length} current traces, ${baselineTraces.length} baseline traces`,
+      // One side after the other: fetching both at once doubles the burst Tempo throttles.
+      const current = await this.tempoService.fetchTraces(
+        currentQuery.tracingInstanceId,
+        currentTraceIds,
+        currentQuery.fetchConcurrency,
+      );
+      const baseline = await this.tempoService.fetchTraces(
+        baselineQuery.tracingInstanceId,
+        baselineTraceIds,
+        baselineQuery.fetchConcurrency,
       );
 
-      if (currentTraces.length < currentSearchResult.totalCount) {
-        warnings.push(
-          `Analyzed ${currentTraces.length} of ${currentSearchResult.totalCount} current traces`,
-        );
-      }
-      if (baselineTraces.length < baselineSearchResult.totalCount) {
-        warnings.push(
-          `Analyzed ${baselineTraces.length} of ${baselineSearchResult.totalCount} baseline traces`,
-        );
+      // One line per comparison, not one per trace.
+      const describe = (side: string, r: TraceFetchResult) =>
+        `${side} ${r.traces.length} of ${r.requested} (${r.cached} cached, ${r.rateLimited} rate-limited, ${r.failed} failed)`;
+      const line = `Trace fetch: ${describe('current', current)}; ${describe('baseline', baseline)}`;
+      if (current.rateLimited + current.failed + baseline.rateLimited + baseline.failed > 0) {
+        this.logger.warn(line);
+      } else {
+        this.logger.log(line);
       }
 
+      const currentWarning = fetchShortfallWarning('current', current, currentSearchResult.totalCount);
+      const baselineWarning = fetchShortfallWarning('baseline', baseline, baselineSearchResult.totalCount);
+      if (currentWarning) warnings.push(currentWarning);
+      if (baselineWarning) warnings.push(baselineWarning);
+
       return {
-        currentTraces,
-        baselineTraces,
+        currentTraces: current.traces,
+        baselineTraces: baseline.traces,
         warnings,
       };
     } catch (error) {

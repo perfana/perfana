@@ -38,6 +38,7 @@ export class TraceAnalysisService {
           startTime: dto.currentStartTime,
           endTime: dto.currentEndTime,
           sampleSize: dto.sampleSize,
+          fetchConcurrency: dto.fetchConcurrency,
         },
         {
           tracingInstanceId: dto.tracingInstanceId,
@@ -49,6 +50,7 @@ export class TraceAnalysisService {
           startTime: dto.baselineStartTime,
           endTime: dto.baselineEndTime,
           sampleSize: dto.sampleSize,
+          fetchConcurrency: dto.fetchConcurrency,
         },
       );
 
@@ -141,6 +143,7 @@ export class TraceAnalysisService {
       startTime: dto.startTime,
       endTime: dto.endTime,
       sampleSize: dto.sampleSize,
+      fetchConcurrency: dto.fetchConcurrency,
     });
 
     if (traces.length === 0) {

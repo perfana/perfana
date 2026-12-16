@@ -26,6 +26,8 @@ interface TraceSummaryPanelProps {
   endTime: string | null | undefined;
   // From the tracing service's settings; omitted means the server default.
   sampleSize?: number;
+  // How many trace bodies are fetched from Tempo at once; omitted means the server default.
+  fetchConcurrency?: number;
 }
 
 type State =
@@ -50,6 +52,7 @@ export function TraceSummaryPanel({
   startTime,
   endTime,
   sampleSize,
+  fetchConcurrency,
 }: TraceSummaryPanelProps) {
   const [state, setState] = useState<State>({ status: 'idle' });
   // Only the latest request may write: filters change faster than the summary returns.
@@ -75,6 +78,7 @@ export function TraceSummaryPanel({
         transaction,
         sampler: sampler || undefined,
         sampleSize,
+        fetchConcurrency,
         startTime,
         // a running run has no end yet: its window runs to now
         endTime: endTime || new Date().toISOString(),
@@ -94,7 +98,7 @@ export function TraceSummaryPanel({
     return () => controller.abort();
     // scenario, transaction and startTime are checked above; the effect is keyed on the request itself
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [testRunId, tracingInstanceId, serviceName, scenario, transaction, sampler, startTime, endTime, sampleSize]);
+  }, [testRunId, tracingInstanceId, serviceName, scenario, transaction, sampler, startTime, endTime, sampleSize, fetchConcurrency]);
 
   if (!ready) {
     return (

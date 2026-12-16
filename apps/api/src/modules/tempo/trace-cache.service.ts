@@ -1,0 +1,99 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createHash } from 'crypto';
+import IORedis from 'ioredis';
+import { TraceDetailsResponseDto } from './dto/tempo.dto';
+
+/** Largest trace body worth caching; anything bigger is fetched every time. */
+const DEFAULT_MAX_TRACE_BYTES = 2_000_000;
+
+/**
+ * Redis cache for trace bodies fetched from Tempo.
+ *
+ * A diff reads the current run's traces twice: once for the summary and once for the
+ * comparison, and both sample the same ids. Caching the body by trace id means the second
+ * read is served from Redis. A complete trace does not change, so the TTL only bounds
+ * how long a live run's still-arriving spans can be stale.
+ *
+ * Keys carry the tracing instance id and a hash of its Tempo URL, so repointing an
+ * instance at another Tempo cannot serve the old one's traces. Callers must check the
+ * caller's access to the instance before reading here: this service only stores bytes.
+ *
+ * Every Redis failure degrades to a miss. A cache must never fail a comparison.
+ */
+@Injectable()
+export class TraceCacheService {
+  private readonly logger = new Logger(TraceCacheService.name);
+  private readonly enabled: boolean;
+  private readonly ttlSeconds: number;
+
+  constructor(
+    @Inject('REDIS_CLIENT') private readonly redis: IORedis,
+    configService: ConfigService,
+  ) {
+    this.enabled = configService.get<string>('TRACE_CACHE_ENABLED', 'true') === 'true';
+    this.ttlSeconds = Number(configService.get('TRACE_CACHE_TTL_SECONDS', 3600)) || 3600;
+  }
+
+  /** Cache key for one trace. Exposed so tests can assert the layout. */
+  keyFor(tracingInstanceId: string, tempoApiUrl: string, traceId: string): string {
+    const urlHash = createHash('sha256').update(tempoApiUrl).digest('hex').slice(0, 16);
+    return `trace:v1:${tracingInstanceId}:${urlHash}:${traceId.toLowerCase()}`;
+  }
+
+  /**
+   * The cached traces among `traceIds`, keyed by the requested id. Missing ids are simply
+   * absent from the map.
+   */
+  async getMany(
+    tracingInstanceId: string,
+    tempoApiUrl: string,
+    traceIds: string[],
+  ): Promise<Map<string, TraceDetailsResponseDto>> {
+    const found = new Map<string, TraceDetailsResponseDto>();
+    if (!this.enabled || traceIds.length === 0) return found;
+
+    try {
+      const keys = traceIds.map((id) => this.keyFor(tracingInstanceId, tempoApiUrl, id));
+      const values = await this.redis.mget(...keys);
+      values.forEach((raw, i) => {
+        const id = traceIds[i];
+        if (raw && id !== undefined) found.set(id, JSON.parse(raw) as TraceDetailsResponseDto);
+      });
+    } catch (error) {
+      this.logger.warn(`Trace cache read failed, fetching from Tempo instead: ${this.describe(error)}`);
+      found.clear();
+    }
+    return found;
+  }
+
+  /** Store fetched traces. Oversized bodies are skipped, not truncated. */
+  async setMany(
+    tracingInstanceId: string,
+    tempoApiUrl: string,
+    traces: TraceDetailsResponseDto[],
+  ): Promise<void> {
+    if (!this.enabled || traces.length === 0) return;
+
+    try {
+      const pipeline = this.redis.pipeline();
+      for (const trace of traces) {
+        const raw = JSON.stringify(trace);
+        if (Buffer.byteLength(raw) > DEFAULT_MAX_TRACE_BYTES) {
+          this.logger.debug(`Not caching trace ${trace.traceId}: body exceeds ${DEFAULT_MAX_TRACE_BYTES} bytes`);
+          continue;
+        }
+        pipeline.setex(this.keyFor(tracingInstanceId, tempoApiUrl, trace.traceId), this.ttlSeconds, raw);
+      }
+      await pipeline.exec();
+    } catch (error) {
+      this.logger.warn(`Trace cache write failed: ${this.describe(error)}`);
+    }
+  }
+
+  private describe(error: unknown): string {
+    return error && typeof error === 'object' && 'message' in error
+      ? (error as Error).message
+      : 'Unknown error';
+  }
+}

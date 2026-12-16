@@ -26,6 +26,8 @@ export interface TracingService {
   serviceNames: string[];
   /** Traces analysed per summary or comparison. null means the default (20). */
   sampleSize?: number | null;
+  /** Trace bodies fetched from Tempo at once. null means the default (5). */
+  fetchConcurrency?: number | null;
   createdAt: string;
   updatedAt: string;
 }

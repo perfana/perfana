@@ -97,6 +97,15 @@ export class TracingServiceResponseDto {
   sampleSize?: number | null;
 
   @ApiProperty({
+    description:
+      'Trace bodies fetched from Tempo at once per summary or comparison request. null means the default of 5.',
+    example: 5,
+    nullable: true,
+    required: false,
+  })
+  fetchConcurrency?: number | null;
+
+  @ApiProperty({
     description: 'Timestamp when created',
     example: '2024-01-15T10:30:00.000Z',
   })

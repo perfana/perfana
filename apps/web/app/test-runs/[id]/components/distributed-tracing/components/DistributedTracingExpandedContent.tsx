@@ -234,6 +234,7 @@ export function DistributedTracingExpandedContent({
           startTime={testRun.start_time}
           endTime={testRun.end_time}
           sampleSize={currentService.sampleSize ?? undefined}
+          fetchConcurrency={currentService.fetchConcurrency ?? undefined}
         />
       )}
       {viewModeTab === 0 && (
@@ -260,6 +261,7 @@ export function DistributedTracingExpandedContent({
           sampler={selectedSampler}
           onSamplerChange={onSamplerChange}
           sampleSize={currentService.sampleSize ?? undefined}
+          fetchConcurrency={currentService.fetchConcurrency ?? undefined}
           onDiffStateChange={(st) => { diffState.current = st; }}
         />
       )}

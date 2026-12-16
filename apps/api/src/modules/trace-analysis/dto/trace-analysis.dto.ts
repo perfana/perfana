@@ -1,11 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsString, IsOptional, IsUUID, IsDateString, IsInt, Min, Max } from 'class-validator';
-import { TRACE_SAMPLE_SIZE } from '@perfana/shared/entities';
+import { TRACE_FETCH_CONCURRENCY, TRACE_SAMPLE_SIZE } from '@perfana/shared/entities';
 
 /** Shared by both request bodies: the tracing service's configured sample size, from the web. */
 const SAMPLE_SIZE_DOC =
   `Traces fetched in full for analysis (${TRACE_SAMPLE_SIZE.MIN}-${TRACE_SAMPLE_SIZE.MAX}). ` +
   `Omitted means the default of ${TRACE_SAMPLE_SIZE.DEFAULT}.`;
+
+const FETCH_CONCURRENCY_DOC =
+  `Trace bodies fetched from Tempo at once (${TRACE_FETCH_CONCURRENCY.MIN}-${TRACE_FETCH_CONCURRENCY.MAX}). ` +
+  `Omitted means the default of ${TRACE_FETCH_CONCURRENCY.DEFAULT}.`;
 
 export class CompareTracesDto {
   @ApiProperty({ description: 'Current test run ID' })
@@ -43,6 +47,13 @@ export class CompareTracesDto {
   @Min(TRACE_SAMPLE_SIZE.MIN)
   @Max(TRACE_SAMPLE_SIZE.MAX)
   sampleSize?: number;
+
+  @ApiPropertyOptional({ description: FETCH_CONCURRENCY_DOC, minimum: TRACE_FETCH_CONCURRENCY.MIN, maximum: TRACE_FETCH_CONCURRENCY.MAX })
+  @IsOptional()
+  @IsInt()
+  @Min(TRACE_FETCH_CONCURRENCY.MIN)
+  @Max(TRACE_FETCH_CONCURRENCY.MAX)
+  fetchConcurrency?: number;
 
   @ApiProperty({ description: 'Current test run start time (ISO 8601)' })
   @IsDateString()
@@ -256,6 +267,13 @@ export class SummarizeTracesDto {
   @Min(TRACE_SAMPLE_SIZE.MIN)
   @Max(TRACE_SAMPLE_SIZE.MAX)
   sampleSize?: number;
+
+  @ApiPropertyOptional({ description: FETCH_CONCURRENCY_DOC, minimum: TRACE_FETCH_CONCURRENCY.MIN, maximum: TRACE_FETCH_CONCURRENCY.MAX })
+  @IsOptional()
+  @IsInt()
+  @Min(TRACE_FETCH_CONCURRENCY.MIN)
+  @Max(TRACE_FETCH_CONCURRENCY.MAX)
+  fetchConcurrency?: number;
 
   @ApiProperty({ description: 'Test run start time (ISO 8601)' })
   @IsDateString()

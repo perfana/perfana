@@ -141,6 +141,8 @@ export interface CompareTracesParams {
   sampler?: string;
   /** Traces analysed per side. Omitted means the server default (20). */
   sampleSize?: number;
+  /** Trace bodies fetched from Tempo at once. Omitted means the server default (5). */
+  fetchConcurrency?: number;
   currentStartTime: string;
   currentEndTime: string;
   baselineStartTime: string;
@@ -178,6 +180,8 @@ export interface SummarizeTracesParams {
   sampler?: string;
   /** Traces analysed. Omitted means the server default (20). */
   sampleSize?: number;
+  /** Trace bodies fetched from Tempo at once. Omitted means the server default (5). */
+  fetchConcurrency?: number;
   startTime: string;
   endTime: string;
 }

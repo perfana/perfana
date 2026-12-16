@@ -10,6 +10,7 @@ import {
   INITIAL_FORM_DATA,
   serviceToFormData,
   formDataToPayload,
+  parseFetchConcurrency,
   parseSampleSize,
 } from '../types';
 
@@ -145,6 +146,10 @@ export function useDistributedTracingData({
     const sample = parseSampleSize(formData.sample_size);
     if (!sample.ok) {
       return `Traces to analyse: ${sample.error}`;
+    }
+    const concurrency = parseFetchConcurrency(formData.fetch_concurrency);
+    if (!concurrency.ok) {
+      return `Fetches at once: ${concurrency.error}`;
     }
     return null;
   };

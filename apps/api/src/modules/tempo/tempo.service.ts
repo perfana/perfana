@@ -1,13 +1,22 @@
-import { Injectable, Logger, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { validateExternalUrl } from '../../common/security/url-validator';
 import { withRequestEm } from '../../common/db/request-em';
 import { TracingInstance } from '@perfana/shared';
+import { TRACE_FETCH_CONCURRENCY } from '@perfana/shared/entities';
 import { ProxyResolverService } from '../proxy/proxy-resolver.service';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { withOrgFilter } from '../../common/utils/with-org-filter';
 import { grafanaAuthHeader } from '@perfana/shared/services/grafana/auth';
+import { TraceCacheService } from './trace-cache.service';
 import {
   SearchTracesDto,
   SearchTracesResponseDto,
@@ -16,6 +25,29 @@ import {
   OTelSpan,
   OTelTrace,
 } from './dto/tempo.dto';
+
+/**
+ * Parallel trace fetches per side. Tempo throttles bursts, so the default stays small; each
+ * tracing service can raise or lower it (TRACE_FETCH_CONCURRENCY in the shared entity). Any
+ * value a caller passes is clamped to the same bounds the database enforces.
+ */
+function clampFetchConcurrency(value: number | null | undefined): number {
+  const { DEFAULT, MIN, MAX } = TRACE_FETCH_CONCURRENCY;
+  if (value === null || value === undefined || !Number.isFinite(value)) return DEFAULT;
+  return Math.min(Math.max(Math.floor(value), MIN), MAX);
+}
+
+export interface TraceFetchResult {
+  traces: OTelTrace[];
+  /** How many trace ids were asked for. */
+  requested: number;
+  /** How many of the returned traces came from the Redis cache rather than Tempo. */
+  cached: number;
+  /** Fetches Tempo refused with HTTP 429. */
+  rateLimited: number;
+  /** Fetches that failed for any other reason. */
+  failed: number;
+}
 
 @Injectable()
 export class TempoService {
@@ -26,6 +58,7 @@ export class TempoService {
     private readonly tracingInstanceRepo: Repository<TracingInstance>,
     private readonly proxyResolver: ProxyResolverService,
     private readonly authzService: AuthorizationService,
+    private readonly traceCache: TraceCacheService,
   ) {}
 
   /**
@@ -108,8 +141,10 @@ export class TempoService {
 
       if (!response.ok) {
         const errorText = await response.text();
-        this.logger.error(`Tempo search failed: ${response.status} - ${errorText}`);
-        throw new BadRequestException(this.failureMessage('search', instance, response.status));
+        if (response.status !== 429) {
+          this.logger.error(`Tempo search failed: ${response.status} - ${errorText}`);
+        }
+        throw this.failureError('search', instance, response.status);
       }
 
       const data = await response.json();
@@ -133,7 +168,22 @@ export class TempoService {
     traceId: string,
   ): Promise<TraceDetailsResponseDto> {
     const instance = await this.getTracingInstance(tracingInstanceId);
+    const apiBase = this.validatedApiBase(instance);
+    this.assertHexTraceId(traceId);
 
+    const cached = await this.traceCache.getMany(instance.id, apiBase, [traceId]);
+    const hit = cached.get(traceId);
+    if (hit) return hit;
+
+    const details = await this.loadTraceDetails(instance, apiBase, traceId);
+    await this.traceCache.setMany(instance.id, apiBase, [details]);
+    return details;
+  }
+
+  /**
+   * The instance's Tempo base URL, validated. Throws the same errors getTraceDetails always has.
+   */
+  private validatedApiBase(instance: TracingInstance): string {
     if (!instance.tracingApiUrl) {
       throw new BadRequestException(
         `Tracing instance "${instance.label}" does not have an API URL configured.`
@@ -145,15 +195,32 @@ export class TempoService {
     if (!urlValidation.isValid) {
       throw new BadRequestException(`Invalid Tempo URL: ${urlValidation.error}`);
     }
+    return instance.tracingApiUrl.replace(/\/$/, '');
+  }
 
+  /** Trace ids are hex. Anything else could walk the credentialed request off the trace path. */
+  private static isHexTraceId(traceId: string): boolean {
+    return /^[a-f0-9]+$/i.test(traceId);
+  }
+
+  private assertHexTraceId(traceId: string): void {
     // traceId arrives raw from the `POST /tempo/:traceId` path. Express decodes %2F and
     // fetch resolves `..`, so an unchecked id could walk the request, with the stored
     // credential, to any path on the Tempo/Grafana host. Trace ids are hex.
-    if (!/^[a-f0-9]+$/i.test(traceId)) {
+    if (!TempoService.isHexTraceId(traceId)) {
       throw new BadRequestException(`Invalid trace ID format: ${traceId}. Expected hex characters only.`);
     }
-    const baseUrl = instance.tracingApiUrl.replace(/\/$/, '');
-    const traceUrl = `${baseUrl}/api/traces/${encodeURIComponent(traceId)}`;
+  }
+
+  /** One trace from Tempo, bypassing the cache. The only place the credentialed request is built. */
+  private async loadTraceDetails(
+    instance: TracingInstance,
+    apiBase: string,
+    traceId: string,
+  ): Promise<TraceDetailsResponseDto> {
+    // Re-checked here, not only by the callers, so no path can reach the request unvalidated.
+    this.assertHexTraceId(traceId);
+    const traceUrl = `${apiBase}/api/traces/${encodeURIComponent(traceId)}`;
 
     this.logger.debug(`Fetching trace: ${traceUrl}`);
 
@@ -167,14 +234,19 @@ export class TempoService {
 
       if (!response.ok) {
         const errorText = await response.text();
-        this.logger.error(`Tempo trace fetch failed: ${response.status} - ${errorText}`);
-        throw new BadRequestException(this.failureMessage('trace fetch', instance, response.status));
+        // A 429 is logged once per comparison by the caller, not once per trace.
+        if (response.status !== 429) {
+          this.logger.error(`Tempo trace fetch failed: ${response.status} - ${errorText}`);
+        }
+        throw this.failureError('trace fetch', instance, response.status);
       }
 
       const data = await response.json();
       return this.parseTraceResponse(traceId, data);
     } catch (error) {
-      this.logger.error(`Failed to fetch trace ${traceId}:`, error);
+      if (!TempoService.isRateLimited(error)) {
+        this.logger.error(`Failed to fetch trace ${traceId}:`, error);
+      }
       throw error;
     }
   }
@@ -185,31 +257,95 @@ export class TempoService {
   async getMultipleTraces(
     tracingInstanceId: string,
     traceIds: string[],
+    concurrency?: number | null,
   ): Promise<OTelTrace[]> {
-    const traces: OTelTrace[] = [];
+    return (await this.fetchTraces(tracingInstanceId, traceIds, concurrency)).traces;
+  }
 
-    // Fetch traces in parallel with concurrency limit
-    const concurrencyLimit = 10;
-    for (let i = 0; i < traceIds.length; i += concurrencyLimit) {
-      const batch = traceIds.slice(i, i + concurrencyLimit);
+  /**
+   * Fetch multiple traces and say how many did not come back, and why.
+   * Failures are counted rather than dropped silently: a 429 from Tempo is
+   * throttling, not a missing trace, and the comparison warning reports it as such.
+   */
+  async fetchTraces(
+    tracingInstanceId: string,
+    traceIds: string[],
+    concurrency?: number | null,
+  ): Promise<TraceFetchResult> {
+    const requested = traceIds.length;
+    const width = clampFetchConcurrency(concurrency);
+    const instance = await this.getTracingInstance(tracingInstanceId);
+
+    let apiBase: string;
+    try {
+      apiBase = this.validatedApiBase(instance);
+    } catch (error) {
+      this.logger.error(`Trace fetch skipped for "${instance.label}": ${(error as Error).message}`);
+      return { traces: [], requested, cached: 0, rateLimited: 0, failed: requested };
+    }
+
+    // Malformed ids never reach the cache key or the credentialed request. They count as failed,
+    // as a fetch that errors does, so one bad id does not sink the rest of the sample.
+    const hexIds = traceIds.filter((id) => TempoService.isHexTraceId(id));
+    let failed = traceIds.length - hexIds.length;
+    if (failed > 0) {
+      this.logger.warn(`Trace fetch skipped ${failed} malformed trace id(s) for "${instance.label}"`);
+    }
+
+    // Serve what Redis already holds, so a summary and a comparison over the same sample
+    // fetch each trace from Tempo once.
+    const cached = await this.traceCache.getMany(instance.id, apiBase, hexIds);
+    const byId = new Map<string, OTelTrace>();
+    for (const [id, details] of cached) byId.set(id, TempoService.toOTelTrace(details));
+
+    const misses = hexIds.filter((id) => !cached.has(id));
+    const fetched: TraceDetailsResponseDto[] = [];
+    let rateLimited = 0;
+
+    // Bounded concurrency: a burst of parallel requests is what Tempo throttles.
+    for (let i = 0; i < misses.length; i += width) {
+      const batch = misses.slice(i, i + width);
       const batchResults = await Promise.allSettled(
-        batch.map((traceId) => this.getTraceDetails(tracingInstanceId, traceId)),
+        batch.map(async (traceId) => ({
+          traceId,
+          details: await this.loadTraceDetails(instance, apiBase, traceId),
+        })),
       );
 
       for (const result of batchResults) {
         if (result.status === 'fulfilled') {
-          const details = result.value;
-          traces.push({
-            traceId: details.traceId,
-            spans: details.spans,
-            durationMs: details.durationMs,
-            spanCount: details.spanCount,
-          });
+          fetched.push(result.value.details);
+          byId.set(result.value.traceId, TempoService.toOTelTrace(result.value.details));
+        } else if (TempoService.isRateLimited(result.reason)) {
+          rateLimited++;
+        } else {
+          failed++;
         }
       }
     }
 
-    return traces;
+    await this.traceCache.setMany(instance.id, apiBase, fetched);
+
+    // Keep the caller's order: the sample was spread by duration, and that order is theirs.
+    const traces = traceIds.flatMap((id) => {
+      const trace = byId.get(id);
+      return trace ? [trace] : [];
+    });
+    return { traces, requested, cached: cached.size, rateLimited, failed };
+  }
+
+  private static toOTelTrace(details: TraceDetailsResponseDto): OTelTrace {
+    return {
+      traceId: details.traceId,
+      spans: details.spans,
+      durationMs: details.durationMs,
+      spanCount: details.spanCount,
+    };
+  }
+
+  /** True when Tempo answered HTTP 429 for a fetch. */
+  static isRateLimited(error: unknown): boolean {
+    return error instanceof HttpException && error.getStatus() === HttpStatus.TOO_MANY_REQUESTS;
   }
 
   /**
@@ -476,6 +612,21 @@ export class TempoService {
   async authHeaders(tracingInstanceId: string): Promise<Record<string, string>> {
     const auth = grafanaAuthHeader(await this.getTracingInstance(tracingInstanceId));
     return auth ? { Authorization: auth } : {};
+  }
+
+  /**
+   * A 429 keeps its status so the caller can tell throttling from a bad request;
+   * everything else stays a 400, as it always was.
+   */
+  private failureError(what: string, instance: TracingInstance, status: number): HttpException {
+    const message = this.failureMessage(what, instance, status);
+    if (status === 429) {
+      return new HttpException(
+        `${message}. Tempo is throttling requests; retry shortly or lower the trace sample size.`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    return new BadRequestException(message);
   }
 
   private failureMessage(what: string, instance: TracingInstance, status: number): string {
