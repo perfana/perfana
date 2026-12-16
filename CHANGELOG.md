@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.178] - 2026-12-16
+
+### Added
+- **Fetches at once per tracing service.** Each tracing service has a **Fetches at once** setting, from 1 to 20, blank for 5. It caps how many trace bodies Perfana requests from Tempo in parallel. The fetch used to run 10 at a time with no setting. Lower it if Tempo rate-limits the analysis. Stored in a new nullable `fetch_concurrency` column (migration 1862).
+- **Trace bodies are cached in Redis.** A summary and a comparison over the same sample fetch each trace from Tempo once. Entries are keyed by instance, Tempo URL and trace id, and expire after `TRACE_CACHE_TTL_SECONDS` (default 3600). Set `TRACE_CACHE_ENABLED=false` to turn the cache off. A Redis outage falls back to fetching from Tempo.
+
+### Changed
+- **The trace summary runs when you ask.** Pressing **Summarise traces** starts the request, and a changed filter no longer sends one. The shown summary is marked out of date until you summarise again, so filter changes do not re-fetch and re-analyse traces.
+
+### Fixed
+- **Malformed trace ids are rejected before they reach Tempo.** An id containing anything but hex characters, such as a path segment, is refused before the cache is read or the request to Tempo is made. It counts as a failed fetch, so the rest of the sample still loads.
+
 ## [0.2.97.177] - 2026-12-16
 
 ### Added
