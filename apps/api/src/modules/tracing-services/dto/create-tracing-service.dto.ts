@@ -1,5 +1,20 @@
-import { IsNotEmpty, IsOptional, IsString, IsUUID, IsArray, ArrayMinSize } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  IsArray,
+  ArrayMinSize,
+  IsInt,
+  Min,
+  Max,
+} from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
+import { TRACE_SAMPLE_SIZE } from '@perfana/shared/entities';
+
+const SAMPLE_SIZE_DESCRIPTION =
+  `Traces analysed per summary or comparison request, ${TRACE_SAMPLE_SIZE.MIN}-${TRACE_SAMPLE_SIZE.MAX}. ` +
+  `null (or omitted on create) means the default of ${TRACE_SAMPLE_SIZE.DEFAULT}.`;
 
 export class CreateTracingServiceDto {
   @ApiProperty({
@@ -47,6 +62,20 @@ export class CreateTracingServiceDto {
   @ArrayMinSize(1)
   @IsString({ each: true })
   serviceNames!: string[];
+
+  @ApiProperty({
+    description: SAMPLE_SIZE_DESCRIPTION,
+    example: 20,
+    required: false,
+    nullable: true,
+    minimum: TRACE_SAMPLE_SIZE.MIN,
+    maximum: TRACE_SAMPLE_SIZE.MAX,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(TRACE_SAMPLE_SIZE.MIN)
+  @Max(TRACE_SAMPLE_SIZE.MAX)
+  sampleSize?: number | null;
 }
 
 export class UpdateTracingServiceDto {
@@ -89,4 +118,18 @@ export class UpdateTracingServiceDto {
   @IsArray()
   @IsString({ each: true })
   serviceNames?: string[];
+
+  @ApiProperty({
+    description: SAMPLE_SIZE_DESCRIPTION,
+    example: 50,
+    required: false,
+    nullable: true,
+    minimum: TRACE_SAMPLE_SIZE.MIN,
+    maximum: TRACE_SAMPLE_SIZE.MAX,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(TRACE_SAMPLE_SIZE.MIN)
+  @Max(TRACE_SAMPLE_SIZE.MAX)
+  sampleSize?: number | null;
 }

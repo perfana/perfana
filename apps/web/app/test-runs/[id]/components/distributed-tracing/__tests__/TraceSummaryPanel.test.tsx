@@ -105,6 +105,14 @@ describe('TraceSummaryPanel', () => {
     expect(await screen.findByText('5 of 7')).toBeInTheDocument();
   });
 
+  it('asks for the sample size the tracing service is configured with', async () => {
+    mocked.mockResolvedValue(summary as never);
+    render(panel({ sampleSize: 50 }));
+
+    await screen.findByText('5 of 7');
+    expect(mocked.mock.calls[0][0]).toMatchObject({ sampleSize: 50 });
+  });
+
   it('runs a running run\'s window to now, and sends nothing without a start time', async () => {
     mocked.mockResolvedValue(summary as never);
     const before = Date.now();

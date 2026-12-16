@@ -30,7 +30,8 @@ To change it later, use **Settings** on the connection's card on the Integration
 3. Choose the **Configuration Level**: **System**, **Environment** or **Workload**, and the environment and workload if needed. The most specific level that matches a run is used.
 4. Choose the **Tracing Instance**.
 5. Under **Service Names**, type each service to trace and press Enter.
-6. Save.
+6. Optionally set **Traces to analyse**, from 5 to 100. This is how many traces the Summary and Traces Diff read in full. Leave it blank for 20. A larger number gives steadier span and error figures, but each trace is fetched in full, so the analysis takes longer.
+7. Save.
 
 **Troubleshooting**
 

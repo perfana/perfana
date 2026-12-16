@@ -1,5 +1,11 @@
 import { TempoService } from '../../tempo/tempo.service';
-import { TraceQueryService, sliceWindow, spreadSample, TraceSearchQuery } from './trace-query.service';
+import {
+  TraceQueryService,
+  sampleSizeOf,
+  sliceWindow,
+  spreadSample,
+  TraceSearchQuery,
+} from './trace-query.service';
 
 const WINDOW = { startTime: '2026-12-01T00:00:00Z', endTime: '2026-12-01T01:00:00Z' };
 const SLICES = sliceWindow(WINDOW.startTime, WINDOW.endTime, 8);
@@ -141,5 +147,55 @@ describe('TraceQueryService time-slice sampling', () => {
       expect(call[1]).toContain('s0-0');
       expect(call[1]).toContain('s7-49');
     }
+  });
+
+  it('fetches the configured sample size, still spread from the fastest to the slowest trace', async () => {
+    mockSlices();
+
+    await service.searchAndFetchTraces({ ...query, sampleSize: 8 });
+
+    const ids: string[] = tempo.getMultipleTraces.mock.calls[0][1];
+    expect(ids).toHaveLength(8);
+    expect(ids).toContain('s0-0');
+    expect(ids).toContain('s7-49');
+  });
+
+  it('sizes each side of a comparison from its own query', async () => {
+    mockSlices();
+
+    await service.searchAndFetchComparisonTraces(
+      { ...query, sampleSize: 5 },
+      { ...query, testRunId: 'run-0', sampleSize: 50 },
+    );
+
+    const sizes = tempo.getMultipleTraces.mock.calls.map((call) => call[1].length);
+    expect(sizes.sort((a, b) => a - b)).toEqual([5, 50]);
+  });
+
+  it('falls back to the default of 20 when no sample size is set', async () => {
+    mockSlices();
+
+    await service.searchAndFetchTraces(query);
+
+    expect(tempo.getMultipleTraces.mock.calls[0][1]).toHaveLength(20);
+  });
+});
+
+describe('sampleSizeOf', () => {
+  it('uses the default when unset', () => {
+    expect(sampleSizeOf({})).toBe(20);
+  });
+
+  it('keeps an in-range size', () => {
+    expect(sampleSizeOf({ sampleSize: 50 })).toBe(50);
+  });
+
+  it('clamps out-of-range sizes to the bounds', () => {
+    expect(sampleSizeOf({ sampleSize: 500 })).toBe(100);
+    expect(sampleSizeOf({ sampleSize: 1 })).toBe(5);
+  });
+
+  it('falls back to the default for a non-finite size', () => {
+    expect(sampleSizeOf({ sampleSize: Number.NaN })).toBe(20);
   });
 });

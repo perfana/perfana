@@ -139,6 +139,8 @@ export interface CompareTracesParams {
   scenario: string;
   transaction: string;
   sampler?: string;
+  /** Traces analysed per side. Omitted means the server default (20). */
+  sampleSize?: number;
   currentStartTime: string;
   currentEndTime: string;
   baselineStartTime: string;
@@ -174,6 +176,8 @@ export interface SummarizeTracesParams {
   scenario: string;
   transaction: string;
   sampler?: string;
+  /** Traces analysed. Omitted means the server default (20). */
+  sampleSize?: number;
   startTime: string;
   endTime: string;
 }

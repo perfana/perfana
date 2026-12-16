@@ -24,6 +24,8 @@ export interface TracingService {
   tracingInstanceId: string;
   tracingInstance: TracingInstanceInfo;
   serviceNames: string[];
+  /** Traces analysed per summary or comparison. null means the default (20). */
+  sampleSize?: number | null;
   createdAt: string;
   updatedAt: string;
 }

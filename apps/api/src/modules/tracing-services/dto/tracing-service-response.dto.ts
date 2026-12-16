@@ -88,6 +88,15 @@ export class TracingServiceResponseDto {
   serviceNames!: string[];
 
   @ApiProperty({
+    description:
+      'Traces analysed per summary or comparison request. null means the default of 20.',
+    example: 20,
+    nullable: true,
+    required: false,
+  })
+  sampleSize?: number | null;
+
+  @ApiProperty({
     description: 'Timestamp when created',
     example: '2024-01-15T10:30:00.000Z',
   })

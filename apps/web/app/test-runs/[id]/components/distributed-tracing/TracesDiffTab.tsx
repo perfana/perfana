@@ -67,6 +67,8 @@ interface TracesDiffTabProps {
   transaction: string;
   sampler: string | null;
   onSamplerChange?: (sampler: string | null) => void;
+  /** Traces analysed per side, from the tracing service's settings. Omitted means the server default. */
+  sampleSize?: number;
   /** Told the baseline and the result on screen, for a comment written on this tab; null on unmount. */
   onDiffStateChange?: (state: DiffTabReport | null) => void;
 }
@@ -101,6 +103,7 @@ export default function TracesDiffTab({
   transaction,
   sampler,
   onSamplerChange,
+  sampleSize,
   onDiffStateChange,
 }: TracesDiffTabProps) {
   // State
@@ -273,6 +276,7 @@ export default function TracesDiffTab({
         scenario,
         transaction,
         sampler: effectiveSampler || undefined,
+        sampleSize,
         ...windows,
       };
 

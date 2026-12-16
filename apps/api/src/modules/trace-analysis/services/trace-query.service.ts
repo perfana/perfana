@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { TRACE_SAMPLE_SIZE } from '@perfana/shared/entities';
 import { TempoService } from '../../tempo/tempo.service';
 import {
   SearchTracesResponseDto,
@@ -18,6 +19,11 @@ export interface TraceSearchQuery {
   startTime: string;
   endTime: string;
   limit?: number;
+  /**
+   * Traces fetched in full for analysis, from the tracing service's configured sample size.
+   * Omitted means TRACE_SAMPLE_SIZE.DEFAULT.
+   */
+  sampleSize?: number;
 }
 
 /**
@@ -79,6 +85,16 @@ export function sliceWindow(
 }
 
 /**
+ * Traces to fetch in full for one side of a request. The DTO already bounds it; the clamp
+ * keeps a caller that skips validation from fetching an unbounded number of traces.
+ */
+export function sampleSizeOf(query: Pick<TraceSearchQuery, 'sampleSize'>): number {
+  const size = query.sampleSize ?? TRACE_SAMPLE_SIZE.DEFAULT;
+  if (!Number.isFinite(size)) return TRACE_SAMPLE_SIZE.DEFAULT;
+  return Math.min(TRACE_SAMPLE_SIZE.MAX, Math.max(TRACE_SAMPLE_SIZE.MIN, Math.round(size)));
+}
+
+/**
  * Service responsible for trace query operations.
  * Handles: searching for traces, fetching trace details, and managing query limits.
  */
@@ -102,11 +118,6 @@ export class TraceQueryService {
    * Traces requested from each slice. Candidates per side are at most SEARCH_SLICES x this.
    */
   private static readonly SLICE_SEARCH_LIMIT = 50;
-
-  /**
-   * Maximum number of traces to fetch for detailed analysis
-   */
-  private static readonly MAX_TRACES_TO_ANALYZE = 20;
 
   constructor(
     private readonly tempoService: TempoService,
@@ -190,9 +201,7 @@ export class TraceQueryService {
       // Spread the sample across the duration distribution so it describes the typical
       // request as well as the slow tail (the search result carries each trace's duration)
       const byDuration = [...searchResult.traces].sort((a, b) => a.durationMs - b.durationMs);
-      const traceIds = spreadSample(byDuration, TraceQueryService.MAX_TRACES_TO_ANALYZE).map(
-        (t) => t.traceId,
-      );
+      const traceIds = spreadSample(byDuration, sampleSizeOf(query)).map((t) => t.traceId);
 
       const traces = await this.tempoService.getMultipleTraces(
         query.tracingInstanceId,
@@ -272,13 +281,13 @@ export class TraceQueryService {
 
       // Sample each side across its duration distribution, so both sides describe the
       // typical request and not just the slow tail (see spreadSample)
-      const sampleIds = (result: SearchTracesResponseDto): string[] =>
+      const sampleIds = (result: SearchTracesResponseDto, size: number): string[] =>
         spreadSample(
           [...result.traces].sort((a, b) => a.durationMs - b.durationMs),
-          TraceQueryService.MAX_TRACES_TO_ANALYZE,
+          size,
         ).map((t) => t.traceId);
-      const currentTraceIds = sampleIds(currentSearchResult);
-      const baselineTraceIds = sampleIds(baselineSearchResult);
+      const currentTraceIds = sampleIds(currentSearchResult, sampleSizeOf(currentQuery));
+      const baselineTraceIds = sampleIds(baselineSearchResult, sampleSizeOf(baselineQuery));
 
       const [currentTraces, baselineTraces] = await Promise.all([
         this.tempoService.getMultipleTraces(currentQuery.tracingInstanceId, currentTraceIds),

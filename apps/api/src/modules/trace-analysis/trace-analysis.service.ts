@@ -37,6 +37,7 @@ export class TraceAnalysisService {
           sampler: dto.sampler,
           startTime: dto.currentStartTime,
           endTime: dto.currentEndTime,
+          sampleSize: dto.sampleSize,
         },
         {
           tracingInstanceId: dto.tracingInstanceId,
@@ -47,6 +48,7 @@ export class TraceAnalysisService {
           sampler: dto.sampler,
           startTime: dto.baselineStartTime,
           endTime: dto.baselineEndTime,
+          sampleSize: dto.sampleSize,
         },
       );
 
@@ -138,6 +140,7 @@ export class TraceAnalysisService {
       sampler: dto.sampler,
       startTime: dto.startTime,
       endTime: dto.endTime,
+      sampleSize: dto.sampleSize,
     });
 
     if (traces.length === 0) {

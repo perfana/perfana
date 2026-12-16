@@ -147,6 +147,8 @@ export class TracingServicesService {
           workload: createDto.workload ?? null,
           tracingInstanceId: createDto.tracingInstanceId,
           serviceNames: createDto.serviceNames,
+          // undefined keeps the stored value on an upsert; an explicit null resets to the default.
+          sampleSize: createDto.sampleSize,
           organizationId: sut.organization_id,
         });
 
@@ -226,6 +228,9 @@ export class TracingServicesService {
         }),
         ...(updateDto.serviceNames && {
           serviceNames: updateDto.serviceNames,
+        }),
+        ...(updateDto.sampleSize !== undefined && {
+          sampleSize: updateDto.sampleSize,
         }),
       } as Partial<TracingService>);
 

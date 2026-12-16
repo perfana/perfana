@@ -26,7 +26,7 @@ The **Summary** tab describes the traces of this test run's whole time window, w
 
 With Tempo, the summary shows:
 
-- **Traces**: how many traces were analysed, and how many the search found when that is more. Perfana analyses up to 20 traces, so the span and error figures describe that sample.
+- **Traces**: how many traces were analysed, and how many the search found when that is more. Perfana analyses up to the number of traces set for the tracing service (20 unless changed), so the span and error figures describe that sample.
 - **Duration p50, p95 and max**: taken from every trace the search found, not only the analysed 20, since each search result already carries its duration.
 - **Error spans**: how many spans ended in an error, as a percentage. This describes the analysed sample.
 - **Where the time goes**: the spans with the most self time, that is time spent in the span itself and not in its child spans, with their call count, average and total self time, and error count.
@@ -58,7 +58,7 @@ The result shows:
 - **Root Cause Analysis**: the spans whose time grew, each marked as a likely cause or not (see below);
 - **Span Composition Changes**, **Execution Pattern Changes**, **Contention Analysis** and **Error Analysis**.
 
-Perfana searches the run's time window in eight slices, up to 50 traces from each, and analyses a sample of 20 of the traces it finds. Searching slice by slice spreads the sample across the whole run rather than only its first traces. The sample is spread from the fastest trace to the slowest, so it describes the typical request as well as the slow tail. The duration percentiles use every trace found, and the span and error figures use the sample. A warning says how many traces were found.
+Perfana searches the run's time window in eight slices, up to 50 traces from each, and analyses a sample of the traces it finds. The sample size is set per tracing service under **Traces to analyse** (5 to 100, default 20). Searching slice by slice spreads the sample across the whole run rather than only its first traces. The sample is spread from the fastest trace to the slowest, so it describes the typical request as well as the slow tail. The duration percentiles use every trace found, and the span and error figures use the sample. A warning says how many traces were found.
 
 **Root Cause Analysis** lists the spans whose average duration grew, ranked by **Share of slowdown**:
 
