@@ -36,7 +36,10 @@ export class TraceCacheService {
     configService: ConfigService,
   ) {
     this.enabled = configService.get<string>('TRACE_CACHE_ENABLED', 'true') === 'true';
-    this.ttlSeconds = Number(configService.get('TRACE_CACHE_TTL_SECONDS', DEFAULT_TTL_SECONDS)) || DEFAULT_TTL_SECONDS;
+    // Redis refuses a zero, negative or fractional SETEX, and pipelined errors are not thrown.
+    // Anything but a positive whole number falls back to the default rather than caching nothing.
+    const ttl = Number(configService.get('TRACE_CACHE_TTL_SECONDS', DEFAULT_TTL_SECONDS));
+    this.ttlSeconds = Number.isInteger(ttl) && ttl > 0 ? ttl : DEFAULT_TTL_SECONDS;
   }
 
   /** Cache key for one trace. Exposed so tests can assert the layout. */
@@ -89,7 +92,13 @@ export class TraceCacheService {
         }
         pipeline.setex(this.keyFor(tracingInstanceId, tempoApiUrl, trace.traceId), this.ttlSeconds, raw);
       }
-      await pipeline.exec();
+      // exec() resolves with one [error, result] pair per command and does not throw for a
+      // rejected write, so count them here or a failed SETEX is dropped without a trace.
+      const results = (await pipeline.exec()) ?? [];
+      const rejected = results.filter(([err]) => err !== null).length;
+      if (rejected > 0) {
+        this.logger.warn(`Trace cache write rejected for ${rejected} of ${results.length} trace(s)`);
+      }
     } catch (error) {
       this.logger.warn(`Trace cache write failed: ${this.describe(error)}`);
     }

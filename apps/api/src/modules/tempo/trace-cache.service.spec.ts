@@ -87,6 +87,27 @@ describe('TraceCacheService', () => {
     expect(redis.pipe.setex).toHaveBeenCalledWith(expect.any(String), 300, expect.any(String));
   });
 
+  it('counts a write Redis rejects, since pipelined errors do not throw', async () => {
+    const redis = makeRedis();
+    redis.pipe.exec.mockResolvedValue([[null, 'OK'], [new Error('READONLY'), null]]);
+    const cache = makeService(redis);
+
+    await cache.setMany('inst-1', 'http://tempo:3200', [makeTrace('a0c'), makeTrace('a0d')]);
+
+    expect(Logger.prototype.warn).toHaveBeenCalledWith('Trace cache write rejected for 1 of 2 trace(s)');
+  });
+
+  it('falls back to the default TTL for a value Redis would refuse', async () => {
+    for (const bad of [-5, 0, 2.5, 'soon']) {
+      const redis = makeRedis();
+      const cache = makeService(redis, { TRACE_CACHE_TTL_SECONDS: bad });
+
+      await cache.setMany('inst-1', 'http://tempo:3200', [makeTrace('a0c')]);
+
+      expect(redis.pipe.setex).toHaveBeenLastCalledWith(expect.any(String), 300, expect.any(String));
+    }
+  });
+
   it('skips a trace body over the size limit instead of truncating it', async () => {
     const redis = makeRedis();
     const cache = makeService(redis);
