@@ -1,15 +1,17 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 import { TracingUI } from './tracing-ui.enum';
 import { stripTrailingSlashTransformer } from '../utils/url-column.transformer';
+import { encryptedColumnTransformer } from '../utils/encrypted-column.transformer';
 
 @Entity('tracing_instances')
 export class TracingInstance {
   // Phase 5a audit: identity + connection config. Excludes ownership/timestamps
-  // and the `id` PK. No credential columns on this entity.
+  // and the `id` PK. `apiKey` and `password` are encrypted credentials and NEVER auditable.
   static auditableFields = [
     'label',
     'tracingUrl',
     'tracingApiUrl',
+    'username',
     'tracingUi',
     'tracingIframeAllowed',
     'useProxy',
@@ -39,6 +41,23 @@ export class TracingInstance {
 
   @Column({ type: 'boolean', name: 'use_proxy', default: false })
   useProxy!: boolean;
+
+  // Credentials for the Tempo API (tracingApiUrl), sent through grafanaAuthHeader: a Tempo
+  // reached through Grafana's datasource proxy needs a Grafana token or login, a Tempo behind
+  // a gateway usually basic auth. The API key wins when both are set.
+  //
+  // `select: false` on the credentials is load-bearing: TracingService eager-loads its
+  // instance and GET /tracing-services returns those entities as they are, so a plain
+  // column would ship the DECRYPTED secret (and the login name) to every org member. Read them with an explicit
+  // addSelect (TempoService.getTracingInstance, TracingInstancesService).
+  @Column({ type: 'text', nullable: true, name: 'api_key', select: false, transformer: encryptedColumnTransformer })
+  apiKey?: string;
+
+  @Column({ type: 'varchar', length: 255, nullable: true, select: false })
+  username?: string;
+
+  @Column({ type: 'text', nullable: true, select: false, transformer: encryptedColumnTransformer })
+  password?: string;
 
   // Ownership tracking (RBAC Phase 2)
   @Column({ type: 'uuid', name: 'organization_id' })

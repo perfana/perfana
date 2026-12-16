@@ -7,6 +7,7 @@ import { TracingInstance } from '@perfana/shared';
 import { ProxyResolverService } from '../proxy/proxy-resolver.service';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { withOrgFilter } from '../../common/utils/with-org-filter';
+import { grafanaAuthHeader } from '@perfana/shared/services/grafana/auth';
 import {
   SearchTracesDto,
   SearchTracesResponseDto,
@@ -101,16 +102,14 @@ export class TempoService {
     try {
       const response = await fetch(searchUrl, {
         method: 'GET',
-        headers: {
-          Accept: 'application/json',
-        },
+        headers: this.requestHeaders(instance),
         ...(searchAgents ? { dispatcher: searchAgents.dispatcher } : {}),
       } as RequestInit & { dispatcher?: unknown });
 
       if (!response.ok) {
         const errorText = await response.text();
         this.logger.error(`Tempo search failed: ${response.status} - ${errorText}`);
-        throw new BadRequestException(`Tempo search failed: ${response.status}`);
+        throw new BadRequestException(this.failureMessage('search', instance, response.status));
       }
 
       const data = await response.json();
@@ -147,8 +146,14 @@ export class TempoService {
       throw new BadRequestException(`Invalid Tempo URL: ${urlValidation.error}`);
     }
 
+    // traceId arrives raw from the `POST /tempo/:traceId` path. Express decodes %2F and
+    // fetch resolves `..`, so an unchecked id could walk the request, with the stored
+    // credential, to any path on the Tempo/Grafana host. Trace ids are hex.
+    if (!/^[a-f0-9]+$/i.test(traceId)) {
+      throw new BadRequestException(`Invalid trace ID format: ${traceId}. Expected hex characters only.`);
+    }
     const baseUrl = instance.tracingApiUrl.replace(/\/$/, '');
-    const traceUrl = `${baseUrl}/api/traces/${traceId}`;
+    const traceUrl = `${baseUrl}/api/traces/${encodeURIComponent(traceId)}`;
 
     this.logger.debug(`Fetching trace: ${traceUrl}`);
 
@@ -156,16 +161,14 @@ export class TempoService {
     try {
       const response = await fetch(traceUrl, {
         method: 'GET',
-        headers: {
-          Accept: 'application/json',
-        },
+        headers: this.requestHeaders(instance),
         ...(traceAgents ? { dispatcher: traceAgents.dispatcher } : {}),
       } as RequestInit & { dispatcher?: unknown });
 
       if (!response.ok) {
         const errorText = await response.text();
         this.logger.error(`Tempo trace fetch failed: ${response.status} - ${errorText}`);
-        throw new BadRequestException(`Failed to fetch trace: ${response.status}`);
+        throw new BadRequestException(this.failureMessage('trace fetch', instance, response.status));
       }
 
       const data = await response.json();
@@ -237,6 +240,7 @@ export class TempoService {
       const healthAgents = await this.proxyResolver.resolve(instance.organizationId, instance.useProxy);
       const response = await fetch(healthUrl, {
         method: 'GET',
+        headers: this.requestHeaders(instance),
         signal: AbortSignal.timeout(5000),
         ...(healthAgents ? { dispatcher: healthAgents.dispatcher } : {}),
       } as RequestInit & { dispatcher?: unknown });
@@ -455,10 +459,41 @@ export class TempoService {
   /**
    * Get tracing instance by ID
    */
+  /**
+   * Headers for a call to the instance's Tempo API: its stored API key or username/password,
+   * by the same rule as a Grafana instance (a Tempo behind Grafana's datasource proxy takes
+   * exactly a Grafana credential). No credentials means no Authorization header.
+   */
+  private requestHeaders(instance: TracingInstance): Record<string, string> {
+    const auth = grafanaAuthHeader(instance);
+    return { Accept: 'application/json', ...(auth ? { Authorization: auth } : {}) };
+  }
+
+  /**
+   * The Authorization header for a tracing instance, for callers that query Tempo
+   * themselves (TestRunsDataSourcesService). Empty when the instance has no credentials.
+   */
+  async authHeaders(tracingInstanceId: string): Promise<Record<string, string>> {
+    const auth = grafanaAuthHeader(await this.getTracingInstance(tracingInstanceId));
+    return auth ? { Authorization: auth } : {};
+  }
+
+  private failureMessage(what: string, instance: TracingInstance, status: number): string {
+    if (status === 401 || status === 403) {
+      const sent = grafanaAuthHeader(instance) ? 'its stored credentials were refused' : 'it has no credentials configured';
+      return `Tempo ${what} failed: HTTP ${status} from tracing instance "${instance.label}" — ${sent}. ` +
+        'Set an API key (or username and password) on the tracing instance under Integrations.';
+    }
+    return `Tempo ${what} failed: HTTP ${status} from tracing instance "${instance.label}"`;
+  }
+
   private async getTracingInstance(id: string): Promise<TracingInstance> {
-    const instance = await withRequestEm(this.tracingInstanceRepo).findOne({
-      where: { id },
-    });
+    // apiKey/username/password are `select: false` on the entity; this is one of the few reads that needs them.
+    const instance = await withRequestEm(this.tracingInstanceRepo)
+      .createQueryBuilder('ti')
+      .addSelect(['ti.apiKey', 'ti.username', 'ti.password'])
+      .where('ti.id = :id', { id })
+      .getOne();
 
     if (!instance) {
       throw new Error(`Tracing instance not found: ${id}`);

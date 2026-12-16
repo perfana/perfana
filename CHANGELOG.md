@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.175] - 2026-12-16
+
+### Fixed
+- **Traces Diff works with a Tempo behind Grafana or an authenticating gateway.** Perfana called Tempo's API with no `Authorization` header, so a Backend API URL through Grafana's datasource proxy answered 401 to every trace search and Summarize/Compare failed with "Tempo search failed: 401". A tracing instance now takes an API key (sent as a Bearer token, e.g. a Grafana service account token) or a username and password (basic auth), stored encrypted (migration 1859). They are sent on trace search, trace fetch, the health check and the run page's slow- and error-trace searches. A 401/403 now names the instance and says whether it has no credentials or they were refused.
+- **Editing a tracing instance no longer switches its proxy off.** The API did not return `use_proxy`, so the edit dialog loaded it as off and saved it that way.
+
+### Security
+- The tracing instance's API key, username and password are never loaded unless asked for: `GET /tracing-services` returns tracing services with their instance attached, and plain columns would have sent the decrypted secrets to the browser.
+- Moving the Backend API URL to another host while a secret is stored is refused unless the secrets are entered again, so an editor cannot redirect the stored key to a server of their choosing.
+- A trace id must be hexadecimal before it reaches Tempo, so a crafted id with `../` cannot walk a request carrying the stored key to another path on the Grafana host.
+- The run page's slow- and error-trace searches now apply the same URL check and **Use proxy** setting as the rest of the Tempo calls.
+- The edit dialog can remove a stored password, so moving the API URL to another host never forces one to be kept.
+
 ## [0.2.97.174] - 2026-12-15
 
 ### Fixed

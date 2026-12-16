@@ -112,6 +112,13 @@ export const createTracingInstanceSchema = z.object({
   tracingUi: z.enum(['tempo', 'jaeger', 'elastic']),
   tracingIframeAllowed: z.boolean(),
   useProxy: z.boolean().optional(),
+  // Tempo API credentials. On edit a blank apiKey/password means "keep the stored one".
+  apiKey: z.string().optional(),
+  clearApiKey: z.boolean().optional(),
+  username: z.string().max(255, 'Username must be less than 255 characters').optional(),
+  password: z.string().optional(),
+  // Edit only: remove the stored password (a blank one means "keep it").
+  clearPassword: z.boolean().optional(),
 })
 
 // Form field error helper

@@ -47,11 +47,14 @@ describe('TracingInstancesService', () => {
         TracingInstancesService,
         {
           provide: getRepositoryToken(TracingInstanceEntity),
-          useValue: {
-            findOne: jest.fn(),
-            create: jest.fn(),
-            save: jest.fn(),
-            remove: jest.fn(),
+          // findOne/update read through a query builder (apiKey/password are select: false);
+          // its getOne delegates to findOne so each test stubs one thing.
+          useFactory: () => {
+            const findOne = jest.fn();
+            const qb = { addSelect: jest.fn(), where: jest.fn(), getOne: jest.fn(() => findOne()) };
+            qb.addSelect.mockReturnValue(qb);
+            qb.where.mockReturnValue(qb);
+            return { findOne, create: jest.fn(), save: jest.fn(), remove: jest.fn(), createQueryBuilder: jest.fn(() => qb) };
           },
         },
         {
@@ -125,6 +128,39 @@ describe('TracingInstancesService', () => {
       expect(beforeArg).toEqual(expect.objectContaining({ id: 'ti-update', label: 'Original' }));
       expect(afterArg).toEqual(expect.objectContaining({ id: 'ti-update', label: 'Renamed' }));
       expect(opts).toEqual({ organizationIdOverride: mockOrgId });
+    });
+
+    it('masks stored secrets, keeps them on [MASKED] or omitted, and removes the key on ""', async () => {
+      const entity = createMockEntity({ id: 'ti-cred', apiKey: 'secret', password: 'pw', username: 'u' } as never);
+      repository.findOne.mockResolvedValue(entity);
+      repository.save.mockImplementation(async (e) => e as TracingInstanceEntity);
+
+      const masked = await service.update('ti-cred', { apiKey: '[MASKED]' } as never, mockUserId, mockRoles);
+      expect(masked).toEqual(expect.objectContaining({ api_key: '[MASKED]', password: '[MASKED]', username: 'u' }));
+      expect(entity.apiKey).toBe('secret');
+      expect(entity.password).toBe('pw');
+
+      const cleared = await service.update('ti-cred', { apiKey: '' } as never, mockUserId, mockRoles);
+      expect(entity.apiKey).toBeNull();
+      expect(cleared.api_key).toBeUndefined();
+      expect(entity.password).toBe('pw');
+    });
+
+    it('refuses to move the API URL to another host while keeping a stored secret', async () => {
+      const entity = createMockEntity({ id: 'ti-move', tracingApiUrl: 'https://grafana.example.com/api/datasources/proxy/uid/t', apiKey: 'secret' } as never);
+      repository.findOne.mockResolvedValue(entity);
+      repository.save.mockImplementation(async (e) => e as TracingInstanceEntity);
+
+      await expect(service.update('ti-move', { tracingApiUrl: 'https://evil.example.net' } as never, mockUserId, mockRoles))
+        .rejects.toThrow(/another host/);
+      await expect(service.update('ti-move', { tracingApiUrl: 'https://evil.example.net', apiKey: '[MASKED]' } as never, mockUserId, mockRoles))
+        .rejects.toThrow(/another host/);
+      expect(repository.save).not.toHaveBeenCalled();
+
+      // Same origin, other path: fine. A re-entered key: fine.
+      await service.update('ti-move', { tracingApiUrl: 'https://grafana.example.com/api/datasources/proxy/uid/other' } as never, mockUserId, mockRoles);
+      await service.update('ti-move', { tracingApiUrl: 'https://tempo.example.net', apiKey: 'new' } as never, mockUserId, mockRoles);
+      expect(entity.apiKey).toBe('new');
     });
 
     it('logs DELETE before repository.remove', async () => {

@@ -15,7 +15,8 @@ Connect a tracing backend so a test run shows the traces of its requests, on the
     - **Label**: a name for this connection.
     - **Tracing URL**: the address users open in the browser. For Tempo, the Grafana dashboard that shows the traces. If that Grafana uses organizations, end the URL with `?orgId=<id>`; Perfana keeps it in the links it builds, and uses organization 1 otherwise.
     - **Tracing UI Type**: **Grafana Tempo**, **Jaeger** or **Elastic APM**.
-    - **Backend API URL (Optional)**, Tempo only: Tempo's HTTP API, usually on port 3200, which the Perfana server calls. **Traces Diff** needs it; it does not fall back to the Tracing URL, because that is a Grafana dashboard.
+    - **Backend API URL (Optional)**, Tempo only: Tempo's HTTP API, usually on port 3200, which the Perfana server calls. **Traces Diff** needs it; it does not fall back to the Tracing URL, because that is a Grafana dashboard. When Perfana cannot reach Tempo directly, go through Grafana's datasource proxy: `https://<grafana>/api/datasources/proxy/uid/<tempo-datasource-uid>`.
+    - **Username**, **Password** and **API Key (Optional)**, Tempo only: credentials for the Backend API URL. Through Grafana, use a Grafana service account token with the **Viewer** role as the API key; behind a gateway with basic auth, a username and password. When an API key is set, it is used instead of the username and password. Leave all three empty when Tempo needs no authentication. On edit, a blank password or API key keeps the stored one, and **Remove the stored API key** clears the key.
     - **Allow Iframe Embedding**: show traces inside the card. Leave it off when the tool refuses to be embedded; the card then offers a link.
     - **Use proxy**: send Perfana's requests through the [proxy](../operate/proxy-settings.md).
 3. Select **Test Connection**, then save. Test Connection checks the fields only; it does not call the backend.
@@ -38,6 +39,7 @@ To change it later, use **Settings** on the connection's card on the Integration
 | No Distributed Tracing card on a run | No tracing service matches the run's system, environment or workload. |
 | The embedded view is blank | The tool refuses to be embedded. Turn off **Allow Iframe Embedding**. |
 | Traces Diff fails with *does not have an API URL configured* | Set **Backend API URL**. |
+| Traces Diff fails with *HTTP 401* or *HTTP 403 from tracing instance* | The Backend API URL needs credentials, typically because it goes through Grafana. Set an **API Key** (or **Username** and **Password**) on the connection. If the message says the stored credentials were refused, the key has expired or lacks access to the Tempo datasource. |
 | No **Traces Diff** tab on the card | Traces Diff works with Grafana Tempo only. |
 
 **Related**
