@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.177] - 2026-12-16
+
+### Added
+- **Trace sample size per tracing service.** Each tracing service has a **Traces to analyse** setting, from 5 to 100, blank for the default of 20. Trace summaries and Traces Diff analyse that many traces. Stored in a new nullable `sample_size` column (migration 1861), validated by the API on create, update and both analysis requests.
+
+### Changed
+- **Duration percentiles come from every trace found.** The summary's p50, p95 and max use all search candidates. Span and error figures still use the analysed sample, so a large search no longer narrows the percentiles.
+- **"Sampler" is now "Request"** in the request filter on the Distributed Tracing and Dynatrace cards and in the error drill-down. Stored data is unchanged.
 ## [0.2.97.176] - 2026-12-16
 
 ### Changed
