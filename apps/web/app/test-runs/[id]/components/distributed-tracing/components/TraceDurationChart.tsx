@@ -1,0 +1,193 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Box, Slider, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
+import type { Config, Data, Layout } from 'plotly.js';
+import Plot from '@/components/ResponsivePlot';
+import type { ResponseTimePoint } from '../hooks/useResponseTimeSeries';
+
+/** One candidate trace: where it started (epoch ms) and how long it took (ms). */
+export interface TraceSample {
+  startMs: number;
+  durationMs: number;
+}
+
+/** A time range as epoch milliseconds: [from, to). */
+export type TimeWindow = [number, number];
+
+export interface WindowStats {
+  count: number;
+  avg: number;
+  p90: number;
+  max: number;
+}
+
+/** The samples whose start falls inside the window. */
+export function samplesInWindow(samples: TraceSample[], [from, to]: TimeWindow): TraceSample[] {
+  return samples.filter((s) => s.startMs >= from && s.startMs < to);
+}
+
+/**
+ * Avg, p90 (nearest rank, as the API computes it) and max of the samples' durations, or null when
+ * there are none. Client-side, so moving the range costs no request.
+ */
+export function windowStats(samples: TraceSample[]): WindowStats | null {
+  if (samples.length === 0) return null;
+  const sorted = samples.map((s) => s.durationMs).sort((a, b) => a - b);
+  const pick = (p: number) => sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)] ?? 0;
+  const sum = sorted.reduce((acc, d) => acc + d, 0);
+  return { count: sorted.length, avg: sum / sorted.length, p90: pick(0.9), max: sorted[sorted.length - 1] ?? 0 };
+}
+
+export const formatDurationMs = (v: number): string => (v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${Math.round(v)} ms`);
+
+const clock = (ms: number): string =>
+  new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+interface TraceDurationChartProps {
+  /** The traces of the range last summarised. Empty until a summary has run. */
+  samples: TraceSample[];
+  /** The request's response times over the run: avg, p90 and max per bucket. */
+  responseTimes: ResponseTimePoint[];
+  runStartMs: number;
+  runEndMs: number;
+  /** The range the summary covers. Changing it does not summarise; the caller decides when to. */
+  window: TimeWindow;
+  onWindowChange: (window: TimeWindow) => void;
+  /** Colour of the plotted traces and the shaded range. Defaults to the primary colour. */
+  accent?: string;
+  /** Legend name of the plotted traces. */
+  tracesLabel?: string;
+}
+
+/**
+ * The request's response times over the run (avg, p90, max) with each sampled trace plotted at its
+ * start time against its duration. The selected range is shaded. A range slider under the plot
+ * picks the range; the caller summarises it, which replaces the traces plotted.
+ */
+export function TraceDurationChart({
+  samples,
+  responseTimes,
+  runStartMs,
+  runEndMs,
+  window,
+  onWindowChange,
+  accent,
+  tracesLabel = 'Traces in range',
+}: TraceDurationChartProps) {
+  const theme = useTheme();
+  // Local copy so the plot follows the slider while it is dragged; the caller hears about committed values.
+  const [draft, setDraft] = useState<TimeWindow>(window);
+  useEffect(() => setDraft(window), [window]);
+
+  const span = runEndMs - runStartMs;
+  const step = Math.max(1000, Math.round(span / 500 / 1000) * 1000);
+  const [from, to] = draft;
+  const inRange = samples.filter((s) => s.startMs >= from && s.startMs < to);
+  const outside = samples.filter((s) => s.startMs < from || s.startMs >= to);
+  const stats = windowStats(inRange);
+
+  const series = (label: string, pick: (p: ResponseTimePoint) => number | null, color: string): Data => {
+    const points = responseTimes.filter((p) => pick(p) !== null);
+    return {
+      type: 'scatter',
+      mode: 'lines',
+      name: label,
+      x: points.map((p) => new Date(p.time)),
+      y: points.map((p) => pick(p) as number),
+      line: { color, width: 2 },
+      hovertemplate: `${label} %{y:.0f} ms<extra></extra>`,
+    };
+  };
+
+  const data: Data[] = [
+    series('avg response time', (p) => p.avg, theme.palette.secondary.main),
+    series('p90 response time', (p) => p.p90, theme.palette.warning.main),
+    series('max response time', (p) => p.max, theme.palette.error.main),
+    {
+      type: 'scatter',
+      mode: 'markers',
+      name: 'Other traces',
+      x: outside.map((s) => new Date(s.startMs)),
+      y: outside.map((s) => s.durationMs),
+      marker: { size: 5, color: theme.palette.text.disabled, opacity: 0.5 },
+      hoverinfo: 'skip',
+    },
+    {
+      type: 'scatter',
+      mode: 'markers',
+      name: tracesLabel,
+      x: inRange.map((s) => new Date(s.startMs)),
+      y: inRange.map((s) => s.durationMs),
+      marker: { size: 6, color: accent ?? theme.palette.primary.main },
+      hovertemplate: '%{x|%H:%M:%S}<br>%{y:.0f} ms<extra></extra>',
+    },
+  ];
+
+  const shapes: Array<Record<string, unknown>> = [
+    {
+      type: 'rect',
+      xref: 'x',
+      yref: 'paper',
+      x0: new Date(from),
+      x1: new Date(to),
+      y0: 0,
+      y1: 1,
+      fillcolor: accent ?? theme.palette.primary.main,
+      opacity: 0.08,
+      line: { width: 0 },
+      layer: 'below',
+    },
+  ];
+
+  const layout = {
+    height: 240,
+    margin: { l: 56, r: 16, t: 28, b: 36 },
+    paper_bgcolor: 'rgba(0,0,0,0)',
+    plot_bgcolor: 'rgba(0,0,0,0)',
+    showlegend: true,
+    legend: { orientation: 'h', y: 1.12, x: 0 },
+    shapes,
+    font: { color: theme.palette.text.secondary, size: 11 },
+    xaxis: {
+      type: 'date',
+      range: [new Date(runStartMs), new Date(runEndMs)],
+      tickformat: '%H:%M',
+      gridcolor: theme.palette.divider,
+    },
+    yaxis: { title: { text: 'duration (ms)' }, rangemode: 'tozero', gridcolor: theme.palette.divider },
+  };
+
+  return (
+    <Box sx={{ mb: 2 }}>
+      <Plot
+        data={data}
+        layout={layout as unknown as Partial<Layout>}
+        config={{ displayModeBar: false, responsive: true } as Partial<Config>}
+        style={{ width: '100%', height: 240 }}
+        useResizeHandler
+      />
+      <Slider
+        size="small"
+        min={runStartMs}
+        max={runEndMs}
+        step={step}
+        disableSwap
+        value={draft}
+        valueLabelDisplay="auto"
+        valueLabelFormat={clock}
+        onChange={(_e, v) => setDraft(v as TimeWindow)}
+        onChangeCommitted={(_e, v) => onWindowChange(v as TimeWindow)}
+        getAriaLabel={() => 'Time range'}
+        sx={{ mt: 1 }}
+      />
+      <Typography variant="body2" color="text.secondary">
+        {clock(from)} – {clock(to)} · {inRange.length} {inRange.length === 1 ? 'trace' : 'traces'}
+        {stats
+          ? ` · avg ${formatDurationMs(stats.avg)} · p90 ${formatDurationMs(stats.p90)} · max ${formatDurationMs(stats.max)}`
+          : ''}
+      </Typography>
+    </Box>
+  );
+}

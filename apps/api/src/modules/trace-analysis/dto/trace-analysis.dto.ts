@@ -231,6 +231,12 @@ export class TraceAnalysisResponseDto {
   @ApiPropertyOptional({ description: 'Warning messages' })
   warnings?: string[];
 
+  @ApiPropertyOptional({ description: 'Traces the current window was compared from (start epoch ms, duration ms)' })
+  currentSamples?: TraceRunSample[];
+
+  @ApiPropertyOptional({ description: 'Traces the baseline window was compared from (start epoch ms, duration ms)' })
+  baselineSamples?: TraceRunSample[];
+
   @ApiPropertyOptional({ description: 'Error message if analysis failed' })
   error?: string;
 }
@@ -282,6 +288,16 @@ export class SummarizeTracesDto {
   @ApiProperty({ description: 'Test run end time (ISO 8601)' })
   @IsDateString()
   endTime: string;
+
+  @ApiPropertyOptional({ description: 'Whole test run start (ISO 8601). With runEndTime, lets an empty range report what the run holds for the request' })
+  @IsOptional()
+  @IsDateString()
+  runStartTime?: string;
+
+  @ApiPropertyOptional({ description: 'Whole test run end (ISO 8601)' })
+  @IsOptional()
+  @IsDateString()
+  runEndTime?: string;
 }
 
 // Summary of one test run's traces for one request: no baseline involved
@@ -291,7 +307,7 @@ export interface TraceRunSummary {
   /** Traces fetched and analysed for spans and errors (the search caps this) */
   analyzedCount: number;
   /** Percentiles over every trace the search found (totalCount), not the analysed sample. Null when no trace was analysed */
-  durationMs: { min: number; p50: number; p95: number; max: number; avg: number } | null;
+  durationMs: { min: number; p50: number; p90: number; p95: number; max: number; avg: number } | null;
   /** Percent (0-100) of spans with an ERROR status */
   errorRate: number;
   errorSpanCount: number;
@@ -306,5 +322,18 @@ export interface TraceRunSummary {
   }>;
   /** Span names with ERROR status, most frequent first */
   topErrors: Array<{ spanName: string; count: number }>;
+  /** Every candidate the search found, on the run's clock, so a client can plot where the slow traces fall */
+  samples: TraceRunSample[];
+  /**
+   * Set when the range has no traces and the client sent the run's bounds: what the whole run holds
+   * for this request, and where the trace nearest the range starts (epoch ms, null if none parsed)
+   */
+  runTraces?: { count: number; nearestStartMs: number | null };
   warnings?: string[];
+}
+
+/** One candidate trace: its start in epoch milliseconds and its duration */
+export interface TraceRunSample {
+  startMs: number;
+  durationMs: number;
 }

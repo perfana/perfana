@@ -156,7 +156,8 @@ describe('TracesDiffTab result freshness', () => {
   it('names the range that is compared against the baseline "Current range"', () => {
     render(withSampler(null));
     fireEvent.click(screen.getByRole('button', { name: 'Two time ranges in this run' }));
-    expect(screen.getByText(/Current range:/)).toBeTruthy();
+    // The picker's summary and the graph panel's slider both name it.
+    expect(screen.getAllByText(/Current range:/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Compare range/)).toBeNull();
   });
 });

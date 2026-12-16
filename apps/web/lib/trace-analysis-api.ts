@@ -128,7 +128,16 @@ export interface TraceAnalysisResponse {
   errorAnalysis: ErrorAnalysis;
   samplerBreakdown?: SamplerBreakdown[];
   warnings?: string[];
+  /** The traces the current window was compared from, by start (epoch ms) and duration (ms). */
+  currentSamples?: CompareTraceSample[];
+  /** The traces the baseline window was compared from. */
+  baselineSamples?: CompareTraceSample[];
   error?: string;
+}
+
+export interface CompareTraceSample {
+  startMs: number;
+  durationMs: number;
 }
 
 export interface CompareTracesParams {
@@ -184,13 +193,16 @@ export interface SummarizeTracesParams {
   fetchConcurrency?: number;
   startTime: string;
   endTime: string;
+  /** The whole run's window. With both set, an empty range reports what the run holds for the request. */
+  runStartTime?: string;
+  runEndTime?: string;
 }
 
 /** One test run's traces for one request, with no baseline (mirrors the API's TraceRunSummary). */
 export interface TraceRunSummary {
   totalCount: number;
   analyzedCount: number;
-  durationMs: { min: number; p50: number; p95: number; max: number; avg: number } | null;
+  durationMs: { min: number; p50: number; p90: number; p95: number; max: number; avg: number } | null;
   /** Percent (0-100) of spans with an ERROR status */
   errorRate: number;
   errorSpanCount: number;
@@ -203,6 +215,10 @@ export interface TraceRunSummary {
     errorCount: number;
   }>;
   topErrors: Array<{ spanName: string; count: number }>;
+  /** Every candidate trace the search found: start (epoch ms) and duration (ms) */
+  samples: Array<{ startMs: number; durationMs: number }>;
+  /** Set when the range is empty and the run's bounds were sent: the whole run's count and the nearest trace's start (epoch ms). */
+  runTraces?: { count: number; nearestStartMs: number | null };
   warnings?: string[];
 }
 

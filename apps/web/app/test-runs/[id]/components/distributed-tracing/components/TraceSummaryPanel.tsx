@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -14,6 +14,8 @@ import {
   Typography,
 } from '@mui/material';
 import { summarizeTraces, type TraceRunSummary } from '@/lib/trace-analysis-api';
+import { useResponseTimeSeries } from '../hooks/useResponseTimeSeries';
+import { TraceDurationChart, type TimeWindow, type TraceSample } from './TraceDurationChart';
 
 interface TraceSummaryPanelProps {
   testRunId: string;
@@ -32,13 +34,32 @@ interface TraceSummaryPanelProps {
 }
 
 // `forKey` is the selection the result was asked for. A result for another selection is shown as stale.
+// `window` is the range that was summarised, so an empty result can say where the nearest trace starts.
 type State =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'done'; summary: TraceRunSummary; forKey: string }
+  | { status: 'done'; summary: TraceRunSummary; forKey: string; window: [number, number] }
   | { status: 'error'; message: string; forKey: string };
 
 const ms = (v: number): string => (v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${Math.round(v)} ms`);
+
+const clock = (epochMs: number): string =>
+  new Date(epochMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+/** The empty-range message, from the API's run-wide hint. Without the hint (an older API) it says only what it knows. */
+function emptyMessage(runTraces: TraceRunSummary['runTraces'], [from, to]: [number, number]): string {
+  if (!runTraces) return 'No traces found for this request in this range.';
+  if (runTraces.count === 0) return 'This request has no traces in this run.';
+  const traces = `${runTraces.count} ${runTraces.count === 1 ? 'trace' : 'traces'}`;
+  if (runTraces.nearestStartMs === null) return `No traces in this range. This request has ${traces} in the run.`;
+  const near = runTraces.nearestStartMs;
+  const where = near < from
+    ? `${Math.round((from - near) / 1000)} s before the range starts`
+    : near > to
+      ? `${Math.round((near - to) / 1000)} s after the range ends`
+      : 'inside the range';
+  return `No traces in this range. This request has ${traces} in the run; the nearest starts at ${clock(near)}, ${where}.`;
+}
 
 /**
  * What this test run's traces show for one request: counts, duration, error rate, where the
@@ -62,12 +83,30 @@ export function TraceSummaryPanel({
   const seq = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
   const ready = Boolean(scenario && transaction && startTime);
-
-  // The selection a summary would describe right now.
-  const liveKey = JSON.stringify([
+  // The time range the next summary covers. null is the whole run. Picked on the chart's slider.
+  const [range, setRange] = useState<TimeWindow | null>(null);
+  // The request's response times over the run. Loaded as the filters change; the chart shows them before any summary.
+  const responseSeries = useResponseTimeSeries(
+    scenario && transaction && startTime
+      ? { testRunId, transactionName: transaction, samplerName: sampler || null }
+      : null,
+  );
+  // The traces of the range last summarised, plotted on the chart. Replaced by each summary; cleared by a filter change.
+  const [plotted, setPlotted] = useState<{ key: string; samples: TraceSample[] } | null>(null);
+  const filterKey = JSON.stringify([
     testRunId, tracingInstanceId, serviceName, scenario, transaction, sampler,
     startTime, endTime, sampleSize, fetchConcurrency,
   ]);
+  // The selection a summary would describe right now.
+  const liveKey = JSON.stringify([filterKey, range]);
+  const runStartMs = startTime ? Date.parse(startTime) : NaN;
+  const runEndMs = endTime ? Date.parse(endTime) : Date.now();
+  const canPlot = Number.isFinite(runStartMs) && Number.isFinite(runEndMs) && runEndMs > runStartMs;
+  // The chart's range: the chosen one, or the whole run. Memoised, since the chart resets its draft when it changes.
+  const shownRange = useMemo<TimeWindow>(
+    () => range ?? [runStartMs, runEndMs],
+    [range, runStartMs, runEndMs],
+  );
 
   // Leaving the page cancels the request, so its reply is never read.
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -79,6 +118,10 @@ export function TraceSummaryPanel({
     const controller = new AbortController();
     controllerRef.current = controller;
     setState({ status: 'loading' });
+    // The chosen range, or the run's own window when none is chosen. A running run has no end yet: its window runs to now.
+    const runEnd = endTime || new Date().toISOString();
+    const from = range ? new Date(range[0]).toISOString() : startTime;
+    const to = range ? new Date(range[1]).toISOString() : runEnd;
     summarizeTraces(
       {
         testRunId,
@@ -89,14 +132,18 @@ export function TraceSummaryPanel({
         sampler: sampler || undefined,
         sampleSize,
         fetchConcurrency,
-        startTime,
-        // a running run has no end yet: its window runs to now
-        endTime: endTime || new Date().toISOString(),
+        startTime: from,
+        endTime: to,
+        runStartTime: startTime,
+        runEndTime: runEnd,
       },
       controller.signal,
     )
       .then((summary) => {
-        if (mine === seq.current) setState({ status: 'done', summary, forKey: liveKey });
+        if (mine !== seq.current) return;
+        setState({ status: 'done', summary, forKey: liveKey, window: [Date.parse(from), Date.parse(to)] });
+        // The summarised range's traces replace whatever was plotted before.
+        setPlotted({ key: filterKey, samples: summary.samples ?? [] });
       })
       .catch((err: unknown) => {
         if (mine !== seq.current || controller.signal.aborted) return;
@@ -143,6 +190,30 @@ export function TraceSummaryPanel({
         )}
       </Box>
 
+      {canPlot && (responseSeries.status === 'done' || plotted?.key === filterKey) && (
+        <Box sx={{ mb: 2 }}>
+          <Box display="flex" alignItems="center" gap={2} sx={{ mb: 1 }}>
+            <Typography variant="subtitle2">
+              {range ? 'Range of this run' : 'Traces over the run'}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Drag the slider to pick a range, then summarise it.
+            </Typography>
+            {range && (
+              <Button size="small" onClick={() => setRange(null)}>Whole run</Button>
+            )}
+          </Box>
+          <TraceDurationChart
+            samples={plotted?.key === filterKey ? plotted.samples : []}
+            responseTimes={responseSeries.status === 'done' ? responseSeries.points : []}
+            runStartMs={runStartMs}
+            runEndMs={runEndMs}
+            window={shownRange}
+            onWindowChange={(w) => setRange(w[0] <= runStartMs && w[1] >= runEndMs ? null : w)}
+          />
+        </Box>
+      )}
+
       {stale && (
         <Alert severity="info" sx={{ mb: 2 }}>
           The filters have changed since this summary. Summarise again to update it.
@@ -153,7 +224,7 @@ export function TraceSummaryPanel({
 
       {state.status === 'done' && state.summary.analyzedCount === 0 && (
         <Box>
-          <Typography variant="body2" color="text.secondary">No traces found for this request in this run.</Typography>
+          <Typography variant="body2" color="text.secondary">{emptyMessage(state.summary.runTraces, state.window)}</Typography>
           {state.summary.warnings?.map((w) => (
             <Typography key={w} variant="caption" color="text.secondary" display="block">{w}</Typography>
           ))}
@@ -175,7 +246,9 @@ function SummaryBody({ summary }: { summary: TraceRunSummary }) {
         <Stat label="Traces" value={summary.analyzedCount === summary.totalCount
           ? `${summary.analyzedCount}`
           : `${summary.analyzedCount} of ${summary.totalCount}`} />
+        {d && <Stat label="Duration avg" value={ms(d.avg)} />}
         {d && <Stat label="Duration p50" value={ms(d.p50)} />}
+        {d && <Stat label="Duration p90" value={ms(d.p90)} />}
         {d && <Stat label="Duration p95" value={ms(d.p95)} />}
         {/* durations cover every trace the search found; spans and errors cover the analysed sample */}
         {summary.totalCount > summary.analyzedCount && (
