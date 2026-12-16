@@ -90,10 +90,6 @@ export function sliceWindow(
 }
 
 /**
- * Traces to fetch in full for one side of a request. The DTO already bounds it; the clamp
- * keeps a caller that skips validation from fetching an unbounded number of traces.
- */
-/**
  * What the comparison says about one side when fewer traces were analysed than
  * were sampled. The denominator is the sample, not the search total: a full
  * success at the default size reads "20 of 20", not "20 of 298".
@@ -116,6 +112,10 @@ export function fetchShortfallWarning(
   return `Analyzed ${fetched.traces.length} of ${fetched.requested} sampled ${side} traces (${found} found)${why}`;
 }
 
+/**
+ * Traces to fetch in full for one side of a request. The DTO already bounds it; the clamp
+ * keeps a caller that skips validation from fetching an unbounded number of traces.
+ */
 export function sampleSizeOf(query: Pick<TraceSearchQuery, 'sampleSize'>): number {
   const size = query.sampleSize ?? TRACE_SAMPLE_SIZE.DEFAULT;
   if (!Number.isFinite(size)) return TRACE_SAMPLE_SIZE.DEFAULT;

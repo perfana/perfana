@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 - **Fetches at once per tracing service.** Each tracing service has a **Fetches at once** setting, from 1 to 20, blank for 5. It caps how many trace bodies Perfana requests from Tempo in parallel. The fetch used to run 10 at a time with no setting. Lower it if Tempo rate-limits the analysis. Stored in a new nullable `fetch_concurrency` column (migration 1862).
-- **Trace bodies are cached in Redis.** A summary and a comparison over the same sample fetch each trace from Tempo once. Entries are keyed by instance, Tempo URL and trace id, and expire after `TRACE_CACHE_TTL_SECONDS` (default 3600). Set `TRACE_CACHE_ENABLED=false` to turn the cache off. A Redis outage falls back to fetching from Tempo.
+- **Trace bodies are cached in Redis.** A summary and a comparison over the same sample fetch each trace from Tempo once. Entries are keyed by instance, Tempo URL and trace id, and expire after `TRACE_CACHE_TTL_SECONDS` (default 300, five minutes). The short lifetime bounds how long a trace fetched while its last spans were still arriving can be served. Set `TRACE_CACHE_ENABLED=false` to turn the cache off. A Redis outage falls back to fetching from Tempo.
 
 ### Changed
 - **The trace summary runs when you ask.** Pressing **Summarise traces** starts the request, and a changed filter no longer sends one. The shown summary is marked out of date until you summarise again, so filter changes do not re-fetch and re-analyse traces.

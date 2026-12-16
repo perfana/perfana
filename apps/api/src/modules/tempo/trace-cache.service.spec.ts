@@ -78,6 +78,15 @@ describe('TraceCacheService', () => {
     );
   });
 
+  it('defaults to a five-minute TTL, so a truncated trace is not served for long', async () => {
+    const redis = makeRedis();
+    const cache = makeService(redis);
+
+    await cache.setMany('inst-1', 'http://tempo:3200', [makeTrace('a0c')]);
+
+    expect(redis.pipe.setex).toHaveBeenCalledWith(expect.any(String), 300, expect.any(String));
+  });
+
   it('skips a trace body over the size limit instead of truncating it', async () => {
     const redis = makeRedis();
     const cache = makeService(redis);

@@ -4,6 +4,9 @@ import { createHash } from 'crypto';
 import IORedis from 'ioredis';
 import { TraceDetailsResponseDto } from './dto/tempo.dto';
 
+/** Default lifetime of a cached trace. Override with TRACE_CACHE_TTL_SECONDS. */
+const DEFAULT_TTL_SECONDS = 300;
+
 /** Largest trace body worth caching; anything bigger is fetched every time. */
 const DEFAULT_MAX_TRACE_BYTES = 2_000_000;
 
@@ -12,8 +15,9 @@ const DEFAULT_MAX_TRACE_BYTES = 2_000_000;
  *
  * A diff reads the current run's traces twice: once for the summary and once for the
  * comparison, and both sample the same ids. Caching the body by trace id means the second
- * read is served from Redis. A complete trace does not change, so the TTL only bounds
- * how long a live run's still-arriving spans can be stale.
+ * read is served from Redis. A trace fetched while its last spans are still arriving is
+ * cached in that state, so the TTL bounds how long a truncated copy can be served. It is
+ * short on purpose: five minutes still covers a summary and the comparison that follows it.
  *
  * Keys carry the tracing instance id and a hash of its Tempo URL, so repointing an
  * instance at another Tempo cannot serve the old one's traces. Callers must check the
@@ -32,7 +36,7 @@ export class TraceCacheService {
     configService: ConfigService,
   ) {
     this.enabled = configService.get<string>('TRACE_CACHE_ENABLED', 'true') === 'true';
-    this.ttlSeconds = Number(configService.get('TRACE_CACHE_TTL_SECONDS', 3600)) || 3600;
+    this.ttlSeconds = Number(configService.get('TRACE_CACHE_TTL_SECONDS', DEFAULT_TTL_SECONDS)) || DEFAULT_TTL_SECONDS;
   }
 
   /** Cache key for one trace. Exposed so tests can assert the layout. */

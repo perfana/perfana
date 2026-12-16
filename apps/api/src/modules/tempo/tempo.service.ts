@@ -622,7 +622,7 @@ export class TempoService {
     const message = this.failureMessage(what, instance, status);
     if (status === 429) {
       return new HttpException(
-        `${message}. Tempo is throttling requests; retry shortly or lower the trace sample size.`,
+        `${message}. Tempo is throttling requests; retry shortly.`,
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
