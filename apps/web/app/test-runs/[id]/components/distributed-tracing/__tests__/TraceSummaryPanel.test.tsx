@@ -1,10 +1,11 @@
-// Value: protects=the Summary tab describes only this test run (no baseline in the request) and shows the
-// counts, percentiles, self-time ranking and error names the API returns; fails_when=a baseline is sent, the
-// request is made without a scenario and transaction, or a stale reply overwrites a newer one; why_new=the
-// summary tab did not exist; seam=summarizeTraces mocked (the API and Tempo are not reached); no_claim=the
+// Value: protects=the Summary tab describes only this test run (no baseline in the request), is requested only
+// when the user presses Summarise, and shows the counts, percentiles, self-time ranking and error names the API
+// returns; fails_when=a baseline is sent, a filter change calls the API, the request is made without a scenario
+// and transaction, or a stale reply overwrites a newer one; why_new=the summary tab did not exist and used to call
+// the API on every filter change; seam=summarizeTraces mocked (the API and Tempo are not reached); no_claim=the
 // numbers matching what the API computes from the traces (covered by the API service spec)
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TraceSummaryPanel } from '../components/TraceSummaryPanel';
 import { summarizeTraces } from '@/lib/trace-analysis-api';
 
@@ -36,12 +37,16 @@ const panel = (overrides: Partial<React.ComponentProps<typeof TraceSummaryPanel>
   />
 );
 
+// The label reads "Summarise again" once there is a result; both are the same control.
+const summarise = () => fireEvent.click(screen.getByRole('button', { name: /^Summarise/ }));
+
 describe('TraceSummaryPanel', () => {
   beforeEach(() => mocked.mockReset());
 
   it('summarises this run only: the request carries no baseline and the run window', async () => {
     mocked.mockResolvedValue(summary as never);
     render(panel());
+    summarise();
 
     expect(await screen.findByText('5 of 7')).toBeInTheDocument();
     expect(screen.getByText('300 ms')).toBeInTheDocument();
@@ -55,59 +60,78 @@ describe('TraceSummaryPanel', () => {
     expect(params).not.toHaveProperty('baselineStartTime');
   });
 
+  it('does not call the API until the user presses Summarise', () => {
+    mocked.mockResolvedValue(summary as never);
+    render(panel());
+
+    expect(screen.getByText(/Set the filters, then summarise/)).toBeInTheDocument();
+    expect(mocked).not.toHaveBeenCalled();
+  });
+
   it('asks for a scenario and transaction instead of calling the API', () => {
     render(panel({ scenario: null }));
 
     expect(screen.getByText(/Choose a scenario and transaction/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Summarise traces' })).not.toBeInTheDocument();
     expect(mocked).not.toHaveBeenCalled();
   });
 
   it('says so when the run has no traces for the request', async () => {
     mocked.mockResolvedValue({ ...summary, totalCount: 0, analyzedCount: 0, durationMs: null, topSpans: [], topErrors: [], warnings: ['No traces found for the specified criteria'] } as never);
     render(panel());
+    summarise();
 
     expect(await screen.findByText('No traces found for this request in this run.')).toBeInTheDocument();
     expect(screen.getByText('No traces found for the specified criteria')).toBeInTheDocument();
   });
 
-  it('drops a reply for filters that have since changed', async () => {
-    let resolveFirst: (v: unknown) => void = () => {};
-    const withError = (name: string) => ({ ...summary, topSpans: [], topErrors: [{ spanName: name, count: 1 }] });
-    mocked
-      .mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }) as never)
-      .mockResolvedValueOnce(withError('second-error') as never);
-
+  it('a filter change calls nothing, and marks the shown summary stale until summarised again', async () => {
+    mocked.mockResolvedValue(summary as never);
     const { rerender } = render(panel({ transaction: 'Pay' }));
-    await waitFor(() => expect(mocked).toHaveBeenCalledTimes(1));
-    rerender(panel({ transaction: 'Browse' }));
-    expect(await screen.findByText('second-error: 1')).toBeInTheDocument();
+    summarise();
+    expect(await screen.findByText('5 of 7')).toBeInTheDocument();
 
-    // The first request answers late with another reply: it must not replace the second.
-    resolveFirst(withError('first-error'));
-    await Promise.resolve();
-    expect(screen.queryByText('first-error: 1')).not.toBeInTheDocument();
-    expect(screen.getByText('second-error: 1')).toBeInTheDocument();
+    rerender(panel({ transaction: 'Browse' }));
+    expect(mocked).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/The filters have changed since this summary/)).toBeInTheDocument();
+    expect(screen.getByText('5 of 7')).toBeInTheDocument();
+
+    mocked.mockResolvedValueOnce({ ...summary, analyzedCount: 3, totalCount: 3 } as never);
+    summarise();
+    expect(await screen.findByText('3')).toBeInTheDocument();
+    expect(screen.queryByText(/The filters have changed since this summary/)).not.toBeInTheDocument();
   });
 
-  it('aborts the request a filter change replaces, so its reply is never waited for', async () => {
-    mocked
-      .mockImplementationOnce(() => new Promise(() => {}) as never)
-      .mockResolvedValueOnce(summary as never);
+  it('cannot send a second request while one is in flight', async () => {
+    let resolveFirst: (v: unknown) => void = () => {};
+    mocked.mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }) as never);
 
-    const { rerender } = render(panel({ sampler: null }));
+    render(panel());
+    summarise();
     await waitFor(() => expect(mocked).toHaveBeenCalledTimes(1));
-    const firstSignal = mocked.mock.calls[0][1] as AbortSignal;
-    expect(firstSignal.aborted).toBe(false);
+    expect(screen.getByRole('button', { name: /Summarise/ })).toBeDisabled();
 
-    rerender(panel({ sampler: 'GET /pay' }));
-    expect(firstSignal.aborted).toBe(true);
-    expect(mocked.mock.calls[1][1]).toBeInstanceOf(AbortSignal);
+    resolveFirst(summary);
     expect(await screen.findByText('5 of 7')).toBeInTheDocument();
+    expect(mocked).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaving the page aborts the request in flight', async () => {
+    mocked.mockImplementationOnce(() => new Promise(() => {}) as never);
+    const { unmount } = render(panel());
+    summarise();
+    await waitFor(() => expect(mocked).toHaveBeenCalledTimes(1));
+    const signal = mocked.mock.calls[0][1] as AbortSignal;
+    expect(signal.aborted).toBe(false);
+
+    unmount();
+    expect(signal.aborted).toBe(true);
   });
 
   it('asks for the sample size the tracing service is configured with', async () => {
     mocked.mockResolvedValue(summary as never);
     render(panel({ sampleSize: 50 }));
+    summarise();
 
     await screen.findByText('5 of 7');
     expect(mocked.mock.calls[0][0]).toMatchObject({ sampleSize: 50 });
@@ -117,6 +141,7 @@ describe('TraceSummaryPanel', () => {
     mocked.mockResolvedValue(summary as never);
     const before = Date.now();
     const { unmount } = render(panel({ endTime: null }));
+    summarise();
     await screen.findByText('5 of 7');
     const params = mocked.mock.calls[0][0] as { endTime: string };
     expect(Date.parse(params.endTime)).toBeGreaterThanOrEqual(before);

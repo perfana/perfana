@@ -32,7 +32,7 @@ With Tempo, the summary shows:
 - **Where the time goes**: the spans with the most self time, that is time spent in the span itself and not in its child spans, with their call count, average and total self time, and error count.
 - **Most frequent errors**: the span names that ended in an error most often.
 
-Choose a **Scenario** and **Transaction** to see the summary. With Jaeger or Elastic APM the tab shows only the trace viewer below.
+Choose a **Scenario** and **Transaction**, then press **Summarise traces** to read the summary. Changing a filter does not reload it: the shown summary is marked out of date until you summarise again. With Jaeger or Elastic APM the tab shows only the trace viewer below.
 
 Below the summary, the traces of the run's whole time window appear with your filters.
 
