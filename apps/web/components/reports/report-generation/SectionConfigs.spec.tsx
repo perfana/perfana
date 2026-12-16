@@ -493,12 +493,50 @@ describe('GraphsConfigForm', () => {
 
     // Presets arrive from the same endpoint the Graphs card uses
     expect(GraphPresetsAPI.getAll).toHaveBeenCalledWith('MyApp-acc-loadTest-00001');
-    const picker = await screen.findByText('Auto-discover panels');
+    const picker = await screen.findByText('No graph charts');
+    // Disabled until the preset list has loaded
+    await waitFor(() => expect(picker).not.toHaveAttribute('aria-disabled', 'true'));
 
     fireEvent.mouseDown(picker);
     fireEvent.click(await screen.findByText('JVM overview'));
 
     expect(onChange).toHaveBeenCalledWith({ graphPresetIds: ['preset-1'] });
+  });
+
+  it('has no None row and no auto-discover option, as the trends and compare pickers', async () => {
+    render(
+      <GraphsConfigForm
+        config={{}}
+        onChange={jest.fn()}
+        onTextChange={jest.fn()}
+        testRunId="MyApp-acc-loadTest-00001"
+      />
+    );
+
+    const picker = await screen.findByText('No graph charts');
+    await waitFor(() => expect(picker).not.toHaveAttribute('aria-disabled', 'true'));
+    fireEvent.mouseDown(picker);
+    await screen.findByText('JVM overview');
+
+    expect(screen.queryByRole('option', { name: 'None' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Auto-discover panels')).not.toBeInTheDocument();
+  });
+
+  it('unticks a selected graph preset to leave the section with none', async () => {
+    const onChange = jest.fn();
+    render(
+      <GraphsConfigForm
+        config={{ graphPresetIds: ['preset-2'] }}
+        onChange={onChange}
+        onTextChange={jest.fn()}
+        testRunId="MyApp-acc-loadTest-00001"
+      />
+    );
+
+    fireEvent.mouseDown(await screen.findByText('Docker CPU'));
+    fireEvent.click(await screen.findByRole('option', { name: /Docker CPU/ }));
+
+    expect(onChange).toHaveBeenCalledWith({ graphPresetIds: [] });
   });
 
   it('shows the selected preset names rather than their ids', async () => {
@@ -548,7 +586,7 @@ describe('GraphsConfigForm', () => {
     );
 
     expect(await screen.findByText('No trends presets found. Save one from the Trends card on a test run first.')).toBeInTheDocument();
-    const graphsPicker = screen.getByText('Auto-discover panels');
+    const graphsPicker = screen.getByText('No graph charts');
     fireEvent.mouseDown(graphsPicker);
     expect(await screen.findByText('JVM overview')).toBeInTheDocument();
     // The empty trends picker stays disabled rather than opening on nothing

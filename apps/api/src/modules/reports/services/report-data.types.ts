@@ -1,5 +1,6 @@
 import { ControllerRef } from '../renderers/controller-sections';
 import { AggregatedSeriesSpec } from './url-perf-panels';
+import type { TrendPresetWindow } from './trend-window';
 /**
  * Shapes the report renderers consume.
  *
@@ -489,6 +490,11 @@ export interface TrendsPresetSeries {
    * preset's evaluate type.
    */
   aggregates: TrendsPresetAggregate[];
+  /**
+   * The card's saved time range (migration 1860). Null on a preset saved before ranges were
+   * stored, which keeps the report's run-count window.
+   */
+  window?: TrendPresetWindow;
 }
 
 export interface TrendsPresetAggregate {

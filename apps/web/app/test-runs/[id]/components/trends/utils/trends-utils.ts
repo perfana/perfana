@@ -1,4 +1,5 @@
 import { TrendsSeries, MetricStatistic, TIME_RANGE_OPTIONS, type TimeRange } from '../types';
+import type { StoredTimeRange } from '@/lib/trends-presets';
 
 /**
  * `getSeriesColor`, `UNIT_SUFFIXES` and `getYAxisConfigs` used to live here. Colours come
@@ -85,4 +86,26 @@ export function resolveTimeRange(
   if (timeRange.type === 'months') from.setMonth(from.getMonth() - timeRange.value);
   else from.setTime(anchor.getTime() - timeRange.value * 24 * 60 * 60 * 1000);
   return { from, to: new Date(anchor) };
+}
+
+/**
+ * The card's range as a preset stores it. A relative option keeps its unit and count, so the
+ * saved preset ends at whichever run it is applied to, as the card does; a custom range keeps
+ * its dates.
+ */
+export function storedTimeRangeOf(option: (typeof TIME_RANGE_OPTIONS)[number], custom: TimeRange): StoredTimeRange {
+  if (option.value === 'custom') {
+    return {
+      time_range_unit: 'custom',
+      time_range_value: null,
+      time_range_from: custom.from.toISOString(),
+      time_range_to: custom.to.toISOString(),
+    };
+  }
+  return {
+    time_range_unit: option.type,
+    time_range_value: option.value,
+    time_range_from: null,
+    time_range_to: null,
+  };
 }

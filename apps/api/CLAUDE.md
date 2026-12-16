@@ -1277,8 +1277,7 @@ group name back to its members. Five things about it:
 5. **A new raw reader has to call it.** The covered set is `getAvailableDashboards`,
    `getDistinctMetricNames` (and `getDistinctMetricSeries`, its `/ds-metrics/distinct-series` twin
    that also returns `series_groups` for the picker's badge, v0.2.97.43), `getMetricTimeSeries`, `findDSMetricsForPanel` (and through it
-   `ds-metrics-comparison`), and the report fetcher's `getMetricsTimeSeries` /
-   `getAvailableMetricsPanels`. MCP reads those routes over HTTP and needs nothing. Readers of
+   `ds-metrics-comparison`), and the report fetcher's `getMetricsTimeSeries`. MCP reads those routes over HTTP and needs nothing. Readers of
    `ds_metric_statistics` (`getMetricTrends`, `getBaselineRunComparisonFromStatistics`, the Compare
    table, ADAPT) already see group names and must **not** expand them. `?members=true`
    on the metric routes returns the raw per-pod series for drill-down. SLO checks are the

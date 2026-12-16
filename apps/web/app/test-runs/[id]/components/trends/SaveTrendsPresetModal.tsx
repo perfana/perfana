@@ -13,7 +13,7 @@ import {
   Radio,
   CircularProgress,
 } from '@mui/material';
-import { PresetType } from '@/lib/trends-presets';
+import { PresetType, type StoredTimeRange } from '@/lib/trends-presets';
 import { DataSource } from './types';
 
 export interface CurrentFilterState {
@@ -28,9 +28,11 @@ export interface CurrentFilterState {
   } | null;
   evaluateType: string;
   source?: DataSource;
+  /** The card's time range, saved with the preset so applying it restores the window. */
+  timeRange?: StoredTimeRange;
 }
 
-export interface PresetFormData {
+export interface PresetFormData extends Partial<StoredTimeRange> {
   name: string;
   description: string;
   preset_type: string;
@@ -105,7 +107,8 @@ export default function SaveTrendsPresetModal({
       source: currentFilters.source || 'grafana',
       dashboard_label: currentFilters.selectedDashboard?.dashboard_label,
       created_for_test_run_id: currentTestRunId,
-      is_global: true
+      is_global: true,
+      ...currentFilters.timeRange,
     };
 
     try {

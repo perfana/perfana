@@ -9,6 +9,7 @@ import { TrendsCardProps } from './types';
 // Hooks
 import { useTrendsData, useTrendsPresets, useTrendsPlot, useTrendsCommentView } from './hooks';
 import { usePresetDeepLink } from '../shared/usePresetDeepLink';
+import { storedTimeRangeOf } from './utils/trends-utils';
 
 // Components
 import { TrendsCollapsedView, TrendsSelectionControls, TrendsChart } from './components';
@@ -56,6 +57,7 @@ export default function TrendsCard({
     setEvaluateType: trendsData.setEvaluateType,
     setPresetName: trendsData.setPresetName,
     setAddedSeries: trendsData.setAddedSeries,
+    restoreTimeRange: trendsData.restoreTimeRange,
   });
   usePresetDeepLink('trends', trendsPresets.presets, trendsPresets.applyPreset);
 
@@ -248,7 +250,8 @@ export default function TrendsCard({
             id: first.panelId, title: first.panelTitle, type: 'graph', applicationDashboardId: first.dashboardId,
           } : null),
           evaluateType: trendsData.evaluateType,
-          source: trendsData.selectedDashboard ? trendsData.selectedSource : (first?.source ?? trendsData.selectedSource)
+          source: trendsData.selectedDashboard ? trendsData.selectedSource : (first?.source ?? trendsData.selectedSource),
+          timeRange: storedTimeRangeOf(trendsData.timeRange, trendsData.customTimeRange),
         }}
       />
     </Box>

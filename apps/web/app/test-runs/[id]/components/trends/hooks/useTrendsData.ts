@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { authenticatedFetch } from '@/lib/api';
+import type { StoredTimeRange } from '@/lib/trends-presets';
+import { readFromStorage, writeToStorage } from '@/lib/safe-storage';
 import { fetchDynatraceDashboards, DynatraceDashboard } from '@/lib/dynatrace';
 import {
   ApplicationDashboard,
@@ -26,6 +28,23 @@ import { buildAggregatedTrendsStatistics, rangeAnchorOf, resolveTimeRange } from
 import { mapLimit, OPTION_FETCH_CONCURRENCY, type SeriesPick } from '../../shared/metric-options';
 import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
+// The time range picked on the Trends card is remembered per browser, like the Performance Analysis
+// refresh period. Stored by label, not value: "Last day" and "Last month" are both value 1.
+const TIME_RANGE_STORAGE_KEY = 'perfana.trends.timeRange';
+const DEFAULT_TIME_RANGE = TIME_RANGE_OPTIONS[3]; // Last week
+
+function readStoredTimeRange(): { range: typeof TIME_RANGE_OPTIONS[number]; custom: TimeRange } {
+  const stored = readFromStorage<{ label?: unknown; from?: unknown; to?: unknown } | null>(TIME_RANGE_STORAGE_KEY, null);
+  const range = TIME_RANGE_OPTIONS.find((o) => o.label === stored?.label) ?? DEFAULT_TIME_RANGE;
+  const from = typeof stored?.from === 'string' ? new Date(stored.from) : null;
+  const to = typeof stored?.to === 'string' ? new Date(stored.to) : null;
+  const storedCustom = from && to && !Number.isNaN(from.getTime()) && !Number.isNaN(to.getTime()) ? { from, to } : null;
+  return {
+    range,
+    custom: storedCustom ?? { from: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), to: new Date() },
+  };
+}
+
 interface UseTrendsDataProps {
   testRun: TestRun | null;
   testRunId: string;
@@ -42,7 +61,8 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
 
   // Time range state. A relative range ends at the viewed run (rangeAnchorOf), so an older run
   // is on its own chart; a run still going ends it at now, read at fetch time.
-  const [timeRange, setTimeRange] = useState<typeof TIME_RANGE_OPTIONS[number]>(TIME_RANGE_OPTIONS[3]); // Default to "Last week"
+  const [storedTimeRange] = useState(readStoredTimeRange);
+  const [timeRange, setTimeRange] = useState<typeof TIME_RANGE_OPTIONS[number]>(storedTimeRange.range); // Default to "Last week"
   const anchorEnd = testRun?.end_time ?? null;
   const anchorStart = testRun?.start_time ?? null;
   const anchorCreated = testRun?.created_at ?? null;
@@ -50,12 +70,14 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     () => rangeAnchorOf({ end_time: anchorEnd, start_time: anchorStart, created_at: anchorCreated }),
     [anchorEnd, anchorStart, anchorCreated],
   );
-  const [customTimeRange, setCustomTimeRange] = useState<TimeRange>({
-    from: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
-    to: new Date()
-  });
+  const [customTimeRange, setCustomTimeRange] = useState<TimeRange>(storedTimeRange.custom);
   // Until the user edits a date, switching to Custom starts from the window on screen.
   const customTouched = useRef(false);
+  useEffect(() => {
+    writeToStorage(TIME_RANGE_STORAGE_KEY, timeRange.value === 'custom'
+      ? { label: timeRange.label, from: customTimeRange.from.toISOString(), to: customTimeRange.to.toISOString() }
+      : { label: timeRange.label });
+  }, [timeRange, customTimeRange]);
   const [evaluateType, setEvaluateType] = useState<string>('avg');
 
   // Grafana data state
@@ -418,6 +440,23 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     setCustomTimeRange(prev => ({ ...prev, [field]: date }));
   }, []);
 
+  // Restore the range a preset was saved with. A relative range the option list does not
+  // offer, or a custom range without both dates, leaves the card's range as it is.
+  const restoreTimeRange = useCallback((stored: StoredTimeRange) => {
+    if (stored.time_range_unit === 'custom') {
+      const from = stored.time_range_from ? new Date(stored.time_range_from) : null;
+      const to = stored.time_range_to ? new Date(stored.time_range_to) : null;
+      const custom = TIME_RANGE_OPTIONS.find((o) => o.value === 'custom');
+      if (!from || !to || !custom || Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return;
+      customTouched.current = true;
+      setCustomTimeRange({ from, to });
+      setTimeRange(custom);
+      return;
+    }
+    const option = TIME_RANGE_OPTIONS.find((o) => o.type === stored.time_range_unit && o.value === stored.time_range_value);
+    if (option) setTimeRange(option);
+  }, []);
+
   // Handle evaluate type change
   const handleEvaluateTypeChange = useCallback((newType: string) => {
     setEvaluateType(newType);
@@ -464,6 +503,7 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     handleToggleSeriesVisibility,
     handleTimeRangeChange,
     handleCustomTimeRangeChange,
+    restoreTimeRange,
     handleEvaluateTypeChange,
   };
 }

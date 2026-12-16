@@ -1323,7 +1323,7 @@ export function RegressionsConfigForm({ config, onChange, text, onTextChange, te
 
 /** @public */
 export interface GraphsConfig {
-  /** Graph presets saved from the Graphs card; empty = auto-discover panels. */
+  /** Graph presets saved from the Graphs card; the section draws only what it selects. */
   graphPresetIds?: string[];
   /** Trends presets saved from the Trends card, drawn as one value-per-run chart each. */
   trendsPresetIds?: string[];
@@ -1407,10 +1407,10 @@ export function GraphsConfigForm({ config, onChange, text, onTextChange, testRun
       testRunId={testRunId}
       allSections={allSections}
     >
-      {/* Graph presets — the section's series selection. Empty means the
-          renderer auto-discovers this run's panels, as it always has. */}
+      {/* Graph presets — the section's series selection. Nothing is discovered: a section
+          with no presets, trends or compare selected draws no charts. */}
       <Typography variant="caption" color="text.secondary">
-        Graph presets (empty = auto-discover panels)
+        Graph presets (one chart each)
       </Typography>
       <Select
         multiple
@@ -1421,7 +1421,7 @@ export function GraphsConfigForm({ config, onChange, text, onTextChange, testRun
         }}
         input={<OutlinedInput />}
         renderValue={(selected) =>
-          (selected as string[]).map(nameOf).join(', ') || 'Auto-discover panels'
+          (selected as string[]).map(nameOf).join(', ') || 'No graph charts'
         }
         fullWidth
         size="small"
