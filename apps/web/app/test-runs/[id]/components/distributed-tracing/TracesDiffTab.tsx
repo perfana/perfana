@@ -72,6 +72,25 @@ interface TracesDiffTabProps {
 }
 
 /**
+ * What a comparison is for, in words. Built once when a result lands and again from the live
+ * selection, so a result that no longer matches the selection can be told apart from one that does.
+ */
+function describeComparison(p: {
+  serviceName: string;
+  scenario: string;
+  transaction: string;
+  sampler: string | null;
+  mode: CompareMode;
+  runWindows: RunWindows;
+  baselineTestRunId: string | null;
+}): string {
+  const against = p.mode === 'within'
+    ? `${formatRunOffset(p.runWindows.current[0])}–${formatRunOffset(p.runWindows.current[1])} vs ${formatRunOffset(p.runWindows.baseline[0])}–${formatRunOffset(p.runWindows.baseline[1])} of this run`
+    : `vs run ${p.baselineTestRunId}`;
+  return `${p.serviceName}: ${[p.scenario, p.transaction, p.sampler].filter(Boolean).join(' / ')} ${against}`;
+}
+
+/**
  * TracesDiffTab component for comparing traces between test runs
  */
 export default function TracesDiffTab({
@@ -99,6 +118,19 @@ export default function TracesDiffTab({
   const [resultFor, setResultFor] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // The selection the result on screen was computed for, and whether the selection has moved on
+  // since (a sampler picked above the tab changes no state here, so nothing else would notice).
+  const liveFor = describeComparison({
+    serviceName,
+    scenario,
+    transaction,
+    sampler: sampler ?? null,
+    mode: compareMode,
+    runWindows,
+    baselineTestRunId: selectedBaseline?.test_run_id ?? null,
+  });
+  const stale = analysisResult !== null && resultFor !== null && resultFor !== liveFor;
 
   // Only the latest Compare Traces request may write its result: a mode, range or baseline change
   // while one is out would otherwise show the old reply under the new choice.
@@ -247,10 +279,15 @@ export default function TracesDiffTab({
       const result = await compareTraces(params);
       if (seq !== compareSeq.current) return;
       setAnalysisResult(result);
-      const against = compareMode === 'within'
-        ? `${formatRunOffset(runWindows.current[0])}–${formatRunOffset(runWindows.current[1])} vs ${formatRunOffset(runWindows.baseline[0])}–${formatRunOffset(runWindows.baseline[1])} of this run`
-        : `vs run ${windows.baselineTestRunId}`;
-      setResultFor(`${serviceName}: ${[scenario, transaction, effectiveSampler].filter(Boolean).join(' / ')} ${against}`);
+      setResultFor(describeComparison({
+        serviceName,
+        scenario,
+        transaction,
+        sampler: effectiveSampler ?? null,
+        mode: compareMode,
+        runWindows,
+        baselineTestRunId: windows.baselineTestRunId,
+      }));
 
       if (result.error) {
         setError(result.error);
@@ -327,6 +364,7 @@ export default function TracesDiffTab({
         startTime={testRun.start_time}
         endTime={testRun.end_time}
         value={runWindows}
+        currentLabel="Current range"
         onChange={(w) => {
           setRunWindows(w);
           invalidateCompare();
@@ -477,10 +515,29 @@ export default function TracesDiffTab({
 
       {/* Analysis results */}
       {!analyzing && analysisResult && !analysisResult.error && (
-        <TraceAnalysisReport
-          analysis={analysisResult}
-          onDrillDown={onSamplerChange ? handleDrillDown : undefined}
-        />
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {stale && (
+            <Alert
+              severity="warning"
+              action={
+                <Button color="inherit" size="small" onClick={handleCompare} disabled={!canCompare}>
+                  Compare again
+                </Button>
+              }
+            >
+              The request or time ranges changed since this comparison. The results below are from the earlier choice.
+            </Alert>
+          )}
+          <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+            Showing: {resultFor}
+          </Typography>
+          <Box sx={{ opacity: stale ? 0.5 : 1, transition: 'opacity 0.2s' }}>
+            <TraceAnalysisReport
+              analysis={analysisResult}
+              onDrillDown={onSamplerChange ? handleDrillDown : undefined}
+            />
+          </Box>
+        </Box>
       )}
 
       {/* Empty state */}

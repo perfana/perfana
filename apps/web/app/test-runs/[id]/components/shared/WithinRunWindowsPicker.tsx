@@ -49,13 +49,23 @@ interface Props {
   value: RunWindows;
   /** Fires when a drag ends, not on every pixel, so callers can refetch on it. */
   onChange: (value: RunWindows) => void;
+  /** Name of the second slider; the Traces Diff tab calls it "Current" to match its result cards. */
+  currentLabel?: string;
 }
 
 /**
  * Compare-against toggle (another run / two windows of this run) plus, in "within" mode,
  * one range slider per window.
  */
-export function WithinRunWindowsPicker({ mode, onModeChange, startTime, endTime, value, onChange }: Props) {
+export function WithinRunWindowsPicker({
+  mode,
+  onModeChange,
+  startTime,
+  endTime,
+  value,
+  onChange,
+  currentLabel = 'Compare range',
+}: Props) {
   const duration = runDurationSeconds(startTime, endTime);
   // Local copy so dragging stays smooth while the parent only hears about committed values.
   const [draft, setDraft] = useState<RunWindows>(value);
@@ -107,7 +117,7 @@ export function WithinRunWindowsPicker({ mode, onModeChange, startTime, endTime,
       {mode === 'within' && (
         <Box sx={{ px: 1 }}>
           {slider('baseline', 'Baseline range', 'secondary')}
-          {slider('current', 'Compare range', 'primary')}
+          {slider('current', currentLabel, 'primary')}
         </Box>
       )}
     </Box>
