@@ -42,6 +42,15 @@ export class CreateTracingInstanceDto {
   @IsBoolean()
   useProxy?: boolean;
 
+  @ApiPropertyOptional({
+    description: 'Grafana datasource UID of this Tempo (Tempo only). Lets a trace point open in Grafana Explore.',
+    example: 'bcm-tempo',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  tempoDatasourceUid?: string;
+
   @ApiPropertyOptional({ description: 'API key / service-account token for the Tempo API, sent as a Bearer token. Wins over username/password. On update: omit to keep, "" to remove.' })
   @IsOptional()
   @IsString()
@@ -102,6 +111,15 @@ export class UpdateTracingInstanceDto {
   @IsBoolean()
   useProxy?: boolean;
 
+  @ApiPropertyOptional({
+    description: 'Grafana datasource UID of this Tempo (Tempo only). On update: omit to keep, "" to clear.',
+    example: 'bcm-tempo',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  tempoDatasourceUid?: string;
+
   @ApiPropertyOptional({ description: 'API key / service-account token for the Tempo API, sent as a Bearer token. Wins over username/password. On update: omit to keep, "" to remove.' })
   @IsOptional()
   @IsString()
@@ -143,6 +161,9 @@ export class TracingInstanceResponseDto {
 
   @ApiProperty({ description: 'Route outbound requests through the organization proxy' })
   use_proxy!: boolean;
+
+  @ApiPropertyOptional({ description: 'Grafana datasource UID of this Tempo, if set' })
+  tempo_datasource_uid?: string;
 
   @ApiPropertyOptional({ description: "'[MASKED]' when an API key is stored" })
   api_key?: string;

@@ -401,6 +401,8 @@ exports[`auditableFields snapshot — every OwnedResource entity has a stable de
     "verifyTls",
     "useProxy",
     "maxConcurrentSearches",
+    "serviceField",
+    "levelField",
   ],
   "SplunkEntityMapping": [
     "splunkConfigId",
@@ -411,6 +413,7 @@ exports[`auditableFields snapshot — every OwnedResource entity has a stable de
     "indexName",
     "sourcetype",
     "hostPattern",
+    "eventFilter",
     "labels",
   ],
   "SplunkQuery": [
@@ -428,6 +431,9 @@ exports[`auditableFields snapshot — every OwnedResource entity has a stable de
     "maxSeries",
     "enabled",
   ],
+  "SplunkRunPattern": [],
+  "SplunkRunSample": [],
+  "SplunkRunService": [],
   "SystemUnderTest": [
     "name",
   ],
@@ -482,9 +488,11 @@ exports[`auditableFields snapshot — every OwnedResource entity has a stable de
     "label",
     "tracingUrl",
     "tracingApiUrl",
+    "username",
     "tracingUi",
     "tracingIframeAllowed",
     "useProxy",
+    "tempoDatasourceUid",
   ],
   "TracingService": [
     "systemUnderTestId",
@@ -492,6 +500,8 @@ exports[`auditableFields snapshot — every OwnedResource entity has a stable de
     "workload",
     "tracingInstanceId",
     "serviceNames",
+    "sampleSize",
+    "fetchConcurrency",
   ],
   "TrendsFilterPreset": [
     "name",

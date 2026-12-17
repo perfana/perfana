@@ -15,7 +15,9 @@ import type { OTelTrace } from '../tempo/dto/tempo.dto';
  * start that will not parse (or is the '0' placeholder the search mapper uses) dropped rather than
  * plotted at 1970.
  */
-export function traceSamples(traces: Array<{ durationMs: number; startTimeUnixNano: string }>): TraceRunSample[] {
+export function traceSamples(
+  traces: Array<{ traceId: string; durationMs: number; startTimeUnixNano: string }>,
+): TraceRunSample[] {
   const samples: TraceRunSample[] = [];
   for (const t of traces) {
     let startMs = NaN;
@@ -25,7 +27,7 @@ export function traceSamples(traces: Array<{ durationMs: number; startTimeUnixNa
       continue;
     }
     if (Number.isFinite(startMs) && startMs > 0 && Number.isFinite(t.durationMs)) {
-      samples.push({ startMs, durationMs: t.durationMs });
+      samples.push({ traceId: t.traceId, startMs, durationMs: t.durationMs });
     }
   }
   return samples.sort((a, b) => a.startMs - b.startMs);
@@ -46,7 +48,7 @@ export function compareTraceSamples(traces: OTelTrace[]): TraceRunSample[] {
           }
         }
       }
-      return { durationMs: t.durationMs, startTimeUnixNano };
+      return { traceId: t.traceId, durationMs: t.durationMs, startTimeUnixNano };
     }),
   );
 }
@@ -236,7 +238,8 @@ export class TraceAnalysisService {
         errorSpanCount: 0,
         topSpans: [],
         topErrors: [],
-        samples: traceSamples(searchResult.traces),
+        // The plot shows the traces the summary is built from; none were analysed here.
+        samples: [],
         warnings,
         // The hint is extra: if its run-wide search fails, the empty range is still served without it.
         runTraces: await this.runTraceHint(dto).catch((error: unknown) => {
@@ -285,7 +288,8 @@ export class TraceAnalysisService {
       errorSpanCount: errors.totalErrorSpans,
       topSpans,
       topErrors,
-      samples: traceSamples(searchResult.traces),
+      // The traces the summary was built from, so the plot and the numbers describe the same sample.
+      samples: compareTraceSamples(traces),
       warnings: warnings.length > 0 ? warnings : undefined,
     };
   }

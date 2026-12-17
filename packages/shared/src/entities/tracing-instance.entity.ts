@@ -15,6 +15,7 @@ export class TracingInstance {
     'tracingUi',
     'tracingIframeAllowed',
     'useProxy',
+    'tempoDatasourceUid',
   ] as const;
 
   @PrimaryGeneratedColumn('uuid')
@@ -41,6 +42,12 @@ export class TracingInstance {
 
   @Column({ type: 'boolean', name: 'use_proxy', default: false })
   useProxy!: boolean;
+
+  // The Grafana datasource UID of this Tempo, as Grafana's Explore URL names it
+  // (`datasource.uid`). Needed to open a single trace from a point on the summary or diff graph:
+  // the tracing URL names a dashboard, and nothing else in the row names the datasource.
+  @Column({ type: 'varchar', length: 255, nullable: true, name: 'tempo_datasource_uid' })
+  tempoDatasourceUid?: string | null;
 
   // Credentials for the Tempo API (tracingApiUrl), sent through grafanaAuthHeader: a Tempo
   // reached through Grafana's datasource proxy needs a Grafana token or login, a Tempo behind

@@ -31,7 +31,7 @@ import {
 } from '../shared/WithinRunWindowsPicker';
 import { WithinRunRangesPanel } from './components/WithinRunRangesPanel';
 import { RunTraceChart } from './components/RunTraceChart';
-import type { TimeWindow } from './components/TraceDurationChart';
+import type { TimeWindow, TraceSample } from './components/TraceDurationChart';
 
 const clockOf = (ms: number): string =>
   new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -86,6 +86,8 @@ interface TracesDiffTabProps {
   fetchConcurrency?: number;
   /** Told the baseline and the result on screen, for a comment written on this tab; null on unmount. */
   onDiffStateChange?: (state: DiffTabReport | null) => void;
+  /** Where a clicked trace point opens, from the tracing instance; omitted means points are not clickable. */
+  traceLink?: (sample: TraceSample) => string | null;
 }
 
 /**
@@ -125,6 +127,7 @@ export default function TracesDiffTab({
   sampleSize,
   fetchConcurrency,
   onDiffStateChange,
+  traceLink,
 }: TracesDiffTabProps) {
   // State
   const [relatedTestRuns, setRelatedTestRuns] = useState<RelatedTestRun[]>([]);
@@ -506,6 +509,7 @@ export default function TracesDiffTab({
             label="Current run"
             accent={theme.palette.primary.main}
             samples={analysisResult?.currentSamples ?? []}
+            traceLink={traceLink}
             window={currentWindow}
             onWindowChange={(w) => {
               setRunRanges((r) => ({ ...r, current: w }));
@@ -522,6 +526,7 @@ export default function TracesDiffTab({
               label="Baseline run"
               accent={theme.palette.info.main}
               samples={analysisResult?.baselineSamples ?? []}
+              traceLink={traceLink}
               window={baselineWindow}
               onWindowChange={(w) => {
                 setRunRanges((r) => ({ ...r, baseline: w }));

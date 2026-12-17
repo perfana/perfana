@@ -63,6 +63,10 @@ export function useDistributedTracingData({
   const [tracingUrl, setTracingUrl] = useState<string | null>(null);
   const [iframeLoading, setIframeLoading] = useState(false);
 
+  // The slider window (epoch ms) the Summary is restricted to. Null means the whole run. The
+  // external link and the iframe follow it, so they show the same traces the summary is built from.
+  const [timeWindow, setTimeWindow] = useState<[number, number] | null>(null);
+
   // View mode tab state (0 = Summary, 1 = Traces Diff)
   const [viewModeTab, setViewModeTab] = useState<number>(0);
 
@@ -220,8 +224,8 @@ export function useDistributedTracingData({
       const url = generateTracingUrl({
         tracingService: currentService,
         testRunId,
-        startTime,
-        endTime,
+        startTime: timeWindow ? new Date(timeWindow[0]).toISOString() : startTime,
+        endTime: timeWindow ? new Date(timeWindow[1]).toISOString() : endTime,
         serviceName: currentServiceNameItem.serviceName,
         requestFilter,
         minDuration: minDuration || undefined,
@@ -238,7 +242,7 @@ export function useDistributedTracingData({
       );
       setTracingUrl(null);
     }
-  }, [currentService, currentServiceNameItem, testRunId, startTime, endTime, requestFilter, minDuration, maxDuration, theme.palette.mode]);
+  }, [currentService, currentServiceNameItem, testRunId, startTime, endTime, timeWindow, requestFilter, minDuration, maxDuration, theme.palette.mode]);
 
   // Load tracing services on mount
   useEffect(() => {
@@ -379,6 +383,7 @@ export function useDistributedTracingData({
 
     // URL state
     tracingUrl,
+    timeWindow,
 
     // Derived values
     totalServiceNames,
@@ -389,6 +394,7 @@ export function useDistributedTracingData({
     // Actions
     setError,
     setIframeLoading,
+    setTimeWindow,
     setSelectedScenario,
     setSelectedTransaction,
     setSelectedSampler,

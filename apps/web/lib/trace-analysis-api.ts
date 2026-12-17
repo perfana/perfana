@@ -136,6 +136,7 @@ export interface TraceAnalysisResponse {
 }
 
 export interface CompareTraceSample {
+  traceId: string;
   startMs: number;
   durationMs: number;
 }
@@ -215,8 +216,8 @@ export interface TraceRunSummary {
     errorCount: number;
   }>;
   topErrors: Array<{ spanName: string; count: number }>;
-  /** Every candidate trace the search found: start (epoch ms) and duration (ms) */
-  samples: Array<{ startMs: number; durationMs: number }>;
+  /** The traces the summary is built from: id, start (epoch ms) and duration (ms). Empty when none were analysed. */
+  samples: Array<{ traceId: string; startMs: number; durationMs: number }>;
   /** Set when the range is empty and the run's bounds were sent: the whole run's count and the nearest trace's start (epoch ms). */
   runTraces?: { count: number; nearestStartMs: number | null };
   warnings?: string[];
