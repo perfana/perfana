@@ -292,7 +292,6 @@ function SummaryBody({ summary }: { summary: TraceRunSummary }) {
                 <TableCell>Service</TableCell>
                 <TableCell align="right">Calls</TableCell>
                 <TableCell align="right">Avg self</TableCell>
-                <TableCell align="right">Total self</TableCell>
                 <TableCell align="right">Errors</TableCell>
               </TableRow>
             </TableHead>
@@ -303,7 +302,6 @@ function SummaryBody({ summary }: { summary: TraceRunSummary }) {
                   <TableCell>{s.serviceName}</TableCell>
                   <TableCell align="right">{s.callCount}</TableCell>
                   <TableCell align="right">{ms(s.avgSelfMs)}</TableCell>
-                  <TableCell align="right">{ms(s.totalSelfMs)}</TableCell>
                   <TableCell align="right">{s.errorCount}</TableCell>
                 </TableRow>
               ))}
