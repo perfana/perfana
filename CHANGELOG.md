@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.182] - 2026-12-17
+
+### Added
+- **A trace point that opens Grafana Explore shows a pointer.** Hovering such a point on the trace summary or the Traces Diff chart changes the cursor to a pointer. A point with no link keeps the normal cursor.
+
 ## [0.2.97.181] - 2026-12-17
 
 ### Changed
