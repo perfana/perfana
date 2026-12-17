@@ -39,6 +39,13 @@ class TracingInstanceInfo {
     example: false,
   })
   tracingIframeAllowed!: boolean;
+
+  @ApiProperty({
+    description: 'Grafana datasource UID of this Tempo. Set, a trace point on the graph opens the trace in Grafana Explore.',
+    example: 'bcm-tempo',
+    required: false,
+  })
+  tempoDatasourceUid?: string;
 }
 
 export class TracingServiceResponseDto {

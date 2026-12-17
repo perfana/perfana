@@ -10,6 +10,8 @@ export interface TracingInstanceInfo {
   tracingApiUrl?: string;
   tracingUi: 'tempo' | 'jaeger' | 'elastic';
   tracingIframeAllowed: boolean;
+  /** Grafana datasource UID of this Tempo. Null or unset means a trace point is not a link. */
+  tempoDatasourceUid?: string | null;
 }
 
 /**
@@ -54,6 +56,8 @@ export interface TracingInstance {
   tracing_ui: 'tempo' | 'jaeger' | 'elastic';
   tracing_iframe_allowed: boolean;
   use_proxy?: boolean;
+  /** Grafana datasource UID of this Tempo, if set. */
+  tempo_datasource_uid?: string | null;
   /** '[MASKED]' when a key is stored. */
   api_key?: string;
   username?: string;
@@ -250,6 +254,61 @@ export function generateTempoUrl(params: TracingUrlParams): string {
 }
 
 /**
+ * The Grafana Explore link that opens one trace, from a point on the distributed-tracing graph.
+ *
+ * Built to Grafana's documented Explore URL (`/explore?panes=…&schemaVersion=1&orgId=…`): the pane
+ * names the Tempo datasource at both levels, and its `range` is epoch milliseconds (Grafana also
+ * accepts relative ranges, which a trace link does not want). The query is the trace ID in
+ * `traceql` mode, which Tempo's query editor accepts as a bare trace ID.
+ *
+ * Returns null unless this is a Tempo instance with its datasource UID set: the UID is what
+ * Explore needs and nothing else in the instance row names it.
+ *
+ * @param startMs - Start of the window Explore searches; the caller pads it around the trace.
+ * @param endMs - End of that window.
+ */
+export function generateTempoExploreUrl(params: {
+  tracingInstance: TracingInstanceInfo;
+  traceId: string;
+  startMs: number;
+  endMs: number;
+}): string | null {
+  const { tracingInstance, traceId, startMs, endMs } = params;
+  const datasourceUid = tracingInstance.tempoDatasourceUid?.trim();
+  if (tracingInstance.tracingUi !== 'tempo' || !datasourceUid || !traceId) return null;
+  // Tempo's search returns a trace id with its leading zeros stripped; the canonical id is 32 hex characters.
+  const canonicalTraceId = /^[0-9a-f]{1,32}$/i.test(traceId) ? traceId.toLowerCase().padStart(32, '0') : traceId;
+
+  const url = new URL(tracingInstance.tracingUrl);
+  // Grafana may be served under a sub-path (https://host/grafana/d/abc/...): keep everything before /d/.
+  const root = url.pathname.split('/d/')[0].replace(/\/$/, '');
+  // The org is the one the configured dashboard URL names, as for generateTempoUrl.
+  const orgId = url.searchParams.get('orgId')?.trim() || '1';
+
+  const panes = {
+    '1x1': {
+      datasource: datasourceUid,
+      queries: [
+        {
+          refId: 'A',
+          datasource: { type: 'tempo', uid: datasourceUid },
+          queryType: 'traceql',
+          query: canonicalTraceId,
+        },
+      ],
+      range: { from: String(startMs), to: String(endMs) },
+    },
+  };
+
+  const query = new URLSearchParams({
+    panes: JSON.stringify(panes),
+    schemaVersion: '1',
+    orgId,
+  });
+  return `${url.origin}${root}/explore?${query.toString()}`;
+}
+
+/**
  * Generate Jaeger tracing URL
  * Based on legacy implementation: testRunTraces.js lines 521-545
  *
@@ -391,6 +450,8 @@ export async function createTracingInstance(data: {
   tracingUi: 'tempo' | 'jaeger' | 'elastic';
   tracingIframeAllowed: boolean;
   useProxy?: boolean;
+  /** Grafana datasource UID of this Tempo. Omit to leave it unset. */
+  tempoDatasourceUid?: string;
   apiKey?: string;
   username?: string;
   password?: string;
@@ -421,6 +482,8 @@ export async function updateTracingInstance(
     tracingUi: 'tempo' | 'jaeger' | 'elastic';
     tracingIframeAllowed: boolean;
     useProxy?: boolean;
+    /** Omit to keep the stored value, '' to clear it. */
+    tempoDatasourceUid?: string;
     /** Omit to keep the stored key, '' to remove it. */
     apiKey?: string;
     username?: string;

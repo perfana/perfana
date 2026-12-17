@@ -15,10 +15,14 @@ import {
 } from '@mui/icons-material';
 
 import { DistributedTracingCardProps, ServiceNameItem } from '../types';
-import { TracingService } from '@/lib/distributed-tracing';
+import { TracingService, generateTempoExploreUrl } from '@/lib/distributed-tracing';
 import { RequestFilteringSection } from './RequestFilteringSection';
 import { VisualiseTab } from './VisualiseTab';
 import { TraceSummaryPanel } from './TraceSummaryPanel';
+import type { TimeWindow, TraceSample } from './TraceDurationChart';
+
+// Tempo's API warns that a restricted start/end can miss a trace, so the Explore link opens an hour either side of it.
+const TRACE_EXPLORE_PADDING_MS = 60 * 60 * 1000;
 import TracesDiffTab, { type DiffTabReport } from '../TracesDiffTab';
 import type { CommentItemCounts } from '@/lib/test-run-comments';
 import ItemCommentHeader, { TabCommentMark } from '../../comments/ItemCommentHeader';
@@ -78,6 +82,9 @@ interface DistributedTracingExpandedContentProps {
   onOpenExternal: () => void;
   onIframeLoad: () => void;
   onIframeError: () => void;
+  // The slider window, owned by the data hook so Open in Tempo and the iframe follow it. Omitted means the summary keeps its own.
+  timeWindow?: TimeWindow | null;
+  onTimeWindowChange?: (window: TimeWindow | null) => void;
 }
 
 export function DistributedTracingExpandedContent({
@@ -112,8 +119,22 @@ export function DistributedTracingExpandedContent({
   onOpenExternal,
   onIframeLoad,
   onIframeError,
+  timeWindow,
+  onTimeWindowChange,
 }: DistributedTracingExpandedContentProps) {
   const filters: TracingFilters = { scenario: selectedScenario, transaction: selectedTransaction, sampler: selectedSampler };
+  // A clicked trace point opens that trace in Grafana Explore. Null when the instance has no Tempo datasource UID.
+  const tracingInstance = currentService?.tracingInstance;
+  // Offered only when a link can actually be built, so a point is never described as clickable when it is not.
+  const explorable = Boolean(tracingInstance?.tempoDatasourceUid?.trim()) && tracingInstance?.tracingUi === 'tempo';
+  const traceLink = tracingInstance && explorable
+    ? (trace: TraceSample) => generateTempoExploreUrl({
+        tracingInstance,
+        traceId: trace.traceId,
+        startMs: trace.startMs - TRACE_EXPLORE_PADDING_MS,
+        endMs: trace.startMs + trace.durationMs + TRACE_EXPLORE_PADDING_MS,
+      })
+    : undefined;
   const diffState = useRef<DiffTabReport | null>(null);
   useDiffCommentView('distributed-tracing', () => ({
     open: viewModeTab === 1,
@@ -235,6 +256,9 @@ export function DistributedTracingExpandedContent({
           endTime={testRun.end_time}
           sampleSize={currentService.sampleSize ?? undefined}
           fetchConcurrency={currentService.fetchConcurrency ?? undefined}
+          window={timeWindow}
+          onWindowChange={onTimeWindowChange}
+          traceLink={traceLink}
         />
       )}
       {viewModeTab === 0 && (
@@ -263,6 +287,7 @@ export function DistributedTracingExpandedContent({
           sampleSize={currentService.sampleSize ?? undefined}
           fetchConcurrency={currentService.fetchConcurrency ?? undefined}
           onDiffStateChange={(st) => { diffState.current = st; }}
+          traceLink={traceLink}
         />
       )}
     </Box>

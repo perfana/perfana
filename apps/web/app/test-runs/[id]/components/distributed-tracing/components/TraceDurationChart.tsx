@@ -7,8 +7,9 @@ import type { Config, Data, Layout } from 'plotly.js';
 import Plot from '@/components/ResponsivePlot';
 import type { ResponseTimePoint } from '../hooks/useResponseTimeSeries';
 
-/** One candidate trace: where it started (epoch ms) and how long it took (ms). */
+/** One trace the analysis used: its id, where it started (epoch ms) and how long it took (ms). */
 export interface TraceSample {
+  traceId: string;
   startMs: number;
   durationMs: number;
 }
@@ -59,6 +60,11 @@ interface TraceDurationChartProps {
   accent?: string;
   /** Legend name of the plotted traces. */
   tracesLabel?: string;
+  /**
+   * The link a clicked trace opens, or null when there is none. Omitted means points are not
+   * clickable at all; given, a point is clickable and hover says so only when it has a link.
+   */
+  traceLink?: (sample: TraceSample) => string | null;
 }
 
 /**
@@ -75,6 +81,7 @@ export function TraceDurationChart({
   onWindowChange,
   accent,
   tracesLabel = 'Traces in range',
+  traceLink,
 }: TraceDurationChartProps) {
   const theme = useTheme();
   // Local copy so the plot follows the slider while it is dragged; the caller hears about committed values.
@@ -89,9 +96,13 @@ export function TraceDurationChart({
   const span = runEndMs - runStartMs;
   const step = Math.max(1000, Math.round(span / 500 / 1000) * 1000);
   const [from, to] = draft;
-  const inRange = samples.filter((s) => s.startMs >= from && s.startMs < to);
-  const outside = samples.filter((s) => s.startMs < from || s.startMs >= to);
-  const stats = windowStats(inRange);
+  // Each marker carries its index into `samples`, so a click resolves the trace it was drawn for.
+  const indexed = samples.map((sample, index) => ({ sample, index }));
+  const inRange = indexed.filter(({ sample }) => sample.startMs >= from && sample.startMs < to);
+  const outside = indexed.filter(({ sample }) => sample.startMs < from || sample.startMs >= to);
+  const stats = windowStats(inRange.map(({ sample }) => sample));
+  const linkable = traceLink !== undefined;
+  const clickHint = linkable ? '<br><i>click to open this trace</i>' : '';
 
   const series = (label: string, pick: (p: ResponseTimePoint) => number | null, color: string): Data => {
     const points = responseTimes.filter((p) => pick(p) !== null);
@@ -114,19 +125,23 @@ export function TraceDurationChart({
       type: 'scatter',
       mode: 'markers',
       name: 'Other traces',
-      x: outside.map((s) => new Date(s.startMs)),
-      y: outside.map((s) => s.durationMs),
+      x: outside.map(({ sample }) => new Date(sample.startMs)),
+      y: outside.map(({ sample }) => sample.durationMs),
+      customdata: outside.map(({ index }) => index),
       marker: { size: 5, color: theme.palette.text.disabled, opacity: 0.5 },
-      hoverinfo: 'skip',
+      ...(linkable
+        ? { hovertemplate: `%{x|%H:%M:%S}<br>%{y:.0f} ms${clickHint}<extra></extra>` }
+        : { hoverinfo: 'skip' as const }),
     },
     {
       type: 'scatter',
       mode: 'markers',
       name: tracesLabel,
-      x: inRange.map((s) => new Date(s.startMs)),
-      y: inRange.map((s) => s.durationMs),
+      x: inRange.map(({ sample }) => new Date(sample.startMs)),
+      y: inRange.map(({ sample }) => sample.durationMs),
+      customdata: inRange.map(({ index }) => index),
       marker: { size: 6, color: accent ?? theme.palette.primary.main },
-      hovertemplate: '%{x|%H:%M:%S}<br>%{y:.0f} ms<extra></extra>',
+      hovertemplate: `%{x|%H:%M:%S}<br>%{y:.0f} ms${clickHint}<extra></extra>`,
     },
   ];
 
@@ -172,6 +187,15 @@ export function TraceDurationChart({
         config={{ displayModeBar: false, responsive: true } as Partial<Config>}
         style={{ width: '100%', height: 240 }}
         useResizeHandler
+        onClick={(event) => {
+          if (!traceLink) return;
+          const index = event.points?.[0]?.customdata;
+          const sample = typeof index === 'number' ? samples[index] : undefined;
+          const url = sample ? traceLink(sample) : null;
+          // A new tab, and no opener: the Grafana page is another origin and needs no handle on this one.
+          // `window` is this component's prop (the range), so the global is named explicitly.
+          if (url) globalThis.open(url, '_blank', 'noopener,noreferrer');
+        }}
       />
       <Slider
         size="small"

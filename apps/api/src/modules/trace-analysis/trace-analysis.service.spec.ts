@@ -85,6 +85,20 @@ describe('TraceAnalysisService.summarizeTraces', () => {
     expect(summary.durationMs?.avg).toBeCloseTo(3050 / 7);
   });
 
+  it('plots the analysed traces, not every candidate the search found', async () => {
+    // Five candidates, two fetched. The plot must show the two that the summary's spans and errors describe.
+    // The start comes from the root span, as Tempo reports it; a trace with no start is not plotted.
+    const fetched = [
+      { ...trace(100, [span('a', 'Pay', 100)]), traceId: 'fetched-a', rootSpan: { startTimeUnixNano: '1764064800000000000' } as never },
+      { ...trace(200, [span('b', 'Pay', 200)]), traceId: 'fetched-b', rootSpan: { startTimeUnixNano: '1764064900000000000' } as never },
+    ];
+    const found = [100, 150, 200, 300, 900].map((d) => ({ traceId: `found-${d}`, durationMs: d }) as never as OTelTrace);
+    const summary = await build(fetched, 5, [], found).summarizeTraces(dto);
+
+    expect(summary.samples?.map((s) => s.traceId)).toEqual(['fetched-a', 'fetched-b']);
+    expect(summary.samples?.map((s) => s.durationMs)).toEqual([100, 200]);
+  });
+
   it('ranks spans by self time, so a parent is not credited with its child', async () => {
     // Root 1000 ms wrapping a 600 ms child: the root's own work is 400 ms.
     const t = trace(1000, [
@@ -116,7 +130,7 @@ describe('TraceAnalysisService.summarizeTraces', () => {
   it('returns no durations, and passes the search warnings through, when nothing was analysed', async () => {
     const summary = await build([], 0, ['No traces found for the specified criteria']).summarizeTraces(dto);
 
-    expect(summary).toMatchObject({ totalCount: 0, analyzedCount: 0, durationMs: null, topSpans: [], topErrors: [] });
+    expect(summary).toMatchObject({ totalCount: 0, analyzedCount: 0, durationMs: null, topSpans: [], topErrors: [], samples: [] });
     expect(summary.warnings).toEqual(['No traces found for the specified criteria']);
   });
 });

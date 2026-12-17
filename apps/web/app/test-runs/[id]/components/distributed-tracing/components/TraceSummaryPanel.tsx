@@ -31,6 +31,11 @@ interface TraceSummaryPanelProps {
   sampleSize?: number;
   // How many trace bodies are fetched from Tempo at once; omitted means the server default.
   fetchConcurrency?: number;
+  // The slider range, owned by the parent so the external link can follow it. Omitted means the panel keeps its own.
+  window?: TimeWindow | null;
+  onWindowChange?: (window: TimeWindow | null) => void;
+  // Where a clicked trace point opens. Omitted means points are not clickable.
+  traceLink?: (sample: TraceSample) => string | null;
 }
 
 // `forKey` is the selection the result was asked for. A result for another selection is shown as stale.
@@ -77,6 +82,9 @@ export function TraceSummaryPanel({
   endTime,
   sampleSize,
   fetchConcurrency,
+  window: windowProp,
+  onWindowChange,
+  traceLink,
 }: TraceSummaryPanelProps) {
   const [state, setState] = useState<State>({ status: 'idle' });
   // Only the latest request may write. Pressing Summarise again replaces the request in flight.
@@ -84,7 +92,14 @@ export function TraceSummaryPanel({
   const controllerRef = useRef<AbortController | null>(null);
   const ready = Boolean(scenario && transaction && startTime);
   // The time range the next summary covers. null is the whole run. Picked on the chart's slider.
-  const [range, setRange] = useState<TimeWindow | null>(null);
+  // When the parent passes `window`, the parent holds it (the external link reads it too).
+  const [localRange, setLocalRange] = useState<TimeWindow | null>(null);
+  const controlled = windowProp !== undefined;
+  const range = controlled ? windowProp : localRange;
+  const setRange = (next: TimeWindow | null) => {
+    if (!controlled) setLocalRange(next);
+    onWindowChange?.(next);
+  };
   // The request's response times over the run. Loaded as the filters change; the chart shows them before any summary.
   const responseSeries = useResponseTimeSeries(
     scenario && transaction && startTime
@@ -210,7 +225,14 @@ export function TraceSummaryPanel({
             runEndMs={runEndMs}
             window={shownRange}
             onWindowChange={(w) => setRange(w[0] <= runStartMs && w[1] >= runEndMs ? null : w)}
+            traceLink={traceLink}
           />
+          {plotted?.key === filterKey && plotted.samples.length > 0 && (
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+              Each dot is one analysed trace ({plotted.samples.length}).
+              {traceLink ? ' Click a dot to open that trace in Grafana Explore.' : ''}
+            </Typography>
+          )}
         </Box>
       )}
 
@@ -250,15 +272,15 @@ function SummaryBody({ summary }: { summary: TraceRunSummary }) {
         {d && <Stat label="Duration p50" value={ms(d.p50)} />}
         {d && <Stat label="Duration p90" value={ms(d.p90)} />}
         {d && <Stat label="Duration p95" value={ms(d.p95)} />}
-        {/* durations cover every trace the search found; spans and errors cover the analysed sample */}
-        {summary.totalCount > summary.analyzedCount && (
-          <Typography variant="caption" color="text.secondary" sx={{ alignSelf: 'flex-end' }}>
-            Durations: all {summary.totalCount} traces found
-          </Typography>
-        )}
         {d && <Stat label="Duration max" value={ms(d.max)} />}
         <Stat label="Error spans" value={`${summary.errorSpanCount} (${summary.errorRate.toFixed(1)}%)`} />
       </Box>
+      {/* Two samples are in play: durations come from every trace the search found, while spans, errors and the chart's dots come from the analysed ones. Say so in words. */}
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        {summary.totalCount > summary.analyzedCount
+          ? `Durations are from all ${summary.totalCount} traces the search found. Spans, errors and the dots on the chart are from the ${summary.analyzedCount} traces analysed.`
+          : `Durations, spans, errors and the dots on the chart are all from the ${summary.analyzedCount} traces analysed.`}
+      </Typography>
 
       {summary.topSpans.length > 0 && (
         <>
@@ -270,7 +292,6 @@ function SummaryBody({ summary }: { summary: TraceRunSummary }) {
                 <TableCell>Service</TableCell>
                 <TableCell align="right">Calls</TableCell>
                 <TableCell align="right">Avg self</TableCell>
-                <TableCell align="right">Total self</TableCell>
                 <TableCell align="right">Errors</TableCell>
               </TableRow>
             </TableHead>
@@ -281,7 +302,6 @@ function SummaryBody({ summary }: { summary: TraceRunSummary }) {
                   <TableCell>{s.serviceName}</TableCell>
                   <TableCell align="right">{s.callCount}</TableCell>
                   <TableCell align="right">{ms(s.avgSelfMs)}</TableCell>
-                  <TableCell align="right">{ms(s.totalSelfMs)}</TableCell>
                   <TableCell align="right">{s.errorCount}</TableCell>
                 </TableRow>
               ))}

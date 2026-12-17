@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.180] - 2026-12-17
+
+### Added
+- **Clicking a traced point opens it in Grafana Explore.** A point on the trace summary or the Traces Diff chart opens that trace in Grafana Explore in a new tab, over its own time range padded by an hour each side. It needs the tracing instance's new **Tempo datasource UID** (for example `tempo`), set in the integration form; without one, points are not clickable. Stored in a new nullable `tempo_datasource_uid` column (migration 1863).
+- **The trace summary says which traces it is built from.** Durations come from every trace the search found; spans, errors and the chart's dots come from the traces analysed. The chart captions say so.
+
+### Changed
+- **Open in Tempo uses the range you picked.** The link (and the embedded view) follows the range slider on the trace summary instead of the whole run. It applies to Tempo, Jaeger and Elastic.
+- **The trace summary plots the traces it analysed.** It used to plot every trace the search found.
+- **The spans table drops the Total self column.** Avg self and Calls remain; the API still ranks spans by total self time.
+
 ## [0.2.97.179] - 2026-12-16
 
 ### Added

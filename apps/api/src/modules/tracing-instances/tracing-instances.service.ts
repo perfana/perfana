@@ -85,6 +85,7 @@ export class TracingInstancesService {
       tracing_ui: entity.tracingUi,
       tracing_iframe_allowed: entity.tracingIframeAllowed,
       use_proxy: entity.useProxy,
+      tempo_datasource_uid: entity.tempoDatasourceUid ?? undefined,
       api_key: entity.apiKey ? '[MASKED]' : undefined,
       username: entity.username,
       password: entity.password ? '[MASKED]' : undefined,
@@ -219,6 +220,7 @@ export class TracingInstancesService {
         tracingUi: createDto.tracingUi,
         tracingIframeAllowed: createDto.tracingIframeAllowed || false,
         useProxy: createDto.useProxy || false,
+        tempoDatasourceUid: createDto.tempoDatasourceUid || undefined,
         apiKey: createDto.apiKey || undefined,
         username: createDto.username || undefined,
         password: createDto.password || undefined,
@@ -304,6 +306,8 @@ export class TracingInstancesService {
       if (updateDto.tracingUi !== undefined) entity.tracingUi = updateDto.tracingUi;
       if (updateDto.tracingIframeAllowed !== undefined) entity.tracingIframeAllowed = updateDto.tracingIframeAllowed;
       if (updateDto.useProxy !== undefined) entity.useProxy = updateDto.useProxy;
+      // '' clears it (null, so TypeORM writes the NULL); omitted keeps the stored value.
+      if (updateDto.tempoDatasourceUid !== undefined) entity.tempoDatasourceUid = updateDto.tempoDatasourceUid || null;
       // Ignore the '[MASKED]' sentinel so a masked read can never overwrite the real secret.
       // An empty apiKey removes the stored key (null, so TypeORM writes it), as for Grafana.
       if (updateDto.apiKey !== undefined && updateDto.apiKey !== '[MASKED]') entity.apiKey = updateDto.apiKey || (null as unknown as undefined);

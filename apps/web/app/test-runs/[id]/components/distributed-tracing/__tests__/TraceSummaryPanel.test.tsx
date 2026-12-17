@@ -107,6 +107,26 @@ describe('TraceSummaryPanel', () => {
     expect(mocked).not.toHaveBeenCalled();
   });
 
+  it('says which traces the durations and the chart dots come from', async () => {
+    mocked.mockResolvedValue(summary as never);
+    render(panel());
+    summarise();
+
+    expect(
+      await screen.findByText('Durations are from all 7 traces the search found. Spans, errors and the dots on the chart are from the 5 traces analysed.'),
+    ).toBeInTheDocument();
+  });
+
+  it('says one sample when every trace found was analysed', async () => {
+    mocked.mockResolvedValue({ ...summary, totalCount: 5, analyzedCount: 5 } as never);
+    render(panel());
+    summarise();
+
+    expect(
+      await screen.findByText('Durations, spans, errors and the dots on the chart are all from the 5 traces analysed.'),
+    ).toBeInTheDocument();
+  });
+
   it('says so when the run has no traces for the request', async () => {
     mocked.mockResolvedValue({ ...summary, totalCount: 0, analyzedCount: 0, durationMs: null, topSpans: [], topErrors: [], samples: [], warnings: ['No traces found for the specified criteria'] } as never);
     render(panel());

@@ -229,6 +229,8 @@ export default function DistributedTracingCard({
                   data.setIframeLoading(false);
                   data.setError('Failed to load tracing iframe');
                 }}
+                timeWindow={data.timeWindow}
+                onTimeWindowChange={data.setTimeWindow}
               />
             )}
           </Collapse>

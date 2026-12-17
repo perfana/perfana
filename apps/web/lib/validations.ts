@@ -109,6 +109,8 @@ export const createTracingInstanceSchema = z.object({
   label: z.string().min(1, 'Label is required').max(255, 'Label must be less than 255 characters'),
   tracingUrl: z.string().url('Invalid URL format'),
   tracingApiUrl: z.string().url('Invalid URL format').optional().or(z.literal('')),
+  // Grafana datasource UID of this Tempo. Builds the Explore link a clicked trace point opens; blank leaves it off.
+  tempoDatasourceUid: z.string().max(255, 'Datasource UID must be less than 255 characters').optional(),
   tracingUi: z.enum(['tempo', 'jaeger', 'elastic']),
   tracingIframeAllowed: z.boolean(),
   useProxy: z.boolean().optional(),

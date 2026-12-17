@@ -108,6 +108,18 @@ export function TracingFormDialog({
               />
             )}
             {form.watch('tracingUi') === 'tempo' && (
+              <TextField
+                label="Tempo datasource UID (Optional)"
+                placeholder="bcm-tempo"
+                fullWidth
+                variant="outlined"
+                sx={{ mb: 2 }}
+                {...form.register('tempoDatasourceUid')}
+                error={!!form.formState.errors.tempoDatasourceUid}
+                helperText={form.formState.errors.tempoDatasourceUid?.message || 'The UID of this Tempo data source in Grafana. Clicking a trace in the Summary or Traces Diff graph opens it in Grafana Explore; without it those points are not clickable.'}
+              />
+            )}
+            {form.watch('tracingUi') === 'tempo' && (
               <>
                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
                   Credentials for the Backend API URL. Leave empty when Tempo needs none.

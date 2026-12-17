@@ -19,6 +19,8 @@ interface RunTraceChartProps {
   /** The time range of this run that is compared. */
   window: TimeWindow;
   onWindowChange: (window: TimeWindow) => void;
+  /** Where a clicked trace point opens; omitted means points are not clickable. */
+  traceLink?: (sample: TraceSample) => string | null;
 }
 
 /**
@@ -36,6 +38,7 @@ export function RunTraceChart({
   samples,
   window,
   onWindowChange,
+  traceLink,
 }: RunTraceChartProps) {
   const series = useResponseTimeSeries({
     testRunId,
@@ -70,6 +73,7 @@ export function RunTraceChart({
           onWindowChange={onWindowChange}
           accent={accent}
           tracesLabel={`${label} traces`}
+          traceLink={traceLink}
         />
       )}
     </Box>

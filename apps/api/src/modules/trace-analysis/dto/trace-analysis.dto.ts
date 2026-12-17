@@ -332,8 +332,9 @@ export interface TraceRunSummary {
   warnings?: string[];
 }
 
-/** One candidate trace: its start in epoch milliseconds and its duration */
+/** One trace the analysis used: its id, its start in epoch milliseconds and its duration */
 export interface TraceRunSample {
+  traceId: string;
   startMs: number;
   durationMs: number;
 }
