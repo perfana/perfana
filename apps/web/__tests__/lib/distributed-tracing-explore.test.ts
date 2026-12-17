@@ -60,6 +60,12 @@ describe('generateTempoExploreUrl', () => {
     });
   });
 
+  it('pads a trace id that Tempo search returned without its leading zeros to 32 hex characters', () => {
+    const url = generateTempoExploreUrl({ tracingInstance: tempo(), traceId: 'aa31cad43fa52031', ...range });
+    const query = panesOf(url!)['1x1'].queries[0].query;
+    expect(query).toBe('0000000000000000aa31cad43fa52031');
+  });
+
   it('keeps a Grafana served under a sub-path', () => {
     const url = generateTempoExploreUrl({
       tracingInstance: tempo({ tracingUrl: 'https://host.example/grafana/d/abc/tracing' }),

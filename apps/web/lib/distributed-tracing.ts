@@ -276,6 +276,8 @@ export function generateTempoExploreUrl(params: {
   const { tracingInstance, traceId, startMs, endMs } = params;
   const datasourceUid = tracingInstance.tempoDatasourceUid?.trim();
   if (tracingInstance.tracingUi !== 'tempo' || !datasourceUid || !traceId) return null;
+  // Tempo's search returns a trace id with its leading zeros stripped; the canonical id is 32 hex characters.
+  const canonicalTraceId = /^[0-9a-f]{1,32}$/i.test(traceId) ? traceId.toLowerCase().padStart(32, '0') : traceId;
 
   const url = new URL(tracingInstance.tracingUrl);
   // Grafana may be served under a sub-path (https://host/grafana/d/abc/...): keep everything before /d/.
@@ -291,7 +293,7 @@ export function generateTempoExploreUrl(params: {
           refId: 'A',
           datasource: { type: 'tempo', uid: datasourceUid },
           queryType: 'traceql',
-          query: traceId,
+          query: canonicalTraceId,
         },
       ],
       range: { from: String(startMs), to: String(endMs) },
