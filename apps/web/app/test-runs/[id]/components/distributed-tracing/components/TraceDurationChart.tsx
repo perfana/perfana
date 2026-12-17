@@ -102,6 +102,7 @@ export function TraceDurationChart({
   const outside = indexed.filter(({ sample }) => sample.startMs < from || sample.startMs >= to);
   const stats = windowStats(inRange.map(({ sample }) => sample));
   const linkable = traceLink !== undefined;
+  const rootRef = useRef<HTMLDivElement>(null);
   const clickHint = linkable ? '<br><i>click to open this trace</i>' : '';
 
   const series = (label: string, pick: (p: ResponseTimePoint) => number | null, color: string): Data => {
@@ -179,14 +180,30 @@ export function TraceDurationChart({
     yaxis: { title: { text: 'duration (ms)' }, rangemode: 'tozero', gridcolor: theme.palette.divider },
   };
 
+  // Plotly sets an inline cursor on its drag layer, so the pointer is a CSS rule that overrides it,
+  // switched on by an attribute while a linkable trace point is under the mouse.
+  const setPointHover = (on: boolean) => {
+    rootRef.current?.setAttribute('data-point-hover', on ? 'true' : 'false');
+  };
+
   return (
-    <Box sx={{ mb: 2 }}>
+    <Box
+      ref={rootRef}
+      sx={{ mb: 2, '&[data-point-hover="true"] .nsewdrag': { cursor: 'pointer !important' } }}
+    >
       <Plot
         data={data}
         layout={layout as unknown as Partial<Layout>}
         config={{ displayModeBar: false, responsive: true } as Partial<Config>}
         style={{ width: '100%', height: 240 }}
         useResizeHandler
+        onHover={(event) => {
+          const index = event.points?.[0]?.customdata;
+          const sample = typeof index === 'number' ? samples[index] : undefined;
+          // Only a point that opens something gets the pointer: the link can still be null for a trace.
+          setPointHover(sample !== undefined && traceLink !== undefined && traceLink(sample) !== null);
+        }}
+        onUnhover={() => setPointHover(false)}
         onClick={(event) => {
           if (!traceLink) return;
           const index = event.points?.[0]?.customdata;

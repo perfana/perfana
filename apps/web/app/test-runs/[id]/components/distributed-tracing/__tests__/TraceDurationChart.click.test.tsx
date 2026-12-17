@@ -14,6 +14,8 @@ jest.mock('@/components/ResponsivePlot', () => ({
 
 type ClickProps = { onClick: (event: { points?: Array<{ customdata?: unknown }> }) => void };
 const plotClickHandler = (): ClickProps['onClick'] => (mockPlot.mock.calls.at(-1)?.[0] as ClickProps).onClick;
+type HoverProps = { onHover: (event: { points?: Array<{ customdata?: unknown }> }) => void; onUnhover: () => void };
+const plotHover = (): HoverProps => mockPlot.mock.calls.at(-1)?.[0] as HoverProps;
 
 const t0 = Date.parse('2026-11-25T10:00:00Z');
 const samples: TraceSample[] = [
@@ -61,6 +63,33 @@ describe('TraceDurationChart point click', () => {
     plotClickHandler()({ points: [{ customdata: 0 }] });
 
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('marks the chart for a pointer while a linkable trace point is hovered, and clears it on leave', () => {
+    const { container } = renderChart((s) => `https://grafana.example/explore?trace=${s.traceId}`);
+    const root = container.firstChild as HTMLElement;
+
+    plotHover().onHover({ points: [{ customdata: 0 }] });
+    expect(root.getAttribute('data-point-hover')).toBe('true');
+
+    plotHover().onUnhover();
+    expect(root.getAttribute('data-point-hover')).toBe('false');
+  });
+
+  it('keeps the default cursor for a trace with no link', () => {
+    const { container } = renderChart(() => null);
+
+    plotHover().onHover({ points: [{ customdata: 0 }] });
+
+    expect((container.firstChild as HTMLElement).getAttribute('data-point-hover')).toBe('false');
+  });
+
+  it('keeps the default cursor when the hovered point is not a trace marker', () => {
+    const { container } = renderChart((s) => `https://grafana.example/explore?trace=${s.traceId}`);
+
+    plotHover().onHover({ points: [{ customdata: undefined }] });
+
+    expect((container.firstChild as HTMLElement).getAttribute('data-point-hover')).toBe('false');
   });
 
   it('opens nothing for a click that is not on a trace marker', () => {
