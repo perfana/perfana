@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.181] - 2026-12-17
+
+### Changed
+- **The trace Explore link's query is documented as TraceQL mode.** Grafana's Tempo editor turns a 32-character trace ID in TraceQL mode into a trace lookup. The `traceId` query type is not in that editor: Explore falls back to Search and shows no data, which is why the link does not use it. The comment on `generateTempoExploreUrl` now says so.
+
 ## [0.2.97.180] - 2026-12-17
 
 ### Added

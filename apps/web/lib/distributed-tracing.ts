@@ -258,8 +258,9 @@ export function generateTempoUrl(params: TracingUrlParams): string {
  *
  * Built to Grafana's documented Explore URL (`/explore?panes=…&schemaVersion=1&orgId=…`): the pane
  * names the Tempo datasource at both levels, and its `range` is epoch milliseconds (Grafana also
- * accepts relative ranges, which a trace link does not want). The query is the trace ID in
- * `traceql` mode, which Tempo's query editor accepts as a bare trace ID.
+ * accepts relative ranges, which a trace link does not want). The query is the 32-hex trace ID in
+ * `traceql` mode: Grafana's Tempo editor turns a bare trace id into a trace lookup. The `traceId`
+ * query type is not offered by that editor; Explore falls back to Search and shows no data.
  *
  * Returns null unless this is a Tempo instance with its datasource UID set: the UID is what
  * Explore needs and nothing else in the instance row names it.
