@@ -185,9 +185,56 @@ export class ConfigChartContextDto {
  * open: the baseline run and, on tracing, a text summary of the Compare Traces result.
  */
 export class DiffChartContextDto {
-  @ApiProperty({ enum: ['diff'] })
-  @IsIn(['diff'])
-  view!: 'diff';
+  @ApiProperty({ enum: ['diff', 'summary'] })
+  @IsIn(['diff', 'summary'])
+  view!: 'diff' | 'summary';
+
+  @ApiPropertyOptional({ description: 'Run mode: the baseline run\'s time range, [from, to] seconds from the run start', type: [Number] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(2)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  baselineRangeSeconds?: [number, number];
+
+  @ApiPropertyOptional({ description: 'Run mode: this run\'s time range, [from, to] seconds from the run start', type: [Number] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(2)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  currentRangeSeconds?: [number, number];
+
+  @ApiPropertyOptional({ description: 'Tracing: the summary\'s slider window, [from, to] seconds from the run start', type: [Number] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(2)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  timeWindowSeconds?: [number, number];
+
+  @ApiPropertyOptional({ description: 'Tracing: scenario filter', maxLength: 255 })
+  @IsOptional() @IsString() @Length(1, 255)
+  scenario?: string;
+
+  @ApiPropertyOptional({ description: 'Tracing: transaction filter', maxLength: 255 })
+  @IsOptional() @IsString() @Length(1, 255)
+  transaction?: string;
+
+  @ApiPropertyOptional({ description: 'Tracing: sampler filter', maxLength: 255 })
+  @IsOptional() @IsString() @Length(1, 255)
+  sampler?: string;
+
+  @ApiPropertyOptional({ description: 'Tracing: minimum duration filter, as typed', maxLength: 32 })
+  @IsOptional() @IsString() @Length(1, 32)
+  minDuration?: string;
+
+  @ApiPropertyOptional({ description: 'Tracing: maximum duration filter, as typed', maxLength: 32 })
+  @IsOptional() @IsString() @Length(1, 32)
+  maxDuration?: string;
 
   @ApiPropertyOptional({ description: 'The baseline run compared with; absent = none picked', maxLength: 255 })
   @IsOptional()

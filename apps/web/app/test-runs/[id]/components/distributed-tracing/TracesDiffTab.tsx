@@ -57,8 +57,24 @@ export interface DiffTabReport {
   baselineTestRunId: string | null;
   /** Set when two time ranges of this run are compared instead of another run. */
   windows: RunWindows | null;
+  /** Run mode: each run's compared time range, in epoch ms; null means the whole run. Null in within mode. */
+  runRanges: RunRanges | null;
   result: TraceAnalysisResponse | null;
   resultFor: string | null;
+}
+
+/** Each run's compared time range in epoch ms, or null for the whole run. */
+export type RunRanges = { current: TimeWindow | null; baseline: TimeWindow | null };
+
+/**
+ * A comment's saved diff selection, applied when the tab mounts (the card remounts the tab for each
+ * restore). The result is not part of it: Compare Traces is what computes one.
+ */
+export interface DiffRestore {
+  compareMode: CompareMode;
+  baselineTestRunId: string | null;
+  windows: RunWindows | null;
+  runRanges: RunRanges | null;
 }
 
 interface TracesDiffTabProps {
@@ -86,6 +102,8 @@ interface TracesDiffTabProps {
   fetchConcurrency?: number;
   /** Told the baseline and the result on screen, for a comment written on this tab; null on unmount. */
   onDiffStateChange?: (state: DiffTabReport | null) => void;
+  /** A saved selection to start from, from a comment's view. Read on mount: the card remounts the tab to apply a new one. */
+  restore?: DiffRestore | null;
   /** Where a clicked trace point opens, from the tracing instance; omitted means points are not clickable. */
   traceLink?: (sample: TraceSample) => string | null;
 }
@@ -127,24 +145,24 @@ export default function TracesDiffTab({
   sampleSize,
   fetchConcurrency,
   onDiffStateChange,
+  restore,
   traceLink,
 }: TracesDiffTabProps) {
   // State
   const [relatedTestRuns, setRelatedTestRuns] = useState<RelatedTestRun[]>([]);
   const [selectedBaseline, setSelectedBaseline] = useState<RelatedTestRun | null>(null);
   const [fetchingBaselines, setFetchingBaselines] = useState(false);
+  // A restored baseline is looked up once the related runs load; it is not on screen until then.
+  const pendingBaselineId = useRef<string | null>(restore?.baselineTestRunId ?? null);
   // 'within' compares two time ranges of this run instead of a baseline run
-  const [compareMode, setCompareMode] = useState<CompareMode>('run');
+  const [compareMode, setCompareMode] = useState<CompareMode>(restore?.compareMode ?? 'run');
   const [runWindows, setRunWindows] = useState<RunWindows>(() =>
-    defaultRunWindows(runDurationSeconds(testRun.start_time, testRun.end_time))
+    restore?.windows ?? defaultRunWindows(runDurationSeconds(testRun.start_time, testRun.end_time))
   );
   const canCompare = compareMode === 'within' || !!selectedBaseline;
   const theme = useTheme();
   // Run mode: each run's compared time range, in epoch ms. Null means the whole run.
-  const [runRanges, setRunRanges] = useState<{ current: TimeWindow | null; baseline: TimeWindow | null }>({
-    current: null,
-    baseline: null,
-  });
+  const [runRanges, setRunRanges] = useState<RunRanges>(restore?.runRanges ?? { current: null, baseline: null });
   const runStartMs = Date.parse(testRun.start_time);
   const runEndMs = testRun.end_time ? Date.parse(testRun.end_time) : Date.now();
   const currentRange = runRanges.current;
@@ -214,10 +232,11 @@ export default function TracesDiffTab({
     report.current?.({
       baselineTestRunId: compareMode === 'run' ? (selectedBaseline?.test_run_id ?? null) : null,
       windows: compareMode === 'within' ? runWindows : null,
+      runRanges: compareMode === 'run' ? runRanges : null,
       result: analysisResult,
       resultFor,
     });
-  }, [compareMode, runWindows, selectedBaseline, analysisResult, resultFor]);
+  }, [compareMode, runWindows, runRanges, selectedBaseline, analysisResult, resultFor]);
   useEffect(() => () => report.current?.(null), []);
 
   // Track if we should auto-compare after sampler change (drill-down)
@@ -266,6 +285,11 @@ export default function TracesDiffTab({
         );
 
         setRelatedTestRuns(validTestRuns);
+        // A restored baseline that is still among the related runs is selected; one that is not is left unselected.
+        const wanted = pendingBaselineId.current;
+        pendingBaselineId.current = null;
+        const match = wanted ? validTestRuns.find((tr: RelatedTestRun) => tr.test_run_id === wanted) : undefined;
+        if (match) setSelectedBaseline(match);
       } else {
         console.warn('Failed to fetch related test runs');
         setRelatedTestRuns([]);

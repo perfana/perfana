@@ -565,8 +565,11 @@ export function validateChartContext(card: string, parentId: string | undefined,
   if (!v.baselineWindowSeconds !== !v.currentWindowSeconds) {
     throw new BadRequestException('chartContext.baselineWindowSeconds and currentWindowSeconds come as a pair');
   }
-  for (const key of ['baselineWindowSeconds', 'currentWindowSeconds'] as const) {
-    const w = v[key];
+  // The tracing view's ranges are read back into the card's state, so a reversed one would replay as
+  // an empty window; each one is checked on its own, paired or not.
+  const r = view as Record<string, unknown>;
+  for (const key of ['baselineWindowSeconds', 'currentWindowSeconds', 'baselineRangeSeconds', 'currentRangeSeconds', 'timeWindowSeconds'] as const) {
+    const w = r[key] as [number, number] | undefined;
     if (w && w[0] >= w[1]) throw new BadRequestException(`chartContext.${key} must run forwards`);
   }
   const stored = { ...JSON.parse(JSON.stringify(view)), kind: card };
