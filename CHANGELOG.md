@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.182] - 2026-12-18
+
+### Changed
+- **The trace summary checks its window.** `startTime` and `endTime` on `GET /test-runs/:id/traces/summary` must be ISO 8601 date-times with an offset, such as `2026-12-18T10:00:00Z`, and `startTime` must be before `endTime`. Anything else is a 400, instead of a window the caller did not ask for or a silently empty answer.
+- **The trace routes' input checks have controller tests.** Missing filters, a missing baseline, malformed or inverted windows and the empty-sampler case are covered.
+
 ## [0.2.97.181] - 2026-12-18
 
 ### Security

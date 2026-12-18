@@ -29,11 +29,30 @@ function traceRequest(q: { service?: string; scenario?: string; transaction?: st
   return { service: q.service, scenario: q.scenario, transaction: q.transaction, sampler: q.sampler || undefined };
 }
 
-/** An optional ISO 8601 window bound, refused rather than passed on when it does not parse. */
+/**
+ * An ISO 8601 date-time with an explicit offset, the form the web sends (toISOString). Date.parse alone
+ * accepts loose strings such as "2026", which would silently become a window from 1 January; an offset is
+ * required so a bound is never read in the server's local time zone.
+ */
+const ISO_8601_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/i;
+
+/** An optional window bound, refused rather than passed on when it is not an ISO 8601 date-time with an offset. */
 function isoBound(name: string, value?: string): string | undefined {
   if (!value) return undefined;
-  if (Number.isNaN(Date.parse(value))) throw new BadRequestException(`${name} must be an ISO 8601 time`);
+  if (!ISO_8601_DATE_TIME.test(value) || Number.isNaN(Date.parse(value))) {
+    throw new BadRequestException(`${name} must be an ISO 8601 date-time with an offset, such as 2026-12-18T10:00:00Z`);
+  }
   return value;
+}
+
+/** The window a summary asks for. Either bound may be left to the run's own; a start at or after the end is refused. */
+function traceWindow(startTime?: string, endTime?: string): { startTime?: string; endTime?: string } {
+  const start = isoBound('startTime', startTime);
+  const end = isoBound('endTime', endTime);
+  if (start && end && Date.parse(start) >= Date.parse(end)) {
+    throw new BadRequestException('startTime must be before endTime');
+  }
+  return { startTime: start, endTime: end };
 }
 
 @ApiTags('test-runs')
@@ -192,8 +211,8 @@ export class TestRunsDataSourcesController {
   @ApiQuery({ name: 'scenario', required: true, type: String, description: 'Scenario name (perfana-request-name tag)' })
   @ApiQuery({ name: 'transaction', required: true, type: String, description: 'Transaction name (perfana-request-name tag)' })
   @ApiQuery({ name: 'sampler', required: false, type: String, description: 'Sampler name' })
-  @ApiQuery({ name: 'startTime', required: false, type: String, description: 'Window start (ISO 8601); defaults to the run start' })
-  @ApiQuery({ name: 'endTime', required: false, type: String, description: 'Window end (ISO 8601); defaults to the run end, or now while running' })
+  @ApiQuery({ name: 'startTime', required: false, type: String, description: 'Window start (ISO 8601 with offset, e.g. 2026-12-18T10:00:00Z); defaults to the run start' })
+  @ApiQuery({ name: 'endTime', required: false, type: String, description: 'Window end (ISO 8601 with offset); must be after startTime. Defaults to the run end, or now while running' })
   @ApiResponse({ status: 200, description: 'Summary of the traces' })
   @ApiResponse({ status: 400, description: 'Missing request filter or malformed window' })
   @ApiResponse({ status: 404, description: 'Test run not found, not visible to the caller, or no tracing configured' })
@@ -211,8 +230,7 @@ export class TestRunsDataSourcesController {
       testRunId,
       {
         ...traceRequest({ service, scenario, transaction, sampler }),
-        startTime: isoBound('startTime', startTime),
-        endTime: isoBound('endTime', endTime),
+        ...traceWindow(startTime, endTime),
       },
       ctx.userId,
       ctx.roles,
