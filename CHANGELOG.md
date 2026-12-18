@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.181] - 2026-12-18
+
+### Security
+- **Test-run data routes check that the caller can see the run.** The routes under `/test-runs/:id/` that read a run's tracing, Pyroscope, Dynatrace or dashboard data (connected sources, slow and error traces, trace detail, flamegraph, hotspots, dashboard snapshot, Dynatrace problems) used the SUT's stored credentials for any signed-in user who knew the run id. They now apply the run page's access check first and answer 404 to a caller who cannot see the run, the same answer as for a missing run.
+
+### Added
+- **Trace summary and run comparison in the API and MCP.** `GET /test-runs/:id/traces/summary` summarises one run's traces for one request, optionally for one window of the run. `GET /test-runs/:id/traces/compare` compares them against a baseline run. The MCP server gains `get_trace_summary` and `compare_traces`, which the Ask Perfana agent uses in its analysis.
+
 ## [0.2.97.180] - 2026-12-17
 
 ### Added

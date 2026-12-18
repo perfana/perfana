@@ -102,6 +102,7 @@ Then point the client at the built file instead of `npx`: use `"command": "node"
 |---|---|
 | `list_connected_sources` | Which of Grafana, distributed tracing, Pyroscope and Dynatrace are connected |
 | `get_grafana_dashboard_snapshot` | Minimum, maximum, average and last value for every panel of a dashboard |
+| `get_trace_summary` / `compare_traces` | A run's traces for one request: where the time goes and which errors recur, optionally for one window of the run; and the same request against a baseline run, with root causes ranked |
 | `get_slow_traces` / `get_error_traces` / `get_trace_detail` | Slow or failing traces from Tempo or Jaeger, and a trace's spans |
 | `get_flamegraph` / `get_hotspots` | CPU profile data and the hottest methods from Pyroscope |
 | `get_dynatrace_problems` | Problems Dynatrace detected during the run |
