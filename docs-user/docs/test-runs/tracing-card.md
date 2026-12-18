@@ -29,12 +29,16 @@ With Tempo, the summary shows:
 - **Traces**: how many traces were analysed, and how many the search found when that is more. Perfana analyses up to the number of traces set for the tracing service (20 unless changed), so the span and error figures describe that sample.
 - **Duration p50, p95 and max**: taken from every trace the search found, not only the analysed 20, since each search result already carries its duration.
 - **Error spans**: how many spans ended in an error, as a percentage. This describes the analysed sample.
-- **Where the time goes**: the spans with the most self time, that is time spent in the span itself and not in its child spans, with their call count, average and total self time, and error count.
+- **Where the time goes**: the spans with the most self time, that is time spent in the span itself and not in its child spans, with their call count, average self time and error count. The spans are ranked by total self time, which the table no longer shows.
 - **Most frequent errors**: the span names that ended in an error most often.
 
 Choose a **Scenario** and **Transaction**, then press **Summarise traces** to read the summary. Changing a filter does not reload it: the shown summary is marked out of date until you summarise again. With Jaeger or Elastic APM the tab shows only the trace viewer below.
 
-Below the summary, the traces of the run's whole time window appear with your filters.
+Use the range slider on the Summary to narrow it to part of the run. The summary, the traces shown below it and **Open in Tempo** all follow the window the slider shows, not the whole run.
+
+The chart plots the traces the summary analysed. Select a point to open that trace in Grafana Explore in a new tab, over its own time range padded an hour each side. This needs the **Tempo datasource UID** on the tracing connection; without it, points are not clickable.
+
+Below the summary, the traces of the run's window appear with your filters.
 
 - When the tracing connection has **Allow Iframe Embedding** on, they show inside the card.
 - **Open in Tempo**, **Open in Jaeger** or **Open in Elastic** opens them in the tracing tool.
@@ -54,6 +58,7 @@ The result shows:
 
 - **Trace Count**, **Avg Duration**, **Avg Span Count** and **Overall Status**, against the baseline;
 - **Per-Request Breakdown**, when no request is chosen. Click a request to compare just that one.
+- in run mode, **response-time graphs** for each run (avg, p90 and max), each with its own range slider, with the compared traces plotted in that run's colour;
 - **Span Performance Comparison**: the 15 spans that changed most;
 - **Root Cause Analysis**: the spans whose time grew, each marked as a likely cause or not (see below);
 - **Span Composition Changes**, **Execution Pattern Changes**, **Contention Analysis** and **Error Analysis**.
@@ -65,6 +70,10 @@ Perfana searches the run's time window in eight slices, up to 50 traces from eac
 - **Share of slowdown** is the span's part of the growth in its own time, the time it spends outside the spans it calls. The shares of all the slowed spans add up to 100%, and the list shows the ten largest. A parent span whose slowdown comes entirely from its children shows 0%.
 - The shares are weighted per call, not by how often a span runs. A span that runs once for each request weighs the same, per call, as one that runs ten times.
 - A row is a **likely cause** when its own time grew by more than 10%. Its confidence (low, medium or high) rests on how much its own time grew and how much of the slowdown it accounts for. A row that is not a likely cause still shows its time, because the spans it calls got slower.
+
+## Comments on the card
+
+A comment on the card records its view: the filters, the open tab, the Summary's slider window and, on Traces Diff, the comparison with its baseline run or within-run windows and their ranges. Opening the comment restores that view. The Traces Diff result itself is not stored, so select **Compare Traces** again to recompute it.
 
 **Troubleshooting**
 
