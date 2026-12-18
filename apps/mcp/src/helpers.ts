@@ -8,7 +8,41 @@ import type {
   AdaptConclusion,
   TrackedRegression,
   TrackedRegressionsResponse,
+  TraceComparison,
 } from './perfana-client.js';
+
+/** How many rows of each trace-comparison list an answer carries. */
+export const TRACE_COMPARE_LIMIT = 10;
+
+/**
+ * The parts of a trace comparison an answer can use, each list cut to its largest rows: root causes by
+ * share of the extra time, the spans that slowed most, contention indicators and the error spans that
+ * are new or gone. The raw comparison lists every span of the request and carries every sampled trace's
+ * id, which an answer has no use for.
+ */
+// ponytail: plain filter and sort per list, no ranking model; a list over the limit is cut, not summarised.
+export function trimTraceComparison(result: TraceComparison, limit = TRACE_COMPARE_LIMIT) {
+  const byShare = [...(result.rootCauses ?? [])].sort((a, b) => b.contributionToTotalIncrease - a.contributionToTotalIncrease);
+  const slowed = (result.spanComparison ?? [])
+    .filter((s) => s.durationChange > 0)
+    .sort((a, b) => b.durationChange - a.durationChange);
+  return {
+    summary: result.summary,
+    rootCauses: byShare.slice(0, limit),
+    slowedSpans: slowed.slice(0, limit),
+    spanComposition: {
+      newSpans: (result.spanComposition?.newSpans ?? []).slice(0, limit),
+      missingSpans: (result.spanComposition?.missingSpans ?? []).slice(0, limit),
+    },
+    contentionIndicators: (result.contentionAnalysis ?? []).filter((c) => c.isContentionIndicator).slice(0, limit),
+    errors: {
+      newErrors: (result.errorAnalysis?.newErrors ?? []).slice(0, limit),
+      resolvedErrors: (result.errorAnalysis?.resolvedErrors ?? []).slice(0, limit),
+    },
+    warnings: result.warnings,
+    error: result.error,
+  };
+}
 
 export type {
   TransactionStats,

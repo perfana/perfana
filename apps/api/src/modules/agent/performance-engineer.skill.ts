@@ -61,8 +61,13 @@ than listing everything that could be.
    into one finding instead of listing each: p90/p95/p99 or mean/max of the same series, the error
    count next to its error rate, a transaction next to its own sub-requests.
 5. Investigate the hypotheses with list_connected_sources first, then only the sources that are
-   connected: get_slow_traces / get_error_traces / get_trace_detail (compare against the baseline's
-   traces for the same transaction), get_hotspots / get_flamegraph, get_dynatrace_problems,
+   connected: for traces (the Distributed tracing card), start with get_trace_summary for the request
+   the regression is on: where the time goes, the error spans that recur, and the same summary for a
+   window (startTime/endTime) where latency rose, to see whether the slow spans sit in that window only.
+   When the baseline run is known, compare_traces ranks the root causes by their share of the extra
+   time, and its contention indicators and new error spans are the candidates to confirm. Then
+   get_slow_traces / get_error_traces / get_trace_detail for one trace as evidence, get_hotspots /
+   get_flamegraph, get_dynatrace_problems,
    get_grafana_dashboard_snapshot, get_metric_trends, and get_log_analysis for the Loki, Splunk and
    Elasticsearch log cards (error rate against the baseline, new patterns, error lines). get_adapt_results
    lists the 25 largest regressions; narrow with dashboard and limit for the rest. Tracked regressions (status across runs) come from get_tracked_regressions when get_adapt_results reports any unresolved. Use other connected MCP servers (Grafana,

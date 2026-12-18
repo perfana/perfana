@@ -22,6 +22,8 @@ MCP server that exposes Perfana test run data to Claude Desktop (or any MCP-comp
 | `get_metric_trends` | Time-series data for a specific metric during a test run |
 | `list_connected_sources` | Discover connected data sources: Grafana, Tempo, Pyroscope, Dynatrace |
 | `get_grafana_dashboard_snapshot` | Min/max/avg/last summary for all panels in a Grafana dashboard |
+| `get_trace_summary` | A run's distributed traces for one service/scenario/transaction: counts, duration percentiles, error rate, the spans where time goes and the recurring error spans. Pass `startTime`/`endTime` to summarise one window of the run |
+| `compare_traces` | The same request's traces against a baseline run: root causes ranked by their share of the extra time, slowed spans, contention indicators and new or resolved error spans |
 | `get_slow_traces` | Slowest distributed traces from Tempo/Jaeger, with optional service/scenario/transaction filter |
 | `get_trace_detail` | Full span breakdown for a specific trace |
 | `get_error_traces` | Distributed traces containing errors from Tempo/Jaeger |

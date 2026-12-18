@@ -12,6 +12,14 @@ describe('PERFORMANCE_ENGINEER_SKILL', () => {
   });
 });
 
+describe('PERFORMANCE_ENGINEER_SKILL trace tools', () => {
+  // Names must match the tools apps/mcp registers: the agent can only call what the MCP server exposes.
+  it('names the trace summary and compare tools', () => {
+    expect(PERFORMANCE_ENGINEER_SKILL).toContain('get_trace_summary');
+    expect(PERFORMANCE_ENGINEER_SKILL).toContain('compare_traces');
+  });
+});
+
 describe('withViewState', () => {
   const messages = [
     { id: '1', role: 'user', parts: [{ type: 'text', text: 'first' }] },

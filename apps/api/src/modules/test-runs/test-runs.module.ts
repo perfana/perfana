@@ -56,6 +56,7 @@ import { TestRunsGateway } from './gateways/test-runs.gateway';
 import { WebSocketAuthGuard } from './guards/websocket-auth.guard';
 import { ApiKeysModule } from '../api-keys/api-keys.module';
 import { TempoModule } from '../tempo/tempo.module';
+import { TraceAnalysisModule } from '../trace-analysis/trace-analysis.module';
 import { CommonModule } from '../../common/common.module';
 import { AuditModule } from '../audit/audit.module';
 import { AuditResourceRegistry } from '../audit/audit-resource-registry';
@@ -136,6 +137,7 @@ import {
     ApiKeysModule, // Required for WebSocket authentication
     CommonModule, // Provides AuthorizationService for RBAC
     TempoModule, // Provides TempoService for trace detail fetching
+    TraceAnalysisModule, // Provides TraceAnalysisService for the trace summary and compare routes
     AuditModule, // Phase 5a: provides AuditService + AuditResourceRegistry
     ProxyModule, // Provides ProxyResolverService for per-org proxy routing
   ],
