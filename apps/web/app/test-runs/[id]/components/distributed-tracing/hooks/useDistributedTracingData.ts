@@ -394,6 +394,7 @@ export function useDistributedTracingData({
     // Actions
     setError,
     setIframeLoading,
+    setViewModeTab,
     setTimeWindow,
     setSelectedScenario,
     setSelectedTransaction,

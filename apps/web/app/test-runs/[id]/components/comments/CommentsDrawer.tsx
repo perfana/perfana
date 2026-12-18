@@ -302,14 +302,15 @@ const isFactView = (v: CommentView) => v.kind === 'config' || v.kind === 'distri
 /** What view a root recorded, with its "Restore view". Nothing for a deleted root or one without a view. */
 function ViewLine({ thread, onRestore }: { thread: RunCommentThread; onRestore: () => void }) {
   if (!thread.chartContext || thread.deleted) return null;
-  // ponytail: the diff tabs cannot replay a baseline yet, so their view has no Restore button.
   const diff = thread.chartContext.kind === 'distributed-tracing' || thread.chartContext.kind === 'pyroscope';
+  // ponytail: Pyroscope records its diff tab but has no card-side restore yet, so it has no Restore button.
+  const restorable = thread.chartContext.kind !== 'pyroscope';
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }} data-testid={`comment-view-${thread.id}`}>
       <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', whiteSpace: diff ? 'pre-line' : undefined, display: '-webkit-box', WebkitLineClamp: diff ? 10 : 4, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
         {describeView(thread.chartContext, thread.markerSeq != null)}
       </Typography>
-      {!diff && (
+      {restorable && (
         <Button size="small" onClick={onRestore} sx={{ flexShrink: 0 }}>
           Restore view
         </Button>
