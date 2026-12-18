@@ -15,6 +15,7 @@ import dynamic from 'next/dynamic';
 import { authenticatedFetch } from '@/lib/api';
 import { fetchLokiRunSummary } from '@/lib/loki';
 import { fetchEsRunSummary } from '@/lib/elasticsearch';
+import { fetchTracingServices, type TracingService } from '@/lib/distributed-tracing';
 import type { ReportSectionType, ReportSectionConfig } from '@/lib/api/reports';
 import { REPORT_LIMITS } from '@/lib/api/reports';
 import { GraphPresetsAPI, type GraphPreset } from '@/lib/graph-presets';
@@ -1133,6 +1134,158 @@ export interface DynatraceHostsConfig {
   columns?: DynatraceHostColumn[];
   /** One table per label instead of one flat table. */
   groupByLabel?: boolean;
+}
+
+interface DistributedTracingConfig {
+  tracingInstanceId?: string;
+  serviceName?: string;
+  scenario?: string;
+  transaction?: string;
+  sampler?: string;
+  baselineTestRunId?: string;
+}
+
+interface DistributedTracingConfigFormProps {
+  config: DistributedTracingConfig;
+  onChange: (config: DistributedTracingConfig) => void;
+  text?: string;
+  onTextChange: (text: string) => void;
+  testRunId?: string;
+  systemUnderTestId?: string;
+  testEnvironment?: string;
+  workload?: string;
+  allSections?: ReportSectionConfig[];
+}
+
+export function DistributedTracingConfigForm({ config, onChange, text, onTextChange, testRunId, systemUnderTestId, testEnvironment, workload, allSections }: DistributedTracingConfigFormProps) {
+  const [services, setServices] = useState<TracingService[]>([]);
+  // Same source as the tracing card's request filter: `scenario|transaction|request` names.
+  const [requestNames, setRequestNames] = useState<string[]>([]);
+  const baselineCandidates = useBaselineCandidates(systemUnderTestId, testRunId, true);
+
+  useEffect(() => {
+    if (!systemUnderTestId) return;
+    let cancelled = false;
+    fetchTracingServices(systemUnderTestId, testEnvironment, workload)
+      .then((rows) => { if (!cancelled) setServices(rows); })
+      .catch(() => { if (!cancelled) setServices([]); });
+    return () => { cancelled = true; };
+  }, [systemUnderTestId, testEnvironment, workload]);
+
+  useEffect(() => {
+    if (!testRunId) return;
+    let cancelled = false;
+    authenticatedFetch(`/test-runs/${testRunId}/request-names`, { method: 'GET' })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((names) => { if (!cancelled && Array.isArray(names)) setRequestNames(names); })
+      .catch(() => { if (!cancelled) setRequestNames([]); });
+    return () => { cancelled = true; };
+  }, [testRunId]);
+
+  // One entry per tracing instance; a service's names come from the instance the config points at.
+  const instances = useMemo(() => {
+    const byId = new Map<string, TracingService['tracingInstance']>();
+    services.forEach((s) => byId.set(s.tracingInstanceId, s.tracingInstance));
+    return Array.from(byId.entries());
+  }, [services]);
+  const serviceNames = services.find((s) => s.tracingInstanceId === config.tracingInstanceId)?.serviceNames ?? [];
+  // Each level narrows the one above it, exactly as the card's RequestFilteringSection does.
+  const parts = useMemo(() => requestNames.map((name) => name.split('|')), [requestNames]);
+  const distinct = (values: Array<string | undefined>) =>
+    Array.from(new Set(values.filter((v): v is string => !!v))).sort();
+  const scenarios = useMemo(() => distinct(parts.map((p) => p[0])), [parts]);
+  const transactionNames = useMemo(
+    () => distinct(parts.filter((p) => !config.scenario || p[0] === config.scenario).map((p) => p[1])),
+    [parts, config.scenario],
+  );
+  const samplerNames = useMemo(
+    () => distinct(parts.filter((p) => p[0] === config.scenario && p[1] === config.transaction).map((p) => p[2])),
+    [parts, config.scenario, config.transaction],
+  );
+
+  return (
+    <SectionConfigShell
+      sectionTitle="Distributed Tracing"
+      sectionType="Distributed Tracing"
+      previewType="distributed_tracing"
+      previewConfig={config}
+      text={text}
+      onTextChange={onTextChange}
+      testRunId={testRunId}
+      allSections={allSections}
+      previewDisabled={!config.tracingInstanceId || !config.serviceName || !config.scenario || !config.transaction}
+      previewDisabledReason="Select a tracing service, scenario and transaction to enable preview"
+    >
+      <FormControl size="small" fullWidth>
+        <InputLabel id="tracing-instance-label">Tracing instance</InputLabel>
+        <Select
+          labelId="tracing-instance-label"
+          label="Tracing instance"
+          value={config.tracingInstanceId ?? ''}
+          onChange={(e) => onChange({ ...config, tracingInstanceId: e.target.value || undefined, serviceName: undefined })}
+        >
+          {instances.map(([id, instance]) => (
+            <MenuItem key={id} value={id}>{instance.label}</MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+
+      <FormControl size="small" fullWidth disabled={!config.tracingInstanceId}>
+        <InputLabel id="tracing-service-label">Service</InputLabel>
+        <Select
+          labelId="tracing-service-label"
+          label="Service"
+          value={config.serviceName ?? ''}
+          onChange={(e) => onChange({ ...config, serviceName: e.target.value || undefined })}
+        >
+          {serviceNames.map((name) => (
+            <MenuItem key={name} value={name}>{name}</MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+
+      <FormControl size="small" fullWidth>
+        <InputLabel id="tracing-scenario-label">Scenario</InputLabel>
+        <Select
+          labelId="tracing-scenario-label"
+          label="Scenario"
+          value={config.scenario ?? ''}
+          onChange={(e) => onChange({ ...config, scenario: e.target.value || undefined, transaction: undefined, sampler: undefined })}
+        >
+          {scenarios.map((name) => (
+            <MenuItem key={name} value={name}>{name}</MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+
+      <Autocomplete
+        size="small"
+        options={transactionNames}
+        value={config.transaction ?? null}
+        onChange={(_e, value) => onChange({ ...config, transaction: value ?? undefined, sampler: undefined })}
+        renderInput={(params) => <TextField {...params} label="Transaction" />}
+      />
+
+      {/* Optional: without a request the summary covers every request of the transaction. */}
+      <Autocomplete
+        size="small"
+        options={samplerNames}
+        value={config.sampler ?? null}
+        disabled={!config.transaction}
+        onChange={(_e, value) => onChange({ ...config, sampler: value ?? undefined })}
+        renderInput={(params) => (
+          <TextField {...params} label="Request (optional)" helperText="Leave empty for every request of the transaction." />
+        )}
+      />
+
+      <BaselineRunSelect
+        candidates={baselineCandidates}
+        value={config.baselineTestRunId}
+        withoutSynthetic
+        onChange={(c) => onChange({ ...config, baselineTestRunId: c?.test_run_id })}
+      />
+    </SectionConfigShell>
+  );
 }
 
 interface DynatraceHostsConfigFormProps {

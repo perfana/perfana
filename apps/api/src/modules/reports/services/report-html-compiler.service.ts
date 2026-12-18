@@ -36,6 +36,7 @@ import { DynatraceHostsRenderer } from '../renderers/dynatrace-hosts-renderer';
 import { CommentsRenderer } from '../renderers/comments-renderer';
 import { LokiLogsRenderer } from '../renderers/loki-logs-renderer';
 import { ElasticsearchLogsRenderer } from '../renderers/elasticsearch-logs-renderer';
+import { DistributedTracingRenderer } from '../renderers/distributed-tracing-renderer';
 import { PlaceholderRenderer } from '../renderers/placeholder-renderer';
 import { IndexRenderer } from '../renderers/index-renderer';
 import { applyRetentionNotice, retentionNotice } from '../renderers/retention-notice';
@@ -269,6 +270,7 @@ export class ReportHtmlCompilerService {
     @Optional() private readonly commentsRenderer?: CommentsRenderer,
     @Optional() private readonly lokiLogsRenderer?: LokiLogsRenderer,
     @Optional() private readonly elasticsearchLogsRenderer?: ElasticsearchLogsRenderer,
+    @Optional() private readonly distributedTracingRenderer?: DistributedTracingRenderer,
   ) {}
 
   /**
@@ -622,6 +624,10 @@ export class ReportHtmlCompilerService {
       case 'elasticsearch_logs':
         return this.elasticsearchLogsRenderer
           ? await this.elasticsearchLogsRenderer.renderElasticsearchLogsSection(section, testRun, userId, roles)
+          : this.placeholderRenderer.renderPlaceholderSection(sectionTitle, section.type);
+      case 'distributed_tracing':
+        return this.distributedTracingRenderer
+          ? await this.distributedTracingRenderer.renderDistributedTracingSection(section, testRun, userId, roles)
           : this.placeholderRenderer.renderPlaceholderSection(sectionTitle, section.type);
       case 'index':
         return this.indexRenderer.renderIndexSection(

@@ -28,6 +28,7 @@ export type ReportSectionType =
   | 'comments'
   | 'loki_logs'
   | 'elasticsearch_logs'
+  | 'distributed_tracing'
   | 'index';
 
 /**

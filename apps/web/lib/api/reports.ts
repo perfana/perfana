@@ -40,6 +40,7 @@ export const REPORT_SECTION_TYPES = [
   'comments',
   'loki_logs',
   'elasticsearch_logs',
+  'distributed_tracing',
 ] as const;
 
 export type ReportSectionType = (typeof REPORT_SECTION_TYPES)[number];
@@ -1152,6 +1153,7 @@ export function getSectionTypeLabel(type: ReportSectionType): string {
     comments: 'Comments',
     loki_logs: 'Loki Logs',
     elasticsearch_logs: 'Elasticsearch Logs',
+    distributed_tracing: 'Distributed Tracing',
     index: 'Index',
   };
   return labels[type] || type;
