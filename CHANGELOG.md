@@ -9,9 +9,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Added
 - **A trace point that opens Grafana Explore shows a pointer.** Hovering such a point on the trace summary or the Traces Diff chart changes the cursor to a pointer. A point with no link keeps the normal cursor.
 
-### Changed
-- **The trace Explore link's query is documented as TraceQL mode.** Grafana's Tempo editor turns a 32-character trace ID in TraceQL mode into a trace lookup. The `traceId` query type is not in that editor: Explore falls back to Search and shows no data, which is why the link does not use it. The comment on `generateTempoExploreUrl` now says so.
-
 ## [0.2.97.180] - 2026-12-17
 
 ### Added
