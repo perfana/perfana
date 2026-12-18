@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.181] - 2026-12-18
+
+### Added
+- **Distributed-tracing comments keep the card's state.** A root comment posted on the Distributed tracing card records the card's filters, the open tab, the Summary slider window and, on Traces Diff, the compare mode with its baseline run or within-run windows and per-run ranges. Opening the comment restores that state. The Compare Traces result is not stored; it is recomputed on demand.
+
 ## [0.2.97.180] - 2026-12-17
 
 ### Added
