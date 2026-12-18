@@ -607,6 +607,7 @@ export const SECTION_TYPE_LABELS: Record<ReportSectionType, string> = {
   comments: 'Comments',
   loki_logs: 'Loki Logs',
   elasticsearch_logs: 'Elasticsearch Logs',
+  distributed_tracing: 'Distributed Tracing',
 } as const;
 
 /**
@@ -653,6 +654,7 @@ export const SECTION_RENDER_TITLES: Record<ReportSectionType, string> = {
   comments: 'Comments',
   loki_logs: 'Loki Logs',
   elasticsearch_logs: 'Elasticsearch Logs',
+  distributed_tracing: 'Distributed Tracing',
 } as const;
 
 /**

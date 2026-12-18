@@ -15,6 +15,7 @@ import dynamic from 'next/dynamic';
 import { authenticatedFetch } from '@/lib/api';
 import { fetchLokiRunSummary } from '@/lib/loki';
 import { fetchEsRunSummary } from '@/lib/elasticsearch';
+import { fetchTracingServices, type TracingService } from '@/lib/distributed-tracing';
 import type { ReportSectionType, ReportSectionConfig } from '@/lib/api/reports';
 import { REPORT_LIMITS } from '@/lib/api/reports';
 import { GraphPresetsAPI, type GraphPreset } from '@/lib/graph-presets';
@@ -1133,6 +1134,146 @@ export interface DynatraceHostsConfig {
   columns?: DynatraceHostColumn[];
   /** One table per label instead of one flat table. */
   groupByLabel?: boolean;
+}
+
+interface DistributedTracingConfig {
+  tracingInstanceId?: string;
+  serviceName?: string;
+  scenario?: string;
+  transaction?: string;
+  baselineTestRunId?: string;
+}
+
+interface DistributedTracingConfigFormProps {
+  config: DistributedTracingConfig;
+  onChange: (config: DistributedTracingConfig) => void;
+  text?: string;
+  onTextChange: (text: string) => void;
+  testRunId?: string;
+  systemUnderTestId?: string;
+  testEnvironment?: string;
+  workload?: string;
+  allSections?: ReportSectionConfig[];
+}
+
+export function DistributedTracingConfigForm({ config, onChange, text, onTextChange, testRunId, systemUnderTestId, testEnvironment, workload, allSections }: DistributedTracingConfigFormProps) {
+  const [services, setServices] = useState<TracingService[]>([]);
+  const [transactions, setTransactions] = useState<Array<{ scenario_name?: string | null; transaction_name: string }>>([]);
+  const baselineCandidates = useBaselineCandidates(systemUnderTestId, testRunId, true);
+
+  useEffect(() => {
+    if (!systemUnderTestId) return;
+    let cancelled = false;
+    fetchTracingServices(systemUnderTestId, testEnvironment, workload)
+      .then((rows) => { if (!cancelled) setServices(rows); })
+      .catch(() => { if (!cancelled) setServices([]); });
+    return () => { cancelled = true; };
+  }, [systemUnderTestId, testEnvironment, workload]);
+
+  useEffect(() => {
+    if (!testRunId) return;
+    let cancelled = false;
+    authenticatedFetch(`/test-runs/${testRunId}/transactions`, { method: 'GET' })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows) => { if (!cancelled && Array.isArray(rows)) setTransactions(rows); })
+      .catch(() => { if (!cancelled) setTransactions([]); });
+    return () => { cancelled = true; };
+  }, [testRunId]);
+
+  // One entry per tracing instance; a service's names come from the instance the config points at.
+  const instances = useMemo(() => {
+    const byId = new Map<string, TracingService['tracingInstance']>();
+    services.forEach((s) => byId.set(s.tracingInstanceId, s.tracingInstance));
+    return Array.from(byId.entries());
+  }, [services]);
+  const serviceNames = services.find((s) => s.tracingInstanceId === config.tracingInstanceId)?.serviceNames ?? [];
+  const scenarios = useMemo(
+    () => Array.from(new Set(transactions.map((t) => t.scenario_name).filter((s): s is string => !!s))).sort(),
+    [transactions],
+  );
+  const transactionNames = useMemo(
+    () => Array.from(new Set(transactions.filter((t) => !config.scenario || t.scenario_name === config.scenario).map((t) => t.transaction_name))).sort(),
+    [transactions, config.scenario],
+  );
+
+  return (
+    <SectionConfigShell
+      sectionTitle="Distributed Tracing"
+      sectionType="Distributed Tracing"
+      previewType="distributed_tracing"
+      previewConfig={config}
+      text={text}
+      onTextChange={onTextChange}
+      testRunId={testRunId}
+      allSections={allSections}
+      previewDisabled={!config.tracingInstanceId || !config.serviceName || !config.scenario || !config.transaction}
+      previewDisabledReason="Select a tracing service, scenario and transaction to enable preview"
+    >
+      <FormControl size="small" fullWidth>
+        <InputLabel id="tracing-instance-label">Tracing instance</InputLabel>
+        <Select
+          labelId="tracing-instance-label"
+          label="Tracing instance"
+          value={config.tracingInstanceId ?? ''}
+          onChange={(e) => onChange({ ...config, tracingInstanceId: e.target.value || undefined, serviceName: undefined })}
+        >
+          {instances.map(([id, instance]) => (
+            <MenuItem key={id} value={id}>{instance.label}</MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+
+      <FormControl size="small" fullWidth disabled={!config.tracingInstanceId}>
+        <InputLabel id="tracing-service-label">Service</InputLabel>
+        <Select
+          labelId="tracing-service-label"
+          label="Service"
+          value={config.serviceName ?? ''}
+          onChange={(e) => onChange({ ...config, serviceName: e.target.value || undefined })}
+        >
+          {serviceNames.map((name) => (
+            <MenuItem key={name} value={name}>{name}</MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+
+      <FormControl size="small" fullWidth>
+        <InputLabel id="tracing-scenario-label">Scenario</InputLabel>
+        <Select
+          labelId="tracing-scenario-label"
+          label="Scenario"
+          value={config.scenario ?? ''}
+          onChange={(e) => onChange({ ...config, scenario: e.target.value || undefined, transaction: undefined })}
+        >
+          {scenarios.map((name) => (
+            <MenuItem key={name} value={name}>{name}</MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+
+      <Autocomplete
+        size="small"
+        options={transactionNames}
+        value={config.transaction ?? null}
+        onChange={(_e, value) => onChange({ ...config, transaction: value ?? undefined })}
+        renderInput={(params) => <TextField {...params} label="Transaction" />}
+      />
+
+      {/* Plain candidates only: BaselineRunSelect also offers previous-run and control-group
+          options, which this section cannot resolve to a run. */}
+      <Autocomplete
+        size="small"
+        options={baselineCandidates}
+        getOptionLabel={(c) => `${c.test_environment} / ${c.workload} · ${new Date(c.start_time || c.created_at).toLocaleString('en-US')}`}
+        isOptionEqualToValue={(option, v) => option.test_run_id === v.test_run_id}
+        value={baselineCandidates.find((c) => c.test_run_id === config.baselineTestRunId) ?? null}
+        onChange={(_e, value) => onChange({ ...config, baselineTestRunId: value?.test_run_id })}
+        renderInput={(params) => (
+          <TextField {...params} label="Baseline run (optional)" helperText="Leave empty for a summary of this run alone." />
+        )}
+      />
+    </SectionConfigShell>
+  );
 }
 
 interface DynatraceHostsConfigFormProps {

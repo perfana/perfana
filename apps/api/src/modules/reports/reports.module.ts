@@ -39,6 +39,9 @@ import { LokiLogsRenderer } from './renderers/loki-logs-renderer';
 import { LokiModule } from '../loki/loki.module';
 import { ElasticsearchLogsRenderer } from './renderers/elasticsearch-logs-renderer';
 import { ElasticsearchModule } from '../elasticsearch/elasticsearch.module';
+import { DistributedTracingRenderer } from './renderers/distributed-tracing-renderer';
+import { TempoModule } from '../tempo/tempo.module';
+import { TraceAnalysisModule } from '../trace-analysis/trace-analysis.module';
 import { DynatraceModule } from '../dynatrace/dynatrace.module';
 import { PlaceholderRenderer } from './renderers/placeholder-renderer';
 import { IndexRenderer } from './renderers/index-renderer';
@@ -52,6 +55,8 @@ import { SeriesGroupResolver } from '../metrics/series-group-resolver';
     DynatraceModule, // DynatraceService for the Dynatrace Hosts section
     LokiModule, // LokiService for the Loki Logs section
     ElasticsearchModule, // ElasticsearchService for the Elasticsearch Logs section
+    TempoModule, // TempoService: the tracing instance access check for the Distributed Tracing section
+    TraceAnalysisModule, // TraceAnalysisService: the summary and comparison the section renders
   ],
   controllers: [ReportGenerationController, ReportTemplateController, ReportShareController],
   providers: [
@@ -91,6 +96,7 @@ import { SeriesGroupResolver } from '../metrics/series-group-resolver';
     CommentsRenderer,
     LokiLogsRenderer,
     ElasticsearchLogsRenderer,
+    DistributedTracingRenderer,
     PlaceholderRenderer,
     IndexRenderer,
   ],

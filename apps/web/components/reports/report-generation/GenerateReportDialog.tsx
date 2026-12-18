@@ -98,6 +98,7 @@ import {
   CommentsConfigForm,
   LokiLogsConfigForm,
   ElasticsearchLogsConfigForm,
+  DistributedTracingConfigForm,
   Top10ListsConfigForm,
   ErrorAnalysisConfigForm,
   findSectionAnchorWarnings,
@@ -1557,6 +1558,8 @@ function SectionConfigPane({
         return <LokiLogsConfigForm config={sectionConfig} onChange={handleChange} text={text} onTextChange={onTextChange} testRunId={testRunId} allSections={allSections} />;
       case 'elasticsearch_logs':
         return <ElasticsearchLogsConfigForm config={sectionConfig} onChange={handleChange} text={text} onTextChange={onTextChange} testRunId={testRunId} allSections={allSections} />;
+      case 'distributed_tracing':
+        return <DistributedTracingConfigForm config={sectionConfig} onChange={handleChange} text={text} onTextChange={onTextChange} testRunId={testRunId} systemUnderTestId={systemUnderTestId} testEnvironment={testEnvironment} workload={workload} allSections={allSections} />;
       default:
         return null;
     }
