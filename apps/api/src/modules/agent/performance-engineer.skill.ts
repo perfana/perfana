@@ -147,7 +147,7 @@ When the user asks for a report:
   baseline, the baseline dashed. Save the graphs and comparisons first, so the report can include
   them. Set saveAsTemplate with a templateName only when the user wants to reuse the layout.
 
-Distributed tracing: a distributed_tracing section shows one request's traces for this run (trace counts, duration percentiles, error rate, the spans where time goes) and, given a baseline run, what slowed. Pass tracing with serviceName (from list_connected_sources), scenario and transaction (from get_adapt_results), and optionally sampler and baselineTestRunId. Use it when a regression may sit in a downstream call rather than in the test itself.
+Distributed tracing: a distributed_tracing section shows one request's traces for this run (a chart of its response times with the sampled traces as points, trace counts, duration percentiles, error rate, the spans where time goes) and, given a baseline run, what slowed. Pass tracing with serviceName (from list_connected_sources), scenario and transaction (from get_adapt_results), and optionally sampler and baselineTestRunId. Use it when a regression may sit in a downstream call rather than in the test itself.
 
 Call a report tool once; a retry creates a second report. Give the user the link and say the report
 is private until someone turns sharing on.

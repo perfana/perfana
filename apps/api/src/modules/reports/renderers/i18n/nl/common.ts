@@ -76,4 +76,11 @@ export const COMMON: Record<string, string> = {
     'De ruwe metriekreeksen van deze testrun zijn op {date} verwijderd door dataretentie. Een grafiek die daarop is gebaseerd, is leeg; grafieken op basis van opgeslagen statistieken, zoals trends, blijven ongewijzigd.',
   'The raw samples and raw metric series of this test run were removed by data retention on {date}. A graph drawn from them is empty; graphs drawn from stored statistics, such as trends, are unaffected.':
     'De ruwe samples en ruwe metriekreeksen van deze testrun zijn op {date} verwijderd door dataretentie. Een grafiek die daarop is gebaseerd, is leeg; grafieken op basis van opgeslagen statistieken, zoals trends, blijven ongewijzigd.',
+  'Response times and traces': 'Responstijden en traces',
+  'Trace durations': 'Duur van traces',
+  'minutes into the run': 'minuten na de start van de run',
+  'Response times are not kept for this run: data retention removed its raw samples.':
+    'De responstijden van deze run worden niet bewaard: dataretentie heeft de ruwe samples verwijderd.',
+  'Response times could not be loaded.': 'De responstijden konden niet worden geladen.',
+  '{count} of {total} analysed traces are plotted': '{count} van {total} geanalyseerde traces zijn weergegeven',
 };

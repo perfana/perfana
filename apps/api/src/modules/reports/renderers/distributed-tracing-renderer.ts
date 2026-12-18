@@ -3,8 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { OwnedResource, ReportSectionConfig, TestRun, TracingService, getSectionText } from '@perfana/shared';
 import { withRequestEm } from '../../../common/db/request-em';
+import { analysisBoundsFromEntity, timeBoundsSql } from '@perfana/shared/database/run-window';
 import { TraceAnalysisService } from '../../trace-analysis/trace-analysis.service';
-import type { TraceAnalysisResponseDto, TraceRunSummary } from '../../trace-analysis/dto/trace-analysis.dto';
+import type { TraceAnalysisResponseDto, TraceRunSample, TraceRunSummary } from '../../trace-analysis/dto/trace-analysis.dto';
 import { TempoService } from '../../tempo/tempo.service';
 import { AuthorizationService } from '../../../common/services/authorization.service';
 import { findTestRunByEitherId } from '../services/resolve-test-run';
@@ -25,6 +26,18 @@ import {
   statCard,
   warningState,
 } from './report-style';
+import {
+  CHART_SIZE,
+  type ChartLegendRow,
+  axisUnitLabel,
+  chartCard,
+  chartColor,
+  chartSeriesTable,
+  gridLine,
+  hoverSlot,
+  legendStats,
+  tickLabel,
+} from './chart-tokens';
 import { t } from './i18n';
 
 /** Section config. Only the tracing service, scenario and transaction are required. */
@@ -182,6 +195,125 @@ export function renderBaselineBody(compare: TraceAnalysisResponseDto): string {
     ${note(`${t('Missing spans')}: ${listOrNone(compare.spanComposition.missingSpans)}`)}`;
 }
 
+/** A point on the response-time chart: an epoch-ms time and a value in ms. */
+export interface TracingChartPoint {
+  time: number;
+  value: number;
+}
+
+/** One response-time line: a transaction's, or a sampler's, averaged per minute. */
+export interface TracingChartLine {
+  name: string;
+  points: TracingChartPoint[];
+}
+
+/** Rows of `bucket` / `value` from the response-time reads, without buckets that hold no measurement. */
+function responsePoints(rows: Array<{ bucket: Date | string; value: string | number | null }>): TracingChartPoint[] {
+  return rows
+    .filter((row) => row.value !== null)
+    .map((row) => ({ time: new Date(row.bucket).getTime(), value: Number(row.value) }));
+}
+
+/** Axis steps for `max`: the first of 1, 2, 2.5, 5, 10 (times a power of ten) that gives at most four steps. */
+function niceScale(max: number): { top: number; step: number } {
+  if (!(max > 0)) return { top: 1, step: 0.25 };
+  const rough = max / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= rough) ?? magnitude * 10;
+  return { top: Math.ceil(max / step) * step, step };
+}
+
+/**
+ * Response times over the run, with the sampled traces drawn as points at their start time. Both
+ * are milliseconds on one axis, so a trace far above the transaction's line reads as one slow
+ * request rather than being averaged away. Hand-built SVG, like the other report charts: no
+ * script, every colour from the shared tokens. Returns '' when there is nothing in the run to draw.
+ */
+export function renderTracingResponseChart(input: {
+  runStartMs: number;
+  runEndMs: number;
+  lines: TracingChartLine[];
+  traces: TracingChartPoint[];
+  tracesName: string;
+  caption: string;
+}): string {
+  const { runStartMs, runEndMs } = input;
+  const inRun = (p: TracingChartPoint) =>
+    Number.isFinite(p.time) && Number.isFinite(p.value) && p.time >= runStartMs && p.time <= runEndMs;
+  const lines = input.lines
+    .map((line) => ({ name: line.name, points: line.points.filter(inRun).sort((a, b) => a.time - b.time) }))
+    .filter((line) => line.points.length > 0);
+  const traces = input.traces.filter(inRun);
+  if (lines.length === 0 && traces.length === 0) return '';
+
+  const width = 1000;
+  const height = 320;
+  const pad = { top: 28, right: 40, bottom: 44, left: 62 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+  const span = Math.max(runEndMs - runStartMs, 1);
+  const x = (time: number) => pad.left + ((time - runStartMs) / span) * plotW;
+
+  // A loop, not a spread: the point count is the trace sample size, which the summary can make large.
+  let max = 0;
+  for (const line of lines) for (const p of line.points) if (p.value > max) max = p.value;
+  for (const p of traces) if (p.value > max) max = p.value;
+  const { top, step } = niceScale(max);
+  const y = (value: number) => pad.top + plotH - (value / top) * plotH;
+
+  const grid: string[] = [];
+  for (let i = 0; i * step <= top + step / 1e6; i++) {
+    const value = i * step;
+    grid.push(gridLine(pad.left, width - pad.right, y(value)));
+    grid.push(tickLabel(formatNum(value), pad.left - 8, y(value) + 4, 'end'));
+  }
+
+  const minuteTicks = [0, 1, 2, 3, 4].map((i) => {
+    const time = runStartMs + (span * i) / 4;
+    const anchor = i === 0 ? 'start' : i === 4 ? 'end' : 'middle';
+    return tickLabel(formatNum((time - runStartMs) / 60000), x(time), height - pad.bottom + 16, anchor);
+  });
+
+  const paths = lines.map((line, i) => {
+    const d = line.points
+      .map((p, j) => `${j === 0 ? 'M' : 'L'}${x(p.time).toFixed(1)} ${y(p.value).toFixed(1)}`)
+      .join(' ');
+    return `<path${hoverSlot(i)} d="${d}" fill="none" stroke="${chartColor(i)}"`
+      + ` stroke-width="${CHART_SIZE.markedLine}" stroke-linejoin="round"/>`;
+  });
+
+  // The traces take the slot after the lines, so their legend row and their points share one hover slot.
+  const tracesSlot = lines.length;
+  const dotColour = chartColor(tracesSlot);
+  const dots = traces.map((p) =>
+    `<circle cx="${x(p.time).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="${CHART_SIZE.marker}"`
+    + ` fill="${dotColour}" fill-opacity="0.55" stroke="${dotColour}" stroke-width="0.8"/>`);
+  const dotGroup = traces.length > 0 ? `<g${hoverSlot(tracesSlot)}>${dots.join('')}</g>` : '';
+
+  const rows: ChartLegendRow[] = lines.map((line, i) => ({
+    name: line.name,
+    color: chartColor(i),
+    unit: 'ms',
+    ...legendStats(line.points.map((p) => p.value), formatNum),
+  }));
+  if (traces.length > 0) {
+    rows.push({
+      name: input.tracesName,
+      color: dotColour,
+      unit: 'ms',
+      ...legendStats(traces.map((p) => p.value), formatNum),
+    });
+  }
+
+  const svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img"`
+    + ` aria-label="${escapeHtml(input.caption)}" xmlns="http://www.w3.org/2000/svg" style="display:block;">`
+    + `${grid.join('')}${minuteTicks.join('')}${paths.join('')}${dotGroup}`
+    + `${axisUnitLabel('ms', pad.left, 16, 'start')}`
+    + `${tickLabel(escapeHtml(input.caption), pad.left + plotW / 2, height - 6, 'middle')}`
+    + '</svg>';
+  return `<div class="chart-hover">${chartCard(svg + chartSeriesTable(rows, escapeHtml))}</div>`;
+}
+
 @Injectable()
 export class DistributedTracingRenderer {
   private readonly logger = new Logger(DistributedTracingRenderer.name);
@@ -193,6 +325,84 @@ export class DistributedTracingRenderer {
     @InjectRepository(TestRun) private readonly testRunRepo: Repository<TestRun>,
     @InjectRepository(TracingService) private readonly tracingServiceRepo: Repository<TracingService>,
   ) {}
+
+  /**
+   * The run's response times for the section's transaction (and sampler), averaged per minute, with
+   * the traces the summary sampled drawn as points. The run window is the one the summary uses, so
+   * the points and the tiles describe the same traces.
+   */
+  private async responseTimesChart(
+    testRun: TestRun,
+    settings: { scenario: string; transaction: string; sampler?: string },
+    summary: TraceRunSummary,
+  ): Promise<string> {
+    const runStartMs = testRun.startTime!.getTime();
+    const runEndMs = testRun.endTime!.getTime();
+    const notes: string[] = [];
+    const lines: TracingChartLine[] = [];
+
+    // Raw samples removed by retention leave nothing to average, and the traces are still drawn.
+    if (testRun.samplesPurgedAt) {
+      notes.push(t('Response times are not kept for this run: data retention removed its raw samples.'));
+    } else {
+      try {
+        // The run window, bound as parameters: a literal `test_runs` join would not exclude chunks.
+        const bounds = analysisBoundsFromEntity(testRun);
+        const transactionTime = timeBoundsSql(bounds, 'txn.time', 4);
+        const transactionRows = await withRequestEm(this.testRunRepo).query(
+          `SELECT date_trunc('minute', txn.time) AS bucket, AVG(txn.response_time) AS value
+           FROM transactions txn
+           WHERE txn.test_run_id = $1 AND txn.scenario_name = $2 AND txn.transaction_name = $3
+           ${transactionTime.clause}
+           GROUP BY bucket ORDER BY bucket`,
+          [testRun.testRunId, settings.scenario, settings.transaction, ...transactionTime.params],
+        );
+        lines.push({ name: `${t('Transaction')}: ${settings.transaction}`, points: responsePoints(transactionRows) });
+
+        if (settings.sampler) {
+          const requestTime = timeBoundsSql(bounds, 'rr.time', 4);
+          const requestRows = await withRequestEm(this.testRunRepo).query(
+            `SELECT date_trunc('minute', rr.time) AS bucket, AVG(rr.response_time) AS value
+             FROM requests_raw rr
+             WHERE rr.test_run_id = $1 AND rr.scenario_name = $2 AND rr.sampler_name = $3
+             ${requestTime.clause}
+             GROUP BY bucket ORDER BY bucket`,
+            [testRun.testRunId, settings.scenario, settings.sampler, ...requestTime.params],
+          );
+          lines.push({ name: `${t('Request')}: ${settings.sampler}`, points: responsePoints(requestRows) });
+        }
+      } catch (error) {
+        this.logger.warn(`Distributed tracing response times failed for ${testRun.testRunId}`, error);
+        lines.length = 0;
+        notes.push(t('Response times could not be loaded.'));
+      }
+    }
+
+    const traces: TracingChartPoint[] = summary.samples.map((sample: TraceRunSample) => ({
+      time: sample.startMs,
+      value: sample.durationMs,
+    }));
+    const chart = renderTracingResponseChart({
+      runStartMs,
+      runEndMs,
+      lines,
+      traces,
+      tracesName: t('Trace durations'),
+      caption: t('minutes into the run'),
+    });
+    if (!chart && notes.length === 0) return '';
+
+    const plotted = summary.analyzedCount > summary.samples.length
+      ? note(t('{count} of {total} analysed traces are plotted', {
+        count: summary.samples.length,
+        total: summary.analyzedCount,
+      }))
+      : '';
+    return groupTitle(t('Response times and traces'))
+      + notes.map((message) => note(message)).join('')
+      + plotted
+      + chart;
+  }
 
   /** The instance the run's system and environment hold for `serviceName`, else their first one. */
   private async resolveTracingInstance(testRun: TestRun, serviceName: string): Promise<string | undefined> {
@@ -267,7 +477,8 @@ export class DistributedTracingRenderer {
         startTime: currentStartTime,
         endTime: currentEndTime,
       });
-      body = renderSummaryBody(summary);
+      const chart = await this.responseTimesChart(testRun, settings, summary);
+      body = chart + renderSummaryBody(summary);
       if (summary.warnings?.length) body = note(summary.warnings.join(' ')) + body;
     } catch (error) {
       this.logger.warn(`Distributed tracing summary failed for ${testRun.testRunId}`, error);
