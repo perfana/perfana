@@ -1,6 +1,6 @@
 import { Module, OnModuleInit } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { GeneratedReport, ReportTemplate, TestRun, SystemUnderTest, TestRunConfiguration } from '@perfana/shared';
+import { GeneratedReport, ReportTemplate, TestRun, SystemUnderTest, TestRunConfiguration, TracingService } from '@perfana/shared';
 import { ReportGenerationController } from './controllers/report-generation.controller';
 import { ReportTemplateController } from './controllers/report-template.controller';
 import { ReportShareController } from './controllers/report-share.controller';
@@ -49,7 +49,7 @@ import { SeriesGroupResolver } from '../metrics/series-group-resolver';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([GeneratedReport, ReportTemplate, TestRun, SystemUnderTest, TestRunConfiguration]),
+    TypeOrmModule.forFeature([GeneratedReport, ReportTemplate, TestRun, SystemUnderTest, TestRunConfiguration, TracingService]),
     CommonModule, // Provides AuthorizationService
     AuditModule, // Phase 5a — provides AuditService + AuditResourceRegistry
     DynatraceModule, // DynatraceService for the Dynatrace Hosts section

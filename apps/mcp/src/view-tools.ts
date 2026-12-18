@@ -247,7 +247,9 @@ export const STANDARD_SECTIONS = [
 ] as const;
 
 export interface CustomSection {
-  type: (typeof STANDARD_SECTIONS)[number] | 'text' | 'graphs' | 'comparison';
+  type: (typeof STANDARD_SECTIONS)[number] | 'text' | 'graphs' | 'comparison' | 'distributed_tracing';
+  /** For 'distributed_tracing': the request whose traces the section summarises, and what it is compared with. */
+  tracing?: TracingSectionInput;
   title?: string;
   /** Text shown under the section title (any type); for type 'text' the Markdown body. */
   text?: string;
@@ -256,6 +258,14 @@ export interface CustomSection {
   /** For 'graphs': saved comparisons, each drawn as a chart of this run against its baseline. */
   comparePresetIds?: string[];
   comparePresetId?: string;
+}
+
+export interface TracingSectionInput {
+  serviceName: string;
+  scenario: string;
+  transaction: string;
+  sampler?: string;
+  baselineTestRunId?: string;
 }
 
 const COMPARISON_SOURCES = new Set(['performance-metrics', 'grafana', 'dynatrace']);
@@ -298,6 +308,21 @@ async function toReportSection(client: PerfanaClient, s: CustomSection, order: n
           panels,
           series: series.map((x) => ({ dashboardLabel: x.dashboardLabel, panelId: x.panelId, metricName: x.metricName })),
           showRowGraphs: true,
+        },
+      };
+    }
+    case 'distributed_tracing': {
+      const tr = s.tracing;
+      if (!tr?.serviceName || !tr.scenario || !tr.transaction) {
+        throw new Error('A distributed_tracing section needs tracing with serviceName, scenario and transaction (serviceName from list_connected_sources, scenario and transaction from get_adapt_results).');
+      }
+      // The API resolves the tracing instance from the run's system and the service name, so none is sent.
+      return {
+        ...base, type: 'distributed_tracing', ...(s.text ? { text: s.text } : {}),
+        config: {
+          serviceName: tr.serviceName, scenario: tr.scenario, transaction: tr.transaction,
+          ...(tr.sampler ? { sampler: tr.sampler } : {}),
+          ...(tr.baselineTestRunId ? { baselineTestRunId: tr.baselineTestRunId } : {}),
         },
       };
     }

@@ -160,6 +160,37 @@ describe('view tools', () => {
     );
   });
 
+  it('generate_custom_report sends a distributed_tracing section with its request as config', async () => {
+    const calls = mockFetch([
+      ['/reports/generate/ad-hoc', { report_id: 'r-2', status: 'pending' }],
+      ['/reports/r-2', { id: 'r-2', name: 'R', status: 'html_complete' }],
+    ]);
+    await generateCustomReport(client, 'http://web', {
+      testRunId: 'run-1', name: 'R',
+      sections: [{
+        type: 'distributed_tracing', title: 'Checkout traces',
+        tracing: { serviceName: 'checkout', scenario: 'Browse', transaction: 'Checkout', sampler: 'POST /pay', baselineTestRunId: 'run-0' },
+      }],
+    }, async () => {});
+    const adHoc = calls.find((c) => c.url.includes('/reports/generate/ad-hoc'))!;
+    const [section] = bodyOf(adHoc).sections;
+    assert.equal(section.type, 'distributed_tracing');
+    assert.equal(section.title, 'Checkout traces');
+    assert.deepEqual(section.config, {
+      serviceName: 'checkout', scenario: 'Browse', transaction: 'Checkout', sampler: 'POST /pay', baselineTestRunId: 'run-0',
+    });
+  });
+
+  it('refuses a distributed_tracing section without its service, scenario and transaction', async () => {
+    mockFetch([]);
+    await assert.rejects(
+      generateCustomReport(client, 'http://web', {
+        testRunId: 'r', name: 'R', sections: [{ type: 'distributed_tracing', tracing: { serviceName: 'checkout', scenario: 'Browse', transaction: '' } }],
+      }),
+      /distributed_tracing section needs tracing/,
+    );
+  });
+
   it('get_log_analysis skips unconfigured and absent sources', async () => {
     mockFetch([
       ['/loki/runs/run-1/summary', { configured: true, errorRate: { current: 1.5 } }],

@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { OwnedResource, ReportSectionConfig, TestRun, getSectionText } from '@perfana/shared';
+import { OwnedResource, ReportSectionConfig, TestRun, TracingService, getSectionText } from '@perfana/shared';
+import { withRequestEm } from '../../../common/db/request-em';
 import { TraceAnalysisService } from '../../trace-analysis/trace-analysis.service';
 import type { TraceAnalysisResponseDto, TraceRunSummary } from '../../trace-analysis/dto/trace-analysis.dto';
 import { TempoService } from '../../tempo/tempo.service';
@@ -28,7 +29,10 @@ import { t } from './i18n';
 
 /** Section config. Only the tracing service, scenario and transaction are required. */
 export interface DistributedTracingSectionConfig {
-  /** The tracing instance (Tempo) the run's service sends its traces to. */
+  /**
+   * The tracing instance (Tempo) the run's service sends its traces to. Omit it to use the instance the
+   * run's system and environment have for the service, the same choice the trace-summary route makes.
+   */
   tracingInstanceId?: string;
   /** The service name as Tempo reports it. */
   serviceName?: string;
@@ -56,7 +60,7 @@ export function distributedTracingSettings(raw: Record<string, unknown> | undefi
   const serviceName = str(c.serviceName);
   const scenario = str(c.scenario);
   const transaction = str(c.transaction);
-  if (!tracingInstanceId || !UUID_RE.test(tracingInstanceId) || !serviceName || !scenario || !transaction) return null;
+  if ((tracingInstanceId && !UUID_RE.test(tracingInstanceId)) || !serviceName || !scenario || !transaction) return null;
   return {
     tracingInstanceId,
     serviceName,
@@ -187,7 +191,17 @@ export class DistributedTracingRenderer {
     private readonly tempo: TempoService,
     private readonly authz: AuthorizationService,
     @InjectRepository(TestRun) private readonly testRunRepo: Repository<TestRun>,
+    @InjectRepository(TracingService) private readonly tracingServiceRepo: Repository<TracingService>,
   ) {}
+
+  /** The instance the run's system and environment hold for `serviceName`, else their first one. */
+  private async resolveTracingInstance(testRun: TestRun, serviceName: string): Promise<string | undefined> {
+    const all = await withRequestEm(this.tracingServiceRepo).find({
+      where: { systemUnderTestId: testRun.systemUnderTestId },
+    });
+    const scoped = all.filter((ts) => !ts.testEnvironment || ts.testEnvironment === testRun.testEnvironment);
+    return (scoped.find((ts) => ts.serviceNames?.includes(serviceName)) ?? scoped[0])?.tracingInstanceId;
+  }
 
   async renderDistributedTracingSection(
     section: ReportSectionConfig,
@@ -213,14 +227,20 @@ export class DistributedTracingRenderer {
       return wrap(emptyState(t('The test run has not finished, so its traces have no window yet.')));
     }
 
+    const tracingInstanceId =
+      settings.tracingInstanceId ?? (await this.resolveTracingInstance(testRun, settings.serviceName));
+    if (!tracingInstanceId) {
+      return wrap(emptyState(t("No tracing service is set up for this run's system and environment.")));
+    }
+
     // The tracing instance holds the Tempo credentials. It must belong to the run's own organization
     // in every context: a section config can name any instance id, and a system render has no user
     // whose organizations would otherwise bound it. A user is checked against their own too.
     try {
       // Fails closed: a run without an organization has nothing to match the instance against.
       if (!testRun.organizationId) throw new Error(`test run ${testRun.testRunId} has no organization`);
-      await this.tempo.assertTracingInstanceInOrganization(settings.tracingInstanceId, testRun.organizationId);
-      if (userId) await this.tempo.assertTracingInstanceAccess(settings.tracingInstanceId, userId, roles);
+      await this.tempo.assertTracingInstanceInOrganization(tracingInstanceId, testRun.organizationId);
+      if (userId) await this.tempo.assertTracingInstanceAccess(tracingInstanceId, userId, roles);
     } catch {
       return wrap(warningState(t('Trace data could not be loaded.')));
     }
@@ -230,7 +250,7 @@ export class DistributedTracingRenderer {
       chip(`${t('Transaction')}: ${settings.transaction}`, 'neutral'),
     ];
     const request = {
-      tracingInstanceId: settings.tracingInstanceId,
+      tracingInstanceId,
       serviceName: settings.serviceName,
       scenario: settings.scenario,
       transaction: settings.transaction,

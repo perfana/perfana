@@ -767,19 +767,27 @@ tool(
 tool(
   'generate_custom_report',
   'Generate a report from sections you choose, wait for it to render, and get its status and a link. Sections are drawn in the order given: built-in ones (header, slo, regressions, ...), ' +
-    '"text" with your Markdown findings, "graphs" with presetIds from save_graph / save_trends / save_comparison (each adds its chart to the section), and "comparison" with a presetId from save_comparison (a table). ' +
+    '"text" with your Markdown findings, "graphs" with presetIds from save_graph / save_trends / save_comparison (each adds its chart to the section), "comparison" with a presetId from save_comparison (a table), ' +
+    'and "distributed_tracing" with tracing (serviceName, scenario, transaction; optional sampler and baselineTestRunId) for the traces of one request. ' +
     'Set saveAsTemplate with templateName to also keep the layout as a template for this workload (never the default). The report is private until a person shares it. Each call creates a new report; do not retry one that is still rendering.',
   {
     testRunId: z.string().describe('The test run ID'),
     name: z.string().min(1).max(255).describe('Report name'),
     sections: z.array(z.object({
-      type: z.enum([...STANDARD_SECTIONS, 'text', 'graphs', 'comparison']),
+      type: z.enum([...STANDARD_SECTIONS, 'text', 'graphs', 'comparison', 'distributed_tracing']),
       title: z.string().max(255).optional(),
       text: z.string().max(20000).optional().describe('Markdown: the body of a "text" section, or a note under any other section\'s title'),
       graphPresetIds: z.array(z.string()).max(20).optional().describe('For "graphs": presetIds from save_graph'),
       trendsPresetIds: z.array(z.string()).max(20).optional().describe('For "graphs": presetIds from save_trends'),
       comparePresetIds: z.array(z.string()).max(20).optional().describe('For "graphs": presetIds from save_comparison, each drawn as a chart of this run against its baseline'),
       comparePresetId: z.string().optional().describe('For "comparison": a presetId from save_comparison, as a table of its numbers'),
+      tracing: z.object({
+        serviceName: z.string().min(1).describe('Service name as the traces report it (list_connected_sources)'),
+        scenario: z.string().min(1).describe('Scenario name from get_adapt_results'),
+        transaction: z.string().min(1).describe('Transaction name from get_adapt_results'),
+        sampler: z.string().optional().describe('One request (sampler) within the transaction'),
+        baselineTestRunId: z.string().optional().describe('A run to compare the traces against; omit for this run alone'),
+      }).optional().describe('For "distributed_tracing": the request to summarise'),
     })).min(1).max(20),
     saveAsTemplate: z.boolean().optional(),
     templateName: z.string().min(1).max(255).optional().describe('Required with saveAsTemplate; unique within the workload'),

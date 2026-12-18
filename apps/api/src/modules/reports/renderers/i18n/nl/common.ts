@@ -25,6 +25,7 @@ export const COMMON: Record<string, string> = {
   'No tracing service, scenario or transaction is configured for this section.': 'Voor deze sectie is geen tracingservice, scenario of transactie ingesteld.',
   'The test run has not finished, so its traces have no window yet.': 'De testrun is nog niet afgerond, dus de traces hebben nog geen tijdvenster.',
   'Trace data could not be loaded.': 'Tracegegevens konden niet worden geladen.',
+  "No tracing service is set up for this run's system and environment.": 'Er is geen tracingservice ingesteld voor het systeem en de omgeving van deze run.',
   'No traces of this request were found in the run window.': 'Voor dit verzoek zijn geen traces gevonden in het tijdvenster van de run.',
   '{count} analysed': '{count} geanalyseerd',
   'Traces found': 'Gevonden traces',
