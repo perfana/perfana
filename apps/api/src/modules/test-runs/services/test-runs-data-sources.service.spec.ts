@@ -1,6 +1,9 @@
+import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { TestRunsDataSourcesService } from './test-runs-data-sources.service';
+import { TraceAnalysisService } from '../../trace-analysis/trace-analysis.service';
+import { TestRunsQueryService } from './test-runs-query.service';
 import {
   TestRun,
   SystemUnderTest,
@@ -96,6 +99,8 @@ describe('TestRunsDataSourcesService — getConnectedSources (Dynatrace)', () =>
         { provide: getRepositoryToken(DsMetricStatistics), useValue: metricStatisticsRepo },
         { provide: TempoService, useValue: tempoService },
         { provide: ProxyResolverService, useValue: { resolve: jest.fn().mockResolvedValue(null) } },
+        { provide: TraceAnalysisService, useValue: { summarizeTraces: jest.fn(), compareTraces: jest.fn() } },
+        { provide: TestRunsQueryService, useValue: { findOne: jest.fn() } },
       ],
     }).compile();
 
@@ -157,5 +162,164 @@ describe('TestRunsDataSourcesService — getConnectedSources (Dynatrace)', () =>
         sourceType: 'dynatrace',
       },
     });
+  });
+});
+
+describe('TestRunsDataSourcesService — trace summary and compare', () => {
+  let service: TestRunsDataSourcesService;
+
+  const testRunRepo = createMockRepository<TestRun>();
+  const tracingServiceRepo = createMockRepository<TracingService>();
+  const traceAnalysis = { summarizeTraces: jest.fn(), compareTraces: jest.fn() };
+  const queryService = { findOne: jest.fn() };
+
+  const current = makeTestRun({
+    startTime: new Date('2026-12-01T10:00:00Z'),
+    endTime: new Date('2026-12-01T11:00:00Z'),
+  });
+  const baseline = makeTestRun({
+    id: 'tr-uuid-2',
+    testRunId: 'afterburner-acc-loadtest-000',
+    startTime: new Date('2026-11-30T10:00:00Z'),
+    endTime: new Date('2026-11-30T10:30:00Z'),
+  });
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+
+    testRunRepo.findOne.mockImplementation(async (opts) => {
+      const where = (opts as { where: { testRunId?: string; id?: string } }).where;
+      if (where.testRunId === current.testRunId || where.id === current.id) return current;
+      if (where.testRunId === baseline.testRunId || where.id === baseline.id) return baseline;
+      return null;
+    });
+    tracingServiceRepo.find.mockResolvedValue([
+      { tracingInstanceId: 'ti-gateway', serviceNames: ['gateway'], sampleSize: null, fetchConcurrency: null, testEnvironment: null },
+      { tracingInstanceId: 'ti-checkout', serviceNames: ['checkout'], sampleSize: 40, fetchConcurrency: 3, testEnvironment: null },
+    ] as unknown as TracingService[]);
+    queryService.findOne.mockResolvedValue({});
+    traceAnalysis.summarizeTraces.mockResolvedValue({ totalCount: 0 });
+    traceAnalysis.compareTraces.mockResolvedValue({ summary: {} });
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        TestRunsDataSourcesService,
+        { provide: getRepositoryToken(TestRun), useValue: testRunRepo },
+        { provide: getRepositoryToken(TracingService), useValue: tracingServiceRepo },
+        { provide: getRepositoryToken(PyroscopeInstance), useValue: createMockRepository<PyroscopeInstance>() },
+        { provide: getRepositoryToken(ApplicationDashboard), useValue: createMockRepository<ApplicationDashboard>() },
+        { provide: getRepositoryToken(MetricsSource), useValue: createMockRepository<MetricsSource>() },
+        { provide: getRepositoryToken(DynatraceConfig), useValue: createMockRepository<DynatraceConfig>() },
+        { provide: getRepositoryToken(DsMetricStatistics), useValue: createMockRepository<DsMetricStatistics>() },
+        { provide: TempoService, useValue: {} },
+        { provide: ProxyResolverService, useValue: { resolve: jest.fn() } },
+        { provide: TraceAnalysisService, useValue: traceAnalysis },
+        { provide: TestRunsQueryService, useValue: queryService },
+      ],
+    }).compile();
+
+    service = module.get(TestRunsDataSourcesService);
+  });
+
+  it('checks access, then summarises with the tracing instance that lists the service and the run window', async () => {
+    await service.getTraceSummary(
+      current.testRunId,
+      { service: 'checkout', scenario: 'Checkout', transaction: 'T04' },
+      'user-1',
+      ['org-member'],
+    );
+
+    expect(queryService.findOne).toHaveBeenCalledWith(TEST_RUN_UUID, 'user-1', ['org-member']);
+    expect(traceAnalysis.summarizeTraces).toHaveBeenCalledWith(expect.objectContaining({
+      testRunId: current.testRunId,
+      tracingInstanceId: 'ti-checkout',
+      sampleSize: 40,
+      fetchConcurrency: 3,
+      startTime: '2026-12-01T10:00:00.000Z',
+      endTime: '2026-12-01T11:00:00.000Z',
+      runStartTime: '2026-12-01T10:00:00.000Z',
+      runEndTime: '2026-12-01T11:00:00.000Z',
+    }));
+  });
+
+  it('narrows the summary to a window the caller gives, keeping the run window for the empty-range hint', async () => {
+    await service.getTraceSummary(
+      current.testRunId,
+      { service: 'checkout', scenario: 'Checkout', transaction: 'T04', startTime: '2026-12-01T10:15:00.000Z' },
+      'user-1',
+      [],
+    );
+
+    expect(traceAnalysis.summarizeTraces).toHaveBeenCalledWith(expect.objectContaining({
+      startTime: '2026-12-01T10:15:00.000Z',
+      endTime: '2026-12-01T11:00:00.000Z',
+      runStartTime: '2026-12-01T10:00:00.000Z',
+    }));
+  });
+
+  it('falls back to the first tracing service when none lists the service', async () => {
+    await service.getTraceSummary(
+      current.testRunId,
+      { service: 'unknown-service', scenario: 'Checkout', transaction: 'T04' },
+      'user-1',
+      [],
+    );
+
+    expect(traceAnalysis.summarizeTraces).toHaveBeenCalledWith(expect.objectContaining({
+      tracingInstanceId: 'ti-gateway',
+    }));
+  });
+
+  it('never queries Tempo for a run the caller cannot see', async () => {
+    queryService.findOne.mockRejectedValue(new NotFoundException('denied'));
+
+    await expect(
+      service.getTraceSummary(current.testRunId, { service: 'checkout', scenario: 'Checkout', transaction: 'T04' }, 'user-2', []),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(traceAnalysis.summarizeTraces).not.toHaveBeenCalled();
+  });
+
+  it('gates the existing trace routes too: a caller outside the run reads no tracing data', async () => {
+    queryService.findOne.mockRejectedValue(new NotFoundException('denied'));
+
+    await expect(
+      service.getSlowTraces(current.testRunId, 'checkout', 10, 'user-2', []),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service.getTraceDetail(current.testRunId, 'a'.repeat(32), 'user-2', []),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(queryService.findOne).toHaveBeenCalledWith(TEST_RUN_UUID, 'user-2', []);
+    expect(tracingServiceRepo.find).not.toHaveBeenCalled();
+    expect(traceAnalysis.summarizeTraces).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the run has no tracing service at all', async () => {
+    tracingServiceRepo.find.mockResolvedValue([]);
+
+    await expect(
+      service.getTraceSummary(current.testRunId, { service: 'checkout', scenario: 'Checkout', transaction: 'T04' }, 'user-1', []),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(traceAnalysis.summarizeTraces).not.toHaveBeenCalled();
+  });
+
+  it('compares this run against the baseline, each over its own window, after checking access to both', async () => {
+    await service.compareRunTraces(
+      current.testRunId,
+      baseline.testRunId,
+      { service: 'checkout', scenario: 'Checkout', transaction: 'T04' },
+      'user-1',
+      [],
+    );
+
+    expect(queryService.findOne).toHaveBeenCalledTimes(2);
+    expect(traceAnalysis.compareTraces).toHaveBeenCalledWith(expect.objectContaining({
+      currentTestRunId: current.testRunId,
+      baselineTestRunId: baseline.testRunId,
+      tracingInstanceId: 'ti-checkout',
+      currentStartTime: '2026-12-01T10:00:00.000Z',
+      currentEndTime: '2026-12-01T11:00:00.000Z',
+      baselineStartTime: '2026-11-30T10:00:00.000Z',
+      baselineEndTime: '2026-11-30T10:30:00.000Z',
+    }));
   });
 });

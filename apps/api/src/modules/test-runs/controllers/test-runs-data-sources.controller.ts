@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Param,
@@ -18,6 +19,41 @@ import {
   DashboardSnapshotResult,
   DynatraceProblem,
 } from '../services/test-runs-data-sources.service';
+import type { TraceAnalysisResponseDto, TraceRunSummary } from '../../trace-analysis/dto/trace-analysis.dto';
+
+/** The request a trace question is about. Empty strings are absent, as they are on the web. */
+function traceRequest(q: { service?: string; scenario?: string; transaction?: string; sampler?: string }) {
+  if (!q.service || !q.scenario || !q.transaction) {
+    throw new BadRequestException('service, scenario and transaction are required');
+  }
+  return { service: q.service, scenario: q.scenario, transaction: q.transaction, sampler: q.sampler || undefined };
+}
+
+/**
+ * An ISO 8601 date-time with an explicit offset, the form the web sends (toISOString). Date.parse alone
+ * accepts loose strings such as "2026", which would silently become a window from 1 January; an offset is
+ * required so a bound is never read in the server's local time zone.
+ */
+const ISO_8601_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/i;
+
+/** An optional window bound, refused rather than passed on when it is not an ISO 8601 date-time with an offset. */
+function isoBound(name: string, value?: string): string | undefined {
+  if (!value) return undefined;
+  if (!ISO_8601_DATE_TIME.test(value) || Number.isNaN(Date.parse(value))) {
+    throw new BadRequestException(`${name} must be an ISO 8601 date-time with an offset, such as 2026-12-18T10:00:00Z`);
+  }
+  return value;
+}
+
+/** The window a summary asks for. Either bound may be left to the run's own; a start at or after the end is refused. */
+function traceWindow(startTime?: string, endTime?: string): { startTime?: string; endTime?: string } {
+  const start = isoBound('startTime', startTime);
+  const end = isoBound('endTime', endTime);
+  if (start && end && Date.parse(start) >= Date.parse(end)) {
+    throw new BadRequestException('startTime must be before endTime');
+  }
+  return { startTime: start, endTime: end };
+}
 
 @ApiTags('test-runs')
 @ApiBearerAuth()
@@ -158,6 +194,82 @@ export class TestRunsDataSourcesController {
   ): Promise<TraceSearchResult[]> {
     const safeLimit = Math.min(Math.max(1, limit), 100);
     return this.dataSourcesService.getErrorTraces(testRunId, service, safeLimit, ctx.userId, ctx.roles, scenario, transaction);
+  }
+
+  // Declared before traces/:traceId, which would otherwise match "summary" and "compare" as trace ids.
+
+  @Get(':testRunId/traces/summary')
+  @ApiParam({ name: 'testRunId', description: 'Test run UUID or testRunId string' })
+  @ApiOperation({
+    summary: 'Summarise the traces of a test run for one request',
+    description:
+      'Counts, duration percentiles, error rate, the spans where time goes and the most frequent error ' +
+      'spans, for the traces of this run (or of a window of it). The tracing instance is the one configured ' +
+      'for the run\'s system and environment that lists the service. Same analysis as the Distributed tracing summary card.',
+  })
+  @ApiQuery({ name: 'service', required: true, type: String, description: 'Service name (resource.service.name)' })
+  @ApiQuery({ name: 'scenario', required: true, type: String, description: 'Scenario name (perfana-request-name tag)' })
+  @ApiQuery({ name: 'transaction', required: true, type: String, description: 'Transaction name (perfana-request-name tag)' })
+  @ApiQuery({ name: 'sampler', required: false, type: String, description: 'Sampler name' })
+  @ApiQuery({ name: 'startTime', required: false, type: String, description: 'Window start (ISO 8601 with offset, e.g. 2026-12-18T10:00:00Z); defaults to the run start' })
+  @ApiQuery({ name: 'endTime', required: false, type: String, description: 'Window end (ISO 8601 with offset); must be after startTime. Defaults to the run end, or now while running' })
+  @ApiResponse({ status: 200, description: 'Summary of the traces' })
+  @ApiResponse({ status: 400, description: 'Missing request filter or malformed window' })
+  @ApiResponse({ status: 404, description: 'Test run not found, not visible to the caller, or no tracing configured' })
+  async getTraceSummary(
+    @Param('testRunId') testRunId: string,
+    @UserCtx() ctx: UserContext,
+    @Query('service') service?: string,
+    @Query('scenario') scenario?: string,
+    @Query('transaction') transaction?: string,
+    @Query('sampler') sampler?: string,
+    @Query('startTime') startTime?: string,
+    @Query('endTime') endTime?: string,
+  ): Promise<TraceRunSummary> {
+    return this.dataSourcesService.getTraceSummary(
+      testRunId,
+      {
+        ...traceRequest({ service, scenario, transaction, sampler }),
+        ...traceWindow(startTime, endTime),
+      },
+      ctx.userId,
+      ctx.roles,
+    );
+  }
+
+  @Get(':testRunId/traces/compare')
+  @ApiParam({ name: 'testRunId', description: 'Current test run UUID or testRunId string' })
+  @ApiOperation({
+    summary: 'Compare the traces of a test run against a baseline run',
+    description:
+      'Span-level comparison, root causes, contention and errors for one request, current run against the baseline. ' +
+      'Uses the tracing instance of the current run\'s system and environment.',
+  })
+  @ApiQuery({ name: 'baselineTestRunId', required: true, type: String, description: 'Baseline test run ID' })
+  @ApiQuery({ name: 'service', required: true, type: String, description: 'Service name (resource.service.name)' })
+  @ApiQuery({ name: 'scenario', required: true, type: String, description: 'Scenario name (perfana-request-name tag)' })
+  @ApiQuery({ name: 'transaction', required: true, type: String, description: 'Transaction name (perfana-request-name tag)' })
+  @ApiQuery({ name: 'sampler', required: false, type: String, description: 'Sampler name' })
+  @ApiResponse({ status: 200, description: 'Trace comparison' })
+  @ApiResponse({ status: 400, description: 'Missing request filter or baseline' })
+  @ApiResponse({ status: 404, description: 'A run not found or not visible to the caller, or no tracing configured' })
+  async compareRunTraces(
+    @Param('testRunId') testRunId: string,
+    @UserCtx() ctx: UserContext,
+    @Query('baselineTestRunId') baselineTestRunId?: string,
+    @Query('service') service?: string,
+    @Query('scenario') scenario?: string,
+    @Query('transaction') transaction?: string,
+    @Query('sampler') sampler?: string,
+  ): Promise<TraceAnalysisResponseDto> {
+    if (!baselineTestRunId) throw new BadRequestException('baselineTestRunId is required');
+    return this.dataSourcesService.compareRunTraces(
+      testRunId,
+      baselineTestRunId,
+      traceRequest({ service, scenario, transaction, sampler }),
+      ctx.userId,
+      ctx.roles,
+    );
   }
 
   @Get(':testRunId/traces/:traceId')

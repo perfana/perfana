@@ -10,6 +10,7 @@ import {
   regression,
   buildAdaptSummary,
   buildTrackedRegressionsPage,
+  trimTraceComparison,
 } from './helpers.js';
 import type { TransactionStats } from './helpers.js';
 
@@ -490,5 +491,43 @@ describe('buildTrackedRegressionsPage', () => {
   it('caps the page size', () => {
     assert.equal(buildTrackedRegressionsPage('t', tracked, { status: 'ALL', limit: 5000 }).returned, 32);
     assert.equal(buildTrackedRegressionsPage('t', tracked, { limit: 0 }).returned, 1);
+  });
+});
+
+describe('trimTraceComparison', () => {
+  type Comparison = Parameters<typeof trimTraceComparison>[0];
+  const root = (spanName: string, share: number) => ({
+    spanName, serviceName: 'svc', durationIncrease: 1, percentIncrease: 1, selfDurationIncrease: 1,
+    isLikelyRootCause: share >= 50, confidence: 'high' as const, explanation: '',
+    contributionToTotalIncrease: share, depth: 1,
+  });
+  const span = (spanName: string, durationChange: number) => ({
+    spanName, serviceName: 'svc', currentAvgDuration: 0, baselineAvgDuration: 0, durationChange,
+    durationChangePercent: 0, isNewSpan: false, isMissingSpan: false, depth: 1,
+  });
+
+  it('keeps the largest root causes by share of the extra time, and cuts every list to the limit', () => {
+    const result = {
+      summary: {},
+      rootCauses: [root('small', 5), root('big', 70), root('mid', 20)],
+      spanComparison: [span('faster', -4), span('slow', 9), span('slower', 30)],
+      spanComposition: { newSpans: ['a', 'b', 'c'], missingSpans: [], commonSpans: [] },
+      contentionAnalysis: [],
+      errorAnalysis: { current: {}, baseline: {}, comparison: [], newErrors: [], resolvedErrors: [] },
+    } as unknown as Comparison;
+
+    const out = trimTraceComparison(result, 2);
+
+    assert.deepEqual(out.rootCauses.map((r) => r.spanName), ['big', 'mid']);
+    assert.deepEqual(out.slowedSpans.map((s) => s.spanName), ['slower', 'slow']);
+    assert.deepEqual(out.spanComposition.newSpans, ['a', 'b']);
+  });
+
+  it('survives an error response that carries no lists', () => {
+    const out = trimTraceComparison({ error: 'Analysis failed' } as unknown as Comparison);
+
+    assert.deepEqual(out.rootCauses, []);
+    assert.deepEqual(out.errors.newErrors, []);
+    assert.equal(out.error, 'Analysis failed');
   });
 });

@@ -6,7 +6,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { loadSkills } from '@modelcontextprotocol/server/ext/skills/node';
 import { z } from 'zod';
 import { PerfanaClient } from './perfana-client.js';
-import { diffConfigs, buildComparison, buildPerformanceRanking, buildErrorAnalysis, buildAdaptSummary, buildTrackedRegressionsPage, analysisWindowSeconds, ADAPT_DEFAULT_REGRESSIONS, ADAPT_DEFAULT_IMPROVEMENTS, ADAPT_DEFAULT_CHANGES, ADAPT_MAX_LIMIT, TRACKED_DEFAULT_LIMIT, TRACKED_MAX_LIMIT } from './helpers.js';
+import { diffConfigs, buildComparison, buildPerformanceRanking, buildErrorAnalysis, buildAdaptSummary, buildTrackedRegressionsPage, analysisWindowSeconds, ADAPT_DEFAULT_REGRESSIONS, ADAPT_DEFAULT_IMPROVEMENTS, ADAPT_DEFAULT_CHANGES, ADAPT_MAX_LIMIT, TRACKED_DEFAULT_LIMIT, TRACKED_MAX_LIMIT, trimTraceComparison } from './helpers.js';
 import type { RankingDimension } from './helpers.js';
 import {
   COMMENT_TAG_VALUES,
@@ -477,6 +477,48 @@ tool(
   safeTool(async ({ testRunId, service, scenario, transaction, limit }) => {
     const traces = await client.getErrorTraces(testRunId, service, Math.min(limit, 50), scenario, transaction);
     return { content: [{ type: 'text', text: JSON.stringify(traces, null, 2) }] };
+  }),
+);
+
+// ─── Tool: get_trace_summary ─────────────────────────────────────────────────
+
+const traceRequestShape = {
+  service: z.string().describe('Service name as the traces report it (list_connected_sources shows whether tracing is connected)'),
+  scenario: z.string().describe('Scenario name from get_adapt_results'),
+  transaction: z.string().describe('Transaction name from get_adapt_results'),
+  sampler: z.string().optional().describe('Sampler name, to narrow to one request'),
+};
+
+tool(
+  'get_trace_summary',
+  'Summarise the distributed traces of a test run for one request: how many traces, duration percentiles, error rate, the spans where time goes and the most frequent error spans. Pass startTime and endTime to summarise one window of the run, such as the minutes where latency rose; call it once per window to compare them. Use it before get_slow_traces or get_trace_detail to find which span matters.',
+  {
+    testRunId: z.string().describe('The test run ID'),
+    ...traceRequestShape,
+    startTime: z.string().optional().describe('Window start, ISO 8601. Defaults to the start of the run.'),
+    endTime: z.string().optional().describe('Window end, ISO 8601. Defaults to the end of the run.'),
+  },
+  safeTool(async ({ testRunId, service, scenario, transaction, sampler, startTime, endTime }) => {
+    const summary = await client.getTraceSummary(testRunId, { service, scenario, transaction, sampler, startTime, endTime });
+    // The sampled trace list is for plotting; an answer needs its count, not every id.
+    const { samples, ...rest } = summary;
+    return { content: [{ type: 'text', text: JSON.stringify({ ...rest, sampledTraces: samples.length }, null, 2) }] };
+  }),
+);
+
+// ─── Tool: compare_traces ────────────────────────────────────────────────────
+
+tool(
+  'compare_traces',
+  'Compare the distributed traces of a test run against a baseline run for one request: the root causes ranked by share of the extra time, the spans that slowed most, contention indicators, and error spans that are new or resolved. Use it to tell whether a regression sits in a downstream call or in the test itself.',
+  {
+    testRunId: z.string().describe('The test run to analyse'),
+    baselineTestRunId: z.string().describe('The baseline run to compare against'),
+    ...traceRequestShape,
+  },
+  safeTool(async ({ testRunId, baselineTestRunId, service, scenario, transaction, sampler }) => {
+    const result = await client.compareTraces(testRunId, baselineTestRunId, { service, scenario, transaction, sampler });
+    return { content: [{ type: 'text', text: JSON.stringify(trimTraceComparison(result), null, 2) }] };
   }),
 );
 

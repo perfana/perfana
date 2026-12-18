@@ -22,7 +22,7 @@ The Perfana MCP server gives an agent these tools:
 | `create_analysis_story` | Create an investigation draft and return a link to it (needs **Allow writing comments**) |
 | `update_analysis_story` | Change its own draft's title, conclusion and steps, until a person has published it (needs **Allow writing comments**) |
 
-There is no tool to delete or to publish. The npm release 0.1.1 of the MCP server does not have these tools yet; see [Use Perfana from an AI agent](../automation/ai-agents.md) for setup.
+There is no tool to delete or to publish. See [Use Perfana from an AI agent](../automation/ai-agents.md) for setup.
 
 ## Review an agent's investigation
 

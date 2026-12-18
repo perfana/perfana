@@ -352,20 +352,33 @@ export function describeConfigCommentView(view: Pick<ConfigCommentView, 'compare
 export const DIFF_VIEW_SUMMARY_MAX_LENGTH = 2_000;
 
 /**
- * What a root comment on the Distributed tracing or Pyroscope card records while its diff tab is
- * open (`chart_context`, `kind` = the card): the baseline run, and on tracing the Compare Traces
- * result on screen when the comment was written. Not recorded on the other tabs.
+ * What a root comment on the Distributed tracing or Pyroscope card records about the card
+ * (`chart_context`, `kind` = the card): the tab it was written on, and on the diff tab the baseline
+ * run or the two time ranges compared, plus on tracing the Compare Traces result on screen. Tracing
+ * also records its request filters and slider window on either tab; Pyroscope records only its diff tab.
  */
 export interface DiffCommentView {
   kind?: 'distributed-tracing' | 'pyroscope';
-  view: 'diff';
+  /** The tab on screen: the summary (tracing only) or the diff. */
+  view: 'diff' | 'summary';
   /** Compared with another run. Absent when two time ranges of this run were compared. */
   baselineTestRunId?: string;
   /** Two time ranges of this run compared, as [from, to] seconds from the run's start. */
   baselineWindowSeconds?: [number, number];
   currentWindowSeconds?: [number, number];
+  /** Run mode: the time range each run's traces came from, as [from, to] seconds from the run's start. */
+  currentRangeSeconds?: [number, number];
+  baselineRangeSeconds?: [number, number];
   /** Plain-text summary of the Compare Traces result; absent until Compare Traces was clicked. */
   resultSummary?: string;
+  /** Tracing: the request filters on the card. Absent = unset. */
+  scenario?: string;
+  transaction?: string;
+  sampler?: string;
+  minDuration?: string;
+  maxDuration?: string;
+  /** Tracing: the summary's slider window, as [from, to] seconds from the run's start. */
+  timeWindowSeconds?: [number, number];
 }
 
 /**
@@ -388,19 +401,24 @@ export function formatRunOffset(seconds: number): string {
 const range = ([from, to]: [number, number]) => `${formatRunOffset(from)}–${formatRunOffset(to)}`;
 
 /**
- * `Diff view vs run 1234`, or `Diff view of this run: 0:00–20:00 (baseline) vs 40:00–1:00:00`,
- * plus the result summary on its own lines. Plain text; the caller escapes it.
+ * `Diff view vs run 1234`, or `Diff view of this run: 0:00–20:00 (baseline) vs 40:00–1:00:00`, then
+ * the filters and slider window, then the result summary on its own lines. Plain text; the caller escapes it.
  */
 export function describeDiffCommentView(
-  view: Pick<DiffCommentView, 'baselineTestRunId' | 'baselineWindowSeconds' | 'currentWindowSeconds' | 'resultSummary'>,
+  view: Pick<DiffCommentView, 'view' | 'baselineTestRunId' | 'baselineWindowSeconds' | 'currentWindowSeconds' | 'currentRangeSeconds' | 'baselineRangeSeconds' | 'resultSummary' | 'scenario' | 'transaction' | 'sampler' | 'minDuration' | 'maxDuration' | 'timeWindowSeconds'>,
 ): string {
-  const head =
+  const diffHead =
     view.baselineWindowSeconds && view.currentWindowSeconds
       ? `Diff view of this run: ${range(view.baselineWindowSeconds)} (baseline) vs ${range(view.currentWindowSeconds)}, from the run's start`
       : view.baselineTestRunId
-        ? `Diff view vs run ${view.baselineTestRunId}`
+        ? `Diff view vs run ${view.baselineTestRunId}${view.currentRangeSeconds && view.baselineRangeSeconds ? ` (this run ${range(view.currentRangeSeconds)}, baseline ${range(view.baselineRangeSeconds)})` : ''}`
         : 'Diff view, no baseline selected';
-  return view.resultSummary ? `${head}\n${view.resultSummary}` : head;
+  const head = view.view === 'summary' ? 'Summary view' : diffHead;
+  const filters = [[view.scenario, view.transaction, view.sampler].filter(Boolean).join(' / '), [view.minDuration && `min ${view.minDuration}`, view.maxDuration && `max ${view.maxDuration}`].filter(Boolean).join(', ')]
+    .filter(Boolean);
+  const context = [...filters, ...(view.timeWindowSeconds ? [`window ${range(view.timeWindowSeconds)}`] : [])].join(' · ');
+  const first = context ? `${head} · ${context}` : head;
+  return view.resultSummary ? `${first}\n${view.resultSummary}` : first;
 }
 
 /**

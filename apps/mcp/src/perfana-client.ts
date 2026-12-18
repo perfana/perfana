@@ -207,6 +207,25 @@ export class PerfanaClient {
     );
   }
 
+  /** Summary of one run's traces for one request, optionally for one window of the run (ISO 8601). */
+  async getTraceSummary(
+    testRunId: string,
+    request: TraceRequestFilter & { startTime?: string; endTime?: string },
+  ): Promise<TraceRunSummary> {
+    const query = queryString({ ...request });
+    return this.get<TraceRunSummary>(`/test-runs/${encodeURIComponent(testRunId)}/traces/summary?${query}`);
+  }
+
+  /** Traces of this run against a baseline run for one request. */
+  async compareTraces(
+    testRunId: string,
+    baselineTestRunId: string,
+    request: TraceRequestFilter,
+  ): Promise<TraceComparison> {
+    const query = queryString({ ...request, baselineTestRunId });
+    return this.get<TraceComparison>(`/test-runs/${encodeURIComponent(testRunId)}/traces/compare?${query}`);
+  }
+
   async getFlamegraph(
     testRunId: string,
     service: string,
@@ -766,6 +785,91 @@ export interface TraceDetail {
   spans: TraceSpan[];
   durationMs: number;
   spanCount: number;
+}
+
+/** The request a trace question is about: one service, scenario and transaction, optionally one sampler. */
+export interface TraceRequestFilter {
+  service: string;
+  scenario: string;
+  transaction: string;
+  sampler?: string;
+}
+
+/** Drops absent values: URLSearchParams would write an unset one as the text "undefined". */
+function queryString(values: Record<string, string | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value) params.set(key, value);
+  }
+  return params.toString();
+}
+
+export interface TraceRunSummary {
+  totalCount: number;
+  analyzedCount: number;
+  durationMs: { min: number; p50: number; p90: number; p95: number; max: number; avg: number } | null;
+  errorRate: number;
+  errorSpanCount: number;
+  topSpans: Array<{
+    spanName: string;
+    serviceName: string;
+    callCount: number;
+    avgSelfMs: number;
+    totalSelfMs: number;
+    errorCount: number;
+  }>;
+  topErrors: Array<{ spanName: string; count: number }>;
+  /** Every candidate trace on the run's clock; large, so the MCP tool leaves it out. */
+  samples: Array<{ traceId: string; startMs: number; durationMs: number }>;
+  runTraces?: { count: number; nearestStartMs: number | null };
+  warnings?: string[];
+}
+
+export interface TraceComparison {
+  summary: Record<string, number>;
+  spanComposition: { newSpans: string[]; missingSpans: string[]; commonSpans: string[] };
+  executionPatterns: Record<string, unknown>;
+  spanComparison: Array<{
+    spanName: string;
+    serviceName: string;
+    currentAvgDuration: number;
+    baselineAvgDuration: number;
+    durationChange: number;
+    durationChangePercent: number;
+    isNewSpan: boolean;
+    isMissingSpan: boolean;
+    depth: number;
+  }>;
+  rootCauses: Array<{
+    spanName: string;
+    serviceName: string;
+    durationIncrease: number;
+    percentIncrease: number;
+    selfDurationIncrease: number;
+    isLikelyRootCause: boolean;
+    confidence: 'high' | 'medium' | 'low';
+    explanation: string;
+    contributionToTotalIncrease: number;
+    depth: number;
+  }>;
+  contentionAnalysis: Array<{
+    spanName: string;
+    parentSpanName: string;
+    startDelayIncrease: number;
+    isContentionIndicator: boolean;
+    confidence: 'high' | 'medium' | 'low';
+    explanation: string;
+  }>;
+  errorAnalysis: {
+    current: Record<string, unknown>;
+    baseline: Record<string, unknown>;
+    comparison: Array<{ spanName: string; currentErrorCount: number; baselineErrorCount: number; errorChange: number; isNewError: boolean }>;
+    newErrors: string[];
+    resolvedErrors: string[];
+  };
+  samplerBreakdown?: Array<Record<string, unknown>>;
+  warnings?: string[];
+  error?: string;
 }
 
 export interface FlamegraphResponse {

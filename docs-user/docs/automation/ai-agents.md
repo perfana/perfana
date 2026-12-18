@@ -10,9 +10,6 @@ The server is a small Node.js program that runs **on the machine of the person u
 - That machine can reach your Perfana API over HTTPS.
 - You have an API key ([Create an API key](../administration/api-keys.md)). See [Choose the key](#choose-the-key).
 
-!!! warning "The published npm package is behind"
-    The current npm release of `@perfana/mcp` is 0.1.1. It has the 22 analysis tools only: it lacks the comment and investigation tools, the `PERFANA_WEB_URL` and `PERFANA_TIMEOUT_MS` settings and the built-in skill described below. Until a newer version is published, run the server from the Perfana source repository (`apps/mcp`) to get everything on this page. See [Run from source](#run-from-source).
-
 ## Choose the key
 
 The key decides what the agent may see and do:
@@ -66,7 +63,7 @@ Other MCP clients take the same command (`npx -y @perfana/mcp`) and the same env
 
 ### Run from source
 
-To get the comment and investigation tools before they are published, build the server from the Perfana repository:
+To run a build of the server that is newer than the npm release, or to work on it, build it from the Perfana repository:
 
 ```bash
 npm install
@@ -102,6 +99,7 @@ Then point the client at the built file instead of `npx`: use `"command": "node"
 |---|---|
 | `list_connected_sources` | Which of Grafana, distributed tracing, Pyroscope and Dynatrace are connected |
 | `get_grafana_dashboard_snapshot` | Minimum, maximum, average and last value for every panel of a dashboard |
+| `get_trace_summary` / `compare_traces` | A run's traces for one request: where the time goes and which errors recur, optionally for one window of the run; and the same request against a baseline run, with root causes ranked |
 | `get_slow_traces` / `get_error_traces` / `get_trace_detail` | Slow or failing traces from Tempo or Jaeger, and a trace's spans |
 | `get_flamegraph` / `get_hotspots` | CPU profile data and the hottest methods from Pyroscope |
 | `get_dynatrace_problems` | Problems Dynatrace detected during the run |
@@ -142,7 +140,7 @@ Comment bodies, investigation text, error response bodies and configuration valu
 
 - *Every tool fails with 401.* `PERFANA_API_KEY` is empty, expired or mistyped.
 - *A write tool fails with 403.* The key was created without **Allow writing comments**. Create a new key with it ticked.
-- *The comment tools are missing.* The client is running the npm release 0.1.1. [Run from source](#run-from-source).
+- *The comment or trace tools are missing.* The client is running an older `@perfana/mcp` than 0.2.0. Restart the client so `npx` fetches the latest release. If it still runs an old one, [run from source](#run-from-source).
 - *Investigation links open the wrong address.* Set `PERFANA_WEB_URL` to the address users open Perfana at.
 - *The agent finds no runs.* The key belongs to a different organization than the runs.
 - *Calls time out on large runs.* Raise `PERFANA_TIMEOUT_MS`.

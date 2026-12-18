@@ -141,6 +141,7 @@ export interface UseDistributedTracingDataReturn {
   setMaxDuration: (value: string) => void;
   handleServiceNameTabChange: (event: React.SyntheticEvent, newValue: number) => void;
   handleViewModeTabChange: (event: React.SyntheticEvent, newValue: number) => void;
+  setViewModeTab: (value: number) => void;
   handleOpenExternal: () => void;
   reload: () => Promise<void>;
 }

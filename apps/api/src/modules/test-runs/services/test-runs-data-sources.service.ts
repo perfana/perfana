@@ -7,6 +7,9 @@ import { TempoService } from '../../tempo/tempo.service';
 import { ProxyResolverService } from '../../proxy/proxy-resolver.service';
 import { validateExternalUrl } from '../../../common/security/url-validator';
 import { pyroscopeAuthHeaders, pyroscopeServerUrl } from '../../pyroscope/pyroscope-auth';
+import { TraceAnalysisService } from '../../trace-analysis/trace-analysis.service';
+import type { TraceAnalysisResponseDto, TraceRunSummary } from '../../trace-analysis/dto/trace-analysis.dto';
+import { TestRunsQueryService } from './test-runs-query.service';
 
 const DOWNSTREAM_TIMEOUT_MS = 10_000;
 import {
@@ -139,16 +142,27 @@ export class TestRunsDataSourcesService {
     private readonly metricStatisticsRepo: Repository<DsMetricStatistics>,
     private readonly tempoService: TempoService,
     private readonly proxyResolver: ProxyResolverService,
+    private readonly traceAnalysisService: TraceAnalysisService,
+    // Access gate for the trace analysis methods below: the same check as the run page.
+    private readonly testRunsQueryService: TestRunsQueryService,
   ) {}
 
   // ─── Private helpers ──────────────────────────────────────────────────────
 
   /**
-   * Load a TestRun with its SystemUnderTest, throwing 404 if not found.
+   * Load a TestRun with its SystemUnderTest, throwing 404 if not found or not visible to the caller.
    * Accepts either a UUID (id) or a testRunId string. When the value looks like
    * a UUID we try id first, otherwise we use testRunId.
+   *
+   * Every route here reads tracing, profiling or Dynatrace data with the SUT's stored credentials, so
+   * the caller must pass the run page's access check first. A denial is the same 404 as a missing run,
+   * so a caller cannot tell the two apart.
    */
-  private async loadTestRunWithSut(testRunId: string): Promise<TestRun & { systemUnderTest: SystemUnderTest }> {
+  private async loadTestRunWithSut(
+    testRunId: string,
+    userId: string,
+    roles: string[],
+  ): Promise<TestRun & { systemUnderTest: SystemUnderTest }> {
     // Try to load by the string testRunId column first, then fall back to UUID id
     const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const isUuid = uuidPattern.test(testRunId);
@@ -173,6 +187,9 @@ export class TestRunsDataSourcesService {
     if (!testRun || !testRun.systemUnderTest) {
       throw new NotFoundException(`Test run not found: ${testRunId}`);
     }
+
+    // The run page's own check (org, team, ownership). It throws 404 on a denial, as a missing run does.
+    await this.testRunsQueryService.findOne(testRun.id, userId, roles);
 
     return testRun as TestRun & { systemUnderTest: SystemUnderTest };
   }
@@ -392,10 +409,10 @@ export class TestRunsDataSourcesService {
    */
   async getConnectedSources(
     testRunId: string,
-    _userId: string,
-    _roles: string[],
+    userId: string,
+    roles: string[],
   ): Promise<ConnectedSourcesResult> {
-    const testRun = await this.loadTestRunWithSut(testRunId);
+    const testRun = await this.loadTestRunWithSut(testRunId, userId, roles);
     const sut = testRun.systemUnderTest;
 
     // ── Tracing (Tempo) ────────────────────────────────────────────────────
@@ -505,6 +522,99 @@ export class TestRunsDataSourcesService {
     };
   }
 
+  // ─── Trace analysis (summary and run-vs-run compare) ──────────────────────
+
+  /**
+   * The tracing instance and sample settings a trace question for this run is asked of: the tracing
+   * service that lists `service` among its service names, else the first one for the run's SUT and
+   * environment. Mirrors the choice the Distributed tracing card makes for the same service.
+   */
+  private async resolveTraceAnalysisTarget(
+    testRun: TestRun & { systemUnderTest: SystemUnderTest },
+    service: string,
+  ): Promise<{ tracingInstanceId: string; sampleSize?: number; fetchConcurrency?: number }> {
+    const services = await this.loadTracingServices(testRun.systemUnderTest.id, testRun.testEnvironment);
+    const chosen = services.find(ts => ts.serviceNames?.includes(service)) ?? services[0];
+    if (!chosen) {
+      throw new NotFoundException(`No tracing services configured for test run ${testRun.testRunId}`);
+    }
+    return {
+      tracingInstanceId: chosen.tracingInstanceId,
+      sampleSize: chosen.sampleSize ?? undefined,
+      fetchConcurrency: chosen.fetchConcurrency ?? undefined,
+    };
+  }
+
+  /** The run's own window as ISO strings. A run still going has no end yet, so its window runs to now. */
+  private runWindow(testRun: TestRun): { start: string; end: string } {
+    return {
+      start: this.requireStartTime(testRun).toISOString(),
+      end: (testRun.endTime ? new Date(testRun.endTime) : new Date()).toISOString(),
+    };
+  }
+
+  /**
+   * Summary of one run's traces for one request: counts, duration percentiles, error rate, where the
+   * time goes and the most frequent error spans. `startTime`/`endTime` narrow it to a window of the run.
+   */
+  async getTraceSummary(
+    testRunId: string,
+    request: { service: string; scenario: string; transaction: string; sampler?: string; startTime?: string; endTime?: string },
+    userId: string,
+    roles: string[],
+  ): Promise<TraceRunSummary> {
+    const testRun = await this.loadTestRunWithSut(testRunId, userId, roles);
+    const target = await this.resolveTraceAnalysisTarget(testRun, request.service);
+    const run = this.runWindow(testRun);
+    return this.traceAnalysisService.summarizeTraces({
+      testRunId: testRun.testRunId,
+      tracingInstanceId: target.tracingInstanceId,
+      serviceName: request.service,
+      scenario: request.scenario,
+      transaction: request.transaction,
+      sampler: request.sampler,
+      sampleSize: target.sampleSize,
+      fetchConcurrency: target.fetchConcurrency,
+      startTime: request.startTime ?? run.start,
+      endTime: request.endTime ?? run.end,
+      runStartTime: run.start,
+      runEndTime: run.end,
+    });
+  }
+
+  /**
+   * Traces of this run against a baseline run for the same request: span-level comparison, root
+   * causes, contention and errors. Both runs must be visible to the caller.
+   */
+  async compareRunTraces(
+    testRunId: string,
+    baselineTestRunId: string,
+    request: { service: string; scenario: string; transaction: string; sampler?: string },
+    userId: string,
+    roles: string[],
+  ): Promise<TraceAnalysisResponseDto> {
+    const current = await this.loadTestRunWithSut(testRunId, userId, roles);
+    const baseline = await this.loadTestRunWithSut(baselineTestRunId, userId, roles);
+    const target = await this.resolveTraceAnalysisTarget(current, request.service);
+    const currentWindow = this.runWindow(current);
+    const baselineWindow = this.runWindow(baseline);
+    return this.traceAnalysisService.compareTraces({
+      currentTestRunId: current.testRunId,
+      baselineTestRunId: baseline.testRunId,
+      tracingInstanceId: target.tracingInstanceId,
+      serviceName: request.service,
+      scenario: request.scenario,
+      transaction: request.transaction,
+      sampler: request.sampler,
+      sampleSize: target.sampleSize,
+      fetchConcurrency: target.fetchConcurrency,
+      currentStartTime: currentWindow.start,
+      currentEndTime: currentWindow.end,
+      baselineStartTime: baselineWindow.start,
+      baselineEndTime: baselineWindow.end,
+    });
+  }
+
   /**
    * Search Tempo for the slowest traces within the test run time window.
    *
@@ -517,12 +627,12 @@ export class TestRunsDataSourcesService {
     testRunId: string,
     service: string | undefined,
     limit: number,
-    _userId: string,
-    _roles: string[],
+    userId: string,
+    roles: string[],
     scenario?: string,
     transaction?: string,
   ): Promise<TraceSearchResult[]> {
-    const testRun = await this.loadTestRunWithSut(testRunId);
+    const testRun = await this.loadTestRunWithSut(testRunId, userId, roles);
     const sut = testRun.systemUnderTest;
 
     const tracingServices = await this.loadTracingServices(sut.id, testRun.testEnvironment);
@@ -625,12 +735,12 @@ export class TestRunsDataSourcesService {
     testRunId: string,
     service: string | undefined,
     limit: number,
-    _userId: string,
-    _roles: string[],
+    userId: string,
+    roles: string[],
     _scenario?: string,
     _transaction?: string,
   ): Promise<TraceSearchResult[]> {
-    const testRun = await this.loadTestRunWithSut(testRunId);
+    const testRun = await this.loadTestRunWithSut(testRunId, userId, roles);
     const sut = testRun.systemUnderTest;
 
     const tracingServices = await this.loadTracingServices(sut.id, testRun.testEnvironment);
@@ -694,12 +804,12 @@ export class TestRunsDataSourcesService {
   async getTraceDetail(
     testRunId: string,
     traceId: string,
-    _userId: string,
-    _roles: string[],
+    userId: string,
+    roles: string[],
   ): Promise<TraceDetailsResult> {
     this.validateTraceId(traceId);
 
-    const testRun = await this.loadTestRunWithSut(testRunId);
+    const testRun = await this.loadTestRunWithSut(testRunId, userId, roles);
     const sut = testRun.systemUnderTest;
 
     const tracingServices = await this.loadTracingServices(sut.id, testRun.testEnvironment);
@@ -735,10 +845,10 @@ export class TestRunsDataSourcesService {
     testRunId: string,
     service: string,
     detailLevel: string,
-    _userId: string,
-    _roles: string[],
+    userId: string,
+    roles: string[],
   ): Promise<string> {
-    const testRun = await this.loadTestRunWithSut(testRunId);
+    const testRun = await this.loadTestRunWithSut(testRunId, userId, roles);
     const sut = testRun.systemUnderTest;
 
     if (!sut.pyroscope_instance_id) {
@@ -790,10 +900,10 @@ export class TestRunsDataSourcesService {
     testRunId: string,
     service: string,
     limit: number,
-    _userId: string,
-    _roles: string[],
+    userId: string,
+    roles: string[],
   ): Promise<HotspotEntry[]> {
-    const testRun = await this.loadTestRunWithSut(testRunId);
+    const testRun = await this.loadTestRunWithSut(testRunId, userId, roles);
     const sut = testRun.systemUnderTest;
 
     if (!sut.pyroscope_instance_id) {
@@ -849,10 +959,10 @@ export class TestRunsDataSourcesService {
   async getDashboardSnapshot(
     testRunId: string,
     dashboard: string,
-    _userId: string,
-    _roles: string[],
+    userId: string,
+    roles: string[],
   ): Promise<DashboardSnapshotResult> {
-    const testRun = await this.loadTestRunWithSut(testRunId);
+    const testRun = await this.loadTestRunWithSut(testRunId, userId, roles);
     const sut = testRun.systemUnderTest;
 
     // Find the ApplicationDashboard matching by label or name
@@ -925,10 +1035,10 @@ export class TestRunsDataSourcesService {
    */
   async getDynatraceProblems(
     testRunId: string,
-    _userId: string,
-    _roles: string[],
+    userId: string,
+    roles: string[],
   ): Promise<DynatraceProblem[]> {
-    const testRun = await this.loadTestRunWithSut(testRunId);
+    const testRun = await this.loadTestRunWithSut(testRunId, userId, roles);
     const sut = testRun.systemUnderTest;
 
     const dynatraceSources = await withRequestEm(this.metricsSourceRepo).find({
