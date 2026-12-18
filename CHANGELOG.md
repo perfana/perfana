@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.184] - 2026-12-18
+
+### Added
+- **Distributed tracing report section.** A report can now include one request's traces for a run: trace counts, duration percentiles, error rate, the spans where time goes, and, given a baseline run, what slowed. The section form takes the tracing instance, the request (scenario, transaction and optional sampler) and the baseline, using the same baseline picker as the other sections.
+- **Response times with traces as points.** The section draws the request's average response time per minute (and the sampler's, when one is named) with the sampled traces plotted at their start time, so one slow request reads as a point above the line.
+- **Ask Perfana and MCP can add the section.** `generate_custom_report` accepts a `distributed_tracing` section with a `tracing` block.
+
+### Security
+- **The tracing section checks the caller's access.** The tracing instance and the baseline run must belong to the run's organization and be readable by the caller. A section that names another organization's instance is refused without reading any traces.
+
 ## [0.2.97.183] - 2026-12-18
 
 ### Added
