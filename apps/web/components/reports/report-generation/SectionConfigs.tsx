@@ -1141,6 +1141,7 @@ interface DistributedTracingConfig {
   serviceName?: string;
   scenario?: string;
   transaction?: string;
+  sampler?: string;
   baselineTestRunId?: string;
 }
 
@@ -1158,7 +1159,8 @@ interface DistributedTracingConfigFormProps {
 
 export function DistributedTracingConfigForm({ config, onChange, text, onTextChange, testRunId, systemUnderTestId, testEnvironment, workload, allSections }: DistributedTracingConfigFormProps) {
   const [services, setServices] = useState<TracingService[]>([]);
-  const [transactions, setTransactions] = useState<Array<{ scenario_name?: string | null; transaction_name: string }>>([]);
+  // Same source as the tracing card's request filter: `scenario|transaction|request` names.
+  const [requestNames, setRequestNames] = useState<string[]>([]);
   const baselineCandidates = useBaselineCandidates(systemUnderTestId, testRunId, true);
 
   useEffect(() => {
@@ -1173,10 +1175,10 @@ export function DistributedTracingConfigForm({ config, onChange, text, onTextCha
   useEffect(() => {
     if (!testRunId) return;
     let cancelled = false;
-    authenticatedFetch(`/test-runs/${testRunId}/transactions`, { method: 'GET' })
+    authenticatedFetch(`/test-runs/${testRunId}/request-names`, { method: 'GET' })
       .then((r) => (r.ok ? r.json() : []))
-      .then((rows) => { if (!cancelled && Array.isArray(rows)) setTransactions(rows); })
-      .catch(() => { if (!cancelled) setTransactions([]); });
+      .then((names) => { if (!cancelled && Array.isArray(names)) setRequestNames(names); })
+      .catch(() => { if (!cancelled) setRequestNames([]); });
     return () => { cancelled = true; };
   }, [testRunId]);
 
@@ -1187,13 +1189,18 @@ export function DistributedTracingConfigForm({ config, onChange, text, onTextCha
     return Array.from(byId.entries());
   }, [services]);
   const serviceNames = services.find((s) => s.tracingInstanceId === config.tracingInstanceId)?.serviceNames ?? [];
-  const scenarios = useMemo(
-    () => Array.from(new Set(transactions.map((t) => t.scenario_name).filter((s): s is string => !!s))).sort(),
-    [transactions],
-  );
+  // Each level narrows the one above it, exactly as the card's RequestFilteringSection does.
+  const parts = useMemo(() => requestNames.map((name) => name.split('|')), [requestNames]);
+  const distinct = (values: Array<string | undefined>) =>
+    Array.from(new Set(values.filter((v): v is string => !!v))).sort();
+  const scenarios = useMemo(() => distinct(parts.map((p) => p[0])), [parts]);
   const transactionNames = useMemo(
-    () => Array.from(new Set(transactions.filter((t) => !config.scenario || t.scenario_name === config.scenario).map((t) => t.transaction_name))).sort(),
-    [transactions, config.scenario],
+    () => distinct(parts.filter((p) => !config.scenario || p[0] === config.scenario).map((p) => p[1])),
+    [parts, config.scenario],
+  );
+  const samplerNames = useMemo(
+    () => distinct(parts.filter((p) => p[0] === config.scenario && p[1] === config.transaction).map((p) => p[2])),
+    [parts, config.scenario, config.transaction],
   );
 
   return (
@@ -1243,7 +1250,7 @@ export function DistributedTracingConfigForm({ config, onChange, text, onTextCha
           labelId="tracing-scenario-label"
           label="Scenario"
           value={config.scenario ?? ''}
-          onChange={(e) => onChange({ ...config, scenario: e.target.value || undefined, transaction: undefined })}
+          onChange={(e) => onChange({ ...config, scenario: e.target.value || undefined, transaction: undefined, sampler: undefined })}
         >
           {scenarios.map((name) => (
             <MenuItem key={name} value={name}>{name}</MenuItem>
@@ -1255,22 +1262,27 @@ export function DistributedTracingConfigForm({ config, onChange, text, onTextCha
         size="small"
         options={transactionNames}
         value={config.transaction ?? null}
-        onChange={(_e, value) => onChange({ ...config, transaction: value ?? undefined })}
+        onChange={(_e, value) => onChange({ ...config, transaction: value ?? undefined, sampler: undefined })}
         renderInput={(params) => <TextField {...params} label="Transaction" />}
       />
 
-      {/* Plain candidates only: BaselineRunSelect also offers previous-run and control-group
-          options, which this section cannot resolve to a run. */}
+      {/* Optional: without a request the summary covers every request of the transaction. */}
       <Autocomplete
         size="small"
-        options={baselineCandidates}
-        getOptionLabel={(c) => `${c.test_environment} / ${c.workload} · ${new Date(c.start_time || c.created_at).toLocaleString('en-US')}`}
-        isOptionEqualToValue={(option, v) => option.test_run_id === v.test_run_id}
-        value={baselineCandidates.find((c) => c.test_run_id === config.baselineTestRunId) ?? null}
-        onChange={(_e, value) => onChange({ ...config, baselineTestRunId: value?.test_run_id })}
+        options={samplerNames}
+        value={config.sampler ?? null}
+        disabled={!config.transaction}
+        onChange={(_e, value) => onChange({ ...config, sampler: value ?? undefined })}
         renderInput={(params) => (
-          <TextField {...params} label="Baseline run (optional)" helperText="Leave empty for a summary of this run alone." />
+          <TextField {...params} label="Request (optional)" helperText="Leave empty for every request of the transaction." />
         )}
+      />
+
+      <BaselineRunSelect
+        candidates={baselineCandidates}
+        value={config.baselineTestRunId}
+        withoutSynthetic
+        onChange={(c) => onChange({ ...config, baselineTestRunId: c?.test_run_id })}
       />
     </SectionConfigShell>
   );

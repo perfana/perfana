@@ -151,10 +151,15 @@ interface BaselineRunSelectProps {
   onChange: (candidate: BaselineCandidate | null) => void;
   label?: string;
   helperText?: string;
+  /**
+   * Hide the previous-run and control-group options. For a consumer that can only resolve a real
+   * run id, such as the distributed tracing section, which would otherwise be handed a sentinel.
+   */
+  withoutSynthetic?: boolean;
 }
 
-export function BaselineRunSelect({ candidates, value, onChange, label = 'Baseline Test Run', helperText }: BaselineRunSelectProps) {
-  const options = [...SYNTHETIC_OPTIONS, ...candidates];
+export function BaselineRunSelect({ candidates, value, onChange, label = 'Baseline Test Run', helperText, withoutSynthetic = false }: BaselineRunSelectProps) {
+  const options = withoutSynthetic ? candidates : [...SYNTHETIC_OPTIONS, ...candidates];
   // One lookup for both the selected option and its helper text; an unknown id (a pinned run
   // that has since been deleted) resolves to nothing and leaves the picker empty.
   const selected = value ? (options.find((o) => o.test_run_id === value) ?? null) : null;
