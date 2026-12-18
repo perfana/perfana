@@ -95,6 +95,19 @@ export class TempoService {
   }
 
   /**
+   * For a call with no user (a report rendered by the system): the instance must belong to the
+   * organization that owns the run it is read for. Same 404 as an access refusal.
+   */
+  async assertTracingInstanceInOrganization(tracingInstanceId: string, organizationId: string): Promise<void> {
+    const count = await withRequestEm(this.tracingInstanceRepo).count({
+      where: { id: tracingInstanceId, organizationId },
+    });
+    if (count === 0) {
+      throw new NotFoundException(`Tracing instance not found: ${tracingInstanceId}`);
+    }
+  }
+
+  /**
    * Search for traces matching the given criteria
    */
   async searchTraces(dto: SearchTracesDto): Promise<SearchTracesResponseDto> {

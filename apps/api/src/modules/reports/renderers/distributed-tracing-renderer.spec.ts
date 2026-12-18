@@ -24,8 +24,8 @@ const config = {
 const section = (cfg: Record<string, unknown> = config): ReportSectionConfig =>
   ({ type: 'distributed_tracing', order: 1, config: cfg }) as ReportSectionConfig;
 
-const run = (id: string, start = '2026-12-01T10:00:00.000Z', end = '2026-12-01T11:00:00.000Z') =>
-  ({ id: `uuid-${id}`, testRunId: id, startTime: new Date(start), endTime: new Date(end) }) as unknown as TestRun;
+const run = (id: string, start = '2026-12-01T10:00:00.000Z', end = '2026-12-01T11:00:00.000Z', organizationId = 'org-1') =>
+  ({ id: `uuid-${id}`, testRunId: id, organizationId, startTime: new Date(start), endTime: new Date(end) }) as unknown as TestRun;
 
 const summary = (overrides: Partial<TraceRunSummary> = {}): TraceRunSummary => ({
   totalCount: 120,
@@ -81,7 +81,10 @@ function build() {
     summarizeTraces: jest.fn().mockResolvedValue(summary()),
     compareTraces: jest.fn().mockResolvedValue(compareResult()),
   };
-  const tempo = { assertTracingInstanceAccess: jest.fn().mockResolvedValue(undefined) };
+  const tempo = {
+    assertTracingInstanceAccess: jest.fn().mockResolvedValue(undefined),
+    assertTracingInstanceInOrganization: jest.fn().mockResolvedValue(undefined),
+  };
   const authz = { canAccessResource: jest.fn().mockResolvedValue({ allowed: true }) };
   const repo = {};
   const renderer = new DistributedTracingRenderer(traces as never, tempo as never, authz as never, repo as never);
@@ -123,6 +126,7 @@ describe('DistributedTracingRenderer', () => {
     const { renderer, traces, tempo } = build();
     const html = await renderer.renderDistributedTracingSection(section(), run('run-1'), 'user-1', ['org-member']);
 
+    expect(tempo.assertTracingInstanceInOrganization).toHaveBeenCalledWith(TRACING_ID, 'org-1');
     expect(tempo.assertTracingInstanceAccess).toHaveBeenCalledWith(TRACING_ID, 'user-1', ['org-member']);
     expect(traces.summarizeTraces).toHaveBeenCalledWith(expect.objectContaining({
       testRunId: 'run-1',
@@ -141,6 +145,28 @@ describe('DistributedTracingRenderer', () => {
 
     expect(traces.summarizeTraces).not.toHaveBeenCalled();
     expect(html).toContain('Trace data could not be loaded.');
+  });
+
+  it('refuses an instance from another organization in a system render, without reading traces', async () => {
+    const { renderer, traces, tempo } = build();
+    tempo.assertTracingInstanceInOrganization.mockRejectedValue(new Error('not found'));
+    const html = await renderer.renderDistributedTracingSection(section(), run('run-1'));
+
+    expect(tempo.assertTracingInstanceAccess).not.toHaveBeenCalled();
+    expect(traces.summarizeTraces).not.toHaveBeenCalled();
+    expect(html).toContain('Trace data could not be loaded.');
+  });
+
+  it('does not compare with a baseline from another organization in a system render', async () => {
+    const { renderer, traces } = build();
+    findTestRunByEitherId.mockResolvedValue(run('baseline-1', '2026-11-01T10:00:00.000Z', '2026-11-01T11:00:00.000Z', 'org-2'));
+    const html = await renderer.renderDistributedTracingSection(
+      section({ ...config, baselineTestRunId: 'baseline-1' }),
+      run('run-1'),
+    );
+
+    expect(traces.compareTraces).not.toHaveBeenCalled();
+    expect(html).toContain('The baseline run is not available to you');
   });
 
   it('skips the baseline when the caller cannot read it, and does not compare', async () => {

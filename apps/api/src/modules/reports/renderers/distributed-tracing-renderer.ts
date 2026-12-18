@@ -213,9 +213,13 @@ export class DistributedTracingRenderer {
       return wrap(emptyState(t('The test run has not finished, so its traces have no window yet.')));
     }
 
-    // The tracing instance holds the Tempo credentials, so the caller must be allowed to use it.
-    // System calls (empty user) skip the check, as the Loki renderer does.
+    // The tracing instance holds the Tempo credentials. It must belong to the run's own organization
+    // in every context: a section config can name any instance id, and a system render has no user
+    // whose organizations would otherwise bound it. A user is checked against their own too.
     try {
+      // Fails closed: a run without an organization has nothing to match the instance against.
+      if (!testRun.organizationId) throw new Error(`test run ${testRun.testRunId} has no organization`);
+      await this.tempo.assertTracingInstanceInOrganization(settings.tracingInstanceId, testRun.organizationId);
       if (userId) await this.tempo.assertTracingInstanceAccess(settings.tracingInstanceId, userId, roles);
     } catch {
       return wrap(warningState(t('Trace data could not be loaded.')));
@@ -251,7 +255,7 @@ export class DistributedTracingRenderer {
     }
 
     if (settings.baselineTestRunId) {
-      const baseline = await this.readableBaseline(settings.baselineTestRunId, userId, roles);
+      const baseline = await this.readableBaseline(settings.baselineTestRunId, testRun.organizationId, userId, roles);
       if (!baseline) {
         body += groupTitle(t('Comparison with the baseline run'))
           + warningState(t('The baseline run is not available to you, or it has not finished.'));
@@ -279,10 +283,20 @@ export class DistributedTracingRenderer {
     return wrap(body, chips);
   }
 
-  /** The baseline run, or null when it does not exist, has not finished or the caller may not read it. */
-  private async readableBaseline(testRunId: string, userId: string, roles: string[]): Promise<TestRun | null> {
+  /**
+   * The baseline run, or null when it does not exist, has not finished, belongs to another
+   * organization than the current run, or the caller may not read it. The organization match
+   * applies in every context: a system render has no user to check against.
+   */
+  private async readableBaseline(
+    testRunId: string,
+    organizationId: string | undefined,
+    userId: string,
+    roles: string[],
+  ): Promise<TestRun | null> {
     const run = await findTestRunByEitherId(this.testRunRepo, testRunId);
     if (!run || !run.startTime || !run.endTime) return null;
+    if (!organizationId || run.organizationId !== organizationId) return null;
     if (userId) {
       const allowed = (await this.authz.canAccessResource(userId, roles, run as unknown as OwnedResource)).allowed;
       if (!allowed) return null;
