@@ -70,7 +70,7 @@ Nothing is stored: the analysis is computed on each request from the backend.
 
 - An APM transaction is the OpenTelemetry entry span. `event.outcome: failure` becomes status code 2, which is what the error analysis reads.
 - Runs and requests are matched on `labels.http_request_header_perfana-test-run-id` and `…-request-name`, the labels APM Server makes of captured request headers. The Kibana link (`generateElasticUrl` in the web app) uses the same two.
-- A search returns the newest matches of a slice, where Tempo returns the first it finds. It reports no span count for traces from OpenTelemetry agents.
+- A search returns the newest matches of a slice, where Tempo returns the first it finds. A service called several times in one trace is described by its longest matching transaction. It reports no span count for traces from OpenTelemetry agents.
 - The API key is sent as `ApiKey`, not `Bearer`.
 - Without a Backend API URL an Elastic instance keeps only its Kibana link, as before.
 

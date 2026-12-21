@@ -795,7 +795,8 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(empty);
 
       expect(await service.searchTraces(makeSearchDto())).toEqual({ traces: [], totalCount: 0 });
-      expect(await service.getTraceDetails('instance-uuid-1', 'abc001')).toMatchObject({ spans: [], durationMs: 0 });
+      // No hits is an unknown trace: a failure as from Tempo, never an empty trace that gets cached.
+      await expect(service.getTraceDetails('instance-uuid-1', 'abc001')).rejects.toThrow(/^Elasticsearch trace fetch failed: HTTP 404/);
       expect((await service.healthCheck('instance-uuid-1')).success).toBe(true);
 
       expect(mockFetch).toHaveBeenCalledTimes(3);
@@ -809,6 +810,13 @@ describe('TempoService', () => {
       repo.findOne.mockResolvedValue(makeInstance(elastic));
       mockFetch.mockResolvedValue({ ok: false, status: 401, text: async () => '' });
       await expect(service.searchTraces(makeSearchDto())).rejects.toThrow(/^Elasticsearch search failed: HTTP 401/);
+    });
+
+    it('answers 502 naming the instance when Elasticsearch cannot be reached', async () => {
+      repo.findOne.mockResolvedValue(makeInstance(elastic));
+      mockFetch.mockRejectedValue(new TypeError('fetch failed'));
+      const error = await service.searchTraces(makeSearchDto()).catch((e: unknown) => e);
+      expect(error).toMatchObject({ status: 502, message: expect.stringContaining('tracing instance "My Tempo"') });
     });
   });
 

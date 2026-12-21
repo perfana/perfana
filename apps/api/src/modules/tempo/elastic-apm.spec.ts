@@ -54,7 +54,7 @@ describe('elastic-apm', () => {
   });
 
   it('maps a search answer, and an empty one', () => {
-    expect(parseElasticSearch(answer(root))).toEqual([{
+    expect(parseElasticSearch({ hits: { hits: [{ inner_hits: { longest: answer(root) } }] } })).toEqual([{
       traceId: '91420d01',
       durationMs: 27.452,
       startTimeUnixNano: '1797863123483759000',
@@ -63,6 +63,13 @@ describe('elastic-apm', () => {
       rootTraceName: 'GET /remote/call-many',
     }]);
     expect(parseElasticSearch({})).toEqual([]);
+  });
+
+  it('describes a trace by its longest matching transaction, not its newest', () => {
+    expect(buildElasticSearch({ startTime: 'a', endTime: 'b', limit: 5 })).toMatchObject({
+      sort: [{ '@timestamp': 'desc' }],
+      collapse: { field: 'trace.id', inner_hits: { name: 'longest', size: 1, sort: [{ 'transaction.duration.us': 'desc' }] } },
+    });
   });
 
   it('matches the exact request with a sampler, and the transaction prefix without', () => {

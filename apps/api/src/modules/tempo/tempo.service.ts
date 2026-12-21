@@ -1,6 +1,7 @@
 import {
   Injectable,
   Logger,
+  BadGatewayException,
   BadRequestException,
   HttpException,
   HttpStatus,
@@ -223,22 +224,31 @@ export class TempoService {
   ): Promise<Record<string, unknown>> {
     const url = `${this.validatedApiBase(instance)}${ELASTIC_SEARCH_PATH}`;
     const agents = await this.proxyResolver.resolve(instance.organizationId, instance.useProxy);
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { ...this.requestHeaders(instance), 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-      ...(agents ? { dispatcher: agents.dispatcher } : {}),
-    } as RequestInit & { dispatcher?: unknown });
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { ...this.requestHeaders(instance), 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+        ...(agents ? { dispatcher: agents.dispatcher } : {}),
+      } as RequestInit & { dispatcher?: unknown });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      if (response.status !== 429) {
-        this.logger.error(`Elasticsearch ${what} failed: ${response.status} - ${errorText}`);
+      if (!response.ok) {
+        const errorText = await response.text();
+        if (response.status !== 429) {
+          this.logger.error(`Elasticsearch ${what} failed: ${response.status} - ${errorText}`);
+        }
+        throw this.failureError(what, instance, response.status);
       }
-      throw this.failureError(what, instance, response.status);
+      return (await response.json()) as Record<string, unknown>;
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      // No usable answer: refused, unknown host, timed out, or not JSON. The cause goes to the log only.
+      this.logger.error(`Elasticsearch ${what} got no answer from tracing instance "${instance.label}":`, error);
+      throw new BadGatewayException(
+        `Elasticsearch ${what} failed: no usable answer from tracing instance "${instance.label}". Check its Backend API URL under Integrations.`,
+      );
     }
-    return (await response.json()) as Record<string, unknown>;
   }
 
   /**
@@ -304,7 +314,10 @@ export class TempoService {
 
     if (isElastic(instance)) {
       const data = await this.elasticRequest(instance, buildElasticTraceQuery(traceId), 'trace fetch');
-      return this.toTraceDetails(traceId, parseElasticTrace(data));
+      const spans = parseElasticTrace(data);
+      // A search answers an unknown id with no hits; Tempo answers 404. Both must fail, or an empty trace is cached.
+      if (spans.length === 0) throw this.failureError('trace fetch', instance, 404);
+      return this.toTraceDetails(traceId, spans);
     }
 
     const traceUrl = `${apiBase}/api/traces/${encodeURIComponent(traceId)}`;

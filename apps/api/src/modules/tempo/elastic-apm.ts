@@ -19,6 +19,9 @@ export const ELASTIC_SEARCH_PATH = '/traces-apm*,apm-*/_search?ignore_unavailabl
 /** Elasticsearch's default `max_result_window`. */
 const MAX_TRACE_DOCS = 10_000;
 
+const LONGEST = 'longest';
+const SEARCH_FIELDS = ['trace.id', 'timestamp.us', 'service.name', 'transaction.name', 'transaction.duration.us', 'transaction.span_count.started'];
+
 export interface ElasticTraceFilter extends TraceDurationRangeDto {
   serviceName?: string;
   testRunId?: string;
@@ -70,10 +73,14 @@ export function buildElasticSearch(filter: ElasticTraceFilter): Record<string, u
   return {
     size: filter.limit,
     query: { bool: { filter: must } },
-    // One row per trace: a service can hold several transactions of one trace.
-    collapse: { field: 'trace.id' },
+    // One row per trace. A service can hold several transactions of one trace, and the sort below
+    // would pick its newest; the trace is described by the longest one, read from the inner hit.
+    collapse: {
+      field: 'trace.id',
+      inner_hits: { name: LONGEST, size: 1, sort: [{ 'transaction.duration.us': 'desc' }], _source: SEARCH_FIELDS },
+    },
     sort: [filter.slowestFirst ? { 'transaction.duration.us': 'desc' } : { '@timestamp': 'desc' }],
-    _source: ['trace.id', 'timestamp.us', 'service.name', 'transaction.name', 'transaction.duration.us', 'transaction.span_count.started'],
+    _source: false,
   };
 }
 
@@ -109,7 +116,9 @@ function sources(data: Json): Json[] {
 const usToNano = (us: unknown): string => (BigInt(Math.round(Number(us ?? 0))) * 1000n).toString();
 
 export function parseElasticSearch(data: Json): TraceSearchResultDto[] {
-  return sources(data).map((doc) => ({
+  const rows = at(data, 'hits.hits');
+  const longest = (Array.isArray(rows) ? (rows as Json[]) : []).flatMap((row) => sources(at(row, `inner_hits.${LONGEST}`) as Json));
+  return longest.map((doc) => ({
     traceId: String(at(doc, 'trace.id')),
     durationMs: Number(at(doc, 'transaction.duration.us') ?? 0) / 1000,
     startTimeUnixNano: usToNano(at(doc, 'timestamp.us')),
