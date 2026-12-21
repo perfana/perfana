@@ -138,7 +138,17 @@ export class EventsService {
     return event;
   }
 
-  async create(dto: CreateEventDto, userId: string, roles: string[]): Promise<Event> {
+  /**
+   * `userId`/`roles` decide which systems the event may be placed on; `createdBy` is who it is
+   * recorded as. They differ for alert events: the webhook's API key authorizes the write, but
+   * the event is recorded as `system:alerts`, so only an admin can modify it (`assertCanModify`).
+   */
+  async create(
+    dto: CreateEventDto,
+    userId: string,
+    roles: string[],
+    createdBy: string = userId,
+  ): Promise<Event> {
     // Resolve system under test by UUID or name, within the caller's organizations.
     //
     // BOTH arms needed the filter, not just the name one. `uq_system_under_test_name_org`
@@ -179,8 +189,8 @@ export class EventsService {
       tags: dto.tags,
       alertMetadata: dto.alertMetadata,
       organizationId: dto.organizationId || sut.organization_id,
-      createdBy: userId,
-      updatedBy: userId,
+      createdBy,
+      updatedBy: createdBy,
     });
 
     const saved = await this.eventRepo.save(event);

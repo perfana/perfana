@@ -227,8 +227,15 @@ export class AlertsService {
             alertMetadata: parsed.metadata,
             organizationId: target.organizationId,
           },
+          // Authorize as the caller, record as 'system:alerts'. `EventsService.create` resolves
+          // the system within the authorizing user's organizations (v0.2.97.39), and
+          // 'system:alerts' belongs to none, so when it was passed as the user every alert
+          // event was refused as "System under test not found", logged at ERROR, while the
+          // webhook still answered 200. The caller is the API key that resolved `sut` above,
+          // so the same scope finds it again.
+          userId ?? '',
+          roles,
           'system:alerts',
-          [],
         );
       } catch (err) {
         this.logger.error(
