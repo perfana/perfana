@@ -142,8 +142,10 @@ export function useDistributedTracingData({
     [tracingServices, currentServiceNameItem]
   );
 
-  // Traces Diff queries Tempo's API server-side (TempoService), so it exists for Tempo only.
-  const isTracesDiffSupported = currentServiceNameItem?.tracingUi === 'tempo';
+  // Perfana reads the traces server-side (TempoService): from Tempo, or from the Elasticsearch behind Elastic APM.
+  // An Elastic instance made before that existed has no API URL and keeps only its Kibana link.
+  const isTracesDiffSupported = currentServiceNameItem?.tracingUi === 'tempo'
+    || (currentServiceNameItem?.tracingUi === 'elastic' && Boolean(currentService?.tracingInstance?.tracingApiUrl));
 
   // Check if Traces Diff tab should be enabled
   const isTracesDiffEnabled = isTracesDiffSupported && Boolean(selectedScenario && selectedTransaction);

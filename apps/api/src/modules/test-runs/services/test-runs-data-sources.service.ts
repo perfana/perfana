@@ -3,7 +3,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { withRequestEm } from '../../../common/db/request-em';
 import axios from 'axios';
+import { TracingUI } from '@perfana/shared';
 import { TempoService } from '../../tempo/tempo.service';
+import { tracingServicesForRun } from '../../tracing-services/tracing-services-for-run';
+import type { ElasticTraceFilter } from '../../tempo/elastic-apm';
 import { ProxyResolverService } from '../../proxy/proxy-resolver.service';
 import { validateExternalUrl } from '../../../common/security/url-validator';
 import { pyroscopeAuthHeaders, pyroscopeServerUrl } from '../../pyroscope/pyroscope-auth';
@@ -198,21 +201,11 @@ export class TestRunsDataSourcesService {
    * Find TracingService entries for a SUT. Optionally scoped by test_environment.
    * Each TracingService has an eager-loaded TracingInstance.
    */
-  private async loadTracingServices(
-    sutId: string,
-    testEnvironment?: string,
-  ): Promise<TracingService[]> {
-    // Find all tracing services for this SUT, then filter.
-    // Entries with empty/null test_environment apply to ALL environments.
+  private async loadTracingServices(sutId: string, testRun: TestRun): Promise<TracingService[]> {
     const all = await withRequestEm(this.tracingServiceRepo).find({
       where: { systemUnderTestId: sutId },
     });
-
-    if (!testEnvironment) return all;
-
-    return all.filter(
-      ts => !ts.testEnvironment || ts.testEnvironment === '' || ts.testEnvironment === testEnvironment,
-    );
+    return tracingServicesForRun(all, testRun);
   }
 
   /**
@@ -416,7 +409,7 @@ export class TestRunsDataSourcesService {
     const sut = testRun.systemUnderTest;
 
     // ── Tracing (Tempo) ────────────────────────────────────────────────────
-    const tracingServices = await this.loadTracingServices(sut.id, testRun.testEnvironment);
+    const tracingServices = await this.loadTracingServices(sut.id, testRun);
 
     const seenInstanceIds = new Set<string>();
     const tempoInstances: Array<{ id: string; label: string; apiUrl: string }> = [];
@@ -533,7 +526,7 @@ export class TestRunsDataSourcesService {
     testRun: TestRun & { systemUnderTest: SystemUnderTest },
     service: string,
   ): Promise<{ tracingInstanceId: string; sampleSize?: number; fetchConcurrency?: number }> {
-    const services = await this.loadTracingServices(testRun.systemUnderTest.id, testRun.testEnvironment);
+    const services = await this.loadTracingServices(testRun.systemUnderTest.id, testRun);
     const chosen = services.find(ts => ts.serviceNames?.includes(service)) ?? services[0];
     if (!chosen) {
       throw new NotFoundException(`No tracing services configured for test run ${testRun.testRunId}`);
@@ -635,7 +628,7 @@ export class TestRunsDataSourcesService {
     const testRun = await this.loadTestRunWithSut(testRunId, userId, roles);
     const sut = testRun.systemUnderTest;
 
-    const tracingServices = await this.loadTracingServices(sut.id, testRun.testEnvironment);
+    const tracingServices = await this.loadTracingServices(sut.id, testRun);
     if (tracingServices.length === 0) {
       this.logger.debug(`No tracing services for SUT ${sut.id} / env ${testRun.testEnvironment}`);
       return [];
@@ -650,6 +643,19 @@ export class TestRunsDataSourcesService {
 
     const start = this.requireStartTime(testRun);
     const endTime = testRun.endTime ? new Date(testRun.endTime) : new Date();
+
+    if (instance.tracingUi === TracingUI.ELASTIC) {
+      return this.searchElasticTraces(instance.id, {
+        serviceName: service,
+        ...(scenario && transaction && service
+          ? { testRunId: testRun.testRunId, request: { scenario, transaction } }
+          : {}),
+        startTime: start.toISOString(),
+        endTime: endTime.toISOString(),
+        limit,
+        slowestFirst: true,
+      });
+    }
 
     // If scenario and transaction are provided, use TempoService for precise filtering
     // via perfana-test-run-id and perfana-request-name span attributes
@@ -743,7 +749,7 @@ export class TestRunsDataSourcesService {
     const testRun = await this.loadTestRunWithSut(testRunId, userId, roles);
     const sut = testRun.systemUnderTest;
 
-    const tracingServices = await this.loadTracingServices(sut.id, testRun.testEnvironment);
+    const tracingServices = await this.loadTracingServices(sut.id, testRun);
     if (tracingServices.length === 0) {
       return [];
     }
@@ -756,6 +762,17 @@ export class TestRunsDataSourcesService {
 
     const start = this.requireStartTime(testRun);
     const endTime = testRun.endTime ? new Date(testRun.endTime) : new Date();
+
+    if (instance.tracingUi === TracingUI.ELASTIC) {
+      return this.searchElasticTraces(instance.id, {
+        serviceName: service,
+        failed: true,
+        startTime: start.toISOString(),
+        endTime: endTime.toISOString(),
+        limit,
+        slowestFirst: true,
+      });
+    }
 
     const startSeconds = Math.floor(start.getTime() / 1000);
     const endSeconds = Math.floor(endTime.getTime() / 1000);
@@ -812,7 +829,7 @@ export class TestRunsDataSourcesService {
     const testRun = await this.loadTestRunWithSut(testRunId, userId, roles);
     const sut = testRun.systemUnderTest;
 
-    const tracingServices = await this.loadTracingServices(sut.id, testRun.testEnvironment);
+    const tracingServices = await this.loadTracingServices(sut.id, testRun);
     if (tracingServices.length === 0) {
       throw new NotFoundException(`No tracing services configured for test run ${testRunId}`);
     }
@@ -834,7 +851,7 @@ export class TestRunsDataSourcesService {
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
       const msg = err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'Unknown error';
-      throw new BadGatewayException(`Failed to fetch trace from Tempo: ${msg}`);
+      throw new BadGatewayException(`Failed to fetch trace: ${msg}`);
     }
   }
 
@@ -1110,6 +1127,18 @@ export class TestRunsDataSourcesService {
     }
 
     return allProblems;
+  }
+
+  /** A failed search is logged and answers no traces, as the Tempo searches do. */
+  private async searchElasticTraces(instanceId: string, filter: ElasticTraceFilter): Promise<TraceSearchResult[]> {
+    try {
+      const traces = await this.tempoService.searchElasticTraces(instanceId, filter);
+      return traces.map((t) => ({ ...t, rootTraceName: t.rootTraceName ?? '' }));
+    } catch (err) {
+      const msg = err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'Unknown error';
+      this.logger.error(`Failed to search Elastic APM: ${msg}`);
+      return [];
+    }
   }
 
   // ─── Tempo response parsers ───────────────────────────────────────────────

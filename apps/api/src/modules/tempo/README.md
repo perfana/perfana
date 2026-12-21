@@ -1,6 +1,6 @@
 # Tempo Module
 
-Provides distributed tracing integration with Grafana Tempo via TraceQL queries and the Tempo HTTP API.
+Reads distributed traces from Grafana Tempo (TraceQL over its HTTP API), or from Elasticsearch for an Elastic APM instance.
 
 ## Architecture
 
@@ -8,6 +8,7 @@ Provides distributed tracing integration with Grafana Tempo via TraceQL queries 
 TempoModule
 ├── TempoController   — HTTP layer
 └── TempoService      — TraceQL query building + Tempo API calls
+    └── elastic-apm.ts   — Elasticsearch queries and document mapping for `tracingUi: 'elastic'`
 ```
 
 ## Entities (from `@perfana/db`)
@@ -37,7 +38,7 @@ TempoModule
 }
 ```
 
-When `sampler` is provided the request-name condition uses exact match instead of regex.
+When `sampler` is provided the request-name condition uses exact match instead of regex. `minDurationMs` / `maxDurationMs` add `traceDuration >= <n>ms` / `traceDuration <= <n>ms`.
 
 ## Span Parsing
 

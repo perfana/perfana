@@ -1,6 +1,8 @@
 'use client';
 
 import { Alert, Box, CircularProgress, Typography } from '@mui/material';
+import type { PerfanaEvent } from '@/lib/events';
+import { useEventsData } from '../../events/hooks';
 import { useResponseTimeSeries } from '../hooks/useResponseTimeSeries';
 import { TraceDurationChart, type TimeWindow, type TraceSample } from './TraceDurationChart';
 
@@ -21,6 +23,8 @@ interface RunTraceChartProps {
   onWindowChange: (window: TimeWindow) => void;
   /** Where a clicked trace point opens; omitted means points are not clickable. */
   traceLink?: (sample: TraceSample) => string | null;
+  /** The run's events, drawn as vertical lines. Omitted means the chart loads them for its run. */
+  events?: PerfanaEvent[];
 }
 
 /**
@@ -39,12 +43,15 @@ export function RunTraceChart({
   window,
   onWindowChange,
   traceLink,
+  events,
 }: RunTraceChartProps) {
   const series = useResponseTimeSeries({
     testRunId,
     transactionName: transaction,
     samplerName: sampler || null,
   });
+  // An empty id loads nothing: the caller already has this run's events.
+  const loaded = useEventsData(events ? '' : testRunId);
   const runStartMs = Date.parse(startTime);
   const runEndMs = endTime ? Date.parse(endTime) : Date.now();
 
@@ -74,6 +81,7 @@ export function RunTraceChart({
           accent={accent}
           tracesLabel={`${label} traces`}
           traceLink={traceLink}
+          events={events ?? loaded.events}
         />
       )}
     </Box>

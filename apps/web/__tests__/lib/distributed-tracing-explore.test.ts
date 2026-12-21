@@ -2,7 +2,7 @@
 // over the window the caller passes; fails_when=the panes JSON loses its datasource or query shape, a sub-path Grafana
 // drops its prefix, the org is ignored, or a Jaeger/Elastic instance or one without a datasource UID gets a link;
 // seam=none (pure); no_claim=that Grafana's Explore page renders the trace from this URL
-import { generateTempoExploreUrl, type TracingInstanceInfo } from '@/lib/distributed-tracing';
+import { generateElasticTraceUrl, generateTempoExploreUrl, type TracingInstanceInfo } from '@/lib/distributed-tracing';
 
 const tempo = (overrides: Partial<TracingInstanceInfo> = {}): TracingInstanceInfo => ({
   id: 'ti',
@@ -83,5 +83,20 @@ describe('generateTempoExploreUrl', () => {
       ...range,
     });
     expect(new URL(url!).searchParams.get('orgId')).toBe('7');
+  });
+});
+
+describe('generateElasticTraceUrl', () => {
+  const elastic = (tracingUrl: string) => tempo({ tracingUi: 'elastic', tracingUrl });
+
+  it("opens the trace in Kibana, keeping its base path and space", () => {
+    expect(generateElasticTraceUrl({
+      tracingInstance: elastic('https://host/kibana/s/perf/app/apm/traces/explorer/waterfall'), traceId, startMs: 0, endMs: 1000,
+    })).toBe(`https://host/kibana/s/perf/app/apm/link-to/trace/${traceId}?rangeFrom=1970-01-01T00%3A00%3A00.000Z&rangeTo=1970-01-01T00%3A00%3A01.000Z`);
+  });
+
+  it('returns null when the URL is not a Kibana APM page, or the backend is not Elastic', () => {
+    expect(generateElasticTraceUrl({ tracingInstance: elastic('https://host/kibana'), traceId, ...range })).toBeNull();
+    expect(generateElasticTraceUrl({ tracingInstance: tempo(), traceId, ...range })).toBeNull();
   });
 });

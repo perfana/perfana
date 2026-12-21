@@ -49,6 +49,7 @@ export function TracingFormDialog({
   onSubmit,
   onTestConnection,
 }: TracingFormDialogProps) {
+  const isElastic = form.watch('tracingUi') === 'elastic';
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -75,13 +76,15 @@ export function TracingFormDialog({
             />
             <TextField
               label="Tracing URL"
-              placeholder="https://tempo.example.com"
+              placeholder={isElastic ? 'https://kibana.example.com/app/apm/traces/explorer/waterfall' : 'https://tempo.example.com'}
               fullWidth
               variant="outlined"
               sx={{ mb: 2 }}
               {...form.register('tracingUrl')}
               error={!!form.formState.errors.tracingUrl}
-              helperText={form.formState.errors.tracingUrl?.message || "URL to your tracing instance"}
+              helperText={form.formState.errors.tracingUrl?.message || (isElastic
+                ? "Kibana's APM trace explorer. With /app/apm in it, a trace in the Summary or Traces Diff graph links to its own page."
+                : 'URL to your tracing instance')}
             />
             <FormControl fullWidth sx={{ mb: 2 }}>
               <InputLabel>Tracing UI Type</InputLabel>
@@ -95,16 +98,18 @@ export function TracingFormDialog({
                 <MenuItem value="elastic">Elastic APM</MenuItem>
               </Select>
             </FormControl>
-            {form.watch('tracingUi') === 'tempo' && (
+            {form.watch('tracingUi') !== 'jaeger' && (
               <TextField
                 label="Backend API URL (Optional)"
-                placeholder="http://tempo-api.internal:3200"
+                placeholder={isElastic ? 'https://elasticsearch.internal:9200' : 'http://tempo-api.internal:3200'}
                 fullWidth
                 variant="outlined"
                 sx={{ mb: 2 }}
                 {...form.register('tracingApiUrl')}
                 error={!!form.formState.errors.tracingApiUrl}
-                helperText={form.formState.errors.tracingApiUrl?.message || "Tempo's HTTP API (usually port 3200), called by the Perfana server. Needed for Traces Diff; the Tracing URL above is not used for it. Through Grafana: https://<grafana>/api/datasources/proxy/uid/<tempo-uid>, with a Grafana API key below."}
+                helperText={form.formState.errors.tracingApiUrl?.message || (isElastic
+                  ? 'The Elasticsearch that holds the APM data (not Kibana, not APM Server), called by the Perfana server. Needed for the trace summary, Traces Diff and the report section.'
+                  : "Tempo's HTTP API (usually port 3200), called by the Perfana server. Needed for Traces Diff; the Tracing URL above is not used for it. Through Grafana: https://<grafana>/api/datasources/proxy/uid/<tempo-uid>, with a Grafana API key below.")}
               />
             )}
             {form.watch('tracingUi') === 'tempo' && (
@@ -119,10 +124,10 @@ export function TracingFormDialog({
                 helperText={form.formState.errors.tempoDatasourceUid?.message || 'The UID of this Tempo data source in Grafana. Clicking a trace in the Summary or Traces Diff graph opens it in Grafana Explore; without it those points are not clickable.'}
               />
             )}
-            {form.watch('tracingUi') === 'tempo' && (
+            {form.watch('tracingUi') !== 'jaeger' && (
               <>
                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-                  Credentials for the Backend API URL. Leave empty when Tempo needs none.
+                  Credentials for the Backend API URL. Leave empty when it needs none.
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
                   <TextField
@@ -162,10 +167,10 @@ export function TracingFormDialog({
                   />
                 )}
                 {/* After username/password on purpose: a password manager fills the field that
-                    follows the username, and a login password landing here would win as a Bearer token. */}
+                    follows the username, and a login password landing here would win over them. */}
                 <TextField
                   label="API Key (Optional)"
-                  placeholder={isEdit ? 'Leave blank to keep existing' : 'glsa_...'}
+                  placeholder={isEdit ? 'Leave blank to keep existing' : isElastic ? undefined : 'glsa_...'}
                   type="password"
                   fullWidth
                   variant="outlined"
@@ -175,7 +180,9 @@ export function TracingFormDialog({
                   {...form.register('apiKey')}
                   helperText={isEdit
                     ? 'Leave blank to keep the existing API key. When set, it is used instead of username/password.'
-                    : 'Grafana service account token when the API URL goes through Grafana. When set, it is used instead of username/password.'}
+                    : isElastic
+                      ? 'The encoded Elasticsearch API key, with read access to traces-apm*. When set, it is used instead of username/password.'
+                      : 'Grafana service account token when the API URL goes through Grafana. When set, it is used instead of username/password.'}
                 />
                 {isEdit && hasStoredApiKey && (
                   <FormControlLabel

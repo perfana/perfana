@@ -13,7 +13,7 @@ export class CreateTracingInstanceDto {
   tracingUrl!: string;
 
   @ApiPropertyOptional({
-    description: 'Backend API URL for Tempo (used for server-side API calls). Only applicable for Tempo UI type.',
+    description: 'Backend API URL, called by the server: the Tempo HTTP API, or the Elasticsearch that holds the data of an Elastic APM instance. Not used for Jaeger.',
     example: 'http://tempo-api.internal:3200'
   })
   @IsOptional()
@@ -51,18 +51,18 @@ export class CreateTracingInstanceDto {
   @MaxLength(255)
   tempoDatasourceUid?: string;
 
-  @ApiPropertyOptional({ description: 'API key / service-account token for the Tempo API, sent as a Bearer token. Wins over username/password. On update: omit to keep, "" to remove.' })
+  @ApiPropertyOptional({ description: 'API key for the backend API: a Bearer token for Tempo, an encoded Elasticsearch API key for Elastic APM. Wins over username/password. On update: omit to keep, "" to remove.' })
   @IsOptional()
   @IsString()
   apiKey?: string;
 
-  @ApiPropertyOptional({ description: 'Username for basic auth to the Tempo API' })
+  @ApiPropertyOptional({ description: 'Username for basic auth to the backend API' })
   @IsOptional()
   @IsString()
   @MaxLength(255)
   username?: string;
 
-  @ApiPropertyOptional({ description: 'Password for basic auth to the Tempo API. On update: omit to keep.' })
+  @ApiPropertyOptional({ description: 'Password for basic auth to the backend API. On update: omit to keep.' })
   @IsOptional()
   @IsString()
   password?: string;
@@ -86,7 +86,7 @@ export class UpdateTracingInstanceDto {
   tracingUrl?: string;
 
   @ApiPropertyOptional({
-    description: 'Backend API URL for Tempo (used for server-side API calls). Only applicable for Tempo UI type.',
+    description: 'Backend API URL, called by the server: the Tempo HTTP API, or the Elasticsearch that holds the data of an Elastic APM instance. Not used for Jaeger.',
     example: 'http://tempo-api.internal:3200'
   })
   @IsOptional()
@@ -120,18 +120,18 @@ export class UpdateTracingInstanceDto {
   @MaxLength(255)
   tempoDatasourceUid?: string;
 
-  @ApiPropertyOptional({ description: 'API key / service-account token for the Tempo API, sent as a Bearer token. Wins over username/password. On update: omit to keep, "" to remove.' })
+  @ApiPropertyOptional({ description: 'API key for the backend API: a Bearer token for Tempo, an encoded Elasticsearch API key for Elastic APM. Wins over username/password. On update: omit to keep, "" to remove.' })
   @IsOptional()
   @IsString()
   apiKey?: string;
 
-  @ApiPropertyOptional({ description: 'Username for basic auth to the Tempo API' })
+  @ApiPropertyOptional({ description: 'Username for basic auth to the backend API' })
   @IsOptional()
   @IsString()
   @MaxLength(255)
   username?: string;
 
-  @ApiPropertyOptional({ description: 'Password for basic auth to the Tempo API. On update: omit to keep.' })
+  @ApiPropertyOptional({ description: 'Password for basic auth to the backend API. On update: omit to keep.' })
   @IsOptional()
   @IsString()
   password?: string;
@@ -148,7 +148,7 @@ export class TracingInstanceResponseDto {
   tracing_url!: string;
 
   @ApiPropertyOptional({
-    description: 'Backend API URL for Tempo (used for server-side API calls). Only applicable for Tempo UI type.',
+    description: 'Backend API URL, called by the server: the Tempo HTTP API, or the Elasticsearch that holds the data of an Elastic APM instance. Not used for Jaeger.',
     example: 'http://tempo-api.internal:3200'
   })
   tracing_api_url?: string;

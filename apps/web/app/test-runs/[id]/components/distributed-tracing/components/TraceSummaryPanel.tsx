@@ -14,7 +14,9 @@ import {
   Typography,
 } from '@mui/material';
 import { summarizeTraces, type TraceRunSummary } from '@/lib/trace-analysis-api';
+import type { PerfanaEvent } from '@/lib/events';
 import { useResponseTimeSeries } from '../hooks/useResponseTimeSeries';
+import { durationFilterText } from '../trace-analysis/utils/duration-filter';
 import { TraceDurationChart, type TimeWindow, type TraceSample } from './TraceDurationChart';
 
 interface TraceSummaryPanelProps {
@@ -24,6 +26,9 @@ interface TraceSummaryPanelProps {
   scenario: string | null;
   transaction: string | null;
   sampler: string | null;
+  // The Min/Max Duration filter, in milliseconds. Omitted means no limit on that side.
+  minDurationMs?: number;
+  maxDurationMs?: number;
   // Both are null while a run is queued or running; a running run's window ends now.
   startTime: string | null | undefined;
   endTime: string | null | undefined;
@@ -36,6 +41,8 @@ interface TraceSummaryPanelProps {
   onWindowChange?: (window: TimeWindow | null) => void;
   // Where a clicked trace point opens. Omitted means points are not clickable.
   traceLink?: (sample: TraceSample) => string | null;
+  /** This run's events, drawn as vertical lines. */
+  events?: PerfanaEvent[];
 }
 
 // `forKey` is the selection the result was asked for. A result for another selection is shown as stale.
@@ -43,7 +50,7 @@ interface TraceSummaryPanelProps {
 type State =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'done'; summary: TraceRunSummary; forKey: string; window: [number, number] }
+  | { status: 'done'; summary: TraceRunSummary; forKey: string; window: [number, number]; durations: string | null }
   | { status: 'error'; message: string; forKey: string };
 
 const ms = (v: number): string => (v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${Math.round(v)} ms`);
@@ -52,10 +59,16 @@ const clock = (epochMs: number): string =>
   new Date(epochMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 /** The empty-range message, from the API's run-wide hint. Without the hint (an older API) it says only what it knows. */
-function emptyMessage(runTraces: TraceRunSummary['runTraces'], [from, to]: [number, number]): string {
-  if (!runTraces) return 'No traces found for this request in this range.';
-  if (runTraces.count === 0) return 'This request has no traces in this run.';
-  const traces = `${runTraces.count} ${runTraces.count === 1 ? 'trace' : 'traces'}`;
+function emptyMessage(
+  runTraces: TraceRunSummary['runTraces'],
+  [from, to]: [number, number],
+  durations: string | null,
+): string {
+  // With a duration filter the API counts only matching traces, so every sentence has to say so.
+  const matching = durations ? ` ${durations}` : '';
+  if (!runTraces) return `No traces${matching} found for this request in this range.`;
+  if (runTraces.count === 0) return `This request has no traces${matching} in this run.`;
+  const traces = `${runTraces.count} ${runTraces.count === 1 ? 'trace' : 'traces'}${matching}`;
   if (runTraces.nearestStartMs === null) return `No traces in this range. This request has ${traces} in the run.`;
   const near = runTraces.nearestStartMs;
   const where = near < from
@@ -78,6 +91,8 @@ export function TraceSummaryPanel({
   scenario,
   transaction,
   sampler,
+  minDurationMs,
+  maxDurationMs,
   startTime,
   endTime,
   sampleSize,
@@ -85,6 +100,7 @@ export function TraceSummaryPanel({
   window: windowProp,
   onWindowChange,
   traceLink,
+  events,
 }: TraceSummaryPanelProps) {
   const [state, setState] = useState<State>({ status: 'idle' });
   // Only the latest request may write. Pressing Summarise again replaces the request in flight.
@@ -110,7 +126,7 @@ export function TraceSummaryPanel({
   const [plotted, setPlotted] = useState<{ key: string; samples: TraceSample[] } | null>(null);
   const filterKey = JSON.stringify([
     testRunId, tracingInstanceId, serviceName, scenario, transaction, sampler,
-    startTime, endTime, sampleSize, fetchConcurrency,
+    startTime, endTime, sampleSize, fetchConcurrency, minDurationMs, maxDurationMs,
   ]);
   // The selection a summary would describe right now.
   const liveKey = JSON.stringify([filterKey, range]);
@@ -145,6 +161,8 @@ export function TraceSummaryPanel({
         scenario,
         transaction,
         sampler: sampler || undefined,
+        minDurationMs,
+        maxDurationMs,
         sampleSize,
         fetchConcurrency,
         startTime: from,
@@ -156,7 +174,7 @@ export function TraceSummaryPanel({
     )
       .then((summary) => {
         if (mine !== seq.current) return;
-        setState({ status: 'done', summary, forKey: liveKey, window: [Date.parse(from), Date.parse(to)] });
+        setState({ status: 'done', summary, forKey: liveKey, window: [Date.parse(from), Date.parse(to)], durations: durationFilterText(minDurationMs, maxDurationMs) });
         // The summarised range's traces replace whatever was plotted before.
         setPlotted({ key: filterKey, samples: summary.samples ?? [] });
       })
@@ -226,11 +244,12 @@ export function TraceSummaryPanel({
             window={shownRange}
             onWindowChange={(w) => setRange(w[0] <= runStartMs && w[1] >= runEndMs ? null : w)}
             traceLink={traceLink}
+            events={events}
           />
           {plotted?.key === filterKey && plotted.samples.length > 0 && (
             <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
               Each dot is one analysed trace ({plotted.samples.length}).
-              {traceLink ? ' Click a dot to open that trace in Grafana Explore.' : ''}
+              {traceLink ? ' Click a dot to open that trace.' : ''}
             </Typography>
           )}
         </Box>
@@ -246,7 +265,7 @@ export function TraceSummaryPanel({
 
       {state.status === 'done' && state.summary.analyzedCount === 0 && (
         <Box>
-          <Typography variant="body2" color="text.secondary">{emptyMessage(state.summary.runTraces, state.window)}</Typography>
+          <Typography variant="body2" color="text.secondary">{emptyMessage(state.summary.runTraces, state.window, state.durations)}</Typography>
           {state.summary.warnings?.map((w) => (
             <Typography key={w} variant="caption" color="text.secondary" display="block">{w}</Typography>
           ))}
@@ -254,16 +273,21 @@ export function TraceSummaryPanel({
       )}
 
       {state.status === 'done' && state.summary.analyzedCount > 0 && (
-        <SummaryBody summary={state.summary} />
+        <SummaryBody summary={state.summary} durations={state.durations} />
       )}
     </Box>
   );
 }
 
-function SummaryBody({ summary }: { summary: TraceRunSummary }) {
+function SummaryBody({ summary, durations }: { summary: TraceRunSummary; durations: string | null }) {
   const d = summary.durationMs;
   return (
     <>
+      {durations && (
+        <Typography variant="body2" sx={{ mb: 1 }}>
+          Only traces {durations}. The percentiles and the error rate describe that selection, not every request.
+        </Typography>
+      )}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3, mb: 2 }}>
         <Stat label="Traces" value={summary.analyzedCount === summary.totalCount
           ? `${summary.analyzedCount}`

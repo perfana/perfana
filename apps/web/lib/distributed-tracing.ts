@@ -310,6 +310,28 @@ export function generateTempoExploreUrl(params: {
 }
 
 /**
+ * The Kibana link that opens one trace, from a point on the distributed-tracing graph.
+ *
+ * Returns null unless the instance's Tracing URL is a Kibana APM page (`…/app/apm…`): what comes
+ * before that is Kibana's own base, with its base path and space.
+ */
+export function generateElasticTraceUrl(params: {
+  tracingInstance: TracingInstanceInfo;
+  traceId: string;
+  startMs: number;
+  endMs: number;
+}): string | null {
+  const { tracingInstance, traceId, startMs, endMs } = params;
+  const [base, rest] = tracingInstance.tracingUrl.split('/app/apm', 2);
+  if (tracingInstance.tracingUi !== 'elastic' || rest === undefined || !traceId) return null;
+  const query = new URLSearchParams({
+    rangeFrom: new Date(startMs).toISOString(),
+    rangeTo: new Date(endMs).toISOString(),
+  });
+  return `${base}/app/apm/link-to/trace/${encodeURIComponent(traceId)}?${query.toString()}`;
+}
+
+/**
  * Generate Jaeger tracing URL
  * Based on legacy implementation: testRunTraces.js lines 521-545
  *

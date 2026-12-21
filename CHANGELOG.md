@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.185] - 2026-12-21
+
+### Added
+- **Elastic APM as a tracing backend.** A tracing instance of type Elastic APM with a Backend API URL (its Elasticsearch address) now gives the same trace summary, Traces Diff, report section and MCP/Ask Perfana answers as Grafana Tempo. Without that URL the card still links to Kibana only. A clicked trace point opens the trace in Kibana.
+- **Traces Diff draws the compared traces for two time ranges in one run.** They appear as clickable points on the graph, in each range's colour.
+- **Events on the tracing graphs.** The Summary and Traces Diff graphs draw the run's events and alerts as vertical lines. A baseline run's graph shows that run's own events.
+
+### Changed
+- **Min and Max Duration apply to the trace summary and Traces Diff**, on Tempo and Elastic APM. Before, they only reached the link that opens the traces. A result made with another duration filter is marked as out of date.
+- **A run uses only the tracing services set up for its environment and workload**, in the API and in reports, as the card already did.
+
+### Fixed
+- **A comparison where only one side has traces shows that side's traces** on the graph instead of none.
+- **`POST /tempo/health` answers again.** The `:traceId` route above it took `health` as a trace id.
+
 ## [0.2.97.184] - 2026-12-18
 
 ### Added

@@ -220,8 +220,8 @@ export function TracingServiceDialog({
             placeholder={String(TRACE_FETCH_CONCURRENCY.DEFAULT)}
             helperText={
               fetchConcurrencyError ??
-              `How many trace bodies are requested from Tempo at once, ${TRACE_FETCH_CONCURRENCY.MIN}-${TRACE_FETCH_CONCURRENCY.MAX}. ` +
-                `Leave blank for ${TRACE_FETCH_CONCURRENCY.DEFAULT}. Lower it if Tempo rate-limits the fetch (HTTP 429).`
+              `How many trace bodies are requested from the tracing backend at once, ${TRACE_FETCH_CONCURRENCY.MIN}-${TRACE_FETCH_CONCURRENCY.MAX}. ` +
+                `Leave blank for ${TRACE_FETCH_CONCURRENCY.DEFAULT}. Lower it if the backend rate-limits the fetch (HTTP 429).`
             }
           />
         </Box>

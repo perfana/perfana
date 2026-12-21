@@ -7,6 +7,7 @@ import { analysisBoundsFromEntity, timeBoundsSql } from '@perfana/shared/databas
 import { TraceAnalysisService } from '../../trace-analysis/trace-analysis.service';
 import type { TraceAnalysisResponseDto, TraceRunSample, TraceRunSummary } from '../../trace-analysis/dto/trace-analysis.dto';
 import { TempoService } from '../../tempo/tempo.service';
+import { tracingServicesForRun } from '../../tracing-services/tracing-services-for-run';
 import { AuthorizationService } from '../../../common/services/authorization.service';
 import { findTestRunByEitherId } from '../services/resolve-test-run';
 import {
@@ -43,11 +44,11 @@ import { t } from './i18n';
 /** Section config. Only the tracing service, scenario and transaction are required. */
 export interface DistributedTracingSectionConfig {
   /**
-   * The tracing instance (Tempo) the run's service sends its traces to. Omit it to use the instance the
+   * The tracing instance (Tempo or Elastic APM) the run's service sends its traces to. Omit it to use the instance the
    * run's system and environment have for the service, the same choice the trace-summary route makes.
    */
   tracingInstanceId?: string;
-  /** The service name as Tempo reports it. */
+  /** The service name as the backend reports it. */
   serviceName?: string;
   scenario?: string;
   transaction?: string;
@@ -404,12 +405,12 @@ export class DistributedTracingRenderer {
       + chart;
   }
 
-  /** The instance the run's system and environment hold for `serviceName`, else their first one. */
+  /** The instance the run's most specific tracing service holds for `serviceName`, else its first one. */
   private async resolveTracingInstance(testRun: TestRun, serviceName: string): Promise<string | undefined> {
     const all = await withRequestEm(this.tracingServiceRepo).find({
       where: { systemUnderTestId: testRun.systemUnderTestId },
     });
-    const scoped = all.filter((ts) => !ts.testEnvironment || ts.testEnvironment === testRun.testEnvironment);
+    const scoped = tracingServicesForRun(all, testRun);
     return (scoped.find((ts) => ts.serviceNames?.includes(serviceName)) ?? scoped[0])?.tracingInstanceId;
   }
 
@@ -443,7 +444,7 @@ export class DistributedTracingRenderer {
       return wrap(emptyState(t("No tracing service is set up for this run's system and environment.")));
     }
 
-    // The tracing instance holds the Tempo credentials. It must belong to the run's own organization
+    // The tracing instance holds the backend's credentials. It must belong to the run's own organization
     // in every context: a section config can name any instance id, and a system render has no user
     // whose organizations would otherwise bound it. A user is checked against their own too.
     try {

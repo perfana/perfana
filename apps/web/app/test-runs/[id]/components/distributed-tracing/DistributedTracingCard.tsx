@@ -40,6 +40,7 @@ export default function DistributedTracingCard({
   onExpand,
   initialFilters,
   onConfigurationStatus,
+  events,
 }: DistributedTracingCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   // The diff tab's saved selection from a restored comment; its key remounts the tab with it.
@@ -203,6 +204,7 @@ export default function DistributedTracingCard({
             ) : (
               <DistributedTracingExpandedContent
                 testRun={testRun}
+                events={events}
                 commentCounts={commentCounts}
                 allServiceNames={data.allServiceNames}
                 activeServiceNameTab={data.activeServiceNameTab}

@@ -4,8 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, Slider, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { Config, Data, Layout } from 'plotly.js';
+import type { PerfanaEvent } from '@/lib/events';
 import Plot from '@/components/ResponsivePlot';
 import type { ResponseTimePoint } from '../hooks/useResponseTimeSeries';
+import { useTracePointLink } from '../hooks/useTracePointLink';
+import { mergeEventsInsidePlot } from '../../shared/event-lines';
 
 /** One trace the analysis used: its id, where it started (epoch ms) and how long it took (ms). */
 export interface TraceSample {
@@ -65,6 +68,8 @@ interface TraceDurationChartProps {
    * clickable at all; given, a point is clickable and hover says so only when it has a link.
    */
   traceLink?: (sample: TraceSample) => string | null;
+  /** This run's events, drawn as vertical lines. */
+  events?: PerfanaEvent[];
 }
 
 /**
@@ -82,6 +87,7 @@ export function TraceDurationChart({
   accent,
   tracesLabel = 'Traces in range',
   traceLink,
+  events,
 }: TraceDurationChartProps) {
   const theme = useTheme();
   // Local copy so the plot follows the slider while it is dragged; the caller hears about committed values.
@@ -102,8 +108,7 @@ export function TraceDurationChart({
   const outside = indexed.filter(({ sample }) => sample.startMs < from || sample.startMs >= to);
   const stats = windowStats(inRange.map(({ sample }) => sample));
   const linkable = traceLink !== undefined;
-  const rootRef = useRef<HTMLDivElement>(null);
-  const clickHint = linkable ? '<br><i>click to open this trace</i>' : '';
+  const { rootRef, pointerSx, clickHint, plotHandlers } = useTracePointLink(samples, traceLink);
 
   const series = (label: string, pick: (p: ResponseTimePoint) => number | null, color: string): Data => {
     const points = responseTimes.filter((p) => pick(p) !== null);
@@ -180,39 +185,18 @@ export function TraceDurationChart({
     yaxis: { title: { text: 'duration (ms)' }, rangemode: 'tozero', gridcolor: theme.palette.divider },
   };
 
-  // Plotly sets an inline cursor on its drag layer, so the pointer is a CSS rule that overrides it,
-  // switched on by an attribute while a linkable trace point is under the mouse.
-  const setPointHover = (on: boolean) => {
-    rootRef.current?.setAttribute('data-point-hover', on ? 'true' : 'false');
-  };
-
   return (
     <Box
       ref={rootRef}
-      sx={{ mb: 2, '&[data-point-hover="true"] .nsewdrag': { cursor: 'pointer !important' } }}
+      sx={{ mb: 2, ...pointerSx }}
     >
       <Plot
         data={data}
-        layout={layout as unknown as Partial<Layout>}
+        layout={mergeEventsInsidePlot(layout, events, [runStartMs, runEndMs]) as unknown as Partial<Layout>}
         config={{ displayModeBar: false, responsive: true } as Partial<Config>}
         style={{ width: '100%', height: 240 }}
         useResizeHandler
-        onHover={(event) => {
-          const index = event.points?.[0]?.customdata;
-          const sample = typeof index === 'number' ? samples[index] : undefined;
-          // Only a point that opens something gets the pointer: the link can still be null for a trace.
-          setPointHover(sample !== undefined && traceLink !== undefined && traceLink(sample) !== null);
-        }}
-        onUnhover={() => setPointHover(false)}
-        onClick={(event) => {
-          if (!traceLink) return;
-          const index = event.points?.[0]?.customdata;
-          const sample = typeof index === 'number' ? samples[index] : undefined;
-          const url = sample ? traceLink(sample) : null;
-          // A new tab, and no opener: the Grafana page is another origin and needs no handle on this one.
-          // `window` is this component's prop (the range), so the global is named explicitly.
-          if (url) globalThis.open(url, '_blank', 'noopener,noreferrer');
-        }}
+        {...plotHandlers}
       />
       <Slider
         size="small"

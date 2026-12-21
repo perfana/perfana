@@ -117,6 +117,21 @@ describe('TraceSummaryPanel', () => {
     ).toBeInTheDocument();
   });
 
+  it('sends the duration filter, says the figures cover only that range, and goes stale when it changes', async () => {
+    mocked.mockResolvedValue(summary as never);
+    const { rerender } = render(panel({ minDurationMs: 100, maxDurationMs: 500 }));
+    summarise();
+
+    const note = /Only traces between 100 and 500 ms\. The percentiles and the error rate describe that selection/;
+    expect(await screen.findByText(note)).toBeInTheDocument();
+    expect(mocked.mock.calls[0]![0]).toMatchObject({ minDurationMs: 100, maxDurationMs: 500 });
+
+    rerender(panel({ minDurationMs: 200 }));
+    expect(screen.getByText(/The filters have changed since this summary/)).toBeInTheDocument();
+    // The note keeps describing the summary on screen, not the new filter.
+    expect(screen.getByText(note)).toBeInTheDocument();
+  });
+
   it('says one sample when every trace found was analysed', async () => {
     mocked.mockResolvedValue({ ...summary, totalCount: 5, analyzedCount: 5 } as never);
     render(panel());

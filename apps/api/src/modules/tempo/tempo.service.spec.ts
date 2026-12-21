@@ -785,6 +785,33 @@ describe('TempoService', () => {
     });
   });
 
+  describe('an Elastic APM instance', () => {
+    const elastic = { tracingUi: 'elastic' as TracingInstance['tracingUi'], tracingApiUrl: 'http://es:9200/', apiKey: 'key' };
+    const url = 'http://es:9200/traces-apm*,apm-*/_search?ignore_unavailable=true&allow_no_indices=true';
+    const empty = { ok: true, status: 200, json: async () => ({ hits: { hits: [] } }) };
+
+    it('searches, fetches and health-checks Elasticsearch, never a Tempo path', async () => {
+      repo.findOne.mockResolvedValue(makeInstance(elastic));
+      mockFetch.mockResolvedValue(empty);
+
+      expect(await service.searchTraces(makeSearchDto())).toEqual({ traces: [], totalCount: 0 });
+      expect(await service.getTraceDetails('instance-uuid-1', 'abc001')).toMatchObject({ spans: [], durationMs: 0 });
+      expect((await service.healthCheck('instance-uuid-1')).success).toBe(true);
+
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+      for (const [calledUrl, init] of mockFetch.mock.calls) {
+        expect(calledUrl).toBe(url);
+        expect(init).toMatchObject({ method: 'POST', headers: { Authorization: 'ApiKey key' } });
+      }
+    });
+
+    it('names Elasticsearch in a refusal', async () => {
+      repo.findOne.mockResolvedValue(makeInstance(elastic));
+      mockFetch.mockResolvedValue({ ok: false, status: 401, text: async () => '' });
+      await expect(service.searchTraces(makeSearchDto())).rejects.toThrow(/^Elasticsearch search failed: HTTP 401/);
+    });
+  });
+
   describe('healthCheck', () => {
     it('should return success when Tempo /ready responds with 200', async () => {
       // Arrange
@@ -1338,6 +1365,15 @@ describe('TempoService', () => {
       const decoded = decodeURIComponent(url);
       expect(decoded).toContain('resource.service.name="my-svc"');
       expect(decoded).toContain('"perfana-test-run-id" = "run-1"');
+    });
+
+    it('filters on the whole trace duration, and only when a limit is set', async () => {
+      await service.searchTraces(makeSearchDto({ minDurationMs: 0, maxDurationMs: 20.5 }));
+      await service.searchTraces(makeSearchDto());
+
+      const [first, second] = mockFetch.mock.calls.map(([url]) => decodeURIComponent(url as string));
+      expect(first).toContain('&& traceDuration >= 0ms && traceDuration <= 20.5ms}');
+      expect(second).not.toContain('traceDuration');
     });
 
     it('should wrap all conditions in curly braces', async () => {

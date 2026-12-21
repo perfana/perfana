@@ -1,3 +1,4 @@
+import type { PerfanaEvent } from '@/lib/events';
 import { TracingService } from '@/lib/distributed-tracing';
 
 /**
@@ -29,6 +30,8 @@ export interface DistributedTracingCardProps {
   onExpand: () => void;
   initialFilters?: DrillDownFilters;
   onConfigurationStatus?: (hasConfiguration: boolean) => void;
+  /** This run's events, drawn as vertical lines on the tracing graphs. */
+  events?: PerfanaEvent[];
 }
 
 /**
@@ -127,7 +130,7 @@ export interface UseDistributedTracingDataReturn {
   totalServiceNames: number;
   uiTypes: string[];
   isTracesDiffEnabled: boolean;
-  /** Traces Diff needs a Tempo backend; false for Jaeger and Elastic APM. */
+  /** Traces Diff needs a Tempo or Elasticsearch backend; false for Jaeger and for Elastic APM without an API URL. */
   isTracesDiffSupported: boolean;
 
   // Actions

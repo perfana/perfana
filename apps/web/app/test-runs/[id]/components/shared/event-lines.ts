@@ -130,6 +130,39 @@ export function mergeEventShapesIntoLayout(
   };
 }
 
+const MAX_INSIDE_LABEL = 40;
+
+/**
+ * Event lines for a short time-axis chart with its legend on top: the labels sit inside the plot,
+ * unrotated, so they cannot run into the legend. Labels turn left past the middle so none is cut
+ * off at the right edge, and step down three rows so neighbours stay readable.
+ */
+export function mergeEventsInsidePlot(
+  layout: EventLayout,
+  events: PerfanaEvent[] | undefined,
+  [fromMs, toMs]: [number, number],
+): EventLayout {
+  const inRange = (events ?? [])
+    .filter((e) => Date.parse(e.timestamp) >= fromMs && Date.parse(e.timestamp) <= toMs)
+    .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  const merged = mergeEventShapesIntoLayout({ ...layout, annotations: [] }, inRange);
+  const labels = (merged.annotations ?? []) as ReturnType<typeof createEventAnnotations>;
+  return {
+    ...merged,
+    annotations: [
+      ...(layout.annotations ?? []),
+      ...labels.map((label, i) => ({
+        ...label,
+        text: label.text.length > MAX_INSIDE_LABEL ? `${label.text.slice(0, MAX_INSIDE_LABEL - 1)}…` : label.text,
+        textangle: 0,
+        xanchor: label.x.getTime() > (fromMs + toMs) / 2 ? 'right' : 'left',
+        yanchor: 'top',
+        yshift: -(i % 3) * 18,
+      })),
+    ],
+  };
+}
+
 /**
  * For index-based x-axis charts (e.g. GraphsChart), find the closest index
  * for each event timestamp using binary search on sorted timestamps.
