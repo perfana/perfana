@@ -1,6 +1,6 @@
 # The Distributed Tracing card
 
-The **Distributed Tracing** card on a test run's **Root Cause Analysis** tab shows the traces of the run's requests in Tempo, Jaeger or Elastic APM. With Tempo it can also compare the traces of two runs, or of two parts of one run, to show which spans got slower.
+The **Distributed Tracing** card on a test run's **Root Cause Analysis** tab shows the traces of the run's requests in Tempo, Jaeger or Elastic APM. With Tempo and Elastic APM it can also compare the traces of two runs, or of two parts of one run, to show which spans got slower.
 
 **Before you start**
 
@@ -24,7 +24,9 @@ Under **Request Filtering**, choose the **Scenario**, **Transaction** and **Requ
 
 The **Summary** tab describes the traces of this test run's whole time window, with your filters. It does not compare runs; use **Traces Diff** for that.
 
-With Tempo, the summary shows:
+With a **Min** or **Max Duration** set, the summary and Traces Diff read only the traces in that range, on Tempo and Elastic APM. The percentiles and the error rate then describe that selection and not every request, and the summary says so. Tempo filters on the duration of the whole trace, Elastic APM on the duration of the service's own transaction.
+
+With Tempo or Elastic APM, the summary shows:
 
 - **Traces**: how many traces were analysed, and how many the search found when that is more. Perfana analyses up to the number of traces set for the tracing service (20 unless changed), so the span and error figures describe that sample.
 - **Duration p50, p95 and max**: taken from every trace the search found, not only the analysed 20, since each search result already carries its duration.
@@ -32,11 +34,11 @@ With Tempo, the summary shows:
 - **Where the time goes**: the spans with the most self time, that is time spent in the span itself and not in its child spans, with their call count, average self time and error count. The spans are ranked by total self time, which the table no longer shows.
 - **Most frequent errors**: the span names that ended in an error most often.
 
-Choose a **Scenario** and **Transaction**, then press **Summarise traces** to read the summary. Changing a filter does not reload it: the shown summary is marked out of date until you summarise again. With Jaeger or Elastic APM the tab shows only the trace viewer below.
+Choose a **Scenario** and **Transaction**, then press **Summarise traces** to read the summary. Changing a filter does not reload it: the shown summary is marked out of date until you summarise again. With Jaeger, or an Elastic APM connection without a **Backend API URL**, the tab shows only the trace viewer below.
 
-Use the range slider on the Summary to narrow it to part of the run. The summary, the traces shown below it and **Open in Tempo** all follow the window the slider shows, not the whole run.
+Use the range slider on the Summary to narrow it to part of the run. The summary, the traces shown below it and **Open in Tempo** (or **Open in Elastic**) all follow the window the slider shows, not the whole run.
 
-The chart plots the traces the summary analysed. Select a point to open that trace in Grafana Explore in a new tab, over its own time range padded an hour each side. This needs the **Tempo datasource UID** on the tracing connection; without it, points are not clickable.
+The chart plots the traces the summary analysed. Select a point to open that trace in Grafana Explore in a new tab, over its own time range padded an hour each side. This needs the **Tempo datasource UID** on the tracing connection; without it, points are not clickable. With Elastic APM, the point opens the trace in Kibana.
 
 Below the summary, the traces of the run's window appear with your filters.
 
@@ -45,7 +47,7 @@ Below the summary, the traces of the run's window appear with your filters.
 
 ## Traces Diff
 
-**Traces Diff** compares traces to show what changed. It works with Grafana Tempo only, so the tab is not shown for Jaeger or Elastic APM. It needs the connection's **Backend API URL**. Choose at least a **Scenario** and **Transaction** first.
+**Traces Diff** compares traces to show what changed. It works with Grafana Tempo and Elastic APM, so the tab is not shown for Jaeger. It needs the connection's **Backend API URL**. Choose at least a **Scenario** and **Transaction** first.
 
 1. Choose what to compare with:
     - **Another test run**: pick a **Baseline Test Run**, a completed run of the same workload. There is no default.
@@ -58,7 +60,7 @@ The result shows:
 
 - **Trace Count**, **Avg Duration**, **Avg Span Count** and **Overall Status**, against the baseline;
 - **Per-Request Breakdown**, when no request is chosen. Click a request to compare just that one.
-- in run mode, **response-time graphs** for each run (avg, p90 and max), each with its own range slider, with the compared traces plotted in that run's colour;
+- in run mode, **response-time graphs** for each run (avg, p90 and max), each with its own range slider, with the compared traces plotted in that run's colour. With two time ranges in one run, one graph shows both ranges and their traces, each in its own colour. Select a trace to open it. Each graph also shows the [events](results-cards.md#events) of its own run as vertical lines, as the graph on **Summary** does;
 - **Span Performance Comparison**: the 15 spans that changed most;
 - **Root Cause Analysis**: the spans whose time grew, each marked as a likely cause or not (see below);
 - **Span Composition Changes**, **Execution Pattern Changes**, **Contention Analysis** and **Error Analysis**.
@@ -81,7 +83,7 @@ A comment on the card records its view: the filters, the open tab, the Summary's
 |---|---|
 | The card is missing | The system has no tracing service for this environment or workload. Add one on the system's **Distributed Tracing** tab. |
 | **Failed to load** on the card | Perfana could not read the tracing configuration. Expand the card for the error and select **Retry**. |
-| No **Traces Diff** tab | The backend is Jaeger or Elastic APM. Traces Diff works with Tempo only. |
+| No **Traces Diff** tab | The backend is Jaeger, or the Elastic APM connection has no **Backend API URL**. |
 | **Traces Diff** is disabled | Choose a scenario and transaction. |
 | *does not have an API URL configured* | Set **Backend API URL** on the tracing connection. |
 | *No traces found* | The load test does not send the test run id header, or the traces are no longer kept by the backend. |

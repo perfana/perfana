@@ -34,6 +34,31 @@ export class TempoController {
     return this.tempoService.searchTraces(dto);
   }
 
+  // Above ':traceId', which would otherwise take 'health' as a trace id.
+  @Post('health')
+  @ApiOperation({
+    summary: 'Check Tempo health',
+    description: 'Test connectivity to a Tempo or Elastic APM instance',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Health check result',
+    schema: {
+      type: 'object',
+      properties: {
+        success: { type: 'boolean' },
+        message: { type: 'string' },
+      },
+    },
+  })
+  async healthCheck(
+    @Body() dto: GetTraceDto,
+    @UserCtx() ctx: UserContext,
+  ): Promise<{ success: boolean; message: string }> {
+    await this.tempoService.assertTracingInstanceAccess(dto.tracingInstanceId, ctx.userId, ctx.roles);
+    return this.tempoService.healthCheck(dto.tracingInstanceId);
+  }
+
   @Post(':traceId')
   @ApiOperation({
     summary: 'Get trace details by trace ID',
@@ -54,29 +79,5 @@ export class TempoController {
   ): Promise<TraceDetailsResponseDto> {
     await this.tempoService.assertTracingInstanceAccess(dto.tracingInstanceId, ctx.userId, ctx.roles);
     return this.tempoService.getTraceDetails(dto.tracingInstanceId, traceId);
-  }
-
-  @Post('health')
-  @ApiOperation({
-    summary: 'Check Tempo health',
-    description: 'Test connectivity to a Tempo instance',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Health check result',
-    schema: {
-      type: 'object',
-      properties: {
-        success: { type: 'boolean' },
-        message: { type: 'string' },
-      },
-    },
-  })
-  async healthCheck(
-    @Body() dto: GetTraceDto,
-    @UserCtx() ctx: UserContext,
-  ): Promise<{ success: boolean; message: string }> {
-    await this.tempoService.assertTracingInstanceAccess(dto.tracingInstanceId, ctx.userId, ctx.roles);
-    return this.tempoService.healthCheck(dto.tracingInstanceId);
   }
 }

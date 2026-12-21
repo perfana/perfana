@@ -99,6 +99,16 @@ describe('TraceQueryService time-slice sampling', () => {
     service = new TraceQueryService(tempo as unknown as TempoService);
   });
 
+  it('passes the duration filter to the search of every slice', async () => {
+    mockSlices();
+
+    await service.searchAndFetchTraces({ ...query, minDurationMs: 100, maxDurationMs: 500 });
+
+    for (const call of tempo.searchTraces.mock.calls) {
+      expect(call[0]).toMatchObject({ minDurationMs: 100, maxDurationMs: 500 });
+    }
+  });
+
   it('searches each of the eight slices with its own limit, in window order', async () => {
     mockSlices();
 
@@ -218,9 +228,21 @@ describe('TraceQueryService time-slice sampling', () => {
     const result = await service.searchAndFetchComparisonTraces(query, { ...query, testRunId: 'run-0' });
 
     expect(result.warnings).toEqual([
-      'Analyzed 3 of 20 sampled current traces (400 found): 17 rate-limited by Tempo (HTTP 429)',
-      'Analyzed 0 of 20 sampled baseline traces (400 found): 20 rate-limited by Tempo (HTTP 429)',
+      'Analyzed 3 of 20 sampled current traces (400 found): 17 rate-limited (HTTP 429)',
+      'Analyzed 0 of 20 sampled baseline traces (400 found): 20 rate-limited (HTTP 429)',
     ]);
+  });
+
+  it('still returns the traces of one side when the other has none', async () => {
+    tempo.searchTraces.mockImplementation((dto: { startTime: string; testRunId: string }) =>
+      Promise.resolve(dto.testRunId === 'run-0' ? { traces: [], totalCount: 0 } : sliceResponse(dto.startTime, [])),
+    );
+
+    const result = await service.searchAndFetchComparisonTraces(query, { ...query, testRunId: 'run-0' });
+
+    expect(result.currentTraces).toHaveLength(20);
+    expect(result.baselineTraces).toEqual([]);
+    expect(result.warnings).toEqual(['No traces found for baseline test run']);
   });
 
   it('reports a full success with no shortfall warning, even when the search found far more', async () => {
@@ -240,7 +262,7 @@ describe('fetchShortfallWarning', () => {
   it('separates failures from rate limits', () => {
     expect(
       fetchShortfallWarning('baseline', { traces: [], requested: 4, rateLimited: 1, failed: 3 }, 150),
-    ).toBe('Analyzed 0 of 4 sampled baseline traces (150 found): 1 rate-limited by Tempo (HTTP 429), 3 failed');
+    ).toBe('Analyzed 0 of 4 sampled baseline traces (150 found): 1 rate-limited (HTTP 429), 3 failed');
   });
 });
 

@@ -74,10 +74,20 @@ describe('DistributedTracingCard', () => {
     expect(screen.getByText('Traces Diff')).toBeInTheDocument();
   });
 
-  it.each(['jaeger', 'elastic'] as const)('offers no Traces Diff for %s, and says why', async (ui) => {
+  it.each([
+    ['jaeger', 'Traces Diff is available for Grafana Tempo and Elastic APM only.'],
+    ['elastic', 'Set a Backend API URL on this tracing instance to use the summary and Traces Diff.'],
+  ] as const)('offers no Traces Diff for %s without an API to read, and says why', async (ui, why) => {
     answer([service(ui)]);
     renderCard(true);
-    expect(await screen.findByText('Traces Diff is available for Grafana Tempo only.')).toBeInTheDocument();
+    expect(await screen.findByText(why)).toBeInTheDocument();
     expect(screen.queryByText('Traces Diff')).not.toBeInTheDocument();
+  });
+
+  it('offers Traces Diff for Elastic APM once its API URL is set', async () => {
+    const elastic = service('elastic');
+    answer([{ ...elastic, tracingInstance: { ...elastic.tracingInstance, tracingApiUrl: 'http://es:9200' } }]);
+    renderCard(true);
+    expect(await screen.findByText('Traces Diff')).toBeInTheDocument();
   });
 });

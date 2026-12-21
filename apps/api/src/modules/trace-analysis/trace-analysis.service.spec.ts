@@ -134,3 +134,28 @@ describe('TraceAnalysisService.summarizeTraces', () => {
     expect(summary.warnings).toEqual(['No traces found for the specified criteria']);
   });
 });
+
+describe('TraceAnalysisService duration filter', () => {
+  const durations = { minDurationMs: 100, maxDurationMs: 500 };
+
+  it('reaches both sides of a comparison, the summary and its run-wide hint', async () => {
+    const query = {
+      searchAndFetchComparisonTraces: jest.fn().mockResolvedValue({ currentTraces: [], baselineTraces: [], warnings: [] }),
+      searchAndFetchTraces: jest.fn().mockResolvedValue({ searchResult: { totalCount: 0, traces: [] }, traces: [], warnings: [] }),
+      searchTraces: jest.fn().mockResolvedValue({ traces: [], totalCount: 0 }),
+    };
+    const service = new TraceAnalysisService(query as never, { createEmptyAnalysis: () => ({}) } as never);
+    const base = dto as object;
+
+    await service.compareTraces({ ...base, ...durations } as never);
+    await service.summarizeTraces({
+      ...base, ...durations, runStartTime: '2026-11-25T10:00:00.000Z', runEndTime: '2026-11-25T10:30:00.000Z',
+    } as never);
+
+    const [current, baseline] = query.searchAndFetchComparisonTraces.mock.calls[0];
+    expect(current).toMatchObject(durations);
+    expect(baseline).toMatchObject(durations);
+    expect(query.searchAndFetchTraces.mock.calls[0][0]).toMatchObject(durations);
+    expect(query.searchTraces.mock.calls[0][0]).toMatchObject(durations);
+  });
+});

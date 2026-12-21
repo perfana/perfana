@@ -1,6 +1,7 @@
 import {
   Injectable,
   Logger,
+  BadGatewayException,
   BadRequestException,
   HttpException,
   HttpStatus,
@@ -10,13 +11,22 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { validateExternalUrl } from '../../common/security/url-validator';
 import { withRequestEm } from '../../common/db/request-em';
-import { TracingInstance } from '@perfana/shared';
+import { TracingInstance, TracingUI } from '@perfana/shared';
 import { TRACE_FETCH_CONCURRENCY } from '@perfana/shared/entities';
 import { ProxyResolverService } from '../proxy/proxy-resolver.service';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { withOrgFilter } from '../../common/utils/with-org-filter';
 import { grafanaAuthHeader } from '@perfana/shared/services/grafana/auth';
 import { TraceCacheService } from './trace-cache.service';
+import {
+  ELASTIC_SEARCH_PATH,
+  ElasticTraceFilter,
+  buildElasticSearch,
+  buildElasticTraceQuery,
+  elasticAuthHeader,
+  parseElasticSearch,
+  parseElasticTrace,
+} from './elastic-apm';
 import {
   SearchTracesDto,
   SearchTracesResponseDto,
@@ -49,6 +59,15 @@ export interface TraceFetchResult {
   failed: number;
 }
 
+const isElastic = (instance: Pick<TracingInstance, 'tracingUi'>): boolean => instance.tracingUi === TracingUI.ELASTIC;
+
+/** What an error message calls the backend. */
+const backendName = (instance: TracingInstance): string => (isElastic(instance) ? 'Elasticsearch' : 'Tempo');
+
+/**
+ * Traces from a tracing instance's backend: Grafana Tempo, or Elasticsearch for an Elastic APM
+ * instance (see elastic-apm.ts). Callers get the same shapes from both.
+ */
 @Injectable()
 export class TempoService {
   private readonly logger = new Logger(TempoService.name);
@@ -113,6 +132,20 @@ export class TempoService {
   async searchTraces(dto: SearchTracesDto): Promise<SearchTracesResponseDto> {
     const instance = await this.getTracingInstance(dto.tracingInstanceId);
 
+    if (isElastic(instance)) {
+      const traces = await this.searchElastic(instance, {
+        serviceName: dto.serviceName,
+        testRunId: dto.testRunId,
+        request: dto,
+        minDurationMs: dto.minDurationMs,
+        maxDurationMs: dto.maxDurationMs,
+        startTime: dto.startTime,
+        endTime: dto.endTime,
+        limit: dto.limit || 100,
+      });
+      return { traces, totalCount: traces.length };
+    }
+
     // Ensure we have an API URL configured
     if (!instance.tracingApiUrl) {
       throw new BadRequestException(
@@ -173,6 +206,51 @@ export class TempoService {
     }
   }
 
+  /** Traces of an Elastic APM instance by any filter, for the run routes that search without a request name. */
+  async searchElasticTraces(tracingInstanceId: string, filter: ElasticTraceFilter): Promise<TraceSearchResultDto[]> {
+    return this.searchElastic(await this.getTracingInstance(tracingInstanceId), filter);
+  }
+
+  private async searchElastic(instance: TracingInstance, filter: ElasticTraceFilter): Promise<TraceSearchResultDto[]> {
+    return parseElasticSearch(await this.elasticRequest(instance, buildElasticSearch(filter), 'search'));
+  }
+
+  /** The only place a request to Elasticsearch is built. */
+  private async elasticRequest(
+    instance: TracingInstance,
+    body: Record<string, unknown>,
+    what: string,
+    timeoutMs = 30_000,
+  ): Promise<Record<string, unknown>> {
+    const url = `${this.validatedApiBase(instance)}${ELASTIC_SEARCH_PATH}`;
+    const agents = await this.proxyResolver.resolve(instance.organizationId, instance.useProxy);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { ...this.requestHeaders(instance), 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+        ...(agents ? { dispatcher: agents.dispatcher } : {}),
+      } as RequestInit & { dispatcher?: unknown });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        if (response.status !== 429) {
+          this.logger.error(`Elasticsearch ${what} failed: ${response.status} - ${errorText}`);
+        }
+        throw this.failureError(what, instance, response.status);
+      }
+      return (await response.json()) as Record<string, unknown>;
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      // No usable answer: refused, unknown host, timed out, or not JSON. The cause goes to the log only.
+      this.logger.error(`Elasticsearch ${what} got no answer from tracing instance "${instance.label}":`, error);
+      throw new BadGatewayException(
+        `Elasticsearch ${what} failed: no usable answer from tracing instance "${instance.label}". Check its Backend API URL under Integrations.`,
+      );
+    }
+  }
+
   /**
    * Get full trace details by trace ID
    */
@@ -194,7 +272,7 @@ export class TempoService {
   }
 
   /**
-   * The instance's Tempo base URL, validated. Throws the same errors getTraceDetails always has.
+   * The instance's backend base URL, validated. Throws the same errors getTraceDetails always has.
    */
   private validatedApiBase(instance: TracingInstance): string {
     if (!instance.tracingApiUrl) {
@@ -206,7 +284,7 @@ export class TempoService {
     // Validate URL to prevent SSRF
     const urlValidation = validateExternalUrl(instance.tracingApiUrl);
     if (!urlValidation.isValid) {
-      throw new BadRequestException(`Invalid Tempo URL: ${urlValidation.error}`);
+      throw new BadRequestException(`Invalid ${backendName(instance)} URL: ${urlValidation.error}`);
     }
     return instance.tracingApiUrl.replace(/\/$/, '');
   }
@@ -225,7 +303,7 @@ export class TempoService {
     }
   }
 
-  /** One trace from Tempo, bypassing the cache. The only place the credentialed request is built. */
+  /** One trace from the backend, bypassing the cache. The only place Tempo's credentialed trace request is built. */
   private async loadTraceDetails(
     instance: TracingInstance,
     apiBase: string,
@@ -233,6 +311,15 @@ export class TempoService {
   ): Promise<TraceDetailsResponseDto> {
     // Re-checked here, not only by the callers, so no path can reach the request unvalidated.
     this.assertHexTraceId(traceId);
+
+    if (isElastic(instance)) {
+      const data = await this.elasticRequest(instance, buildElasticTraceQuery(traceId), 'trace fetch');
+      const spans = parseElasticTrace(data);
+      // A search answers an unknown id with no hits; Tempo answers 404. Both must fail, or an empty trace is cached.
+      if (spans.length === 0) throw this.failureError('trace fetch', instance, 404);
+      return this.toTraceDetails(traceId, spans);
+    }
+
     const traceUrl = `${apiBase}/api/traces/${encodeURIComponent(traceId)}`;
 
     this.logger.debug(`Fetching trace: ${traceUrl}`);
@@ -378,7 +465,13 @@ export class TempoService {
       // Validate URL to prevent SSRF
       const urlValidation = validateExternalUrl(instance.tracingApiUrl);
       if (!urlValidation.isValid) {
-        return { success: false, message: `Invalid Tempo URL: ${urlValidation.error}` };
+        return { success: false, message: `Invalid ${backendName(instance)} URL: ${urlValidation.error}` };
+      }
+
+      if (isElastic(instance)) {
+        // An empty search needs only the read privilege on the APM indices that every query needs.
+        await this.elasticRequest(instance, { size: 0 }, 'health check', 5000);
+        return { success: true, message: 'Elasticsearch is healthy' };
       }
 
       const baseUrl = instance.tracingApiUrl.replace(/\/$/, '');
@@ -432,6 +525,10 @@ export class TempoService {
       const requestNamePattern = `${dto.scenario}[|]${dto.transaction}[|].*`;
       conditions.push(`."perfana-request-name" =~ "${requestNamePattern}"`);
     }
+
+    // The whole trace's duration, which is what the search result reports, not the matching span's
+    if (dto.minDurationMs !== undefined) conditions.push(`traceDuration >= ${dto.minDurationMs}ms`);
+    if (dto.maxDurationMs !== undefined) conditions.push(`traceDuration <= ${dto.maxDurationMs}ms`);
 
     return `{${conditions.join(' && ')}}`;
   }
@@ -500,7 +597,11 @@ export class TempoService {
       }
     }
 
-    // Calculate total duration from spans
+    return this.toTraceDetails(traceId, spans);
+  }
+
+  /** The trace's duration is the span of its spans. */
+  private toTraceDetails(traceId: string, spans: OTelSpan[]): TraceDetailsResponseDto {
     let minStart = Infinity;
     let maxEnd = 0;
 
@@ -611,10 +712,10 @@ export class TempoService {
   /**
    * Headers for a call to the instance's Tempo API: its stored API key or username/password,
    * by the same rule as a Grafana instance (a Tempo behind Grafana's datasource proxy takes
-   * exactly a Grafana credential). No credentials means no Authorization header.
+   * exactly a Grafana credential). An Elastic instance sends Elasticsearch's scheme. No credentials means no Authorization header.
    */
   private requestHeaders(instance: TracingInstance): Record<string, string> {
-    const auth = grafanaAuthHeader(instance);
+    const auth = isElastic(instance) ? elasticAuthHeader(instance) : grafanaAuthHeader(instance);
     return { Accept: 'application/json', ...(auth ? { Authorization: auth } : {}) };
   }
 
@@ -635,7 +736,7 @@ export class TempoService {
     const message = this.failureMessage(what, instance, status);
     if (status === 429) {
       return new HttpException(
-        `${message}. Tempo is throttling requests; retry shortly.`,
+        `${message}. ${backendName(instance)} is throttling requests; retry shortly.`,
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
@@ -645,10 +746,10 @@ export class TempoService {
   private failureMessage(what: string, instance: TracingInstance, status: number): string {
     if (status === 401 || status === 403) {
       const sent = grafanaAuthHeader(instance) ? 'its stored credentials were refused' : 'it has no credentials configured';
-      return `Tempo ${what} failed: HTTP ${status} from tracing instance "${instance.label}" — ${sent}. ` +
+      return `${backendName(instance)} ${what} failed: HTTP ${status} from tracing instance "${instance.label}" — ${sent}. ` +
         'Set an API key (or username and password) on the tracing instance under Integrations.';
     }
-    return `Tempo ${what} failed: HTTP ${status} from tracing instance "${instance.label}"`;
+    return `${backendName(instance)} ${what} failed: HTTP ${status} from tracing instance "${instance.label}"`;
   }
 
   private async getTracingInstance(id: string): Promise<TracingInstance> {

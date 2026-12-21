@@ -4,12 +4,13 @@ import { TempoService, TraceFetchResult } from '../../tempo/tempo.service';
 import {
   SearchTracesResponseDto,
   OTelTrace,
+  TraceDurationRangeDto,
 } from '../../tempo/dto/tempo.dto';
 
 /**
  * Query parameters for searching traces in a test run
  */
-export interface TraceSearchQuery {
+export interface TraceSearchQuery extends TraceDurationRangeDto {
   tracingInstanceId: string;
   serviceName: string;
   testRunId: string;
@@ -103,7 +104,7 @@ export function fetchShortfallWarning(
   if (missing <= 0) return null;
   const reasons: string[] = [];
   if (fetched.rateLimited > 0) {
-    reasons.push(`${fetched.rateLimited} rate-limited by Tempo (HTTP 429)`);
+    reasons.push(`${fetched.rateLimited} rate-limited (HTTP 429)`);
   }
   if (fetched.failed > 0) {
     reasons.push(`${fetched.failed} failed`);
@@ -168,6 +169,8 @@ export class TraceQueryService {
         scenario: query.scenario,
         transaction: query.transaction,
         sampler: query.sampler,
+        minDurationMs: query.minDurationMs,
+        maxDurationMs: query.maxDurationMs,
         startTime: query.startTime,
         endTime: query.endTime,
         limit: query.limit || TraceQueryService.DEFAULT_SEARCH_LIMIT,
@@ -299,15 +302,7 @@ export class TraceQueryService {
         warnings.push('No traces found for baseline test run');
       }
 
-      // If either has no traces, return early with empty traces
-      if (currentSearchResult.totalCount === 0 || baselineSearchResult.totalCount === 0) {
-        return {
-          currentTraces: [],
-          baselineTraces: [],
-          warnings,
-        };
-      }
-
+      // A side with no traces does not stop the other from being fetched: the client still plots it.
       // Sample each side across its duration distribution, so both sides describe the
       // typical request and not just the slow tail (see spreadSample)
       const sampleIds = (result: SearchTracesResponseDto, size: number): string[] =>

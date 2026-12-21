@@ -149,6 +149,9 @@ export interface CompareTracesParams {
   scenario: string;
   transaction: string;
   sampler?: string;
+  /** Only traces whose duration is in this range, in milliseconds. */
+  minDurationMs?: number;
+  maxDurationMs?: number;
   /** Traces analysed per side. Omitted means the server default (20). */
   sampleSize?: number;
   /** Trace bodies fetched from Tempo at once. Omitted means the server default (5). */
@@ -188,6 +191,9 @@ export interface SummarizeTracesParams {
   scenario: string;
   transaction: string;
   sampler?: string;
+  /** Only traces whose duration is in this range, in milliseconds. */
+  minDurationMs?: number;
+  maxDurationMs?: number;
   /** Traces analysed. Omitted means the server default (20). */
   sampleSize?: number;
   /** Trace bodies fetched from Tempo at once. Omitted means the server default (5). */

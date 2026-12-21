@@ -15,7 +15,7 @@ import {
 } from '@mui/icons-material';
 
 import { DistributedTracingCardProps, ServiceNameItem } from '../types';
-import { TracingService, generateTempoExploreUrl } from '@/lib/distributed-tracing';
+import { TracingService, generateElasticTraceUrl, generateTempoExploreUrl } from '@/lib/distributed-tracing';
 import { RequestFilteringSection } from './RequestFilteringSection';
 import { VisualiseTab } from './VisualiseTab';
 import { TraceSummaryPanel } from './TraceSummaryPanel';
@@ -28,6 +28,7 @@ import type { CommentItemCounts } from '@/lib/test-run-comments';
 import ItemCommentHeader, { TabCommentMark } from '../../comments/ItemCommentHeader';
 import { useDiffCommentView } from '../../comments/useDiffCommentView';
 import { summarizeTraceAnalysis } from '../trace-analysis/utils/trace-formatters';
+import { durationFilter } from '../trace-analysis/utils/duration-filter';
 import {
   parseTracingItemKey,
   tracingItemKey,
@@ -46,6 +47,7 @@ const isServiceKey = (s: ServiceNameItem) => (key: string) => {
 
 interface DistributedTracingExpandedContentProps {
   testRun: DistributedTracingCardProps['testRun'];
+  events?: DistributedTracingCardProps['events'];
   commentCounts: CommentItemCounts;
   // Service name tabs
   allServiceNames: ServiceNameItem[];
@@ -73,7 +75,7 @@ interface DistributedTracingExpandedContentProps {
   viewModeTab: number;
   onViewModeTabChange: (event: React.SyntheticEvent, newValue: number) => void;
   isTracesDiffEnabled: boolean;
-  /** False for Jaeger and Elastic APM: Traces Diff queries Tempo's API. */
+  /** False for Jaeger, and for Elastic APM without a Backend API URL: Perfana reads the traces server-side. */
   isTracesDiffSupported?: boolean;
   // Visualise tab
   tracingUrl: string | null;
@@ -91,6 +93,7 @@ interface DistributedTracingExpandedContentProps {
 
 export function DistributedTracingExpandedContent({
   testRun,
+  events,
   commentCounts,
   allServiceNames,
   activeServiceNameTab,
@@ -126,18 +129,20 @@ export function DistributedTracingExpandedContent({
   diffRestore,
 }: DistributedTracingExpandedContentProps) {
   const filters: TracingFilters = { scenario: selectedScenario, transaction: selectedTransaction, sampler: selectedSampler };
-  // A clicked trace point opens that trace in Grafana Explore. Null when the instance has no Tempo datasource UID.
+  // A clicked trace point opens that trace in Grafana Explore, or in Kibana for Elastic APM.
   const tracingInstance = currentService?.tracingInstance;
   // Offered only when a link can actually be built, so a point is never described as clickable when it is not.
-  const explorable = Boolean(tracingInstance?.tempoDatasourceUid?.trim()) && tracingInstance?.tracingUi === 'tempo';
+  const buildTraceUrl = tracingInstance?.tracingUi === 'elastic' ? generateElasticTraceUrl : generateTempoExploreUrl;
+  const explorable = tracingInstance && buildTraceUrl({ tracingInstance, traceId: '0', startMs: 0, endMs: 0 }) !== null;
   const traceLink = tracingInstance && explorable
-    ? (trace: TraceSample) => generateTempoExploreUrl({
+    ? (trace: TraceSample) => buildTraceUrl({
         tracingInstance,
         traceId: trace.traceId,
         startMs: trace.startMs - TRACE_EXPLORE_PADDING_MS,
         endMs: trace.startMs + trace.durationMs + TRACE_EXPLORE_PADDING_MS,
       })
     : undefined;
+  const durations = durationFilter(minDuration, maxDuration);
   const diffState = useRef<DiffTabReport | null>(null);
   // A recorded window or range is seconds from the run's start, as the diff view stores them.
   const startMs = Date.parse(testRun.start_time);
@@ -257,7 +262,9 @@ export function DistributedTracingExpandedContent({
       </Tabs>
       {!isTracesDiffSupported && (
         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: -2, mb: 2 }}>
-          Traces Diff is available for Grafana Tempo only.
+          {tracingInstance?.tracingUi === 'elastic'
+            ? 'Set a Backend API URL on this tracing instance to use the summary and Traces Diff.'
+            : 'Traces Diff is available for Grafana Tempo and Elastic APM only.'}
         </Typography>
       )}
       {/* The tab's tooltip never shows: a disabled Tab takes no pointer events, so say it here. */}
@@ -278,6 +285,8 @@ export function DistributedTracingExpandedContent({
           sampler={selectedSampler}
           startTime={testRun.start_time}
           endTime={testRun.end_time}
+          {...durations}
+          events={events}
           sampleSize={currentService.sampleSize ?? undefined}
           fetchConcurrency={currentService.fetchConcurrency ?? undefined}
           window={timeWindow}
@@ -310,6 +319,8 @@ export function DistributedTracingExpandedContent({
           transaction={selectedTransaction!}
           sampler={selectedSampler}
           onSamplerChange={onSamplerChange}
+          {...durations}
+          events={events}
           sampleSize={currentService.sampleSize ?? undefined}
           fetchConcurrency={currentService.fetchConcurrency ?? undefined}
           onDiffStateChange={(st) => { diffState.current = st; }}

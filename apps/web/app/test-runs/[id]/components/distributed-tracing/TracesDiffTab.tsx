@@ -29,9 +29,13 @@ import {
   runDurationSeconds,
   windowToIso,
 } from '../shared/WithinRunWindowsPicker';
+import type { PerfanaEvent } from '@/lib/events';
 import { WithinRunRangesPanel } from './components/WithinRunRangesPanel';
+import { durationFilterText } from './trace-analysis/utils/duration-filter';
 import { RunTraceChart } from './components/RunTraceChart';
 import type { TimeWindow, TraceSample } from './components/TraceDurationChart';
+
+const NO_EVENTS: PerfanaEvent[] = [];
 
 const clockOf = (ms: number): string =>
   new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -95,6 +99,9 @@ interface TracesDiffTabProps {
   scenario: string;
   transaction: string;
   sampler: string | null;
+  /** The Min/Max Duration filter, in milliseconds, applied to both sides. Omitted means no limit on that side. */
+  minDurationMs?: number;
+  maxDurationMs?: number;
   onSamplerChange?: (sampler: string | null) => void;
   /** Traces analysed per side, from the tracing service's settings. Omitted means the server default. */
   sampleSize?: number;
@@ -106,6 +113,8 @@ interface TracesDiffTabProps {
   restore?: DiffRestore | null;
   /** Where a clicked trace point opens, from the tracing instance; omitted means points are not clickable. */
   traceLink?: (sample: TraceSample) => string | null;
+  /** This run's events, drawn as vertical lines. */
+  events?: PerfanaEvent[];
 }
 
 /**
@@ -122,13 +131,15 @@ function describeComparison(p: {
   baselineTestRunId: string | null;
   // The tracing service's sample size: a change to it makes the shown result stale too
   sampleSize?: number;
+  // The duration filter in words, null without one
+  durations: string | null;
   // Run mode: the time range each run's traces come from, so a range change makes a result stale
   runRanges?: string;
 }): string {
   const against = p.mode === 'within'
     ? `${formatRunOffset(p.runWindows.current[0])}–${formatRunOffset(p.runWindows.current[1])} vs ${formatRunOffset(p.runWindows.baseline[0])}–${formatRunOffset(p.runWindows.baseline[1])} of this run`
     : `vs run ${p.baselineTestRunId}${p.runRanges ? ` (${p.runRanges})` : ''}`;
-  return `${p.serviceName}: ${[p.scenario, p.transaction, p.sampler].filter(Boolean).join(' / ')} ${against} (${p.sampleSize ?? 'default'} traces)`;
+  return `${p.serviceName}: ${[p.scenario, p.transaction, p.sampler].filter(Boolean).join(' / ')} ${against} (${p.sampleSize ?? 'default'} traces${p.durations ? `, only those ${p.durations}` : ''})`;
 }
 
 /**
@@ -141,12 +152,15 @@ export default function TracesDiffTab({
   scenario,
   transaction,
   sampler,
+  minDurationMs,
+  maxDurationMs,
   onSamplerChange,
   sampleSize,
   fetchConcurrency,
   onDiffStateChange,
   restore,
   traceLink,
+  events = NO_EVENTS,
 }: TracesDiffTabProps) {
   // State
   const [relatedTestRuns, setRelatedTestRuns] = useState<RelatedTestRun[]>([]);
@@ -189,6 +203,7 @@ export default function TracesDiffTab({
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const durations = durationFilterText(minDurationMs, maxDurationMs);
   // The selection the result on screen was computed for, and whether the selection has moved on
   // since (a sampler picked above the tab changes no state here, so nothing else would notice).
   const liveFor = describeComparison({
@@ -200,6 +215,7 @@ export default function TracesDiffTab({
     runWindows,
     baselineTestRunId: selectedBaseline?.test_run_id ?? null,
     sampleSize,
+    durations,
     runRanges: runModeRanges,
   });
   const stale = analysisResult !== null && resultFor !== null && resultFor !== liveFor;
@@ -351,6 +367,8 @@ export default function TracesDiffTab({
         scenario,
         transaction,
         sampler: effectiveSampler || undefined,
+        minDurationMs,
+        maxDurationMs,
         sampleSize,
         fetchConcurrency,
         ...windows,
@@ -368,6 +386,7 @@ export default function TracesDiffTab({
         runWindows,
         baselineTestRunId: windows.baselineTestRunId,
         sampleSize,
+        durations,
         runRanges: runModeRanges,
       }));
 
@@ -457,6 +476,10 @@ export default function TracesDiffTab({
           sampler={sampler}
           value={runWindows}
           currentLabel="Current range"
+          baselineSamples={analysisResult?.baselineSamples ?? []}
+          currentSamples={analysisResult?.currentSamples ?? []}
+          traceLink={traceLink}
+          events={events}
           onChange={(w) => {
             setRunWindows(w);
             invalidateCompare();
@@ -534,6 +557,7 @@ export default function TracesDiffTab({
             accent={theme.palette.primary.main}
             samples={analysisResult?.currentSamples ?? []}
             traceLink={traceLink}
+            events={events}
             window={currentWindow}
             onWindowChange={(w) => {
               setRunRanges((r) => ({ ...r, current: w }));
@@ -542,6 +566,8 @@ export default function TracesDiffTab({
           />
           {selectedBaseline && baselineWindow && (
             <RunTraceChart
+              // Remounted per baseline, so one run's late events cannot land on another's graph.
+              key={selectedBaseline.test_run_id}
               testRunId={selectedBaseline.test_run_id}
               startTime={selectedBaseline.start_time ?? testRun.start_time}
               endTime={selectedBaseline.end_time ?? testRun.end_time}
@@ -660,7 +686,7 @@ export default function TracesDiffTab({
                 </Button>
               }
             >
-              The request or time ranges changed since this comparison. The results below are from the earlier choice.
+              The request, durations or time ranges changed since this comparison. The results below are from the earlier choice.
             </Alert>
           )}
           <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>

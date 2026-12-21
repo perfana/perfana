@@ -17,8 +17,8 @@ const SAMPLE_SIZE_DESCRIPTION =
   `null (or omitted on create) means the default of ${TRACE_SAMPLE_SIZE.DEFAULT}.`;
 
 const FETCH_CONCURRENCY_DESCRIPTION =
-  `Trace bodies fetched from Tempo at once per summary or comparison request, ` +
-  `${TRACE_FETCH_CONCURRENCY.MIN}-${TRACE_FETCH_CONCURRENCY.MAX}. Lower it if Tempo answers 429. ` +
+  `Trace bodies fetched from the backend at once per summary or comparison request, ` +
+  `${TRACE_FETCH_CONCURRENCY.MIN}-${TRACE_FETCH_CONCURRENCY.MAX}. Lower it if the backend answers 429. ` +
   `null (or omitted on create) means the default of ${TRACE_FETCH_CONCURRENCY.DEFAULT}.`;
 
 export class CreateTracingServiceDto {

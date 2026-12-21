@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsString, IsOptional, IsUUID, IsDateString, IsInt, Min, Max } from 'class-validator';
 import { TRACE_FETCH_CONCURRENCY, TRACE_SAMPLE_SIZE } from '@perfana/shared/entities';
+import { TraceDurationRangeDto } from '../../tempo/dto/tempo.dto';
 
 /** Shared by both request bodies: the tracing service's configured sample size, from the web. */
 const SAMPLE_SIZE_DOC =
@@ -11,7 +12,7 @@ const FETCH_CONCURRENCY_DOC =
   `Trace bodies fetched from Tempo at once (${TRACE_FETCH_CONCURRENCY.MIN}-${TRACE_FETCH_CONCURRENCY.MAX}). ` +
   `Omitted means the default of ${TRACE_FETCH_CONCURRENCY.DEFAULT}.`;
 
-export class CompareTracesDto {
+export class CompareTracesDto extends TraceDurationRangeDto {
   @ApiProperty({ description: 'Current test run ID' })
   @IsString()
   currentTestRunId: string;
@@ -241,7 +242,7 @@ export class TraceAnalysisResponseDto {
   error?: string;
 }
 
-export class SummarizeTracesDto {
+export class SummarizeTracesDto extends TraceDurationRangeDto {
   @ApiProperty({ description: 'Test run ID' })
   @IsString()
   testRunId: string;

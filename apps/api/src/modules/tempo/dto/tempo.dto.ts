@@ -1,7 +1,22 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsDateString, IsUUID, IsInt, Min } from 'class-validator';
+import { IsString, IsOptional, IsDateString, IsUUID, IsInt, IsNumber, Min } from 'class-validator';
 
-export class SearchTracesDto {
+/** The card's Min/Max Duration filter, taken by every request that searches traces. */
+export class TraceDurationRangeDto {
+  @ApiPropertyOptional({ description: 'Only traces that took at least this long, in milliseconds', minimum: 0 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  minDurationMs?: number;
+
+  @ApiPropertyOptional({ description: 'Only traces that took at most this long, in milliseconds', minimum: 0 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  maxDurationMs?: number;
+}
+
+export class SearchTracesDto extends TraceDurationRangeDto {
   @ApiProperty({ description: 'Tracing instance UUID' })
   @IsUUID()
   tracingInstanceId: string;

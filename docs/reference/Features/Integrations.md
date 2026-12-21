@@ -242,6 +242,8 @@ Distributed trace storage and querying.
 - **Span analysis** — Detailed span hierarchy and timing
 - **Service topology** — Service dependency visualization
 
+Elastic APM is read through the same service: see [[Trace Analysis]], *Elastic APM*.
+
 ## Trace Analysis
 
 Built on top of Tempo/tracing data:

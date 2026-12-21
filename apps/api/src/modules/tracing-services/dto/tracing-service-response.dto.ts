@@ -21,7 +21,7 @@ class TracingInstanceInfo {
   tracingUrl!: string;
 
   @ApiProperty({
-    description: 'Backend API URL for Tempo (used for server-side API calls). Only applicable for Tempo UI type.',
+    description: 'Backend API URL, called by the server: the Tempo HTTP API, or the Elasticsearch that holds the data of an Elastic APM instance. Not used for Jaeger.',
     example: 'http://tempo-api.internal:3200',
     required: false,
   })
@@ -105,7 +105,7 @@ export class TracingServiceResponseDto {
 
   @ApiProperty({
     description:
-      'Trace bodies fetched from Tempo at once per summary or comparison request. null means the default of 5.',
+      'Trace bodies fetched from the backend at once per summary or comparison request. null means the default of 5.',
     example: 5,
     nullable: true,
     required: false,

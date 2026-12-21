@@ -122,7 +122,7 @@ describe('TracesDiffTab within mode', () => {
 describe('TracesDiffTab result freshness', () => {
   beforeEach(() => mockedCompare.mockReset());
 
-  const withSampler = (sampler: string | null) => (
+  const withSampler = (sampler: string | null, minDurationMs?: number) => (
     <TracesDiffTab
       testRun={testRun}
       tracingInstanceId="tracing-1"
@@ -130,6 +130,7 @@ describe('TracesDiffTab result freshness', () => {
       scenario="Checkout"
       transaction="Pay"
       sampler={sampler}
+      minDurationMs={minDurationMs}
       onSamplerChange={jest.fn()}
     />
   );
@@ -151,6 +152,19 @@ describe('TracesDiffTab result freshness', () => {
     await waitFor(() => expect(mockedCompare).toHaveBeenCalledTimes(2));
     expect(mockedCompare.mock.calls[1]![0]).toMatchObject({ sampler: 'Charge' });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Compare again' })).toBeNull());
+  });
+
+  it('sends the duration filter, names it in the result, and marks the result stale when it changes', async () => {
+    mockedCompare.mockResolvedValue(result);
+    const { rerender } = render(withSampler(null, 100));
+    fireEvent.click(screen.getByRole('button', { name: 'Two time ranges in this run' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Compare Traces' }));
+
+    expect(await screen.findByText(/^Showing: .*only those of 100 ms or longer\)$/)).toBeTruthy();
+    expect(mockedCompare.mock.calls[0]![0]).toMatchObject({ minDurationMs: 100 });
+
+    rerender(withSampler(null));
+    expect(screen.getByRole('button', { name: 'Compare again' })).toBeTruthy();
   });
 
   it('names the range that is compared against the baseline "Current range"', () => {

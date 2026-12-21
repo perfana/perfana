@@ -40,7 +40,7 @@ export function TracingExpandedContent({ instance }: TracingExpandedContentProps
             {instance.tracing_url}
           </Typography>
         </Box>
-        {instance.tracing_ui === 'tempo' && instance.tracing_api_url && (
+        {instance.tracing_ui !== 'jaeger' && instance.tracing_api_url && (
           <Box>
             <Typography variant="caption" color="text.secondary">
               Backend API URL
