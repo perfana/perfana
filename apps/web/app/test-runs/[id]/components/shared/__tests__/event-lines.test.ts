@@ -101,6 +101,17 @@ describe('event-lines Utility Functions', () => {
         });
       });
 
+      it('should draw a perfana-cli event like a manual one and an alert in red', () => {
+        const [cli, alert] = createEventShapes([
+          { ...mockEvents[0], source: 'perfana-cli' },
+          { ...mockEvents[1], source: 'alertmanager' },
+        ]);
+        expect(cli.line.color).toBe('rgba(255, 152, 0, 0.7)');
+        expect(alert.line.color).toBe('rgba(244, 67, 54, 0.8)');
+        const [cliNote] = createEventAnnotations([{ ...mockEvents[0], source: 'perfana-cli' }]);
+        expect(cliNote.hovertext).not.toContain('\u26a0');
+      });
+
       it('should create single shape for single event', () => {
         const singleEvent = [mockEvents[0]];
         const shapes = createEventShapes(singleEvent);

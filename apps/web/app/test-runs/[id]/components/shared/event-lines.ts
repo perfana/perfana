@@ -1,4 +1,5 @@
 import type { PerfanaEvent } from '@/lib/events';
+import { isAlertEvent } from '@/lib/event-source';
 import { eventShapes, type ChartTheme } from '@/lib/charts';
 
 // Manual events: orange dotted lines
@@ -10,7 +11,7 @@ const ALERT_LINE_COLOR = 'rgba(244, 67, 54, 0.8)';
 const ALERT_LINE_WIDTH = 1.5;
 
 function isAlert(event: PerfanaEvent): boolean {
-  return !!event.source && event.source !== 'manual';
+  return isAlertEvent(event);
 }
 
 function formatTimestamp(ts: string): string {
