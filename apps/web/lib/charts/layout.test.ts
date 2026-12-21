@@ -338,6 +338,11 @@ describe('eventShapes', () => {
     expect((alert.shapes[0]!.line as { color: string }).color).toBe(theme.error);
   });
 
+  it('treats a perfana-cli scheduled event as an annotation, not an alert', () => {
+    const cli = eventShapes([{ event: event({ source: 'perfana-cli' }), x: 0 }], theme);
+    expect((cli.shapes[0]!.line as { color: string }).color).toBe(theme.muted);
+  });
+
   it('is empty for no events', () => {
     expect(eventShapes([], theme)).toEqual(EMPTY_OVERLAY);
   });

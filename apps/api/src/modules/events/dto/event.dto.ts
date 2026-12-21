@@ -32,7 +32,10 @@ export class CreateEventDto {
   @IsDateString()
   timestamp?: string;
 
-  @ApiPropertyOptional({ description: 'Event source', enum: ['manual', 'grafana', 'alertmanager'] })
+  @ApiPropertyOptional({
+    description: 'Event source. Defaults to `manual`. perfana-cli sends `perfana-cli` for its scheduled events.',
+    enum: ['manual', 'perfana-cli', 'grafana', 'alertmanager'],
+  })
   @IsOptional()
   @IsString()
   source?: string;

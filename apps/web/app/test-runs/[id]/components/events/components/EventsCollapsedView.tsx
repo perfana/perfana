@@ -4,6 +4,7 @@ import React from 'react';
 import { Box, Typography, CircularProgress } from '@mui/material';
 import KPIDisplay from '../../shared/KPIDisplay';
 import { PerfanaEvent } from '@/lib/events';
+import { isAlertEvent } from '@/lib/event-source';
 
 interface EventsCollapsedViewProps {
   events: PerfanaEvent[];
@@ -13,8 +14,8 @@ interface EventsCollapsedViewProps {
 export default function EventsCollapsedView({ events, loading }: EventsCollapsedViewProps) {
   // The API returns events oldest first, so the most recent one is the last.
   const mostRecent = events.length > 0 ? events[events.length - 1] : null;
-  const manualCount = events.filter(e => !e.source || e.source === 'manual').length;
-  const alertCount = events.filter(e => e.source && e.source !== 'manual').length;
+  const alertCount = events.filter(isAlertEvent).length;
+  const manualCount = events.length - alertCount;
 
   if (loading) {
     return (

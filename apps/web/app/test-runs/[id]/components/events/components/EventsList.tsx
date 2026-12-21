@@ -24,12 +24,14 @@ import {
   Delete as DeleteIcon,
   Edit as EditIcon,
   NotificationsActive as AlertIcon,
+  Terminal as TerminalIcon,
   Visibility as ViewIcon,
 } from '@mui/icons-material';
-import { PerfanaEvent, EventSource, deleteEvent } from '@/lib/events';
+import { PerfanaEvent, EventSource, deleteEvent, isAlertEvent } from '@/lib/events';
 
 const SOURCE_CONFIG: Record<EventSource, { label: string; color: 'default' | 'warning' | 'error'; variant: 'outlined' | 'filled' }> = {
   manual: { label: 'Manual', color: 'default', variant: 'outlined' },
+  'perfana-cli': { label: 'perfana-cli', color: 'default', variant: 'outlined' },
   grafana: { label: 'Grafana', color: 'warning', variant: 'filled' },
   alertmanager: { label: 'Alertmanager', color: 'error', variant: 'filled' },
 };
@@ -119,7 +121,11 @@ export default function EventsList({ events, onRefetch, showToast }: EventsListP
                 <TableRow key={event.id} hover>
                   <TableCell>
                     <Chip
-                      icon={source === 'manual' ? <EditIcon sx={{ fontSize: 14 }} /> : <AlertIcon sx={{ fontSize: 14 }} />}
+                      icon={
+                        source === 'perfana-cli' ? <TerminalIcon sx={{ fontSize: 14 }} />
+                          : isAlertEvent(event) ? <AlertIcon sx={{ fontSize: 14 }} />
+                            : <EditIcon sx={{ fontSize: 14 }} />
+                      }
                       label={config.label}
                       size="small"
                       color={config.color}

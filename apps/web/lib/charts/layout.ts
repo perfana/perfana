@@ -12,6 +12,7 @@
  */
 
 import type { PerfanaEvent } from '@/lib/events';
+import { isAlertEvent } from '@/lib/event-source';
 import { MONO, SIZE, type ChartTheme } from './tokens';
 import { niceStep, tickValues } from './format';
 import { toDisplay, type AxisGroup, type AxisMode } from './units';
@@ -401,7 +402,7 @@ export function sloShape(value: number, theme: ChartTheme, label = 'SLO'): Overl
   };
 }
 
-const isAlert = (event: PerfanaEvent): boolean => !!event.source && event.source !== 'manual';
+const isAlert = (event: PerfanaEvent): boolean => isAlertEvent(event);
 
 /**
  * Event markers in the Analyst style: a hairline in `muted`, labelled in mono with a

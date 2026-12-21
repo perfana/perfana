@@ -1,6 +1,8 @@
 import { authenticatedFetch } from './api';
+import type { EventSource } from './event-source';
 
-export type EventSource = 'manual' | 'grafana' | 'alertmanager';
+export type { EventSource } from './event-source';
+export { isAlertEvent } from './event-source';
 
 export interface AlertMetadata {
   panelUrl?: string;
