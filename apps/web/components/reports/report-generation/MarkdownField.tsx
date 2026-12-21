@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Box,
   Button,
@@ -13,6 +13,8 @@ import {
   ListSubheader,
   Menu,
   MenuItem,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -37,7 +39,11 @@ import {
 import { useReportConfigKeys } from './ReportVariablesProvider';
 
 /**
- * Markdown input with a formatting toolbar and a live preview.
+ * Markdown input with a formatting toolbar and an Edit / Preview toggle.
+ *
+ * The preview is a view of the same text, not a second pane: showing source and
+ * rendered output side by side made a reader cross-check two copies of one
+ * section. Only one is on screen at a time, and the source is the default.
  *
  * ponytail: the toolbar writes markdown into a plain textarea rather than being a
  * real rich-text editor, so the stored format stays markdown and nothing has to
@@ -95,11 +101,8 @@ const EXPANDED_ROWS = 18;
 const PREVIEW_SX = {
   flex: 1,
   p: 1.5,
-  minHeight: 96,
   overflow: 'auto',
   fontSize: '0.875rem',
-  borderTop: 1,
-  borderColor: 'divider',
   bgcolor: 'background.default',
   '& :last-child': { mb: 0 },
   '& p, & ul, & ol': { m: 0, mb: 1 },
@@ -120,6 +123,9 @@ const PREVIEW_SX = {
   // Clicking your own link here would navigate the dialog away and lose every
   // unsaved section config.
   '& a': { color: 'primary.main', pointerEvents: 'none' },
+  '& table': { borderCollapse: 'collapse', mb: 1, fontSize: '0.92em', display: 'block', maxWidth: '100%', overflowX: 'auto' },
+  '& th, & td': { border: 1, borderColor: 'divider', px: 1, py: 0.5 },
+  '& th': { bgcolor: 'action.hover', fontWeight: 600 },
   '& [data-placeholder]': { color: 'text.secondary' },
 } as const;
 
@@ -144,6 +150,8 @@ interface MarkdownFieldProps {
    * link to, and a disabled button would just raise the question.
    */
   linkTargets?: { title: string; anchor: string }[];
+  /** Controls that sit in the header beside the Edit / Preview toggle, e.g. font size. */
+  toolbarExtra?: ReactNode;
 }
 
 export function MarkdownField({
@@ -158,11 +166,14 @@ export function MarkdownField({
   helperText,
   expandable = true,
   linkTargets,
+  toolbarExtra,
 }: MarkdownFieldProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [sectionMenuAnchor, setSectionMenuAnchor] = useState<null | HTMLElement>(null);
   const [variableMenuAnchor, setVariableMenuAnchor] = useState<null | HTMLElement>(null);
+  // ponytail: a boolean, not a mode enum — the only two views are edit and preview.
+  const [previewing, setPreviewing] = useState(false);
 
   /** Drop literal text in at the caret (replacing any selection), appending if the textarea is gone. */
   const insertAtCaret = (snippet: string) => {
@@ -336,13 +347,14 @@ export function MarkdownField({
 
   // Memoised: this runs on every keystroke and the parent re-renders every
   // section card when the value propagates.
-  const previewHtml = useMemo(
-    () =>
-      markdown
-        ? renderMarkdown(value, { styled: false })
-        : renderPlainText(value, { styled: false }),
-    [markdown, value],
-  );
+  // Rendered only while previewing: the region is not mounted otherwise, and this
+  // would otherwise run on every keystroke in the default Edit view.
+  const previewHtml = useMemo(() => {
+    if (!previewing) return '';
+    return markdown
+      ? renderMarkdown(value, { styled: false })
+      : renderPlainText(value, { styled: false });
+  }, [previewing, markdown, value]);
 
   const surface = (
     <Box
@@ -376,7 +388,7 @@ export function MarkdownField({
           bgcolor: 'action.hover',
         }}
       >
-        {markdown && TOOLS.map((tool) => (
+        {markdown && !previewing && TOOLS.map((tool) => (
           <Tooltip key={tool.key} title={tool.title} arrow>
             <IconButton
               size="small"
@@ -390,7 +402,7 @@ export function MarkdownField({
           </Tooltip>
         ))}
 
-        {markdown && (linkTargets?.length ?? 0) > 0 && (
+        {markdown && !previewing && (linkTargets?.length ?? 0) > 0 && (
           <Tooltip title="Link to section" arrow>
             <IconButton
               size="small"
@@ -427,16 +439,18 @@ export function MarkdownField({
           ))}
         </Menu>
 
-        <Tooltip title="Insert value" arrow>
-          <IconButton
-            size="small"
-            aria-label="Insert value"
-            onClick={(e) => setVariableMenuAnchor(e.currentTarget)}
-            onMouseDown={(e) => e.preventDefault()}
-          >
-            <DataObjectIcon fontSize="small" />
-          </IconButton>
-        </Tooltip>
+        {!previewing && (
+          <Tooltip title="Insert value" arrow>
+            <IconButton
+              size="small"
+              aria-label="Insert value"
+              onClick={(e) => setVariableMenuAnchor(e.currentTarget)}
+              onMouseDown={(e) => e.preventDefault()}
+            >
+              <DataObjectIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
         <Menu
           anchorEl={variableMenuAnchor}
           open={Boolean(variableMenuAnchor)}
@@ -495,6 +509,25 @@ export function MarkdownField({
           ])}
         </Menu>
 
+        {toolbarExtra}
+
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          value={previewing ? 'preview' : 'edit'}
+          onChange={(_, mode) => {
+            if (mode) setPreviewing(mode === 'preview');
+          }}
+          aria-label={`${label} view`}
+          sx={{
+            ml: 'auto',
+            '& .MuiToggleButton-root': { px: 1, py: 0.25, fontSize: '0.75rem', textTransform: 'none' },
+          }}
+        >
+          <ToggleButton value="edit">Edit</ToggleButton>
+          <ToggleButton value="preview">Preview</ToggleButton>
+        </ToggleButtonGroup>
+
         {expandable && (
           <Tooltip title={expanded ? 'Exit full screen' : 'Expand editor'} arrow>
             <IconButton
@@ -502,7 +535,6 @@ export function MarkdownField({
               aria-label={expanded ? 'Exit full screen' : 'Expand editor'}
               onClick={() => setExpanded(!expanded)}
               onMouseDown={(e) => e.preventDefault()}
-              sx={{ ml: 'auto' }}
             >
               {expanded ? <CloseFullscreenIcon fontSize="small" /> : <OpenInFullIcon fontSize="small" />}
             </IconButton>
@@ -522,7 +554,7 @@ export function MarkdownField({
         placeholder={placeholder}
         inputProps={{ 'aria-label': label, ...(maxLength ? { maxLength } : {}) }}
         sx={{
-          display: 'flex',
+          display: previewing ? 'none' : 'flex',
           width: '100%',
           alignItems: 'flex-start',
           p: 1.5,
@@ -531,20 +563,24 @@ export function MarkdownField({
         }}
       />
 
-      <Box
-        role="region"
-        aria-label={`${label} preview`}
-        sx={{ ...PREVIEW_SX, ...(expanded ? { minHeight: 200 } : {}) }}
-        // Safe without a sanitizer: both renderers escape the whole source before
-        // emitting their first tag, so no author HTML can reach the DOM. Covered
-        // by packages/shared/src/utils/__tests__/markdown.spec.ts.
-        dangerouslySetInnerHTML={{
-          __html:
-            value.trim().length > 0
-              ? previewHtml
-              : '<p data-placeholder="true">Preview appears here as you type</p>',
-        }}
-      />
+      {previewing && (
+        <Box
+          role="region"
+          aria-label={`${label} preview`}
+          // Same height as the editor it replaces: its rows at the input's 1.4375em line
+          // height, plus the 12px top and bottom padding both boxes carry.
+          sx={{ ...PREVIEW_SX, minHeight: `calc(${expanded ? EXPANDED_ROWS : rows} * 1.4375em + 24px)` }}
+          // Safe without a sanitizer: both renderers escape the whole source before
+          // emitting their first tag, so no author HTML can reach the DOM. Covered
+          // by packages/shared/src/utils/__tests__/markdown.spec.ts.
+          dangerouslySetInnerHTML={{
+            __html:
+              value.trim().length > 0
+                ? previewHtml
+                : '<p data-placeholder="true">Preview appears here as you type</p>',
+          }}
+        />
+      )}
     </Box>
   );
 

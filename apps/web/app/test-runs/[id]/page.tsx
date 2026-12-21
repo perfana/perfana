@@ -3,7 +3,7 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Box, Button, CircularProgress, Alert, Snackbar, Tabs, Tab } from '@mui/material';
-import { purgeNotice, PURGED_ACTION_REASON } from '@/lib/retention';
+import { purgeNotice } from '@/lib/retention';
 import { TestRun } from '@/types/test-runs';
 
 // Hooks
@@ -30,7 +30,9 @@ import DistributedTracingCard from './components/distributed-tracing/Distributed
 import PyroscopeCard from './components/pyroscope/PyroscopeCard';
 import SplunkCard from './components/splunk/SplunkCard';
 import LokiCard from './components/loki/LokiCard';
+import ElasticsearchCard from './components/elasticsearch/ElasticsearchCard';
 import TestRunHeader from './components/header/TestRunHeader';
+import { AgentChatPanel } from '@/components/agent/AgentChatPanel';
 import TestRunDetailsCard from './components/test-run-details/TestRunDetailsCard';
 import ConfigurationComparisonSection from './components/configuration-comparison/ConfigurationComparisonSection';
 import DashboardsSection from './components/dashboards/DashboardsSection';
@@ -45,7 +47,9 @@ import AwrReportCard from './components/awr/AwrReportCard';
 import ReportCard from './components/reporting/ReportCard';
 import PendingReports from './components/reporting/PendingReports';
 import { JobProgressIndicator } from '@/components/job-progress/JobProgressIndicator';
-import { GenerateReportDialog } from '@/components/reports/report-generation/GenerateReportDialog';
+import { GenerateReportDialog, type ReportToEdit } from '@/components/reports/report-generation/GenerateReportDialog';
+import { getReport, getTemplate, type ReportListItem } from '@/lib/api/reports';
+import { REPORT_LANGUAGES } from '@perfana/shared/types';
 import { HtmlReportViewerModal } from '@/components/reports/HtmlReportViewerModal';
 import {
   CardLinkRequest,
@@ -58,6 +62,7 @@ import {
   LinkableCard,
   MetricSeriesRef,
   OpenCardLinkContext,
+  OpenCardLinkOptions,
   PerformanceAnalysisDrillDownContext,
 } from './components/shared/metric-card-links';
 import { TabActiveContext } from './context/TabActiveContext';
@@ -120,6 +125,10 @@ export default function TestRunDetailsPage() {
 
   // Report generation dialog state
   const [generateReportDialogOpen, setGenerateReportDialogOpen] = useState(false);
+  // Set when the dialog reopens a generated report's configuration; null for a new report.
+  const [reportToEdit, setReportToEdit] = useState<ReportToEdit | null>(null);
+  // The report whose viewer the builder's "Back to viewer" reopens; a new object per request.
+  const [viewerReturn, setViewerReturn] = useState<{ reportId: string } | null>(null);
   const [reportRefreshTrigger, setReportRefreshTrigger] = useState(0);
 
   // Report viewer state (for viewing generated reports)
@@ -161,7 +170,7 @@ export default function TestRunDetailsPage() {
 
   // One fetch for the page: the Events card and the Graphs card's markers read the same list,
   // so an event added or deleted in the card reaches both.
-  const { events, loading: eventsLoading, refetch: refetchEvents } = useEventsData(testRunId);
+  const { events, loading: eventsLoading, refetch: refetchEvents } = useEventsData(testRunId, testRun);
 
   const hasDeepLinks = useHasDeepLinks(
     testRun?.system_under_test_id || testRun?.systems_under_test?.id,
@@ -254,8 +263,8 @@ export default function TestRunDetailsPage() {
   const consumedCardLinks = useRef(new Set<string>()).current;
   const lastCardLinkRequestId = useRef(0);
   const cardLinkContext = useMemo(() => ({ request: cardLinkRequest, consumed: consumedCardLinks }), [cardLinkRequest, consumedCardLinks]);
-  const openCardLink = useCallback((card: LinkableCard, ref: MetricSeriesRef) => {
-    setCardLinkRequest({ card, ref, id: ++lastCardLinkRequestId.current });
+  const openCardLink = useCallback((card: LinkableCard, ref: MetricSeriesRef, options?: OpenCardLinkOptions) => {
+    setCardLinkRequest({ card, ref, id: ++lastCardLinkRequestId.current, focusOnly: options?.focusOnly ?? false });
     revealCard(card);
   }, [revealCard]);
   // A card's "Open in …" of all its series: the target card adds them (useCardSeriesTransfer).
@@ -272,6 +281,48 @@ export default function TestRunDetailsPage() {
   // ReportCard's refresh effect depends on this callback, so an inline arrow refetched the
   // report summary on every page render once a report had settled.
   const onReportSnackbar = useCallback((message: string) => showToast(message), [showToast]);
+
+  // Closes the builder and reopens the viewer on the report it was opened from (see ReportCard).
+  const handleBackToViewer = useCallback(() => {
+    setGenerateReportDialogOpen(false);
+    if (reportToEdit?.reportId) setViewerReturn({ reportId: reportToEdit.reportId });
+  }, [reportToEdit]);
+
+  // Reopens a generated report in the builder. The configuration the report was made from is the
+  // starting point; a report made before version history has none, and then its template is the only
+  // record of it. The template is linked either way, so changes can be saved back to it at exit.
+  const handleEditReport = useCallback(async (
+    report: ReportListItem,
+    focusSectionIndex?: number,
+    options?: { returnToViewer?: boolean },
+  ) => {
+    try {
+      const detail = await getReport(report.id);
+      const template = detail.template_id ? await getTemplate(detail.template_id).catch(() => null) : null;
+      const sections = detail.configuration?.sections ?? template?.sections;
+      if (!sections) {
+        showToast("This report's configuration can no longer be read back: its template was deleted and it has no recorded configuration.");
+        return;
+      }
+      // Only a language the web build offers: an unknown code would sit in the select with no option behind it.
+      const language = REPORT_LANGUAGES.find((lang) => lang === detail.language) ?? null;
+      // An index is only meaningful against the report's own configuration: a template fallback may
+      // list the sections in another order than the report was rendered with.
+      const focus = detail.configuration ? focusSectionIndex : undefined;
+      setReportToEdit({
+        reportId: detail.id,
+        reportName: detail.name,
+        sections,
+        language,
+        template,
+        focusSectionIndex: focus,
+        returnToViewer: options?.returnToViewer,
+      });
+      setGenerateReportDialogOpen(true);
+    } catch (err) {
+      showToast(`Could not open the report for editing: ${err instanceof Error ? err.message : 'unknown error'}`);
+    }
+  }, [showToast]);
 
   // Anomaly expansion handler
   const onAnomalyExpand = useCallback(
@@ -326,6 +377,7 @@ export default function TestRunDetailsPage() {
     <CardSeriesTransferContext.Provider value={seriesTransferContext}>
     <CommentsProvider runId={testRun.id} runStart={testRun.start_time} reveal={revealForComments}>
     <CommentDeepLink />
+    <AgentChatPanel testRunId={testRun.test_run_id}>
     <Box sx={{ backgroundColor: 'background.default', pb: 4 }}>
       {/* Deletion status banner */}
       {testRun.deletion_status === 'queued' || testRun.deletion_status === 'deleting' ? (
@@ -342,7 +394,7 @@ export default function TestRunDetailsPage() {
         <Alert severity="info" sx={{ mx: 3, mt: 2 }}>
           {purgeNotice(testRun)} Statistics, SLO results, ADAPT verdicts and stored reports are kept;
           graphs, error samples and request details that read raw data are empty, and the run cannot
-          be re-analysed or reported on again.
+          be re-analysed. A new report leaves out what retention removed.
         </Alert>
       )}
 
@@ -464,6 +516,7 @@ export default function TestRunDetailsPage() {
               )}
               <CardComments card="splunkExpanded" expanded={expansionState.splunkExpanded}><SplunkCard testRun={testRun} expanded={expansionState.splunkExpanded} onExpand={() => { const wasCollapsed = !expansionState.splunkExpanded; toggleExpansion('splunkExpanded'); if (wasCollapsed) scrollToCard('splunk-card-expanded'); }} /></CardComments>
               <CardComments card="lokiExpanded" expanded={expansionState.lokiExpanded}><LokiCard testRun={testRun} expanded={expansionState.lokiExpanded} onExpand={() => { const wasCollapsed = !expansionState.lokiExpanded; toggleExpansion('lokiExpanded'); if (wasCollapsed) scrollToCard('loki-card-expanded'); }} /></CardComments>
+              <CardComments card="elasticsearchExpanded" expanded={expansionState.elasticsearchExpanded}><ElasticsearchCard testRun={testRun} expanded={expansionState.elasticsearchExpanded} onExpand={() => { const wasCollapsed = !expansionState.elasticsearchExpanded; toggleExpansion('elasticsearchExpanded'); if (wasCollapsed) scrollToCard('elasticsearch-card-expanded'); }} /></CardComments>
               <CardComments card="awrExpanded" expanded={expansionState.awrExpanded}>
                 <AwrReportCard testRun={testRun} showToast={showToast} expanded={expansionState.awrExpanded} onExpand={() => { const wasCollapsed = !expansionState.awrExpanded; toggleExpansion('awrExpanded'); if (wasCollapsed) scrollToCard('awr-report-card-expanded'); }} />
               </CardComments>
@@ -490,8 +543,12 @@ export default function TestRunDetailsPage() {
                     toggleExpansion('reportExpanded');
                     if (wasCollapsed) scrollToCard('report-card-expanded');
                   }}
-                  onGenerateReport={() => setGenerateReportDialogOpen(true)}
-                  generateDisabledReason={purgeNotice(testRun) ? PURGED_ACTION_REASON : undefined}
+                  onGenerateReport={() => {
+                    setReportToEdit(null);
+                    setGenerateReportDialogOpen(true);
+                  }}
+                  onEditReport={handleEditReport}
+                  reopenViewerFor={viewerReturn}
                   onSnackbar={onReportSnackbar}
                   refreshTrigger={reportRefreshTrigger}
                 />
@@ -500,7 +557,7 @@ export default function TestRunDetailsPage() {
                 <TrendsCard testRun={testRun} testRunId={testRunId} trendsExpanded={expansionState.trendsExpanded} onTrendsExpand={() => { const wasCollapsed = !expansionState.trendsExpanded; toggleExpansion('trendsExpanded'); if (wasCollapsed) scrollToCard('trends-card-expanded'); }} showToast={showToast} />
               </CardComments>
               <CardComments card="compareExpanded" expanded={expansionState.compareExpanded}>
-                <CompareCard testRun={testRun} testRunId={testRunId} compareExpanded={expansionState.compareExpanded} onCompareExpand={() => { const wasCollapsed = !expansionState.compareExpanded; toggleExpansion('compareExpanded'); if (wasCollapsed) scrollToCard('compare-card-expanded'); }} showToast={showToast} />
+                <CompareCard testRun={testRun} testRunId={testRunId} compareExpanded={expansionState.compareExpanded} onCompareExpand={() => { const wasCollapsed = !expansionState.compareExpanded; toggleExpansion('compareExpanded'); if (wasCollapsed) scrollToCard('compare-card-expanded'); }} showToast={showToast} events={events} />
               </CardComments>
               <CardComments card="graphsExpanded" expanded={expansionState.graphsExpanded}>
                 <GraphsCard testRun={testRun} testRunId={testRunId} graphsExpanded={expansionState.graphsExpanded} onGraphsExpand={() => { const wasCollapsed = !expansionState.graphsExpanded; toggleExpansion('graphsExpanded'); if (wasCollapsed) scrollToCard('graphs-card-expanded'); }} showToast={showToast} events={events} />
@@ -539,6 +596,8 @@ export default function TestRunDetailsPage() {
         <GenerateReportDialog
           open={generateReportDialogOpen}
           onClose={() => setGenerateReportDialogOpen(false)}
+          onBackToViewer={handleBackToViewer}
+          reportToEdit={reportToEdit}
           // The human test_run_id, as every other consumer on this page and the compare card
           // pass it. The report endpoints accept either form, but the URL-panel series lookup
           // reads test_run_sampler_stats, which keys on this one — with the UUID it matched
@@ -569,10 +628,10 @@ export default function TestRunDetailsPage() {
         }}
         reportId={reportViewerReportId}
         reportName={testRun?.test_run_id || 'Report'}
-        defaultFullscreen={true}
         onError={(error) => showToast(error)}
       />
     </Box>
+    </AgentChatPanel>
     </CommentsProvider>
     </CardSeriesTransferContext.Provider>
     </CardLinkRequestContext.Provider>

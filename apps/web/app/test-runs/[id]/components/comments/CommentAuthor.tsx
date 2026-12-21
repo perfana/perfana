@@ -11,9 +11,9 @@ import type { CommentAuthorKind } from '@perfana/shared/constants/comment-cards'
  * mode-correct `readable` shade; the tint is `alpha()` of the opaque `.main`, never of a
  * translucent token (apps/web/CLAUDE.md, "Two colour bugs").
  */
-export function AiAuthorChip() {
+export function AiAuthorChip({ title = 'Written by an AI agent through an API key' }: { title?: string } = {}) {
   return (
-    <Tooltip title="Written by an AI agent through an API key">
+    <Tooltip title={title}>
       <Box
         component="span"
         data-testid="comment-author-ai"

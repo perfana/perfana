@@ -11,7 +11,7 @@ import { redisTarget } from '../config/environment.js';
 import { JOB_NAMES } from '../types/jobs.js';
 import { TestRun, ApplicationDashboard } from '@perfana/shared/entities';
 import { LessThan as _LessThan, MoreThan } from 'typeorm';
-import { filterCollectableGrafanaDashboards, getCollectableLokiConfigIds, getCollectableSplunkConfigIds } from '../services/collectable-sources.js';
+import { filterCollectableGrafanaDashboards, getCollectableElasticsearchConfigIds, getCollectableLokiConfigIds, getCollectableSplunkConfigIds } from '../services/collectable-sources.js';
 
 /**
  * Incremental Collection Scheduler
@@ -625,6 +625,42 @@ export class IncrementalCollectionScheduler {
         jobsEnqueued++;
       }
 
+      // 2d. Elasticsearch connections, by the same rule (COLLECTABLE_ELASTICSEARCH_CONFIGS_SQL) and job shape.
+      const elasticsearchConfigIds = await getCollectableElasticsearchConfigIds(this.databaseService, testRun);
+      for (const elasticsearchConfigId of elasticsearchConfigIds) {
+        const elasticsearchFailureKey = this.buildSourceKey(testRun.testRunId, 'elasticsearch', elasticsearchConfigId);
+        if (this.shouldSkipDueToBackoff(elasticsearchFailureKey) || this.inFlightJobs.has(elasticsearchFailureKey)) {
+          continue;
+        }
+        const lastCollectedTime = await this.databaseService.getLastCollectedTime(testRun.testRunId, 'elasticsearch', elasticsearchConfigId);
+        const fromTime = lastCollectedTime || testStartTime;
+        const job = await queue.add(
+          JOB_NAMES.INCREMENTAL_COLLECTION,
+          {
+            testRunId: testRun.testRunId,
+            sourceType: 'elasticsearch',
+            sourceId: elasticsearchConfigId,
+            applicationDashboardIds: [],
+            fromTime: fromTime.toISOString(),
+            toTime: toTime.toISOString(),
+            attempt: 1,
+            maxAttempts,
+          },
+          {
+            jobId: this.buildDedupJobId(testRun.testRunId, 'elasticsearch', elasticsearchConfigId),
+            attempts: maxAttempts,
+            backoff: { type: 'exponential', delay: 2000 },
+            removeOnComplete: 100,
+            removeOnFail: 25,
+          },
+        );
+        if (job.id) {
+          this.jobIdToSourceKey.set(job.id, elasticsearchFailureKey);
+          this.inFlightJobs.add(elasticsearchFailureKey);
+        }
+        jobsEnqueued++;
+      }
+
       // 3. Enqueue a performance test metrics job (with backoff check)
       const perfTestFailureKey = this.buildSourceKey(testRun.testRunId, 'performance_test', null);
 
@@ -671,7 +707,7 @@ export class IncrementalCollectionScheduler {
 
       this.logger.log(
         `Enqueued ${jobsEnqueued} incremental collection job(s) for test run ${testRun.testRunId} ` +
-        `(Grafana: ${grafanaGroups.size}, Dynatrace: ${dynatraceConfigs.length}, Splunk: ${splunkConfigIds.length}, Loki: ${lokiConfigIds.length}, PerfTest: 1)`
+        `(Grafana: ${grafanaGroups.size}, Dynatrace: ${dynatraceConfigs.length}, Splunk: ${splunkConfigIds.length}, Loki: ${lokiConfigIds.length}, Elasticsearch: ${elasticsearchConfigIds.length}, PerfTest: 1)`
       );
     } catch (error) {
       this.logger.error(

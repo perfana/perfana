@@ -1,5 +1,5 @@
-import { IsString, IsNotEmpty, IsUrl } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { IsString, IsNotEmpty, IsUrl, IsOptional, IsBoolean, IsUUID } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class TestConnectionDto {
   @ApiProperty({
@@ -18,4 +18,21 @@ export class TestConnectionDto {
   @IsString()
   @IsNotEmpty()
   apiToken!: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Send the test through the organization's configured proxy, as collection does when the " +
+      "configuration's use_proxy is on. Requires integration:dynatrace:create on that organization.",
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  useProxy?: boolean;
+
+  @ApiPropertyOptional({
+    description: "Organization whose proxy to use with useProxy. Defaults to the caller's first organization.",
+  })
+  @IsOptional()
+  @IsUUID()
+  organizationId?: string;
 }

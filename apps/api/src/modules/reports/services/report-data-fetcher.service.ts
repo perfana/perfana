@@ -3,14 +3,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, SelectQueryBuilder } from 'typeorm';
 import { TestRun } from '@perfana/shared';
 import { SeriesConfig } from '@perfana/shared/entities';
+import { CONTROL_GROUP_BASELINE } from '@perfana/shared/types';
 import { ControllerRef } from '../renderers/controller-sections';
 import { withRequestEm } from '../../../common/db/request-em';
 import {
   SeriesGroupResolver,
   buildSeriesRelation,
   expandSeriesNames,
-  mapNamesToGroups,
-  seriesPanelKey,
   type ResolvedSeries,
   type SeriesGroup,
 } from '../../metrics/series-group-resolver';
@@ -28,7 +27,7 @@ import { AuthorizationService } from '../../../common/services/authorization.ser
 import { withOrgFilter } from '../../../common/utils/with-org-filter';
 import { percentDiff, percentDiffScaled } from '../renderers/comparison-bands';
 import { ALL_AGGREGATED_SERIES, aggregatedKindFor, getUrlPanel, isRequestPanel, isSyntheticAllAggregated, isUrlPanel, perfPanelTitle, presetAggregateSpec } from './url-perf-panels';
-import { CHANGE_POINT_WINDOW } from './trend-window';
+import { CHANGE_POINT_WINDOW, type TrendPresetWindow } from './trend-window';
 import { hostDashboardLabel } from '../../dynatrace/dynatrace.repository';
 import {
   loadControlGroupForRun,
@@ -59,6 +58,7 @@ import {
   RegressionsData,
   RegressionsMetric,
   GraphPresetPanels,
+  ComparePresetSeries,
   ReportCommentRow,
   ReportStory,
   ReportErrorAnalysis,
@@ -157,6 +157,11 @@ function sameControllerChain(a: ControllerRef[], b: ControllerRef[]): boolean {
  * A graph preset's stored series as panel selectors, deduped. Shared by the Custom Graphs
  * section (presets) and the Comments section (a Graphs marker's recorded view, which stores
  * the same series shape), so both resolve a series the same way.
+ *
+ * The panel id travels with the selector. A saved title is only a name: perf-test panels are
+ * renamed for display (`Transaction RT Avg` is stored, `Transaction RT` is what a preset
+ * saved), and a title match finds nothing. `getMetricsTimeSeries` filters on the id when it
+ * is present, so the title is kept only so the series keeps the name it was saved under.
  */
 export function selectorsFromPresetSeries(
   series: ReadonlyArray<{ dashboardLabel?: string; panelTitle?: string; metricName?: string; panelId?: number }>,
@@ -166,6 +171,7 @@ export function selectorsFromPresetSeries(
   for (const s of series) {
     const selector: MetricsPanelSelector = {
       dashboardLabel: s.dashboardLabel,
+      panelId: s.panelId,
       panelTitle: s.panelTitle,
       metricName: s.metricName,
       // The graphs card offers a run-wide aggregate that has no ds_metrics rows; the
@@ -173,12 +179,28 @@ export function selectorsFromPresetSeries(
       // report queries a metric name that was never written.
       aggregate: presetAggregateSpec(s) ?? undefined,
     };
-    const key = `${selector.dashboardLabel}\u0000${selector.panelTitle}\u0000${selector.metricName}`;
+    const key = `${selector.dashboardLabel}\u0000${selector.panelId ?? ''}\u0000${selector.panelTitle}\u0000${selector.metricName}`;
     if (seen.has(key)) continue;
     seen.add(key);
     panels.push(selector);
   }
   return panels;
+}
+
+/**
+ * The bounds of a run in a 1-minute aggregate keyed by system and environment rather than by
+ * run: the run's own start (floored to its minute bucket) to its end. Never the padded window the
+ * raw reads use for chunk locks, which would pull in a neighbouring run of the same system.
+ * null when the run has no end yet.
+ */
+function caggRunWindow(
+  start: Date | string | null | undefined,
+  end: Date | string | null | undefined,
+): { from: Date; to: Date } | null {
+  if (!start || !end) return null;
+  const from = new Date(start);
+  from.setUTCSeconds(0, 0);
+  return { from, to: new Date(end) };
 }
 
 @Injectable()
@@ -197,6 +219,41 @@ export class ReportDataFetcherService {
      */
     @Optional() private readonly seriesGroups?: SeriesGroupResolver,
   ) {}
+
+  /**
+   * The run's events (manual, CI and alert annotations), for the event lines on the report's
+   * time-series charts. Same selection as `EventsService.findByTestRun` — system, environment,
+   * the run's workload or none, the run's window padded 120 s each side, minus the automatic
+   * start/end markers — scoped to the RUN's organization rather than the caller's: the run was
+   * authorized before any renderer was handed it, and a report renders in a system context.
+   * A failed read draws no lines rather than failing the section.
+   */
+  async getRunEvents(testRun: TestRun): Promise<Array<{ time: number; title: string }>> {
+    if (!testRun.startTime) return [];
+    const from = new Date(new Date(testRun.startTime).getTime() - 120_000);
+    const to = testRun.endTime ? new Date(new Date(testRun.endTime).getTime() + 120_000) : new Date();
+    try {
+      const rows: Array<{ timestamp: Date | string; title: string }> = await withRequestEm(this.testRunRepo).query(
+        `SELECT e.timestamp, e.title
+           FROM events e
+          WHERE e.system_under_test_id = $1
+            AND e.test_environment = $2
+            AND ($3::text IS NULL OR e.workload IS NULL OR e.workload = $3)
+            AND e.organization_id = $4
+            AND e.timestamp BETWEEN $5 AND $6
+            AND e.title NOT IN ('Test start', 'Test end')
+          ORDER BY e.timestamp`,
+        [testRun.systemUnderTestId, testRun.testEnvironment, testRun.workload || null, testRun.organizationId, from, to],
+      );
+      return rows
+        .map((r) => ({ time: new Date(r.timestamp).getTime(), title: r.title }))
+        .filter((e) => Number.isFinite(e.time));
+    } catch (err) {
+      const msg = err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'Unknown error';
+      this.logger.warn(`Could not read events for ${testRun.testRunId}; charts drawn without them: ${msg}`);
+      return [];
+    }
+  }
 
   /**
    * Build organization filter SQL clause for test_runs table queries.
@@ -308,6 +365,9 @@ export class ReportDataFetcherService {
     includeChildRequests: boolean = false,
   ): Promise<ScenarioData | null> {
     try {
+      if (testRun.samplesPurgedAt) {
+        return await this.getScenarioDataFromRollup(testRun, scenarioName, userId, roles, includeChildRequests);
+      }
       // The run window, from the entity already in hand. Not optional: without it each
       // of these two reads locks every chunk of `transactions`. See @perfana/shared/database/run-window.
       const time = timeBoundsSql(analysisBoundsFromEntity(testRun), 'txn.time', 3);
@@ -385,6 +445,137 @@ export class ReportDataFetcherService {
       this.logger.error(`Failed to fetch scenario data for ${scenarioName}:`, error);
       return null;
     }
+  }
+
+  /**
+   * getScenarioDataFromDatabase for a run whose raw samples data retention removed.
+   *
+   * The table reads the transaction rollup's full-run rows (`ramp_up_excluded = false`, the
+   * same padded window the raw read covers), so p95/p99 are t-digest approximations rather
+   * than exact. The chart reads `transactions_1m`, which outlives the samples until
+   * AGGREGATE_RETENTION_DAYS; once that is gone too the series is empty and the renderer
+   * draws no chart. The aggregate is keyed by system and environment, not by run, so its
+   * bounds are the run's own window (`caggRunWindow`), passed as bind parameters, and it is not
+   * read at all when another run of that system and environment overlaps it.
+   */
+  private async getScenarioDataFromRollup(
+    testRun: TestRun,
+    scenarioName: string,
+    userId: string,
+    roles: string[],
+    includeChildRequests: boolean,
+  ): Promise<ScenarioData | null> {
+    const em = withRequestEm(this.testRunRepo);
+    const orgFilter = await this.resolveOrgFilter(userId, roles, 3, 'tr');
+    const transactions: TransactionRow[] = await em.query(
+      `SELECT
+         s.transaction_name,
+         ROUND(s.avg_response_time::numeric, 2)                 AS avg_ms,
+         ROUND(approx_percentile(0.95, s.pct_agg)::numeric, 2)  AS p95_ms,
+         ROUND(approx_percentile(0.99, s.pct_agg)::numeric, 2)  AS p99_ms,
+         s.passed_count                                         AS pass,
+         s.failed_count                                         AS fail,
+         s.total_count                                          AS total
+       FROM test_run_transaction_stats s
+       JOIN test_runs tr ON tr.test_run_id = s.test_run_id
+       WHERE s.test_run_id = $1
+         AND s.scenario_name = $2
+         AND s.ramp_up_excluded = false
+         AND s.total_count > 0
+         ${orgFilter.clause}
+       ORDER BY s.transaction_name`,
+      [testRun.testRunId, scenarioName, ...orgFilter.params],
+    );
+    if (transactions.length === 0) return null;
+
+    const window = caggRunWindow(testRun.startTime, testRun.endTime);
+    const timeSeries = window && !(await this.overlappingRunExists(
+      testRun.testRunId, testRun.systemUnderTestId, testRun.testEnvironment, window))
+      ? await em.query(
+        `SELECT c.transaction_name,
+                c.bucket AS time_bucket,
+                SUM(c.avg_rt * c.n) / NULLIF(SUM(c.n), 0) AS avg_response_time
+           FROM transactions_1m c
+           JOIN systems_under_test sut ON sut.name = c.system_under_test
+          WHERE sut.id = $1
+            AND c.test_environment = $2
+            AND c.scenario_name = $3
+            AND c.bucket >= $4::timestamptz
+            AND c.bucket <  $5::timestamptz
+          GROUP BY 1, 2
+          ORDER BY 1, 2`,
+        [testRun.systemUnderTestId, testRun.testEnvironment, scenarioName, window.from, window.to],
+      )
+      : [];
+
+    const childrenByTransaction = includeChildRequests
+      ? await this.getChildRequestsByTransaction(testRun, scenarioName, userId, roles)
+      : new Map<string, ReportTransaction[]>();
+
+    return {
+      scenario: scenarioName,
+      transactions: transactions.map((txn: TransactionRow) => {
+        const total = Number(txn.total) || 0;
+        const fail = Number(txn.fail) || 0;
+        return {
+          name: txn.transaction_name,
+          avgMs: Number(txn.avg_ms) || 0,
+          p95Ms: Number(txn.p95_ms) || 0,
+          p99Ms: Number(txn.p99_ms) || 0,
+          pass: Number(txn.pass) || 0,
+          fail,
+          errPct: total > 0 ? (fail / total) * 100 : 0,
+          ...(childrenByTransaction.has(txn.transaction_name)
+            ? { children: childrenByTransaction.get(txn.transaction_name) }
+            : {}),
+        };
+      }),
+      timeSeries,
+    };
+  }
+
+  /**
+   * Whether data retention removed this run's raw samples. Such a run is read from the
+   * transaction rollup instead of `transactions` / `requests_raw`, which hold nothing for it.
+   */
+  private async samplesPurged(testRunId: string, userId: string, roles: string[]): Promise<boolean> {
+    const orgFilter = await this.resolveOrgFilter(userId, roles, 2, 'tr');
+    const rows: Array<{ purged: boolean }> = await withRequestEm(this.testRunRepo).query(
+      `SELECT tr.samples_purged_at IS NOT NULL AS purged FROM test_runs tr
+        WHERE tr.test_run_id = $1 ${orgFilter.clause}`,
+      [testRunId, ...orgFilter.params],
+    );
+    return rows[0]?.purged === true;
+  }
+
+  /**
+   * Whether another run of the same system and environment overlaps `window`. The 1-minute
+   * aggregates are keyed by system NAME and environment, not by run, workload or organization,
+   * so such a run's samples would be averaged into this one's chart: the caller draws no chart
+   * instead. Matched by name across all organizations, because a system name is unique only
+   * within one and another tenant's same-named system lands in the same aggregate rows.
+   */
+  private async overlappingRunExists(
+    testRunId: string,
+    systemUnderTestId: string,
+    testEnvironment: string,
+    window: { from: Date; to: Date },
+  ): Promise<boolean> {
+    // No org filter, on purpose: a run the filter hides is still inside the aggregate. Only a
+    // boolean leaves this method, never anything about the other run.
+    const rows: unknown[] = await withRequestEm(this.testRunRepo).query(
+      `SELECT 1 FROM test_runs o
+         JOIN systems_under_test os ON os.id = o.system_under_test_id
+         JOIN systems_under_test mine ON mine.name = os.name
+        WHERE mine.id = $1
+          AND o.test_environment = $2
+          AND o.test_run_id <> $3
+          AND o.start_time < $5::timestamptz
+          AND COALESCE(o.end_time, now()) > $4::timestamptz
+        LIMIT 1`,
+      [systemUnderTestId, testEnvironment, testRunId, window.from, window.to],
+    );
+    return rows.length > 0;
   }
 
   /**
@@ -543,6 +734,8 @@ export class ReportDataFetcherService {
     const chains = new Map<string, { chain: ControllerRef[]; firstSeen: number }>();
     if (transactionNames.length === 0) return chains;
     try {
+      // The chains exist only in `requests_raw`; without them the tables are flat, as below.
+      if (await this.samplesPurged(testRunId, userId, roles)) return chains;
       // The LIMIT inside the lateral bounds rows *returned*, not chunks locked, so the
       // run window is still needed — one extra PK read. See @perfana/shared/database/run-window.
       const time = timeBoundsSql(
@@ -631,6 +824,20 @@ export class ReportDataFetcherService {
     roles: string[] = [],
   ): Promise<string[]> {
     try {
+      if (testRun.samplesPurgedAt) {
+        const orgFilter = await this.resolveOrgFilter(userId, roles, 2, 'tr');
+        const rows: Array<{ scenario_name: string }> = await withRequestEm(this.testRunRepo).query(
+          `SELECT DISTINCT s.scenario_name
+           FROM test_run_transaction_stats s
+           JOIN test_runs tr ON tr.test_run_id = s.test_run_id
+           WHERE s.test_run_id = $1
+             AND s.scenario_name <> ''
+             ${orgFilter.clause}
+           ORDER BY s.scenario_name`,
+          [testRun.testRunId, ...orgFilter.params],
+        );
+        return rows.map((r) => r.scenario_name);
+      }
       // Bounded from the entity in hand; see @perfana/shared/database/run-window.
       const time = timeBoundsSql(analysisBoundsFromEntity(testRun), 'txn.time', 2);
       const orgFilter = await this.resolveOrgFilter(userId, roles, time.nextIndex, 'tr');
@@ -863,6 +1070,9 @@ export class ReportDataFetcherService {
     userId: string = '',
     roles: string[] = [],
   ): Promise<{ time: Date; value: number }[]> {
+    if (await this.samplesPurged(testRunId, userId, roles)) {
+      return this.getAggregatedSeriesFromCagg(testRunId, metric, stat, excludeRampUp, userId, roles);
+    }
     // Built by the shared helper rather than `($n IS NULL OR …)`: that spelling folds to
     // TRUE at plan time when the bound is null, which is the shape #674 exists to remove,
     // and it is invisible to the `= false OR` grep the docs tell the next reader to run.
@@ -912,6 +1122,67 @@ export class ReportDataFetcherService {
   }
 
   /**
+   * getAggregatedSeries for a run past samples retention, from the 1-minute aggregates, which
+   * outlive the samples until AGGREGATE_RETENTION_DAYS. Same 1-minute buckets as the raw read;
+   * percentiles come from the aggregate's sketch, so they are approximate. Empty once the
+   * aggregates are gone too. Keyed by system and environment, so bounded by the run's own
+   * window, never the padded lock window.
+   */
+  private async getAggregatedSeriesFromCagg(
+    testRunId: string,
+    metric: 'transaction_response_time' | 'request_response_time' | 'error_percentage',
+    stat: 'avg' | 'p50' | 'p90' | 'p95' | 'p99' | 'max',
+    excludeRampUp: boolean,
+    userId: string,
+    roles: string[],
+  ): Promise<{ time: Date; value: number }[]> {
+    const em = withRequestEm(this.testRunRepo);
+    const orgFilter = await this.resolveOrgFilter(userId, roles, 2, 'tr');
+    const run = (await em.query(
+      `SELECT tr.system_under_test_id, tr.test_environment, tr.start_time, tr.end_time, tr.ramp_up, tr.ramp_down
+         FROM test_runs tr WHERE tr.test_run_id = $1 ${orgFilter.clause}`,
+      [testRunId, ...orgFilter.params],
+    ))[0];
+    if (!run) return [];
+    let window = caggRunWindow(run.start_time, run.end_time);
+    if (window && excludeRampUp) {
+      const b = analysisBoundsFromRow(run, true);
+      // Unpadded only when the offsets apply; otherwise the run window above stands.
+      window = {
+        from: b.startCutoff && b.startCutoff > window.from ? b.startCutoff : window.from,
+        to: b.endCutoff && b.endCutoff < window.to ? b.endCutoff : window.to,
+      };
+    }
+    if (!window) return [];
+    if (await this.overlappingRunExists(testRunId, run.system_under_test_id, run.test_environment, window)) {
+      return [];
+    }
+
+    const pct = (p: number) => `approx_percentile(${p}, rollup(c.pct_agg))`;
+    const valueExpr = metric === 'error_percentage'
+      ? 'SUM(c.n_err)::numeric / NULLIF(SUM(c.n), 0) * 100'
+      : ({
+        avg: 'SUM(c.avg_rt * c.n) / NULLIF(SUM(c.n), 0)',
+        p50: pct(0.5), p90: pct(0.9), p95: pct(0.95), p99: pct(0.99),
+        max: 'MAX(c.max_rt)',
+      } as const)[stat];
+    const table = metric === 'transaction_response_time' ? 'transactions_1m' : 'requests_raw_1m';
+    const rows: Array<{ time: string; value: string | null }> = await em.query(
+      `SELECT c.bucket AS time, ROUND((${valueExpr})::numeric, 2) AS value
+         FROM ${table} c
+         JOIN systems_under_test sut ON sut.name = c.system_under_test
+        WHERE sut.id = $1
+          AND c.test_environment = $2
+          AND c.bucket >= $3::timestamptz
+          AND c.bucket <  $4::timestamptz
+        GROUP BY 1
+        ORDER BY 1`,
+      [run.system_under_test_id, run.test_environment, window.from, window.to],
+    );
+    return rows.map((r) => ({ time: new Date(r.time), value: r.value == null ? 0 : Number(r.value) }));
+  }
+
+  /**
    * Run-wide scalar aggregate across ALL transactions for the comparison table
    * (single row, no GROUP BY).
    */
@@ -920,6 +1191,38 @@ export class ReportDataFetcherService {
     userId: string = '',
     roles: string[] = [],
   ): Promise<{ avg: number | null; p90: number | null; p95: number | null; p99: number | null; pass: number; fail: number }> {
+    // A run past samples retention rolls up its stored digests instead: the full-run rows,
+    // the same padded window the raw read covers, with approximate rather than exact percentiles.
+    if (await this.samplesPurged(testRunId, userId, roles)) {
+      const orgFilter = await this.resolveOrgFilter(userId, roles, 2, 'tr');
+      const rows: Array<Record<string, string | null>> = await withRequestEm(this.testRunRepo).query(
+        `WITH agg AS (
+           SELECT rollup(s.pct_agg) AS pct_agg,
+                  SUM(s.avg_response_time * s.total_count) / NULLIF(SUM(s.total_count), 0) AS avg,
+                  SUM(s.passed_count) AS pass,
+                  SUM(s.failed_count) AS fail
+           FROM test_run_transaction_stats s
+           JOIN test_runs tr ON tr.test_run_id = s.test_run_id
+           WHERE s.test_run_id = $1
+             AND s.ramp_up_excluded = false
+             AND s.total_count > 0
+             ${orgFilter.clause}
+         )
+         SELECT ROUND(a.avg::numeric, 2) AS avg,
+                ROUND(approx_percentile(0.90, a.pct_agg)::numeric, 2) AS p90,
+                ROUND(approx_percentile(0.95, a.pct_agg)::numeric, 2) AS p95,
+                ROUND(approx_percentile(0.99, a.pct_agg)::numeric, 2) AS p99,
+                a.pass, a.fail
+         FROM agg a`,
+        [testRunId, ...orgFilter.params],
+      );
+      const r = rows[0] ?? {};
+      const num = (v: string | null | undefined) => (v == null ? null : Number(v));
+      return {
+        avg: num(r.avg), p90: num(r.p90), p95: num(r.p95), p99: num(r.p99),
+        pass: Number(r.pass ?? 0), fail: Number(r.fail ?? 0),
+      };
+    }
     // Bounded; see @perfana/shared/database/run-window.
     const time = timeBoundsSql(
       await this.getAnalysisWindowBounds(testRunId, false, userId, roles), 't.time', 2);
@@ -1152,7 +1455,16 @@ export class ReportDataFetcherService {
         ORDER BY t.scenario_name, t.transaction_name
       `;
 
-      const allTransactions: ApdexTransactionRow[] = await withRequestEm(this.testRunRepo).query(allTransactionsQuery, queryParams);
+      // A run past samples retention has no raw rows: both statements read the transaction
+      // rollup instead, which holds the same window (`ramp_up_excluded` is the toggle).
+      const purged = Boolean(testRun.samplesPurgedAt);
+      const rollup = purged
+        ? await this.getApdexRowsFromRollup(testRunId, excludeRampUp, userId, roles)
+        : null;
+
+      const allTransactions: ApdexTransactionRow[] = rollup
+        ? rollup.transactions
+        : await withRequestEm(this.testRunRepo).query(allTransactionsQuery, queryParams);
 
       if (!allTransactions || allTransactions.length === 0) {
         return null;
@@ -1161,7 +1473,7 @@ export class ReportDataFetcherService {
       // A percentile of a whole scope cannot be derived from its parts, so this reads the rows
       // again. Same window and filters as above, so the two statements describe the same
       // executions. The scenario key matches the `|| 'Unknown'` grouping further down.
-      const percentileRows: ApdexPercentileRow[] = await withRequestEm(this.testRunRepo).query(
+      const percentileRows: ApdexPercentileRow[] = rollup ? rollup.percentiles : await withRequestEm(this.testRunRepo).query(
         `
         SELECT
           COALESCE(NULLIF(t.scenario_name, ''), 'Unknown') AS scenario,
@@ -1213,6 +1525,9 @@ export class ReportDataFetcherService {
 
       // Fetch peak throughput metrics (transactions/sec and requests/sec) with organization filtering
       const throughputStats = await this.getThroughputStatsForReport(testRunId, excludeRampUp, bounds, userId, roles);
+      // A purged run's throughput comes only from the aggregates; once they are gone too a
+      // zero is "unknown", and printing 0 beside thousands of executions would be wrong.
+      const peak = (v: number | undefined) => (testRun.samplesPurgedAt && !v ? null : v || 0);
 
       // Fetch virtual user stats (peak active users) with organization filtering
       const virtualUserStats = await this.getVirtualUserStatsForReport(testRunId, excludeRampUp, bounds, userId, roles);
@@ -1279,8 +1594,8 @@ export class ReportDataFetcherService {
         scenarios[scenarioName] = {
           scenario: scenarioName,
           summary: {
-            peakTxnsPerSec: scenarioThroughput?.peak_transactions_per_second || 0,
-            peakReqsPerSec: scenarioThroughput?.peak_requests_per_second || 0,
+            peakTxnsPerSec: peak(scenarioThroughput?.peak_transactions_per_second),
+            peakReqsPerSec: peak(scenarioThroughput?.peak_requests_per_second),
             peakVu: scenarioVirtualUsers?.peak_active_threads || 0,
             avgVu: scenarioVirtualUsers?.avg_active_threads || 0,
             errors: errorRate,
@@ -1295,8 +1610,8 @@ export class ReportDataFetcherService {
 
       return {
         overall: {
-          peakTxnsPerSec: throughputStats.overall.peak_transactions_per_second,
-          peakReqsPerSec: throughputStats.overall.peak_requests_per_second,
+          peakTxnsPerSec: peak(throughputStats.overall.peak_transactions_per_second),
+          peakReqsPerSec: peak(throughputStats.overall.peak_requests_per_second),
           peakActiveUsers: virtualUserStats.overall.peak_active_threads,
           avgActiveUsers: virtualUserStats.overall.avg_active_threads,
           errorRate: overallErrorRate,
@@ -1314,6 +1629,80 @@ export class ReportDataFetcherService {
       this.logger.error(`Failed to fetch Apdex data from database:`, error);
       return null;
     }
+  }
+
+  /**
+   * getApdexDataFromDatabase's two raw statements, answered from the transaction rollup for a
+   * run whose samples data retention removed. Same row shapes, so the scoring below is shared.
+   *
+   * Satisfied and tolerating counts come from the stored digest's percentile rank at T and 4T,
+   * the way the Performance Analysis card scores Apdex (`apdexScoreSql`), so they are
+   * approximate where the raw path counts exactly. Scope percentiles merge the digests.
+   */
+  private async getApdexRowsFromRollup(
+    testRunId: string,
+    excludeRampUp: boolean,
+    userId: string,
+    roles: string[],
+  ): Promise<{ transactions: ApdexTransactionRow[]; percentiles: ApdexPercentileRow[] }> {
+    const em = withRequestEm(this.testRunRepo);
+    const orgFilter = await this.resolveOrgFilter(userId, roles, 3, 'tr');
+    const params = [testRunId, excludeRampUp, ...orgFilter.params];
+    // NaN (an empty digest) reads as "everything at or under", the card's convention.
+    const rank = (v: string) =>
+      `LEAST(1.0, COALESCE(NULLIF(approx_percentile_rank(${v}, s.pct_agg), 'NaN'), 1.0))`;
+    const threshold = 'COALESCE(wtat.apdex_threshold, wat.apdex_threshold, 500)';
+
+    const transactions: ApdexTransactionRow[] = await em.query(
+      `SELECT
+         s.transaction_name,
+         NULLIF(s.scenario_name, '') AS scenario_name,
+         s.total_count  AS total,
+         s.passed_count AS pass,
+         s.failed_count AS fail,
+         ROUND(s.avg_response_time::numeric, 2) AS avg_ms,
+         ROUND(approx_percentile(0.95, s.pct_agg)::numeric, 2) AS p95_ms,
+         ROUND(approx_percentile(0.99, s.pct_agg)::numeric, 2) AS p99_ms,
+         ${threshold} AS active_threshold,
+         ROUND(s.total_count * ${rank(`(${threshold})::double precision`)})::bigint AS satisfied,
+         ROUND(s.total_count * (${rank(`(${threshold} * 4)::double precision`)}
+                               - ${rank(`(${threshold})::double precision`)}))::bigint AS tolerating
+       FROM test_run_transaction_stats s
+       JOIN test_runs tr ON tr.test_run_id = s.test_run_id
+       LEFT JOIN workload_apdex_thresholds wat
+         ON wat.system_under_test_id = s.system_under_test_id
+         AND wat.test_environment = s.test_environment
+         AND wat.workload = s.workload
+       LEFT JOIN workload_transaction_apdex_thresholds wtat
+         ON wtat.system_under_test_id = s.system_under_test_id
+         AND wtat.test_environment = s.test_environment
+         AND wtat.workload = s.workload
+         AND wtat.transaction_name = s.transaction_name
+       WHERE s.test_run_id = $1
+         AND s.ramp_up_excluded = $2
+         AND s.total_count > 0
+         ${orgFilter.clause}
+       ORDER BY s.scenario_name, s.transaction_name`,
+      params,
+    );
+
+    const percentiles: ApdexPercentileRow[] = await em.query(
+      `SELECT
+         COALESCE(NULLIF(s.scenario_name, ''), 'Unknown') AS scenario,
+         GROUPING(COALESCE(NULLIF(s.scenario_name, ''), 'Unknown')) AS is_overall,
+         ROUND(approx_percentile(0.95, rollup(s.pct_agg))::numeric, 2) AS p95_ms,
+         ROUND(approx_percentile(0.99, rollup(s.pct_agg))::numeric, 2) AS p99_ms
+       FROM test_run_transaction_stats s
+       JOIN test_runs tr ON tr.test_run_id = s.test_run_id
+       WHERE s.test_run_id = $1
+         AND s.ramp_up_excluded = $2
+         AND s.total_count > 0
+         ${orgFilter.clause}
+       GROUP BY GROUPING SETS ((COALESCE(NULLIF(s.scenario_name, ''), 'Unknown')), ())`,
+      params,
+    );
+
+    return { transactions, percentiles };
   }
 
   /**
@@ -3108,8 +3497,15 @@ export class ReportDataFetcherService {
       // single `ANY(...)` read, and an unbounded one locks every chunk of `transactions`
       // (see @perfana/shared/database/run-window). The span is wider than either run, which costs a
       // chunk or two of locks and nothing in correctness: `test_run_id` still selects.
+      // Either run may be past samples retention — a baseline is usually the older of the two.
+      // Such a run is read from its full-run rollup rows, whose percentiles are approximate, and
+      // is left out of the raw read's window, which would otherwise reach back to it for nothing.
+      const runIds = [currentRunId, baselineRunId];
+      const purged = await Promise.all(runIds.map((id) => this.samplesPurged(id, opts.userId, opts.roles)));
+      const rawIds = runIds.filter((_, i) => !purged[i]);
+      const rollupIds = runIds.filter((_, i) => purged[i]);
       const time = timeBoundsSql(
-        spanBounds(await Promise.all([currentRunId, baselineRunId].map((id) =>
+        spanBounds(await Promise.all(rawIds.map((id) =>
           this.getAnalysisWindowBounds(id, false, opts.userId, opts.roles)))),
         'txn.time',
         2,
@@ -3142,8 +3538,31 @@ export class ReportDataFetcherService {
         p90_ms: string | null;
         p95_ms: string | null;
         p99_ms: string | null;
-      }> = await withRequestEm(this.testRunRepo).query(
-        query, [[currentRunId, baselineRunId], ...time.params, ...orgFilter.params]);
+      }> = [];
+      if (rawIds.length > 0) {
+        allRows.push(...await withRequestEm(this.testRunRepo).query(
+          query, [rawIds, ...time.params, ...orgFilter.params]));
+      }
+      if (rollupIds.length > 0) {
+        const rollupOrg = await this.resolveOrgFilter(opts.userId, opts.roles, 2, 'tr');
+        allRows.push(...await withRequestEm(this.testRunRepo).query(
+          `SELECT
+             s.test_run_id,
+             NULLIF(s.scenario_name, '') AS scenario_name,
+             s.transaction_name,
+             ROUND(s.avg_response_time::numeric, 2) AS avg_ms,
+             ROUND(approx_percentile(0.90, s.pct_agg)::numeric, 2) AS p90_ms,
+             ROUND(approx_percentile(0.95, s.pct_agg)::numeric, 2) AS p95_ms,
+             ROUND(approx_percentile(0.99, s.pct_agg)::numeric, 2) AS p99_ms
+           FROM test_run_transaction_stats s
+           JOIN test_runs tr ON tr.test_run_id = s.test_run_id
+           WHERE s.test_run_id = ANY($1)
+             AND s.ramp_up_excluded = false
+             AND s.total_count > 0
+             ${rollupOrg.clause}
+           ORDER BY 2, 3`,
+          [rollupIds, ...rollupOrg.params]));
+      }
       if (allRows.length === 0) return null;
 
       const key = (r: { scenario_name?: string | null; transaction_name: string }) =>
@@ -3542,10 +3961,6 @@ export class ReportDataFetcherService {
   }
 
   /**
-   * Auto-discover available panels for a test run from ds_metrics.
-   * Used when no explicit panel selection is provided.
-   */
-  /**
    * The series a set of graph presets selects, flattened into panel selectors.
    *
    * A preset stores whole series identities (dashboard, panel, metric) rather
@@ -3575,9 +3990,9 @@ export class ReportDataFetcherService {
     try {
       const orgFilter = await this.resolveOrgFilter(userId, roles, 2, 'gp');
       presetIds = presetIds.filter(isUuid);
-      const rows: Array<{ id: string; name: string; series_config: SeriesConfig[] | null }> =
+      const rows: Array<{ id: string; name: string; series_config: SeriesConfig[] | null; chart_options: { chartType?: unknown } | null }> =
         await withRequestEm(this.testRunRepo).query(
-          `SELECT gp.id, gp.name, gp.series_config
+          `SELECT gp.id, gp.name, gp.series_config, gp.chart_options
            FROM graph_presets gp
            WHERE gp.id = ANY($1::uuid[])
              ${orgFilter.clause}`,
@@ -3593,11 +4008,75 @@ export class ReportDataFetcherService {
         if (!row) continue;
         // Deduped within the preset only: two presets may legitimately draw the
         // same series, and each still gets its own chart.
-        presets.push({ id, name: row.name, panels: selectorsFromPresetSeries(row.series_config ?? []) });
+        presets.push({
+          id,
+          name: row.name,
+          panels: selectorsFromPresetSeries(row.series_config ?? []),
+          chartType: row.chart_options?.chartType,
+        });
       }
       return { presets, foundIds: presets.map((p) => p.id) };
     } catch (error) {
       this.logger.error(`Failed to fetch graph presets ${presetIds.join(', ')}:`, error);
+      return { presets: [], foundIds: [] };
+    }
+  }
+
+  /**
+   * The series a set of compare presets selects, grouped by preset, for the Custom Graphs
+   * section's compare charts. Same visibility rule as `getGraphPresetPanels`: the org filter
+   * of the background job (none), or the caller's organizations when a user renders.
+   *
+   * A preset saved against the control group keeps that sentinel out of `baselineTestRunId`,
+   * which is set null: a report has no pooled series to draw as a line from the group.
+   *
+   * Scoped to the REPORT run's organization in every context, background jobs included: a
+   * preset id is caller-named section config, so a preset of another organization is dropped,
+   * and its baseline is dropped too when that run belongs to another organization than the
+   * report's. The baseline is checked here rather than at the caller, because the caller
+   * reads it with no organization filter when there is no user.
+   */
+  async getComparePresetSeries(
+    presetIds: string[],
+    reportTestRunId: string,
+    userId: string = '',
+    roles: string[] = [],
+  ): Promise<{ presets: ComparePresetSeries[]; foundIds: string[] }> {
+    if (presetIds.length === 0) return { presets: [], foundIds: [] };
+    try {
+      const orgFilter = await this.resolveOrgFilter(userId, roles, 3, 'cp');
+      presetIds = presetIds.filter(isUuid);
+      const rows: Array<{ id: string; name: string; baseline_test_run_id: string | null; series_config: SeriesConfig[] | null; display_config: { chartType?: unknown } | null }> =
+        await withRequestEm(this.testRunRepo).query(
+          `SELECT cp.id, cp.name,
+                  CASE WHEN bt.organization_id = rt.organization_id THEN cp.baseline_test_run_id END AS baseline_test_run_id,
+                  cp.series_config, cp.display_config
+           FROM compare_filter_presets cp
+           JOIN test_runs rt ON rt.test_run_id = $2
+           LEFT JOIN test_runs bt ON bt.test_run_id = cp.baseline_test_run_id
+           WHERE cp.id = ANY($1::uuid[])
+             AND cp.organization_id = rt.organization_id
+             ${orgFilter.clause}`,
+          [presetIds, reportTestRunId, ...orgFilter.params],
+        );
+
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const presets: ComparePresetSeries[] = [];
+      for (const id of presetIds) {
+        const row = byId.get(id);
+        if (!row) continue;
+        const baseline = row.baseline_test_run_id;
+        presets.push({
+          id,
+          name: row.name,
+          baselineTestRunId: baseline && baseline !== CONTROL_GROUP_BASELINE ? baseline : null,
+          panels: selectorsFromPresetSeries(row.series_config ?? []),
+          chartType: row.display_config?.chartType,
+        });
+      }
+      return { presets, foundIds: presets.map((p) => p.id) };
+    } catch (error) {
+      this.logger.error(`Failed to fetch compare presets ${presetIds.join(', ')}:`, error);
       return { presets: [], foundIds: [] };
     }
   }
@@ -3773,8 +4252,13 @@ export class ReportDataFetcherService {
         series_config: Array<{
           dashboardLabel?: string; panelId?: number; panelTitle?: string; metricName?: string;
         }> | null;
+        time_range_unit: TrendPresetWindow['unit'] | null;
+        time_range_value: number | null;
+        time_range_from: Date | string | null;
+        time_range_to: Date | string | null;
       }> = await withRequestEm(this.testRunRepo).query(
-        `SELECT tp.id, tp.name, tp.evaluate_type, tp.series_config
+        `SELECT tp.id, tp.name, tp.evaluate_type, tp.series_config,
+                tp.time_range_unit, tp.time_range_value, tp.time_range_from, tp.time_range_to
          FROM trends_filter_presets tp
          WHERE tp.id = ANY($1::uuid[])
            ${orgFilter.clause}`,
@@ -3807,7 +4291,16 @@ export class ReportDataFetcherService {
           }
           selections.push({ dashboardLabel: series.dashboardLabel, panelId: series.panelId, metricNames: [series.metricName] });
         }
-        presets.push({ id, name: row.name, stat: stats[row.evaluate_type ?? 'avg'] ?? 'avg', selections, aggregates });
+        // Absent, not null, on a preset with no saved range: the shape it had before 1860.
+        const window: TrendPresetWindow | undefined = row.time_range_unit
+          ? {
+            unit: row.time_range_unit,
+            value: row.time_range_value,
+            from: row.time_range_from ? new Date(row.time_range_from) : null,
+            to: row.time_range_to ? new Date(row.time_range_to) : null,
+          }
+          : undefined;
+        presets.push({ id, name: row.name, stat: stats[row.evaluate_type ?? 'avg'] ?? 'avg', selections, aggregates, window });
       }
       return { presets, foundIds: presets.map((p) => p.id) };
     } catch (error) {
@@ -3859,6 +4352,48 @@ export class ReportDataFetcherService {
       return rows.reverse().map((r) => ({ testRunId: r.test_run_id, startTime: new Date(r.start_time) }));
     } catch (error) {
       this.logger.error('Failed to fetch trend run window:', error);
+      return [];
+    }
+  }
+
+  /**
+   * The runs a Trends preset's saved time range covers, oldest first. The same run filter as
+   * `getTrendRunWindow` (system, environment, workload, completed, not stale, organization),
+   * bounded by the window instead of the change-point floor, and capped at the newest 50.
+   */
+  async getTrendRunsInWindow(
+    testRun: TestRun,
+    bounds: { from: Date; to: Date },
+    userId: string = '',
+    roles: string[] = [],
+  ): Promise<TrendRun[]> {
+    try {
+      const orgFilter = await this.resolveOrgFilter(userId, roles, 6, 'tr');
+      const rows: Array<{ test_run_id: string; start_time: string }> = await withRequestEm(this.testRunRepo).query(
+        `SELECT tr.test_run_id, tr.start_time
+         FROM test_runs tr
+         WHERE tr.system_under_test_id = $1
+           AND tr.test_environment = $2
+           AND tr.workload = $3
+           AND tr.completed = true
+           AND tr.is_stale = false
+           AND tr.start_time >= $4
+           AND tr.start_time <= $5
+           ${orgFilter.clause}
+         ORDER BY tr.start_time DESC
+         LIMIT 50`,
+        [
+          testRun.systemUnderTestId,
+          testRun.testEnvironment,
+          testRun.workload,
+          bounds.from,
+          bounds.to,
+          ...orgFilter.params,
+        ],
+      );
+      return rows.reverse().map((r) => ({ testRunId: r.test_run_id, startTime: new Date(r.start_time) }));
+    } catch (error) {
+      this.logger.error('Failed to fetch trend runs in the preset window:', error);
       return [];
     }
   }
@@ -3946,109 +4481,5 @@ export class ReportDataFetcherService {
       cache.set(key, available);
     }
     return expandSeriesNames(await available, [panel.metricName]).groups;
-  }
-
-  async getAvailableMetricsPanels(
-    testRunId: string,
-    userId: string = '',
-    roles: string[] = [],
-  ): Promise<MetricsPanelSelector[]> {
-    try {
-      // Internal/system calls (no userId) or admin users bypass org filtering
-      const orgIds = userId ? await withOrgFilter(userId, roles, this.authzService) : null;
-      let orgClause = '';
-      const params: unknown[] = [testRunId];
-
-      if (orgIds !== null) {
-        const orgFilter = this.buildOrganizationFilterClause(2, orgIds, 'tr');
-        if (orgFilter.clause) {
-          orgClause = `AND EXISTS (SELECT 1 FROM test_runs tr WHERE tr.test_run_id = dm.test_run_id ${orgFilter.clause})`;
-          params.push(...orgFilter.params);
-        }
-      }
-
-      // A run with series groups offers the GROUP in place of the pods behind it. Probed first
-      // and by itself: a run without grouping goes on to the statement below, unchanged.
-      const grouping = this.seriesGroups
-        ? await this.seriesGroups.loadRun(withRequestEm(this.testRunRepo), testRunId)
-        : undefined;
-      if (this.seriesGroups && grouping && !grouping.isEmpty) {
-        const seriesGroups = this.seriesGroups;
-        // Needs every raw series of the run to fold them, so no LIMIT here; the cap of 20 is
-        // applied to what is offered, below.
-        const rawRows: Array<{ dashboard_label: string; panel_title: string; panel_id: number; metric_name: string }> =
-          await withRequestEm(this.testRunRepo).query(
-            `
-        SELECT DISTINCT
-          dm.dashboard_label,
-          dm.panel_title,
-          dm.panel_id,
-          dm.metric_name
-        FROM ds_metrics dm
-        WHERE dm.test_run_id = $1
-          ${orgClause}
-        ORDER BY dm.dashboard_label ASC, dm.panel_title ASC, dm.metric_name ASC
-      `,
-            params,
-          );
-
-        const namesByPanel = new Map<string, string[]>();
-        for (const row of rawRows) {
-          const key = seriesPanelKey(row.dashboard_label, row.panel_title, Number(row.panel_id));
-          namesByPanel.set(key, [...(namesByPanel.get(key) ?? []), row.metric_name]);
-        }
-        const offered = new Map<string, MetricsPanelSelector>();
-        for (const row of rawRows) {
-          const key = seriesPanelKey(row.dashboard_label, row.panel_title, Number(row.panel_id));
-          const groups = seriesGroups.groupsInRun(
-            grouping,
-            { dashboardLabel: row.dashboard_label, panelTitle: row.panel_title, panelId: Number(row.panel_id) },
-            namesByPanel.get(key) ?? [],
-          );
-          const names = groups.length > 0 ? mapNamesToGroups([row.metric_name], groups).names : [row.metric_name];
-          for (const name of names) {
-            const selector = {
-              dashboardLabel: row.dashboard_label || '',
-              panelTitle: row.panel_title || '',
-              metricName: name || '',
-            };
-            offered.set(`${selector.dashboardLabel}\u0000${selector.panelTitle}\u0000${selector.metricName}`, selector);
-          }
-        }
-        const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-        return [...offered.values()]
-          .sort(
-            (a, b) =>
-              byCodeUnit(a.dashboardLabel ?? '', b.dashboardLabel ?? '') ||
-              byCodeUnit(a.panelTitle ?? '', b.panelTitle ?? '') ||
-              byCodeUnit(a.metricName ?? '', b.metricName ?? ''),
-          )
-          .slice(0, 20);
-      }
-
-      const query = `
-        SELECT DISTINCT
-          dm.dashboard_label,
-          dm.panel_title,
-          dm.metric_name
-        FROM ds_metrics dm
-        WHERE dm.test_run_id = $1
-          ${orgClause}
-        ORDER BY dm.dashboard_label ASC, dm.panel_title ASC, dm.metric_name ASC
-        LIMIT 20
-      `;
-
-      const rows: Array<{ dashboard_label: string; panel_title: string; metric_name: string }> =
-        await withRequestEm(this.testRunRepo).query(query, params);
-
-      return rows.map((row) => ({
-        dashboardLabel: row.dashboard_label || '',
-        panelTitle: row.panel_title || '',
-        metricName: row.metric_name || '',
-      }));
-    } catch (error) {
-      this.logger.error('Failed to discover metrics panels:', error);
-      return [];
-    }
   }
 }

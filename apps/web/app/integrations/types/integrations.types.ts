@@ -4,12 +4,13 @@ import { PyroscopeInstance } from '@/lib/pyroscope';
 import { TracingInstance } from '@/lib/distributed-tracing';
 import { SplunkConfig } from '@/lib/splunk';
 import { LokiConfig } from '@/lib/loki';
+import { EsConfig } from '@/lib/elasticsearch';
 import { ConfluenceConfig } from '@/lib/confluence';
 
 /**
  * Integration type identifiers
  */
-export type IntegrationType = 'grafana' | 'dynatrace' | 'pyroscope' | 'tracing' | 'splunk' | 'loki' | 'confluence';
+export type IntegrationType = 'grafana' | 'dynatrace' | 'pyroscope' | 'tracing' | 'splunk' | 'loki' | 'elasticsearch' | 'confluence';
 
 /**
  * Connection status for integration cards
@@ -39,7 +40,7 @@ export interface IntegrationCard {
   /** Brand color */
   color: string;
   /** Instance data (if connected) */
-  instanceData?: GrafanaInstance | DynatraceConfig | PyroscopeInstance | TracingInstance | SplunkConfig | LokiConfig | ConfluenceConfig;
+  instanceData?: GrafanaInstance | DynatraceConfig | PyroscopeInstance | TracingInstance | SplunkConfig | LokiConfig | EsConfig | ConfluenceConfig;
 }
 
 /**
@@ -74,6 +75,7 @@ export const INTEGRATION_COLORS = {
   tracing: '#9C27B0',
   splunk: '#65A637',
   loki: '#F2A900',
+  elasticsearch: '#00BFB3',
   confluence: '#1868DB',
 } as const;
 
@@ -87,5 +89,6 @@ export const INTEGRATION_CATEGORIES = {
   tracing: 'Distributed Tracing',
   splunk: 'Logs',
   loki: 'Logs',
+  elasticsearch: 'Logs',
   confluence: 'Reporting',
 } as const;

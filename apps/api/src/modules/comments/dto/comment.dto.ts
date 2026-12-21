@@ -42,6 +42,12 @@ export const MARKER_MAX_SERIES = 50;
 export const CHART_CONTEXT_MAX_BYTES = 64 * 1024;
 
 /**
+ * The chart types a Graphs or Compare card draws with (the web's `GraphChartType`). Declared on
+ * the view DTOs so a value outside the set is refused rather than stored.
+ */
+export const CHART_TYPES = ['line', 'step', 'area', 'bars', 'points', 'summary'] as const;
+
+/**
  * The Graphs view a marker was placed on, replayed by "Restore view" and the deep link.
  * `series` uses the graph-preset series shape, so replay is the preset load path.
  */
@@ -72,6 +78,11 @@ export class ChartContextDto {
   @IsString()
   @Length(0, 255)
   title?: string;
+
+  @ApiPropertyOptional({ enum: CHART_TYPES, description: 'The chart type the card drew with; absent = line' })
+  @IsOptional()
+  @IsIn(CHART_TYPES)
+  chartType?: (typeof CHART_TYPES)[number];
 }
 
 /** A Trends series, as the Trends card's presets store it. */
@@ -133,6 +144,11 @@ export class CompareChartContextDto {
   @IsString()
   @Length(1, 255)
   baselineTestRunId?: string;
+
+  @ApiPropertyOptional({ enum: CHART_TYPES, description: 'The chart type the comparison drew with; absent = line' })
+  @IsOptional()
+  @IsIn(CHART_TYPES)
+  chartType?: (typeof CHART_TYPES)[number];
 }
 
 /**
@@ -169,9 +185,56 @@ export class ConfigChartContextDto {
  * open: the baseline run and, on tracing, a text summary of the Compare Traces result.
  */
 export class DiffChartContextDto {
-  @ApiProperty({ enum: ['diff'] })
-  @IsIn(['diff'])
-  view!: 'diff';
+  @ApiProperty({ enum: ['diff', 'summary'] })
+  @IsIn(['diff', 'summary'])
+  view!: 'diff' | 'summary';
+
+  @ApiPropertyOptional({ description: 'Run mode: the baseline run\'s time range, [from, to] seconds from the run start', type: [Number] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(2)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  baselineRangeSeconds?: [number, number];
+
+  @ApiPropertyOptional({ description: 'Run mode: this run\'s time range, [from, to] seconds from the run start', type: [Number] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(2)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  currentRangeSeconds?: [number, number];
+
+  @ApiPropertyOptional({ description: 'Tracing: the summary\'s slider window, [from, to] seconds from the run start', type: [Number] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(2)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  timeWindowSeconds?: [number, number];
+
+  @ApiPropertyOptional({ description: 'Tracing: scenario filter', maxLength: 255 })
+  @IsOptional() @IsString() @Length(1, 255)
+  scenario?: string;
+
+  @ApiPropertyOptional({ description: 'Tracing: transaction filter', maxLength: 255 })
+  @IsOptional() @IsString() @Length(1, 255)
+  transaction?: string;
+
+  @ApiPropertyOptional({ description: 'Tracing: sampler filter', maxLength: 255 })
+  @IsOptional() @IsString() @Length(1, 255)
+  sampler?: string;
+
+  @ApiPropertyOptional({ description: 'Tracing: minimum duration filter, as typed', maxLength: 32 })
+  @IsOptional() @IsString() @Length(1, 32)
+  minDuration?: string;
+
+  @ApiPropertyOptional({ description: 'Tracing: maximum duration filter, as typed', maxLength: 32 })
+  @IsOptional() @IsString() @Length(1, 32)
+  maxDuration?: string;
 
   @ApiPropertyOptional({ description: 'The baseline run compared with; absent = none picked', maxLength: 255 })
   @IsOptional()
@@ -204,6 +267,28 @@ export class DiffChartContextDto {
   resultSummary?: string;
 }
 
+/**
+ * What an Anomaly detection comment was written on: the table's filters. "Show in context" opens
+ * the card with them, so a comment on "the 14 regressions" shows those 14 rows. Absent = All.
+ */
+export class AnomalyChartContextDto {
+  @ApiPropertyOptional({ description: 'Conclusion filter, e.g. "regression", "increase"', maxLength: 64 })
+  @IsOptional() @IsString() @Length(1, 64)
+  conclusion?: string;
+
+  @ApiPropertyOptional({ description: 'Classification filter', maxLength: 255 })
+  @IsOptional() @IsString() @Length(1, 255)
+  classification?: string;
+
+  @ApiPropertyOptional({ description: 'Dashboard filter (dashboard label)', maxLength: 255 })
+  @IsOptional() @IsString() @Length(1, 255)
+  dashboard?: string;
+
+  @ApiPropertyOptional({ description: 'Panel filter (panel title); only with a dashboard', maxLength: 255 })
+  @IsOptional() @IsString() @Length(1, 255)
+  panel?: string;
+}
+
 /** Which view shape a card's comments record. Other cards record none. */
 export const CHART_CONTEXT_DTO_BY_CARD = {
   graphs: ChartContextDto,
@@ -212,6 +297,7 @@ export const CHART_CONTEXT_DTO_BY_CARD = {
   config: ConfigChartContextDto,
   'distributed-tracing': DiffChartContextDto,
   pyroscope: DiffChartContextDto,
+  anomaly: AnomalyChartContextDto,
 } as const;
 
 export class CreateCommentDto {

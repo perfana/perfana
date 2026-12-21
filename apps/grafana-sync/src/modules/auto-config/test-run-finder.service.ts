@@ -29,7 +29,9 @@ export class TestRunFinderService {
       let qb = this.testRunRepo
         .createQueryBuilder('tr')
         .innerJoinAndSelect('tr.systemUnderTest', 'sut')
-        .where('tr.endTime >= :startTime', {
+        // A run created inside the window is picked even when its end is backdated: a manual run
+        // with explicit start and end is created now, and only its createdAt is current.
+        .where('(tr.endTime >= :startTime OR tr.createdAt >= :startTime)', {
           startTime: startTime.toISOString(),
         });
 
@@ -53,6 +55,14 @@ export class TestRunFinderService {
       this.logger.error('findRecentTestRuns failed:', e);
       return [];
     }
+  }
+
+  /**
+   * Releases a manual run from the stale-detection hold once auto-config has processed it. A repository
+   * update bumps updatedAt, so the API's quiet period starts from this moment rather than from creation.
+   */
+  async markAutoConfigApplied(id: string): Promise<void> {
+    await this.testRunRepo.update({ id, autoConfigPending: true }, { autoConfigPending: false });
   }
 
   async findProfiles(organizationIds?: string[]): Promise<Profile[]> {

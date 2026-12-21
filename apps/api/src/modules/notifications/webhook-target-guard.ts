@@ -62,10 +62,10 @@ export function isBlockedAddress(address: string): boolean {
 }
 
 export class BlockedWebhookTargetError extends Error {
-  constructor(hostname: string, address: string) {
+  constructor(hostname: string, address: string, allowSetting = 'NOTIFICATION_WEBHOOK_ALLOWED_HOSTS') {
     super(
       `${hostname} resolves to ${address}, a private or internal address. An administrator ` +
-        'can allow this host by adding it to NOTIFICATION_WEBHOOK_ALLOWED_HOSTS.',
+        `can allow this host by adding it to ${allowSetting}.`,
     );
     this.name = 'BlockedWebhookTargetError';
   }
@@ -85,6 +85,8 @@ type LookupAll = (
 export function createGuardedLookup(
   allowedHosts: string[],
   resolveAll: LookupAll = dns.lookup as unknown as LookupAll,
+  /** The deployment setting named in the refusal (the agent's model endpoint has its own). */
+  allowSetting?: string,
 ): NonNullable<RequestOptions['lookup']> {
   const guarded = (
     hostname: string,
@@ -106,7 +108,7 @@ export function createGuardedLookup(
         // Refuse if ANY answer is blocked: the connection may pick any of them.
         const blocked = usable.find((a) => isBlockedAddress(a.address));
         if (blocked) {
-          callback(new BlockedWebhookTargetError(hostname, blocked.address));
+          callback(new BlockedWebhookTargetError(hostname, blocked.address, allowSetting));
           return;
         }
       }

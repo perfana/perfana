@@ -273,7 +273,32 @@ export class GrafanaClient {
       }
     }
 
+    this.logRejectedBatches(responses);
     return responses;
+  }
+
+  /**
+   * One ERROR line per query run when Grafana refused batches outright, naming the
+   * instance and the credential sent. The per-panel errors that follow say the same thing
+   * per panel at WARN; this is the line to grep for when a run collected nothing.
+   */
+  private logRejectedBatches(responses: unknown[]): void {
+    const counts = new Map<number, number>();
+    for (const r of responses) {
+      const status = (r as { status?: number } | null)?.status;
+      if (typeof status === 'number' && status >= 400) counts.set(status, (counts.get(status) ?? 0) + 1);
+    }
+    if (counts.size === 0) return;
+    const summary = Array.from(counts, ([status, n]) => `HTTP ${status} x${n}`).join(', ');
+    const usesKey = !!this.grafanaConfig.apiKey?.trim();
+    const hint = !counts.has(401)
+      ? ''
+      : usesKey
+        ? ' — Grafana rejected the stored API key (sent as Bearer; a stored API key is used instead of username/password)'
+        : ' — Grafana rejected the username/password (sent as Basic)';
+    this.logger.error(
+      `❌ Grafana ${sanitizeUrl(this.grafanaConfig.url) ?? '(invalid url)'} refused ${summary} of ${responses.length} batch(es)${hint}`,
+    );
   }
 
   /**
@@ -383,7 +408,10 @@ export class GrafanaClient {
         };
       }
 
-      this.logger.warn(`Failed to fetch datasource ${uid}: status ${response.status}`);
+      this.logger.warn(
+        `Failed to fetch datasource ${uid}: status ${response.status}` +
+          (response.status === 401 ? ' (Grafana rejected the credentials)' : ''),
+      );
       return null;
     } catch (error) {
       // Narrow fields only, never the error object: util.inspect of an AxiosError prints

@@ -31,7 +31,7 @@ A push to `main` publishes the site.
 
 - **Check facts against the code.** `docs/reference/` and older pages are often out of date. Name the UI label exactly as the app shows it, in bold.
 - **Describe today's behaviour.** When something is broken, say what happens and what to do, and record the defect where the team tracks work. Do not document a fix before it ships.
-- **One task or one thing per page.** Steps are numbered; a step's continuation lines are indented to match the step's text (3 spaces after `1. `, 4 inside an admonition or nested list).
+- **One task or one thing per page.** Steps are numbered, with a blank line before the first one. Indent everything that belongs to a step by 4 spaces: its continuation lines, its screenshot, a nested list and a fenced code block (8 inside an admonition). Python-Markdown needs 4: with 3, a nested list becomes more numbered steps, and a paragraph after a blank line ends the list and leaves the later steps as plain text. `scripts/check_site.py` fails on both.
 - **Every code block is fenced**, with a language. One shell command per block, so each can be copied.
 - **Text first, pictures second.** Add a screenshot only where it saves words, and only from the demo stack, never from a customer's data.
 - **Operators are readers too.** Customers host Perfana themselves: an environment variable, upgrade step or deployment caveat belongs in `docs/operate/`.
@@ -60,8 +60,10 @@ At each release:
 `scripts/screenshots.mjs` signs in to a running stack and retakes every image in `docs/assets`. Start the **perfana-demo** stack and seed it (`npm run seed`), then from the repository root:
 
 ```bash
-PERFANA_WEB=http://localhost:4000 PERFANA_USER=<demo user> PERFANA_PASSWORD=<demo password> PERFANA_RUN=<a completed run id> PERFANA_SYSTEM=<its system uuid> node docs-user/scripts/screenshots.mjs
+PERFANA_WEB=http://localhost:4000 PERFANA_USER=<demo user> PERFANA_PASSWORD=<demo password> PERFANA_RUN=<a completed run id> PERFANA_SYSTEM=<its system uuid> PERFANA_ORG=<its organization uuid> node docs-user/scripts/screenshots.mjs
 ```
+
+`PERFANA_ORG` matters for an admin, who starts with no organization selected and would photograph "Select an organization" on every list page. The script launches Playwright's own Chromium; to use a Chrome you already have instead, such as Vibium's, set `PERFANA_CHROME` to its binary (`vibium paths` prints it).
 
 Pass image names (`node docs-user/scripts/screenshots.mjs teams settings`) to retake only those. A shot that fails is reported and the others still run. The script proves the page rendered, not that the picture matches its caption: look at every changed image before you commit it. A new image needs an entry in the script's `SHOTS` list; the unused-image check fails on an image no page uses.
 

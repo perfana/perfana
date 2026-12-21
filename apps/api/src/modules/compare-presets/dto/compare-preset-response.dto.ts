@@ -116,6 +116,7 @@ export class ComparePresetResponseDto {
     regressionThreshold: number;
     minAbsolute: number;
     percentiles: { p90: boolean; p95: boolean; p99: boolean };
+    chartType?: 'line' | 'step' | 'area' | 'bars' | 'points' | 'summary';
   };
 
   @ApiProperty({
@@ -129,6 +130,9 @@ export class ComparePresetResponseDto {
     example: '660e8400-e29b-41d4-a716-446655440000'
   })
   created_by!: string;
+
+  @ApiProperty({ description: "'agent' when the AI agent or an API key saved it; the lists mark it AI", enum: ['user', 'agent'] })
+  author_kind!: 'user' | 'agent';
 
   @ApiProperty({
     description: 'When the preset was created',

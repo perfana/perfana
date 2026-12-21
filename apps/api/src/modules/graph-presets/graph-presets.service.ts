@@ -66,6 +66,7 @@ export class GraphPresetsService {
     createGraphPresetDto: CreateGraphPresetDto,
     userId: string,
     accessibleOrgIds: string[] | null,
+    authorKind: 'user' | 'agent' = 'user',
   ): Promise<GraphPresetResponseDto> {
     try {
       if (!createGraphPresetDto.seriesConfig || createGraphPresetDto.seriesConfig.length === 0) {
@@ -112,7 +113,9 @@ export class GraphPresetsService {
         createdBy: userId,
         seriesConfig: createGraphPresetDto.seriesConfig as unknown as SeriesConfig[],
         chartOptions: createGraphPresetDto.chartOptions,
-        isGlobal: createGraphPresetDto.isGlobal || false,
+        // An agent's preset is a draft on this run only; a person widens it (decision 2026-12-11).
+        isGlobal: authorKind === 'agent' ? false : createGraphPresetDto.isGlobal || false,
+        authorKind,
         organizationId: testRun.systemUnderTest.organization_id,
         teamId: testRun.systemUnderTest.team_id,
       });
@@ -463,6 +466,7 @@ export class GraphPresetsService {
       seriesConfig: preset.seriesConfig as unknown as SeriesConfigDto[],
       chartOptions: preset.chartOptions,
       isGlobal: preset.isGlobal,
+      authorKind: preset.authorKind ?? 'user',
       createdAt: preset.createdAt.toISOString(),
       updatedAt: preset.updatedAt.toISOString()
     };

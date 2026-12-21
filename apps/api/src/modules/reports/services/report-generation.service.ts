@@ -10,6 +10,8 @@ import {
   ReportStyling,
   OwnedResource,
   SystemUnderTest,
+  Organization,
+  type ReportLanguage,
 } from '@perfana/shared';
 import { MAX_REPORT_SECTIONS, isLinkableSection } from '@perfana/shared/types';
 import { withRequestEm } from '../../../common/db/request-em';
@@ -27,7 +29,8 @@ import { AuditService } from '../../audit/audit.service';
 import { ReportGenerationValidatorService } from './report-generation-validator.service';
 import { ReportUtilsService } from './report-utils.service';
 import { ReportHtmlCompilerService } from './report-html-compiler.service';
-import { assertNotPurged } from '../../test-runs/purge-guard';
+import { withReportLanguage } from '../renderers/i18n';
+import { diffConfigurations, type ConfigurationDiff } from './report-version-diff';
 
 
 // ==================== Interfaces ====================
@@ -43,6 +46,8 @@ export interface CreateReportFromTemplateOptions {
   /** Template name within the test run's system/environment/workload scope */
   templateName?: string;
   name?: string;
+  /** Report language; omitted = the organization's default at generation time */
+  language?: ReportLanguage;
   generatedBy: string;
   userId?: string;
   roles?: string[];
@@ -61,8 +66,17 @@ export interface CreateAdHocReportOptions {
   saveAsTemplate?: boolean; // Whether to save configuration as a reusable template
   templateName?: string; // Name for the saved template (required if saveAsTemplate is true)
   templateDescription?: string; // Description for the saved template
+  /** Report language; omitted = the organization's default at generation time */
+  language?: ReportLanguage;
   userId?: string;
   roles?: string[];
+  /** 'agent' when the AI agent or an API key asked; stamped on a template saved from this report. */
+  authorKind?: 'user' | 'agent';
+  /**
+   * Regenerating an existing report from the builder: the new report joins that report's version
+   * lineage instead of starting its own. Must be in the same test run.
+   */
+  versionOfReportId?: string;
 }
 
 /**
@@ -93,6 +107,8 @@ export interface ReportListResponse {
  */
 export interface ReportSummaryResponse {
   totalReports: number;
+  /** Distinct reports: a report and its later versions count once. */
+  reportCount: number;
   completedReports: number;
   pendingReports: number;
   failedReports: number;
@@ -125,6 +141,7 @@ export interface HtmlGenerationResult {
  */
 const emptyReportSummary = (): ReportSummaryResponse => ({
   totalReports: 0,
+  reportCount: 0,
   completedReports: 0,
   pendingReports: 0,
   failedReports: 0,
@@ -218,18 +235,6 @@ export class ReportGenerationService {
     options: Omit<FindOneOptions<TestRun>, 'where'> = {},
   ): Promise<TestRun | null> {
     return findTestRunByEitherId(this.testRunRepo, testRunId, options);
-  }
-
-  /**
-   * A retry regenerates from the run's raw data like a fresh generate does, so it is refused
-   * the same way once retention has removed that data. A run that no longer exists is left to
-   * the generation job, which already fails such a report.
-   */
-  async assertRunNotPurgedForRetry(testRunId: string): Promise<void> {
-    const run = await this.findTestRunByEitherId(testRunId, {
-      select: ['id', 'testRunId', 'samplesPurgedAt', 'metricsPurgedAt'],
-    });
-    if (run) assertNotPurged(run, 'reported on');
   }
 
   /**
@@ -352,10 +357,6 @@ export class ReportGenerationService {
       if (!accessible || !testRun) {
         throw new ResourceNotFoundException('Test Run', options.testRunId);
       }
-      // A report reads raw samples and metric series that retention has removed, so it
-      // would render half its sections empty. Stored reports stay viewable.
-      assertNotPurged(testRun, 'reported on');
-
       // Template selection, in order of precedence: explicit uuid, name within the
       // test run's own scope, then the scope's default. CI/CD pipelines don't know
       // uuids, so the name/default routes are what they use.
@@ -374,6 +375,15 @@ export class ReportGenerationService {
             ? { ...scope, name: options.templateName }
             : { ...scope, is_default: true },
       });
+
+      // An explicit id was looked up by id alone, so any tenant's template could be rendered
+      // against this run; it must belong to the run's organization.
+      if (template && options.templateId) {
+        const runSystem = await withRequestEm(this.systemRepo).findOne({ where: { id: testRun.systemUnderTestId } });
+        if (!runSystem || template.organizationId !== runSystem.organization_id) {
+          throw new ResourceNotFoundException('Report Template', options.templateId);
+        }
+      }
 
       if (!template) {
         const scopeLabel = `${testRun.testEnvironment}/${testRun.workload}`;
@@ -398,6 +408,15 @@ export class ReportGenerationService {
         template_id: template.id,
         name: reportName,
         generated_by: options.generatedBy,
+        language: options.language ?? null,
+        // Snapshot now: the template may be edited before this report is ever compared or reopened.
+        configuration: {
+          sections: template.sections,
+          styling: template.styling,
+          language: options.language ?? null,
+        },
+        version_group_id: null,
+        version_number: 1,
         status: 'pending' as ReportStatus,
         share_enabled: false, // public only once someone asks: see assertCanChangeSharing
         retry_count: 0,
@@ -440,10 +459,6 @@ export class ReportGenerationService {
       if (!accessible || !testRun) {
         throw new ResourceNotFoundException('Test Run', options.testRunId);
       }
-      // A report reads raw samples and metric series that retention has removed, so it
-      // would render half its sections empty. Stored reports stay viewable.
-      assertNotPurged(testRun, 'reported on');
-
       if (!options.sections || options.sections.length === 0) {
         throw new ValidationException('At least one section is required');
       }
@@ -511,6 +526,7 @@ export class ReportGenerationService {
           sections: options.sections,
           styling: options.styling || this.utils.getDefaultStyling(),
           is_adhoc: isAdhoc,
+          author_kind: options.authorKind ?? 'user',
           organizationId: system.organization_id,
           teamId: system.team_id,
         });
@@ -527,11 +543,33 @@ export class ReportGenerationService {
         );
       }
 
+      // Regenerating from the builder: join the previous report's lineage. The previous report is
+      // read through findById, so the caller must be able to see it; it must also be this run's,
+      // or a version would show another run's sections under this run's name.
+      let versionGroupId: string | null = null;
+      let versionNumber = 1;
+      if (options.versionOfReportId) {
+        const previous = await this.findById(options.versionOfReportId, userId, roles);
+        if (previous.test_run_id !== testRun.id) {
+          throw new ValidationException('A report can only be regenerated as a version within its own test run');
+        }
+        versionGroupId = previous.version_group_id ?? previous.id;
+        versionNumber = await this.nextVersionNumber(versionGroupId);
+      }
+
       const report = this.reportRepo.create({
         test_run_id: testRun.id,
         template_id: templateId,
         name: options.name,
         generated_by: options.generatedBy,
+        language: options.language ?? null,
+        configuration: {
+          sections: options.sections,
+          styling: options.styling || this.utils.getDefaultStyling(),
+          language: options.language ?? null,
+        },
+        version_group_id: versionGroupId,
+        version_number: versionNumber,
         status: 'pending' as ReportStatus,
         share_enabled: false, // public only once someone asks: see assertCanChangeSharing
         retry_count: 0,
@@ -621,6 +659,57 @@ export class ReportGenerationService {
       this.logger.error(`Failed to find report: ${(error as Error).message}`);
       throw new DatabaseException('Failed to find report', error);
     }
+  }
+
+  /** Highest version in a lineage, plus one. Reads the whole lineage: the root row may be deleted. */
+  private async nextVersionNumber(versionGroupId: string): Promise<number> {
+    const row = await withRequestEm(this.reportRepo)
+      .createQueryBuilder('r')
+      .select('MAX(r.version_number)', 'max')
+      .where('r.version_group_id = :root OR r.id = :root', { root: versionGroupId })
+      .getRawOne<{ max: number | null }>();
+    return (row?.max ?? 1) + 1;
+  }
+
+  /**
+   * Every version of the report's lineage, oldest first. Metadata only: the HTML and PDF of each
+   * version stay in their own rows and are read on demand.
+   */
+  async listVersions(reportId: string, userId: string, roles: string[]): Promise<GeneratedReport[]> {
+    const report = await this.findById(reportId, userId, roles);
+    const root = report.version_group_id ?? report.id;
+    return withRequestEm(this.reportRepo).find({
+      where: [{ id: root }, { version_group_id: root }],
+      select: ['id', 'name', 'generated_by', 'status', 'version_number', 'created_at', 'completed_at'],
+      order: { version_number: 'ASC', created_at: 'ASC' },
+    });
+  }
+
+  /**
+   * What changed in the configuration from `fromId` to `toId`, two versions of one lineage. Both
+   * must be readable by the caller; a report made before version history has no configuration
+   * recorded and cannot be compared.
+   */
+  async compareVersions(
+    toId: string,
+    fromId: string,
+    userId: string,
+    roles: string[],
+  ): Promise<{ from: GeneratedReport; to: GeneratedReport; diff: ConfigurationDiff }> {
+    const to = await this.findById(toId, userId, roles);
+    const from = await this.findById(fromId, userId, roles);
+    const rootOf = (r: GeneratedReport) => r.version_group_id ?? r.id;
+    if (rootOf(to) !== rootOf(from)) {
+      throw new ValidationException('Only versions of the same report can be compared');
+    }
+    if (!to.configuration || !from.configuration) {
+      throw new ValidationException('This version was made before version history and has no recorded configuration to compare');
+    }
+    return {
+      from,
+      to,
+      diff: diffConfigurations(from.configuration, to.configuration),
+    };
   }
 
   /**
@@ -791,6 +880,8 @@ export class ReportGenerationService {
       });
 
       const totalReports = reports.length;
+      // A later version carries its lineage's first id, so each lineage counts once.
+      const reportCount = new Set(reports.map((r) => r.version_group_id ?? r.id)).size;
       const completedReports = reports.filter((r) => r.status === 'pdf_complete' || r.status === 'html_complete').length;
       const pendingReports = reports.filter((r) => r.status === 'pending' || r.status === 'processing').length;
       const failedReports = reports.filter((r) => r.status === 'failed').length;
@@ -802,6 +893,7 @@ export class ReportGenerationService {
 
       return {
         totalReports,
+        reportCount,
         completedReports,
         pendingReports,
         failedReports,
@@ -1118,7 +1210,10 @@ export class ReportGenerationService {
       const sections = report.template.sections || [];
       const styling = report.template.styling || this.utils.getDefaultStyling();
 
-      const sectionsHtml = await this.htmlCompiler.renderSections(sections, testRun, report, userId, roles, onProgress);
+      const language = report.language ?? (await this.orgReportLanguage(testRun.organizationId));
+      const sectionsHtml = await withReportLanguage(language, () =>
+        this.htmlCompiler.renderSections(sections, testRun, report, userId, roles, onProgress),
+      );
 
       this.validator.warnOnAnchorProblems(
         sectionsHtml,
@@ -1130,7 +1225,9 @@ export class ReportGenerationService {
           .map(s => ({ title: s.title || this.utils.getSectionTitle(s.type), type: s.type })),
       );
 
-      const html = this.htmlCompiler.compileHtml(report.name, sectionsHtml, styling);
+      const html = withReportLanguage(language, () =>
+        this.htmlCompiler.compileHtml(report.name, sectionsHtml, styling),
+      );
 
       await this.storeHtmlContent(reportId, html, userId, roles);
 
@@ -1182,6 +1279,7 @@ export class ReportGenerationService {
     styling?: ReportStyling,
     userId: string = '',
     roles: string[] = [],
+    language?: ReportLanguage,
   ): Promise<string> {
     try {
       let testRun: TestRun | null = null;
@@ -1194,25 +1292,46 @@ export class ReportGenerationService {
         );
 
         if (accessible && accessibleTestRun) {
-          assertNotPurged(accessibleTestRun, 'previewed');
           testRun = accessibleTestRun;
         } else {
           this.logger.warn(`Test run ${testRunId} not found or not accessible, using mock data for preview`);
         }
       }
 
-      const sectionHtml = await this.htmlCompiler.renderSections([section], testRun, null, userId, roles);
-
       const finalStyling = { ...this.utils.getDefaultStyling(), ...styling };
-      const previewHtml = this.htmlCompiler.compilePreviewHtml(sectionHtml, section, finalStyling);
-
-      return previewHtml;
+      const lang = language ?? (testRun ? await this.orgReportLanguage(testRun.organizationId) : 'en');
+      return await withReportLanguage(lang, async () => {
+        const sectionHtml = await this.htmlCompiler.renderSections([section], testRun, null, userId, roles);
+        return this.htmlCompiler.compilePreviewHtml(sectionHtml, section, finalStyling);
+      });
     } catch (error) {
-      if (error instanceof ConflictException) throw error;
       this.logger.error(`Failed to preview section: ${(error as Error).message}`);
       throw new ValidationException(
         `Failed to preview section: ${(error as Error).message}`,
       );
+    }
+  }
+
+  /**
+   * The organization's default report language; 'en' when it cannot be read.
+   *
+   * Read on the plain repository, deliberately NOT through withRequestEm: on the preview path
+   * that is the request's RLS transaction, and a failed statement there (the column missing on
+   * an API rolled out before migration 1851) would abort it, so every later query in the
+   * request fails with "current transaction is aborted" and the English fallback never helps.
+   * The caller has already authorized the test run this organization id came from.
+   */
+  private async orgReportLanguage(organizationId: string | null | undefined): Promise<string> {
+    if (!organizationId) return 'en';
+    try {
+      const org = await this.reportRepo.manager
+        .getRepository(Organization)
+        .findOne({ where: { id: organizationId }, select: ['id', 'report_language'] });
+      return org?.report_language ?? 'en';
+    } catch (err) {
+      // ponytail: a report in English beats a failed report; the column arrives with migration 1851.
+      this.logger.warn(`Could not read report language of organization ${organizationId}: ${(err as Error).message}`);
+      return 'en';
     }
   }
 }

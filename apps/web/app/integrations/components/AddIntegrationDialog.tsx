@@ -80,6 +80,15 @@ export const INTEGRATION_TYPES: IntegrationTypeDefinition[] = [
     features: ['Through your Grafana', 'Errors by service', 'Top log patterns', 'LogQL pipelines'],
   },
   {
+    id: 'elasticsearch',
+    name: 'Elasticsearch',
+    description: 'Turn Elasticsearch logs into metrics per test run through the Elasticsearch datasource on your Grafana: documents by level, errors by service, log volume, or any numeric field your logs carry. The run page shows top log patterns, new ones since the baseline, and the latest error lines.',
+    category: 'Logs',
+    icon: <Article />,
+    color: '#00BFB3',
+    features: ['Through your Grafana', 'Errors by service', 'Top log patterns', 'Lucene filters'],
+  },
+  {
     id: 'confluence',
     name: 'Confluence',
     description: 'Publish generated reports as Confluence pages, with tables, status lozenges and charts as images. Publishing a report again updates its page.',

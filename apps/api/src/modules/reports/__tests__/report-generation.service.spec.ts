@@ -36,6 +36,7 @@ import { ReportGenerationValidatorService } from '../services/report-generation-
 import { ReportDataFetcherService } from '../services/report-data-fetcher.service';
 import { ReportUtilsService } from '../services/report-utils.service';
 import { ReportHtmlCompilerService } from '../services/report-html-compiler.service';
+import { reportLanguage } from '../renderers/i18n';
 import { AuthorizationService } from '../../../common/services/authorization.service';
 import { AuditService } from '../../audit/audit.service';
 
@@ -69,6 +70,7 @@ describe('ReportGenerationService', () => {
       description: 'A test template',
       created_by: 'test-user',
       system_id: 'system-001',
+      organizationId: 'org-mock',
       test_environment: 'staging',
       workload: 'load-test',
       sections: [
@@ -375,6 +377,20 @@ describe('ReportGenerationService', () => {
       expect(templateRepo.findOne).toHaveBeenCalledWith({
         where: { id: '123e4567-e89b-12d3-a456-426614174002' },
       });
+    });
+
+    it("refuses a template id from another organization than the run's, as not found", async () => {
+      testRunRepo.findOne.mockResolvedValue(createMockTestRun());
+      templateRepo.findOne.mockResolvedValue(createMockTemplate({ organizationId: 'org-other' } as Partial<ReportTemplate>));
+
+      await expect(
+        service.createFromTemplate({
+          testRunId: 'test-run-001',
+          templateId: '123e4567-e89b-12d3-a456-426614174002',
+          generatedBy: 'ci-pipeline',
+        }),
+      ).rejects.toThrow(ResourceNotFoundException);
+      expect(reportRepo.save).not.toHaveBeenCalled();
     });
 
     it('should throw ResourceNotFoundException when the named template does not exist', async () => {
@@ -963,6 +979,32 @@ describe('ReportGenerationService', () => {
       expect(result.totalDownloads).toBe(5);
     });
 
+    it('counts each lineage once in reportCount, but every version in totalReports', async () => {
+      // Arrange: one report with two versions (the later carries its lineage's first id), plus a separate report
+      const mockTestRun = createMockTestRun();
+      const mockReports = [
+        createMockReport({ id: 'report-v2', version_group_id: 'report-v1', version_number: 2 }),
+        createMockReport({ id: 'report-v1', version_group_id: null, version_number: 1 }),
+        createMockReport({ id: 'report-other', version_group_id: null, version_number: 1 }),
+      ];
+      const mockQueryBuilder = {
+        leftJoin: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(mockTestRun),
+      };
+      (testRunRepo.createQueryBuilder as jest.Mock).mockReturnValue(mockQueryBuilder);
+      testRunRepo.findOne.mockResolvedValue(mockTestRun);
+      reportRepo.find.mockResolvedValue(mockReports);
+
+      // Act
+      const result = await service.getSummary('test-run-id', 'test-user', ['admin']);
+
+      // Assert
+      expect(result.totalReports).toBe(3);
+      expect(result.reportCount).toBe(2);
+    });
+
     it('should return zero counts when no reports exist', async () => {
       // Arrange
       const mockTestRun = createMockTestRun();
@@ -1417,6 +1459,41 @@ describe('ReportGenerationService', () => {
       expect(result.html).toContain('<!DOCTYPE html>');
       expect(result.sectionCount).toBe(1);
       expect(result.generationTimeMs).toBeGreaterThanOrEqual(0);
+    });
+
+    describe('report language', () => {
+      const renderLanguage = async (reportLang: string | null, orgLang: string | undefined) => {
+        const mockTestRun = { ...createMockTestRun(), organizationId: 'org-1' } as any;
+        const mockReport = createMockReport({
+          status: 'pending',
+          template: createMockTemplate({ sections: [] }),
+          test_run: mockTestRun,
+          language: reportLang,
+        } as any);
+        reportRepo.findOne.mockResolvedValue(mockReport);
+        reportRepo.save.mockResolvedValue(mockReport);
+        reportRepo.update.mockResolvedValue({ affected: 1 } as any);
+        const orgFindOne = jest.fn().mockResolvedValue(orgLang ? { report_language: orgLang } : null);
+        (reportRepo as any).manager = { getRepository: () => ({ findOne: orgFindOne }) };
+        const compiler = (service as any).htmlCompiler;
+        compiler.compileHtml.mockImplementationOnce(() => `lang=${reportLanguage()}`);
+        const { html } = await service.generateHtml(mockReport.id, 'test-user', ['admin']);
+        return { html, orgFindOne };
+      };
+
+      it("uses the organization's default when the report has none", async () => {
+        expect((await renderLanguage(null, 'nl')).html).toBe('lang=nl');
+      });
+
+      it("prefers the report's own language over the organization's", async () => {
+        const { html, orgFindOne } = await renderLanguage('en', 'nl');
+        expect(html).toBe('lang=en');
+        expect(orgFindOne).not.toHaveBeenCalled();
+      });
+
+      it('falls back to English when the organization cannot be read', async () => {
+        expect((await renderLanguage(null, undefined)).html).toBe('lang=en');
+      });
     });
 
     it("warns on anchor problems using only the linkable sections' effective titles", async () => {

@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { ReportSectionConfig, TestRun } from '@perfana/shared';
 import { DynatraceHostsRenderer, NO_LABEL_GROUP, groupByLabel, pickColumns } from './dynatrace-hosts-renderer';
+import { withReportLanguage } from './i18n';
 import { DynatraceService } from '../../dynatrace/dynatrace.service';
 import { HostReportRow } from '../../dynatrace/dto/host.dto';
 
@@ -108,6 +109,13 @@ describe('DynatraceHostsRenderer', () => {
     expect(html).toContain('-');
     // The legacy utilTime column stays off unless it was asked for.
     expect(html).not.toContain('Disk util avg');
+  });
+
+  it('renders Dutch text inside a Dutch render', async () => {
+    dynatrace.fetchHostsReport.mockResolvedValueOnce([]);
+    const html = await withReportLanguage('nl', () => renderer.renderDynatraceHostsSection(section(), testRun));
+    expect(html).toContain('Er zijn geen Dynatrace-hosts aan deze testrun gekoppeld.');
+    expect(html).not.toContain('No Dynatrace hosts');
   });
 
   it('shows an empty state when no hosts are mapped and a warning when Dynatrace fails', async () => {

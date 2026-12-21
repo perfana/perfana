@@ -1,3 +1,5 @@
+import type { TestRunChangeSource } from '@/types/test-runs';
+
 /**
  * Pyroscope Types
  * Type definitions for Pyroscope profiling card components
@@ -66,7 +68,7 @@ export interface FlamegraphAnalysis {
   error?: string;
 }
 
-export interface PyroscopeTestRun {
+export interface PyroscopeTestRun extends TestRunChangeSource {
   id: string;
   test_run_id: string;
   system_under_test_id: string;

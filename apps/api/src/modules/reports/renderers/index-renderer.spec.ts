@@ -1,6 +1,7 @@
 import { IndexRenderer } from './index-renderer';
 import { ReportUtilsService } from '../services/report-utils.service';
 import { ReportSectionConfig } from '@perfana/shared';
+import { withReportLanguage } from './i18n';
 
 describe('IndexRenderer', () => {
   const renderer = new IndexRenderer(new ReportUtilsService());
@@ -86,5 +87,13 @@ describe('IndexRenderer', () => {
       const html = renderer.renderIndexSection(legacy, []);
       expect(html).toContain('Legacy comment text');
     });
+  });
+
+  it('shows the default title in Dutch inside a Dutch render, keeping the anchors', () => {
+    const html = withReportLanguage('nl', () =>
+      renderer.renderIndexSection(section, [{ title: 'Trends', anchor: 'trends' }]));
+    expect(html).toContain('Inhoudsopgave');
+    expect(html).not.toContain('>Index<');
+    expect(html).toContain('href="#trends"');
   });
 });

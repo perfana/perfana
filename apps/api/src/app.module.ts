@@ -1,3 +1,4 @@
+import { AgentModule } from './modules/agent/agent.module';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -20,6 +21,7 @@ import { GrafanaModule } from './modules/grafana/grafana.module';
 import { PyroscopeModule } from './modules/pyroscope/pyroscope.module';
 import { SplunkModule } from './modules/splunk/splunk.module';
 import { LokiModule } from './modules/loki/loki.module';
+import { ElasticsearchModule } from './modules/elasticsearch/elasticsearch.module';
 import { ConfluenceModule } from './modules/confluence/confluence.module';
 import { DeepLinksModule } from './modules/deep-links/deep-links.module';
 import { ComparePresetsModule } from './modules/compare-presets/compare-presets.module';
@@ -111,6 +113,7 @@ import IORedis from 'ioredis';
     PyroscopeModule,
     SplunkModule,
     LokiModule,
+    ElasticsearchModule,
     ConfluenceModule,
     DeepLinksModule,
     ComparePresetsModule,
@@ -134,6 +137,7 @@ import IORedis from 'ioredis';
     NotificationsModule,
     AuditModule,
     UsersModule,
+    AgentModule,
     ProvisioningModule,
     MetricsSourcesModule,
     ProxyModule,

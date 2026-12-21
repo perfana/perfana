@@ -4,6 +4,7 @@ import { ReportUtilsService } from '../services/report-utils.service';
 import { ReportDataFetcherService, ReportErrorAnalysis } from '../services/report-data-fetcher.service';
 import { ReportSectionConfig, TestRun } from '@perfana/shared';
 import { REPORT_COLORS } from './report-style';
+import { withReportLanguage } from './i18n';
 import { CHART_INK, CHART_SIZE, chartColor } from './chart-tokens';
 
 const makeSection = (overrides?: Partial<ReportSectionConfig>): ReportSectionConfig => ({
@@ -82,6 +83,13 @@ describe('ErrorAnalysisRenderer', () => {
       // Four zeroes and three empty tables would be worse than one sentence
       expect(html).not.toContain('By response code');
     });
+  });
+
+  it('renders its labels in Dutch for a Dutch report', async () => {
+    const html = await withReportLanguage('nl', () => renderer.renderErrorAnalysisSection(makeSection(), makeTestRun()));
+    expect(html).toContain('Totaal aantal fouten');
+    expect(html).not.toContain('Total errors');
+    expect(html).toContain('Foutanalyse');
   });
 
   describe('by response code', () => {

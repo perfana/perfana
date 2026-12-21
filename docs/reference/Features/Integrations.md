@@ -202,6 +202,25 @@ System config → Loki tab (per environment/workload)
   └── Panels (loki_queries): $entities + pipeline stages, value, split label
 ```
 
+## Elasticsearch
+
+Elasticsearch log documents turned into time series per test run, the Loki model with Lucene in
+place of LogQL: per-application series, starter panels, the *Elasticsearch Logs* run card (error rate
+vs baseline, Applications, sampled patterns flagged new, latest error/warning lines), the *Elasticsearch
+Logs* report section and a profile SLO. Reached through a Grafana instance's Elasticsearch datasource,
+never directly. Full design: [[Elasticsearch Log Metrics (spec)]]; operator guide:
+`docs-user/docs/integrations/connect-elasticsearch.md`.
+
+```
+Settings → Integrations → Elasticsearch (elasticsearch_configs, org-owned)
+  ├── Grafana instance + Elasticsearch datasource uid on it
+  ├── level_field, service_field, message_field, time_field, concurrent queries
+System config → Elasticsearch tab (per environment/workload)
+  ├── Documents (elasticsearch_mappings): field matchers → Lucene filter, at system, environment
+  │     or workload level, optional tags
+  └── Panels (elasticsearch_queries): $entities + Lucene, value, split field
+```
+
 ## Pyroscope
 
 Continuous profiling integration.

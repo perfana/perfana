@@ -14,7 +14,7 @@
  */
 
 import { Test, TestingModule } from '@nestjs/testing';
-import { Logger, BadRequestException, NotFoundException } from '@nestjs/common';
+import { HttpStatus, Logger, BadRequestException, NotFoundException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { AuthorizationService } from '../../common/services/authorization.service';
@@ -23,6 +23,7 @@ import { TracingInstance } from '@perfana/shared';
 import { TempoService } from './tempo.service';
 import { SearchTracesDto } from './dto/tempo.dto';
 import { ProxyResolverService } from '../proxy/proxy-resolver.service';
+import { TraceCacheService } from './trace-cache.service';
 
 // ---------------------------------------------------------------------------
 // Global fetch mock — replace the real global fetch before any test runs
@@ -75,7 +76,7 @@ function makeOTLPTraceData(spanOverrides: Record<string, unknown> = {}) {
           {
             spans: [
               {
-                traceId: 'trace-id-001',
+                traceId: 'abc001',
                 spanId: 'span-id-001',
                 parentSpanId: undefined,
                 name: 'POST /checkout',
@@ -128,6 +129,7 @@ function makeErrorResponse(status: number, text = 'error') {
 describe('TempoService', () => {
   let service: TempoService;
   let repo: jest.Mocked<Repository<TracingInstance>>;
+  let traceCache: { getMany: jest.Mock; setMany: jest.Mock };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -135,9 +137,14 @@ describe('TempoService', () => {
         TempoService,
         {
           provide: getRepositoryToken(TracingInstance),
-          useValue: {
-            findOne: jest.fn(),
-            count: jest.fn(),
+          // getTracingInstance reads through a query builder (apiKey/password are select: false);
+          // its getOne delegates to findOne so each test stubs one thing.
+          useFactory: () => {
+            const findOne = jest.fn();
+            const qb = { addSelect: jest.fn(), where: jest.fn(), getOne: jest.fn(() => findOne()) };
+            qb.addSelect.mockReturnValue(qb);
+            qb.where.mockReturnValue(qb);
+            return { findOne, count: jest.fn(), createQueryBuilder: jest.fn(() => qb) };
           },
         },
         {
@@ -148,9 +155,18 @@ describe('TempoService', () => {
           provide: AuthorizationService,
           useValue: createAuthorizationServiceMock(),
         },
+        {
+          // Cache off by default in these tests: each test that needs hits stubs them.
+          provide: TraceCacheService,
+          useValue: {
+            getMany: jest.fn().mockResolvedValue(new Map()),
+            setMany: jest.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
 
+    traceCache = module.get(TraceCacheService);
     service = module.get<TempoService>(TempoService);
     repo = module.get(getRepositoryToken(TracingInstance));
 
@@ -179,7 +195,7 @@ describe('TempoService', () => {
       const responseBody = {
         traces: [
           {
-            traceID: 'trace-001',
+            traceID: 'a001',
             durationMs: 42,
             startTimeUnixNano: '1700000000000000000',
             spanCount: 3,
@@ -195,7 +211,7 @@ describe('TempoService', () => {
 
       // Assert
       expect(result.totalCount).toBe(1);
-      expect(result.traces[0]?.traceId).toBe('trace-001');
+      expect(result.traces[0]?.traceId).toBe('a001');
       expect(result.traces[0]?.durationMs).toBe(42);
     });
 
@@ -340,10 +356,10 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(makeOTLPTraceData()));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-id-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'abc001');
 
       // Assert
-      expect(result.traceId).toBe('trace-id-001');
+      expect(result.traceId).toBe('abc001');
       expect(result.spanCount).toBe(1);
       expect(result.spans[0]?.operationName).toBe('POST /checkout');
       expect(result.spans[0]?.serviceName).toBe('checkout-service');
@@ -355,7 +371,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(makeOTLPTraceData()));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-id-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'abc001');
 
       // Assert
       expect(result.durationMs).toBe(1000);
@@ -367,7 +383,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse({ resourceSpans: [] }));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-id-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'abc001');
 
       // Assert
       expect(result.durationMs).toBe(0);
@@ -384,7 +400,7 @@ describe('TempoService', () => {
               {
                 spans: [
                   {
-                    traceId: 'trace-001',
+                    traceId: 'a001',
                     spanId: 'span-001',
                     name: 'GET /health',
                     startTimeUnixNano: '1000000000',
@@ -400,7 +416,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(data));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-id-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'abc001');
 
       // Assert
       expect(result.spanCount).toBe(1);
@@ -421,7 +437,7 @@ describe('TempoService', () => {
               {
                 spans: [
                   {
-                    traceId: 'trace-001',
+                    traceId: 'a001',
                     spanId: 'span-002',
                     name: 'SELECT query',
                     startTimeUnixNano: '2000000000',
@@ -437,7 +453,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(data));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-id-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'abc001');
 
       // Assert
       expect(result.spanCount).toBe(1);
@@ -449,7 +465,7 @@ describe('TempoService', () => {
       repo.findOne.mockResolvedValue(makeInstance({ tracingApiUrl: undefined }));
 
       // Act & Assert
-      await expect(service.getTraceDetails('instance-uuid-1', 'trace-001')).rejects.toThrow(
+      await expect(service.getTraceDetails('instance-uuid-1', 'a001')).rejects.toThrow(
         BadRequestException,
       );
     });
@@ -460,7 +476,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeErrorResponse(404, 'trace not found'));
 
       // Act & Assert
-      await expect(service.getTraceDetails('instance-uuid-1', 'trace-001')).rejects.toThrow(
+      await expect(service.getTraceDetails('instance-uuid-1', 'a001')).rejects.toThrow(
         BadRequestException,
       );
     });
@@ -471,7 +487,7 @@ describe('TempoService', () => {
       mockFetch.mockRejectedValue(new Error('ECONNREFUSED'));
 
       // Act & Assert
-      await expect(service.getTraceDetails('instance-uuid-1', 'trace-001')).rejects.toThrow(
+      await expect(service.getTraceDetails('instance-uuid-1', 'a001')).rejects.toThrow(
         'ECONNREFUSED',
       );
     });
@@ -481,6 +497,89 @@ describe('TempoService', () => {
   // getMultipleTraces
   // =========================================================================
 
+  describe('fetchTraces concurrency', () => {
+    /** Replace loadTraceDetails with one that records the most requests in flight at once. */
+    function trackInFlight(): () => number {
+      let inFlight = 0;
+      let peak = 0;
+      jest
+        .spyOn(service as unknown as { loadTraceDetails: (...args: unknown[]) => Promise<unknown> }, 'loadTraceDetails')
+        .mockImplementation(async (_instance: unknown, _base: unknown, traceId: unknown) => {
+          inFlight++;
+          peak = Math.max(peak, inFlight);
+          await new Promise((resolve) => setImmediate(resolve));
+          inFlight--;
+          return { traceId: traceId as string, spans: [], durationMs: 1, spanCount: 0 };
+        });
+      return () => peak;
+    }
+
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `a${i.toString().padStart(2, '0')}`);
+
+    beforeEach(() => {
+      repo.findOne.mockResolvedValue(makeInstance());
+    });
+
+    it('fetches the number of traces at once that the tracing service asks for', async () => {
+      const peak = trackInFlight();
+
+      await service.fetchTraces('instance-uuid-1', ids(12), 2);
+
+      expect(peak()).toBe(2);
+    });
+
+    it('fetches five at once when no value is given', async () => {
+      const peak = trackInFlight();
+
+      await service.fetchTraces('instance-uuid-1', ids(12));
+
+      expect(peak()).toBe(5);
+    });
+
+    it('never reads the cache or requests Tempo for a malformed id, and counts it as failed', async () => {
+      const seen: string[] = [];
+      traceCache.getMany.mockResolvedValue(new Map());
+      jest
+        .spyOn(service as unknown as { loadTraceDetails: (...args: unknown[]) => Promise<unknown> }, 'loadTraceDetails')
+        .mockImplementation(async (_i: unknown, _b: unknown, traceId: unknown) => {
+          seen.push(traceId as string);
+          return { traceId: traceId as string, spans: [], durationMs: 1, spanCount: 0 };
+        });
+
+      const result = await service.fetchTraces('instance-uuid-1', [
+        'abc123',
+        '../../admin',
+        'zz%2F..%2Fx',
+        'a0c/../b',
+      ]);
+
+      expect(traceCache.getMany).toHaveBeenCalledWith('instance-uuid-1', expect.any(String), ['abc123']);
+      expect(seen).toEqual(['abc123']);
+      expect(result.failed).toBe(3);
+      expect(result.traces.map((t) => t.traceId)).toEqual(['abc123']);
+    });
+
+    it('rejects a malformed id at loadTraceDetails itself, before any request', async () => {
+      const priv = service as unknown as {
+        loadTraceDetails: (i: unknown, b: unknown, id: string) => Promise<unknown>;
+      };
+      await expect(priv.loadTraceDetails(makeInstance(), 'https://tempo.example', '../../admin')).rejects.toThrow(
+        /Invalid trace ID format/,
+      );
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('clamps a value below the minimum to one, and one above the maximum to twenty', async () => {
+      const low = trackInFlight();
+      await service.fetchTraces('instance-uuid-1', ids(6), 0);
+      expect(low()).toBe(1);
+
+      const high = trackInFlight();
+      await service.fetchTraces('instance-uuid-1', ids(25), 500);
+      expect(high()).toBe(20);
+    });
+  });
+
   describe('getMultipleTraces', () => {
     it('should return traces for all provided IDs', async () => {
       // Arrange
@@ -488,13 +587,13 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(makeOTLPTraceData()));
 
       // Act
-      const result = await service.getMultipleTraces('instance-uuid-1', ['trace-001', 'trace-002']);
+      const result = await service.getMultipleTraces('instance-uuid-1', ['a001', 'a002']);
 
       // Assert
       expect(result).toHaveLength(2);
       // traceId comes from the DTO returned by getTraceDetails, which uses the param
-      expect(result[0]?.traceId).toBe('trace-001');
-      expect(result[1]?.traceId).toBe('trace-002');
+      expect(result[0]?.traceId).toBe('a001');
+      expect(result[1]?.traceId).toBe('a002');
     });
 
     it('should return an empty array when no trace IDs provided', async () => {
@@ -517,18 +616,18 @@ describe('TempoService', () => {
         .mockResolvedValueOnce(makeErrorResponse(500, 'oops'));
 
       // Act
-      const result = await service.getMultipleTraces('instance-uuid-1', ['trace-ok', 'trace-fail']);
+      const result = await service.getMultipleTraces('instance-uuid-1', ['a0c', 'fa11']);
 
       // Assert — only the successful trace is included
       expect(result).toHaveLength(1);
-      expect(result[0]?.traceId).toBe('trace-ok');
+      expect(result[0]?.traceId).toBe('a0c');
     });
 
     it('should process more than 10 trace IDs in batches', async () => {
       // Arrange
       repo.findOne.mockResolvedValue(makeInstance());
       mockFetch.mockResolvedValue(makeOkResponse(makeOTLPTraceData()));
-      const ids = Array.from({ length: 15 }, (_, i) => `trace-${i}`);
+      const ids = Array.from({ length: 15 }, (_, i) => `abc${i}`);
 
       // Act
       const result = await service.getMultipleTraces('instance-uuid-1', ids);
@@ -537,11 +636,154 @@ describe('TempoService', () => {
       expect(result).toHaveLength(15);
       expect(mockFetch).toHaveBeenCalledTimes(15);
     });
+
+    it('counts a 429 apart from other failures in fetchTraces', async () => {
+      // Arrange
+      repo.findOne.mockResolvedValue(makeInstance());
+      mockFetch
+        .mockResolvedValueOnce(makeOkResponse(makeOTLPTraceData()))
+        .mockResolvedValueOnce(makeErrorResponse(429, 'slow down'))
+        .mockResolvedValueOnce(makeErrorResponse(500, 'oops'));
+
+      // Act
+      const result = await service.fetchTraces('instance-uuid-1', ['a0c', 'a0d', 'a0e']);
+
+      // Assert
+      expect(result.requested).toBe(3);
+      expect(result.traces).toHaveLength(1);
+      expect(result.rateLimited).toBe(1);
+      expect(result.failed).toBe(1);
+    });
+
+    it('answers a 429 as HTTP 429, and logs it once per comparison rather than per trace', async () => {
+      // Arrange
+      repo.findOne.mockResolvedValue(makeInstance());
+      mockFetch.mockResolvedValue(makeErrorResponse(429, 'slow down'));
+      const errorSpy = jest.spyOn(
+        (service as unknown as { logger: { error: () => void } }).logger,
+        'error',
+      );
+
+      // Act & Assert
+      await expect(service.getTraceDetails('instance-uuid-1', 'a0c')).rejects.toMatchObject({
+        status: HttpStatus.TOO_MANY_REQUESTS,
+      });
+      expect(errorSpy).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
+
+    describe('trace cache', () => {
+      it('serves a cached trace without asking Tempo for it again', async () => {
+        // Arrange
+        repo.findOne.mockResolvedValue(makeInstance());
+        const cachedTrace = { traceId: 'a0c', spans: [], durationMs: 5, spanCount: 0 };
+        traceCache.getMany.mockResolvedValue(new Map([['a0c', cachedTrace]]));
+        mockFetch.mockResolvedValue(makeOkResponse(makeOTLPTraceData()));
+
+        // Act
+        const result = await service.fetchTraces('instance-uuid-1', ['a0c', 'a0d']);
+
+        // Assert — only the miss goes to Tempo, and the order is the caller's
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        expect(mockFetch.mock.calls[0][0]).toContain('a0d');
+        expect(result.traces.map((t) => t.traceId)).toEqual(['a0c', 'a0d']);
+        expect(result.cached).toBe(1);
+      });
+
+      it('writes the traces it fetched back to the cache, keyed by the instance and its Tempo URL', async () => {
+        // Arrange
+        repo.findOne.mockResolvedValue(makeInstance());
+        mockFetch.mockResolvedValue(makeOkResponse(makeOTLPTraceData()));
+
+        // Act
+        await service.fetchTraces('instance-uuid-1', ['a0c']);
+
+        // Assert
+        expect(traceCache.setMany).toHaveBeenCalledWith(
+          'instance-uuid-1',
+          'http://tempo:3200',
+          [expect.objectContaining({ traceId: 'a0c' })],
+        );
+      });
+
+      it('answers a single-trace read from the cache too', async () => {
+        // Arrange
+        repo.findOne.mockResolvedValue(makeInstance());
+        const cachedTrace = { traceId: 'a0c', spans: [], durationMs: 5, spanCount: 0 };
+        traceCache.getMany.mockResolvedValue(new Map([['a0c', cachedTrace]]));
+
+        // Act
+        const result = await service.getTraceDetails('instance-uuid-1', 'a0c');
+
+        // Assert
+        expect(result).toEqual(cachedTrace);
+        expect(mockFetch).not.toHaveBeenCalled();
+      });
+
+      it('does not consult the cache for an id that is not hex', async () => {
+        // Arrange
+        repo.findOne.mockResolvedValue(makeInstance());
+
+        // Act & Assert — the id check runs before any cache read or request
+        await expect(service.getTraceDetails('instance-uuid-1', '../x')).rejects.toThrow(/Invalid trace ID/);
+        expect(traceCache.getMany).not.toHaveBeenCalled();
+        expect(mockFetch).not.toHaveBeenCalled();
+      });
+    });
   });
 
   // =========================================================================
   // healthCheck
   // =========================================================================
+
+  describe('credentials', () => {
+    const headersOfLastCall = () => (mockFetch.mock.calls[0][1] as RequestInit).headers as Record<string, string>;
+
+    it('sends no Authorization header for an instance without credentials', async () => {
+      repo.findOne.mockResolvedValue(makeInstance());
+      mockFetch.mockResolvedValue(makeOkResponse({ traces: [] }));
+      await service.searchTraces(makeSearchDto());
+      expect(headersOfLastCall().Authorization).toBeUndefined();
+    });
+
+    it('sends the API key as a Bearer token, ahead of username/password', async () => {
+      repo.findOne.mockResolvedValue(makeInstance({ apiKey: ' glsa_x\n', username: 'u', password: 'p' }));
+      mockFetch.mockResolvedValue(makeOkResponse({ traces: [] }));
+      await service.searchTraces(makeSearchDto());
+      expect(headersOfLastCall().Authorization).toBe('Bearer glsa_x');
+    });
+
+    it('sends basic auth for username/password, on trace fetch and health check too', async () => {
+      repo.findOne.mockResolvedValue(makeInstance({ username: 'u', password: 'p' }));
+      mockFetch.mockResolvedValue(makeOkResponse({ resourceSpans: [] }));
+      await service.getTraceDetails('instance-uuid-1', 'abc');
+      expect(headersOfLastCall().Authorization).toBe(`Basic ${Buffer.from('u:p').toString('base64')}`);
+      mockFetch.mockClear();
+      await service.healthCheck('instance-uuid-1');
+      expect(headersOfLastCall().Authorization).toBe(`Basic ${Buffer.from('u:p').toString('base64')}`);
+    });
+
+    it('names the instance and the missing credentials on a 401', async () => {
+      repo.findOne.mockResolvedValue(makeInstance());
+      mockFetch.mockResolvedValue(makeErrorResponse(401, '{"messageId":"auth.unauthorized"}'));
+      await expect(service.searchTraces(makeSearchDto())).rejects.toThrow(
+        /HTTP 401 from tracing instance "My Tempo" — it has no credentials configured/,
+      );
+    });
+
+    it('refuses a trace id that is not hex, so a stored credential cannot be walked to another path', async () => {
+      repo.findOne.mockResolvedValue(makeInstance({ apiKey: 'k' }));
+      await expect(service.getTraceDetails('instance-uuid-1', '../../../api/search?query=')).rejects.toThrow(/Invalid trace ID/);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('authHeaders returns the header for callers that query Tempo themselves', async () => {
+      repo.findOne.mockResolvedValue(makeInstance({ apiKey: 'k' }));
+      await expect(service.authHeaders('instance-uuid-1')).resolves.toEqual({ Authorization: 'Bearer k' });
+      repo.findOne.mockResolvedValue(makeInstance());
+      await expect(service.authHeaders('instance-uuid-1')).resolves.toEqual({});
+    });
+  });
 
   describe('healthCheck', () => {
     it('should return success when Tempo /ready responds with 200', async () => {
@@ -777,7 +1019,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(makeOTLPTraceData()));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-id-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'abc001');
 
       // Assert
       expect(result.spans[0]?.attributes?.['http.method']).toBe('POST');
@@ -789,7 +1031,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(makeOTLPTraceData()));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-id-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'abc001');
 
       // Assert
       expect(result.spans[0]?.events).toHaveLength(1);
@@ -802,7 +1044,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(makeOTLPTraceData()));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-id-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'abc001');
 
       // Assert
       expect(result.spans[0]?.status?.code).toBe(1);
@@ -814,7 +1056,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(makeOTLPTraceData()));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-id-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'abc001');
 
       // Assert
       expect(result.spans[0]?.durationNanos).toBe(1_000_000_000);
@@ -845,7 +1087,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(data));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'a001');
 
       // Assert
       expect(result.spans[0]?.serviceName).toBe('unknown');
@@ -876,7 +1118,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(data));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'a001');
 
       // Assert
       expect(result.spans[0]?.serviceName).toBe('unknown');
@@ -914,7 +1156,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(data));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'a001');
 
       // Assert
       expect(result.spans[0]?.serviceName).toBe('nested-service');
@@ -929,7 +1171,7 @@ describe('TempoService', () => {
       );
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'a001');
 
       // Assert
       expect(result.spans[0]?.attributes).toEqual({});
@@ -942,7 +1184,7 @@ describe('TempoService', () => {
       );
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'a001');
 
       // Assert
       expect(result.spans[0]?.events).toBeUndefined();
@@ -955,7 +1197,7 @@ describe('TempoService', () => {
       );
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'a001');
 
       // Assert
       expect(result.spans[0]?.status).toBeUndefined();
@@ -968,7 +1210,7 @@ describe('TempoService', () => {
       );
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'a001');
 
       // Assert
       expect(result.spans[0]?.parentSpanId).toBeUndefined();
@@ -999,7 +1241,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(data));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'a001');
 
       // Assert
       expect(result.spans[0]?.startTimeUnixNano).toBe('3000000000');
@@ -1020,7 +1262,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(data));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'a001');
 
       // Assert
       expect(result.spans[0]?.attributes?.['retry.count']).toBe(5);
@@ -1058,7 +1300,7 @@ describe('TempoService', () => {
       mockFetch.mockResolvedValue(makeOkResponse(data));
 
       // Act
-      const result = await service.getTraceDetails('instance-uuid-1', 'trace-001');
+      const result = await service.getTraceDetails('instance-uuid-1', 'a001');
 
       // Assert — (3000 - 1000) ns / 1_000_000 = 0.000002 ms
       expect(result.durationMs).toBeCloseTo((3000 - 1000) / 1_000_000, 10);

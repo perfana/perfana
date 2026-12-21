@@ -3,13 +3,16 @@ import { analysisOffsetsFit } from '@perfana/shared/database/run-window';
 import { TestRun, ReportSectionConfig, getSectionText } from '@perfana/shared';
 import {
   ReportDataFetcherService,
+  ComparePresetSeries,
   GraphPresetPanels,
   MetricsDataPoint,
   MetricsPanelSelector,
   MetricsTimeSeriesPanel,
   TrendsPresetSeries,
 } from '../services/report-data-fetcher.service';
-import { CHANGE_POINT_WINDOW } from '../services/trend-window';
+import { CHANGE_POINT_WINDOW, trendAnchorOf, trendWindowBounds } from '../services/trend-window';
+import type { TrendRun } from '../services/report-data.types';
+import { t, reportLocale } from './i18n';
 import {
   sectionHeader,
   sectionText,
@@ -20,19 +23,19 @@ import {
 } from './report-style';
 import {
   ChartSvgService,
+  ChartSeries,
+  ChartStyle,
   ChartWindow,
   NO_WINDOW,
+  chartShapeOf,
 } from './chart-svg.service';
+import { chartColor } from './chart-tokens';
 
 /**
- * What "quality" means for a server-rendered SVG: how much room the chart gets.
- * There is no raster resolution to trade, so size is the honest reading.
+ * Every Custom Graphs chart is drawn at the high size. The quality picker was removed:
+ * an SVG has no raster resolution to trade, and the largest size is the one that reads.
  */
-const QUALITY_SIZES: Record<string, { width: number; height: number }> = {
-  low: { width: 700, height: 240 },
-  standard: { width: 1000, height: 320 },
-  high: { width: 1400, height: 460 },
-};
+const CHART_SIZE = { width: 1400, height: 460 };
 
 /** Trend presets follow the Trends section's window: since the last change point, the current run and at most this many before it. */
 const TREND_PRESET_MAX_RUNS = 10;
@@ -41,7 +44,8 @@ const TREND_PRESET_MAX_RUNS = 10;
  * Renderer for Graphs section
  *
  * Displays custom metric graphs from ds_metrics time-series data as inline SVG charts.
- * Supports explicit panel selection or auto-discovery of available panels.
+ * Draws only what the section selects: graph, trends and compare presets, or an explicit panel list.
+ * Nothing is discovered for it, so a section with no selection draws no charts.
  */
 @Injectable()
 export class GraphsRenderer {
@@ -73,7 +77,7 @@ export class GraphsRenderer {
     roles: string[] = [],
   ): Promise<string> {
     const config = section.config || {};
-    const title = section.title || 'Custom Graphs';
+    const title = section.title || t('Custom Graphs');
     const text = getSectionText(section);
     // The whole run is charted and the analysis time range is shaded on top of
     // it, the way the Graphs card does it. Trimming the data here would leave
@@ -82,18 +86,24 @@ export class GraphsRenderer {
     // Quality picks the chart's rendered size — the only dimension an inline SVG
     // has to trade. An explicit chartWidth/chartHeight still wins, so a template
     // that set them keeps its size.
-    const quality = QUALITY_SIZES[String(config.quality ?? 'standard')] ?? QUALITY_SIZES.standard!;
-    const chartWidth = (config.chartWidth as number) || quality.width;
-    const chartHeight = (config.chartHeight as number) || quality.height;
+    const chartWidth = (config.chartWidth as number) || CHART_SIZE.width;
+    const chartHeight = (config.chartHeight as number) || CHART_SIZE.height;
     const showLegend = config.showLegends !== false;
 
     if (!testRun) {
-      return this.renderNoDataSection(title, text, 'No test run data available for graph rendering.');
+      return this.renderNoDataSection(title, text, t('No test run data available for graph rendering.'));
     }
 
     // Off by default: the whole run with the excluded bands dimmed is the view
     // that matches the Graphs card, and the toggle is a deliberate narrowing.
     const window = this.analysisWindow(testRun, config.analysisRangeOnly === true);
+    // On by default, like the Graphs card's events toggle. Trend presets plot one point per
+    // run, so they never get them. Read only once a chart is about to be drawn, so an empty
+    // section costs no events query.
+    const loadEventStyle = async (): Promise<ChartStyle> => {
+      const events = config.showEvents === false ? [] : await this.dataFetcher.getRunEvents(testRun);
+      return { events: events.map((e) => ({ time: e.time, label: e.title })) };
+    };
 
     // Determine ds_metrics panels to render
     const includeAggregated = config.includeAggregated === true;
@@ -106,41 +116,54 @@ export class GraphsRenderer {
     const trendsPresetIds = idsOf('trendsPresetIds');
 
     // Trends presets are drawn after whatever the graph side produces: beside graph presets
-    // when there are any, beside the auto-discovered (or listed) panels otherwise — a
-    // template that had auto-discovery and gains a trends preset keeps its charts.
+    // when there are any, beside the listed panels otherwise.
     const trends = await this.dataFetcher.getTrendsPresetSeries(trendsPresetIds, userId, roles);
     const trendsMissing = trendsPresetIds.length - trends.foundIds.length;
     if (trendsMissing > 0) {
       this.logger.warn(`Graphs section: ${trendsMissing} of ${trendsPresetIds.length} trends presets no longer exist`);
     }
 
+    // Compare presets draw one current-vs-baseline chart each, beside the other selections.
+    const comparePresetIds = idsOf('comparePresetIds');
+    const compare = comparePresetIds.length > 0
+      ? await this.dataFetcher.getComparePresetSeries(comparePresetIds, testRun.testRunId, userId, roles)
+      : { presets: [] as ComparePresetSeries[], foundIds: [] as string[] };
+    const compareMissing = comparePresetIds.length - compare.foundIds.length;
+    if (compareMissing > 0) {
+      this.logger.warn(`Graphs section: ${compareMissing} of ${comparePresetIds.length} compare presets no longer exist`);
+    }
+    const compareCharts = compare.presets.length > 0
+      ? await this.renderComparePresetCharts(compare.presets, testRun, chartWidth, chartHeight, showLegend, userId, roles, await loadEventStyle())
+      : { charts: [] as string[], seriesCount: 0 };
+
     if (presetIds.length > 0) {
       // Graph presets are the section's primary selection: the same presets the
       // Graphs card saves, re-applied to whichever run is being reported on.
       const { presets, foundIds } = await this.dataFetcher.getGraphPresetPanels(presetIds, userId, roles);
-      const wanted = presetIds.length + trendsPresetIds.length;
+      const wanted = presetIds.length + trendsPresetIds.length + comparePresetIds.length;
       const missing = presetIds.length - foundIds.length;
-      if (foundIds.length === 0 && trends.foundIds.length === 0) {
-        // Deliberately NOT falling through to auto-discovery: a template that
-        // asked for two presets must not silently render every panel in the run.
+      if (foundIds.length === 0 && trends.foundIds.length === 0 && compare.foundIds.length === 0) {
+        // Every selected preset is gone: say so rather than drawing an empty section.
         return this.renderMissingPresetsSection(title, text, wanted);
       }
       if (missing > 0) {
         this.logger.warn(`Graphs section: ${missing} of ${presetIds.length} graph presets no longer exist`);
       }
-      const graphCharts = await this.renderPresetCharts(presets, testRun, excludeRampUp, chartWidth, chartHeight, window, showLegend, userId, roles);
+      const graphCharts = await this.renderPresetCharts(presets, testRun, excludeRampUp, chartWidth, chartHeight, window, showLegend, userId, roles, await loadEventStyle());
       const trendCharts = await this.renderTrendPresetCharts(trends.presets, presets.length, testRun, chartWidth, chartHeight, showLegend, userId, roles);
-      if (graphCharts.seriesCount + trendCharts.seriesCount === 0) {
-        return this.renderNoDataSection(title, text, 'No metrics data found for the selected presets.');
+      // A compare preset that has nothing to draw still leaves its note on the page, so only an
+      // empty compare list, not an empty compare series count, counts as no data here.
+      if (graphCharts.seriesCount + trendCharts.seriesCount === 0 && compareCharts.charts.length === 0) {
+        return this.renderNoDataSection(title, text, t('No metrics data found for the selected presets.'));
       }
-      const count = presets.length + trends.presets.length;
+      const count = presets.length + trends.presets.length + compare.presets.length;
       return `
         <section class="graphs-section">
-          ${sectionHeader(title, { kicker: `${formatInt(count)} preset${count !== 1 ? 's' : ''}` })}
+          ${sectionHeader(title, { kicker: count === 1 ? t('{count} preset', { count: formatInt(count) }) : t('{count} presets', { count: formatInt(count) }) })}
 
           ${sectionText(text)}
 
-          ${[...graphCharts.charts, ...trendCharts.charts].join('\n')}
+          ${[...graphCharts.charts, ...compareCharts.charts, ...trendCharts.charts].join('\n')}
         </section>
       `;
     } else if (Array.isArray(config.panels) && config.panels.length > 0) {
@@ -153,10 +176,6 @@ export class GraphsRenderer {
       // A trends-only template whose presets are gone: same rule as graph presets, never
       // a silent fall-through to every panel in the run.
       return this.renderMissingPresetsSection(title, text, trendsPresetIds.length);
-    } else {
-      // Auto-discover available panels. Aggregated series (if enabled) are appended
-      // on top of these — not a substitute for them.
-      panels = await this.dataFetcher.getAvailableMetricsPanels(testRun.testRunId, userId, roles);
     }
 
     let timeSeriesData: MetricsTimeSeriesPanel[] = [];
@@ -172,31 +191,57 @@ export class GraphsRenderer {
       ];
     }
 
-    if (timeSeriesData.length === 0 && trends.presets.length === 0) {
+    if (timeSeriesData.length === 0 && trends.presets.length === 0 && compare.presets.length === 0 && comparePresetIds.length > 0) {
+      // Compare presets only, and every one of them is gone: say so rather than the
+      // generic no-panels message.
+      return this.renderMissingPresetsSection(title, text, comparePresetIds.length);
+    }
+    if (timeSeriesData.length === 0 && trends.presets.length === 0 && compareCharts.charts.length === 0) {
       if (includeAggregated) {
-        return this.renderNoDataSection(title, text, 'No aggregated performance-test data found for this test run.');
+        return this.renderNoDataSection(title, text, t('No aggregated performance-test data found for this test run.'));
       }
       if (panels.length === 0) {
-        return this.renderNoDataSection(title, text, 'No metric panels configured or discovered for this test run.');
+        return this.renderNoDataSection(title, text, t('No charts selected. Choose graph, trends or compare presets in the section configuration.'));
       }
-      return this.renderNoDataSection(title, text, 'No metrics data found for the selected panels.');
+      return this.renderNoDataSection(title, text, t('No metrics data found for the selected panels.'));
     }
 
     const hostLabels = await this.dataFetcher.getDynatraceHostLabels(testRun);
+    const eventStyle = await loadEventStyle();
     const charts = timeSeriesData
       .map((panel, idx) =>
-        this.renderPanelChart(panel, idx, chartWidth, chartHeight, window, showLegend, hostLabels));
+        this.renderPanelChart(panel, idx, chartWidth, chartHeight, window, showLegend, hostLabels, eventStyle));
     const trendCharts = await this.renderTrendPresetCharts(trends.presets, timeSeriesData.length, testRun, chartWidth, chartHeight, showLegend, userId, roles);
     // Trends presets that no longer exist are named beside the listed panels rather than
     // replacing them: on this path the panels are the section's primary content.
     const missingTrends = trendsPresetIds.length > 0 && trends.foundIds.length === 0
-      ? warningState(`The ${trendsPresetIds.length === 1 ? 'trends preset' : `${trendsPresetIds.length} trends presets`} this section selects no longer exist. Re-select presets in the section configuration.`)
+      ? warningState(trendsPresetIds.length === 1
+        ? t('The trends preset this section selects no longer exists. Re-select presets in the section configuration.')
+        : t('The {count} trends presets this section selects no longer exist. Re-select presets in the section configuration.', { count: trendsPresetIds.length }))
       : '';
     const kicker = [
       timeSeriesData.length > 0 || trends.presets.length === 0
-        ? `${formatInt(timeSeriesData.length)} panel${timeSeriesData.length !== 1 ? 's' : ''}` : '',
-      trends.presets.length > 0 ? `${formatInt(trends.presets.length)} trend preset${trends.presets.length !== 1 ? 's' : ''}` : '',
+        ? (timeSeriesData.length === 1
+          ? t('{count} panel', { count: formatInt(timeSeriesData.length) })
+          : t('{count} panels', { count: formatInt(timeSeriesData.length) }))
+        : '',
+      trends.presets.length > 0
+        ? (trends.presets.length === 1
+          ? t('{count} trend preset', { count: formatInt(trends.presets.length) })
+          : t('{count} trend presets', { count: formatInt(trends.presets.length) }))
+        : '',
+      compare.presets.length > 0
+        ? (compare.presets.length === 1
+          ? t('{count} compare preset', { count: formatInt(compare.presets.length) })
+          : t('{count} compare presets', { count: formatInt(compare.presets.length) }))
+        : '',
     ].filter(Boolean).join(', ');
+    // Compare presets that no longer exist are named beside the rest, as trends presets are.
+    const missingCompare = comparePresetIds.length > 0 && compare.foundIds.length < comparePresetIds.length
+      ? warningState(compare.foundIds.length === 0
+        ? t('The compare presets this section selects no longer exist. Re-select presets in the section configuration.')
+        : t('{count} of the compare presets this section selects no longer exist. Re-select presets in the section configuration.', { count: compareMissing }))
+      : '';
 
     return `
       <section class="graphs-section">
@@ -205,7 +250,8 @@ export class GraphsRenderer {
         ${sectionText(text)}
 
         ${missingTrends}
-        ${[...charts, ...trendCharts.charts].join('\n')}
+        ${missingCompare}
+        ${[...charts, ...compareCharts.charts, ...trendCharts.charts].join('\n')}
       </section>
     `;
   }
@@ -223,7 +269,8 @@ export class GraphsRenderer {
       );
       if (series.length === 0) continue;
       out.push({
-        panelTitle: spec.title,
+        // Translated at use: a module-load t() would always be English.
+        panelTitle: t(spec.title),
         dashboardLabel: 'Performance Test Metrics',
         metricName: spec.metric,
         unit: spec.unit,
@@ -302,6 +349,7 @@ export class GraphsRenderer {
     showLegend: boolean,
     userId: string,
     roles: string[],
+    style: ChartStyle = {},
   ): Promise<{ charts: string[]; seriesCount: number }> {
     const charts: string[] = [];
     let seriesCount = 0;
@@ -312,13 +360,115 @@ export class GraphsRenderer {
         charts.push(`
           <div style="margin: 16px 0;">
             ${groupHeader(preset.name)}
-            ${emptyState('No metrics data found for this preset in this test run.')}
+            ${emptyState(t('No metrics data found for this preset in this test run.'))}
           </div>
         `);
         continue;
       }
       seriesCount += series.length;
-      charts.push(this.chartSvg.renderTimeSeriesChart(preset.name, series, idx, width, height, window, showLegend));
+      const shape = chartShapeOf(preset.chartType);
+      charts.push(shape === 'summary'
+        ? this.chartSvg.renderRunMeanChart(preset.name, series, idx, width, height, window, showLegend)
+        : this.chartSvg.renderTimeSeriesChart(preset.name, series, idx, width, height, window, showLegend, {
+          ...style,
+          shape,
+        }));
+    }
+
+    return { charts, seriesCount };
+  }
+
+  /**
+   * One chart per compare preset: its series in the current run, solid, over the same series
+   * in the run the preset was saved against, dashed in the same colour. Each run starts from
+   * its own first point, as the Compare card and the comparisons section draw them, and the
+   * current run's events are moved onto that same axis.
+   *
+   * Pairing is on the position in the preset, sent as each selector's `key` and echoed back,
+   * because a perf-test panel's title is shared by four of its transactions' panels.
+   */
+  private async renderComparePresetCharts(
+    presets: ComparePresetSeries[],
+    testRun: TestRun,
+    width: number,
+    height: number,
+    showLegend: boolean,
+    userId: string,
+    roles: string[],
+    style: ChartStyle,
+  ): Promise<{ charts: string[]; seriesCount: number }> {
+    const charts: string[] = [];
+    let seriesCount = 0;
+    // The earliest point of a run's series: its own start, which the axis counts from.
+    const startOf = (panels: MetricsTimeSeriesPanel[]): number =>
+      panels.reduce((min, p) => Math.min(min, p.dataPoints[0]?.time.getTime() ?? Infinity), Infinity);
+    const rebase = (panel: MetricsTimeSeriesPanel, origin: number): MetricsTimeSeriesPanel => ({
+      ...panel,
+      dataPoints: panel.dataPoints.map((dp) => ({ ...dp, time: new Date(dp.time.getTime() - origin) })),
+    });
+
+    for (const preset of presets) {
+      if (!preset.baselineTestRunId) {
+        charts.push(`
+          <div style="margin: 16px 0;">
+            ${groupHeader(preset.name)}
+            ${emptyState(t('This compare preset has no run to compare against: it was saved against a control group, or against no run.'))}
+          </div>
+        `);
+        continue;
+      }
+
+      const selectors = preset.panels.map((p, i) => ({ ...p, key: String(i) }));
+      const [current, baseline] = await Promise.all([
+        this.fetchPresetSeries(selectors, testRun.testRunId, false, userId, roles),
+        this.fetchPresetSeries(selectors, preset.baselineTestRunId, false, userId, roles),
+      ]);
+      if (current.length === 0) {
+        charts.push(`
+          <div style="margin: 16px 0;">
+            ${groupHeader(preset.name)}
+            ${emptyState(t('No metrics data found for this preset in this test run.'))}
+          </div>
+        `);
+        continue;
+      }
+
+      const currentOrigin = startOf(current);
+      const baselineOrigin = startOf(baseline);
+      const baseBy = new Map(baseline.filter((p) => p.key !== undefined).map((p) => [p.key!, p]));
+      const series: ChartSeries[] = [];
+      current.forEach((cur, i) => {
+        const slot = cur.key !== undefined ? Number(cur.key) : i;
+        series.push({ ...rebase(cur, currentOrigin), color: chartColor(slot) });
+        const base = cur.key !== undefined ? baseBy.get(cur.key) : undefined;
+        if (base) {
+          series.push({
+            ...rebase(base, baselineOrigin),
+            metricName: t('{metric} (baseline)', { metric: base.metricName }),
+            color: chartColor(slot),
+            dashed: true,
+          });
+        }
+      });
+      seriesCount += current.length;
+
+      const events = (style.events ?? []).map((e) => ({ ...e, time: e.time - currentOrigin }));
+      const shape = chartShapeOf(preset.chartType);
+      // A run mean has no time axis, so the events and the rebased origin do not apply to it.
+      const chart = shape === 'summary'
+        ? this.chartSvg.renderRunMeanChart(preset.name, series, 0, width, height, NO_WINDOW, showLegend)
+        : this.chartSvg.renderTimeSeriesChart(preset.name, series, 0, width, height, NO_WINDOW, showLegend, {
+          ...style,
+          xLabelOf: (dp: MetricsDataPoint) => `${Math.round(dp.time.getTime() / 60000)}m`,
+          events,
+          shape,
+        });
+      // The baseline has nothing on this chart for a series it never recorded. Say so, once, rather than
+      // leaving a solid line that reads as a comparison.
+      const note = baseline.length === 0
+        ? emptyState(t('The baseline run has no series for this preset.'))
+        : '';
+      charts.push(`<div style="margin: 16px 0;">${note}${chart}</div>`);
     }
 
     return { charts, seriesCount };
@@ -344,30 +494,58 @@ export class GraphsRenderer {
     let seriesCount = 0;
     if (presets.length === 0) return { charts, seriesCount };
 
-    const runs = await this.dataFetcher.getTrendRunWindow(testRun, TREND_PRESET_MAX_RUNS, userId, roles, CHANGE_POINT_WINDOW);
-    const runIds = runs.map((r) => r.testRunId);
-    // ponytail: x is the run's index, so `time` is a synthetic epoch; the label closes over
-    // the run list to render its start time. Real timestamps would cluster ad-hoc runs.
-    const labelOf = (dp: MetricsDataPoint) => {
-      const run = runs[dp.time.getTime()];
-      return run ? run.startTime.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    // A run set is the runs one preset draws over, with the labels and caches that go with
+    // them. Presets with no saved range share the last-N window; each saved range gets its
+    // own set, so two ranged presets over the same window share one query.
+    type RunSet = {
+      runIds: string[];
+      labelOf: (dp: MetricsDataPoint) => string;
+      toPoints: (valuesByRun: Record<string, number | null>) => MetricsDataPoint[];
+      aggregateValues: (
+        metric: TrendsPresetSeries['aggregates'][number]['metric'],
+        stat: TrendsPresetSeries['aggregates'][number]['stat'],
+      ) => Promise<Record<string, number | null>>;
     };
-    const toPoints = (valuesByRun: Record<string, number | null>) =>
-      runIds.map((id, i) => ({ time: new Date(i), value: valuesByRun[id] ?? null }));
-    // The run-wide aggregates are per (metric, stat), not per preset: two presets asking for
-    // the same one share one query.
-    const aggregateCache = new Map<string, Promise<Record<string, number | null>>>();
-    const aggregateValues = (metric: TrendsPresetSeries['aggregates'][number]['metric'], stat: TrendsPresetSeries['aggregates'][number]['stat']) => {
-      const key = `${metric}|${stat}`;
-      let p = aggregateCache.get(key);
-      if (!p) {
-        p = runIds.length > 0 ? this.dataFetcher.getAggregatedTrendValues(runIds, metric, stat) : Promise.resolve({});
-        aggregateCache.set(key, p);
+    const buildRunSet = (runs: TrendRun[]): RunSet => {
+      const runIds = runs.map((r) => r.testRunId);
+      // ponytail: x is the run's index, so `time` is a synthetic epoch; the label closes over
+      // the run list to render its start time. Real timestamps would cluster ad-hoc runs.
+      const labelOf = (dp: MetricsDataPoint) => {
+        const run = runs[dp.time.getTime()];
+        return run ? run.startTime.toLocaleString(reportLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+      };
+      const toPoints = (valuesByRun: Record<string, number | null>) =>
+        runIds.map((id, i) => ({ time: new Date(i), value: valuesByRun[id] ?? null }));
+      // The run-wide aggregates are per (metric, stat), not per preset: two presets asking for
+      // the same one share one query.
+      const aggregateCache = new Map<string, Promise<Record<string, number | null>>>();
+      const aggregateValues = (metric: TrendsPresetSeries['aggregates'][number]['metric'], stat: TrendsPresetSeries['aggregates'][number]['stat']) => {
+        const key = `${metric}|${stat}`;
+        let p = aggregateCache.get(key);
+        if (!p) {
+          p = runIds.length > 0 ? this.dataFetcher.getAggregatedTrendValues(runIds, metric, stat) : Promise.resolve({});
+          aggregateCache.set(key, p);
+        }
+        return p;
+      };
+      return { runIds, labelOf, toPoints, aggregateValues };
+    };
+    const runSets = new Map<string, Promise<RunSet>>();
+    const runSetFor = (preset: TrendsPresetSeries): Promise<RunSet> => {
+      const key = preset.window ? JSON.stringify(preset.window) : 'last-runs';
+      let set = runSets.get(key);
+      if (!set) {
+        const runs = preset.window
+          ? this.dataFetcher.getTrendRunsInWindow(testRun, trendWindowBounds(preset.window, trendAnchorOf(testRun)), userId, roles)
+          : this.dataFetcher.getTrendRunWindow(testRun, TREND_PRESET_MAX_RUNS, userId, roles, CHANGE_POINT_WINDOW);
+        set = runs.then(buildRunSet);
+        runSets.set(key, set);
       }
-      return p;
+      return set;
     };
 
     for (const [idx, preset] of presets.entries()) {
+      const { runIds, labelOf, toPoints, aggregateValues } = await runSetFor(preset);
       const title = `${preset.name} (${preset.stat})`;
       const trends = runIds.length > 0 && preset.selections.length > 0
         ? await this.dataFetcher.getMetricTrends(runIds, preset.selections, preset.stat)
@@ -383,12 +561,12 @@ export class GraphsRenderer {
         });
       }
       const series: MetricsTimeSeriesPanel[] = [
-        ...trends.map((t) => ({
-          panelTitle: t.panelTitle,
-          dashboardLabel: t.dashboardLabel,
-          metricName: t.metricName,
-          unit: t.unit ?? '',
-          dataPoints: toPoints(t.valuesByRun),
+        ...trends.map((tr) => ({
+          panelTitle: tr.panelTitle,
+          dashboardLabel: tr.dashboardLabel,
+          metricName: tr.metricName,
+          unit: tr.unit ?? '',
+          dataPoints: toPoints(tr.valuesByRun),
         })),
         ...aggregated,
       ]
@@ -399,14 +577,14 @@ export class GraphsRenderer {
         charts.push(`
           <div style="margin: 16px 0;">
             ${groupHeader(title)}
-            ${emptyState('No trend data found for this preset in the run window.')}
+            ${emptyState(t('No trend data found for this preset in the run window.'))}
           </div>
         `);
         continue;
       }
       seriesCount += series.length;
       charts.push(this.chartSvg.renderTimeSeriesChart(title, series, colorOffset + idx, width, height, NO_WINDOW, showLegend, {
-        xLabelOf: labelOf, markers: true, categorical: { pointNoun: 'runs' },
+        xLabelOf: labelOf, markers: true, categorical: { pointNoun: t('runs') },
       }));
     }
 
@@ -421,6 +599,7 @@ export class GraphsRenderer {
     window: ChartWindow,
     showLegend: boolean = true,
     hostLabels: Record<string, string[]> = {},
+    style: ChartStyle = {},
   ): string {
     // A chart title is plain text, so a host's labels ride along in brackets rather
     // than as chips the way the trends and comparisons group headings render them.
@@ -431,7 +610,7 @@ export class GraphsRenderer {
     const chartTitle = panel.dashboardLabel
       ? `${dashboard} — ${panel.panelTitle}`
       : panel.panelTitle;
-    return this.chartSvg.renderTimeSeriesChart(chartTitle, [panel], panelIdx, width, height, window, showLegend);
+    return this.chartSvg.renderTimeSeriesChart(chartTitle, [panel], panelIdx, width, height, window, showLegend, style);
   }
 
   /**
@@ -483,7 +662,9 @@ export class GraphsRenderer {
       <section class="graphs-section">
         ${sectionHeader(title)}
         ${sectionText(text)}
-        ${warningState(`The ${count === 1 ? 'preset' : `${count} presets`} this section selects no longer exist. Re-select presets in the section configuration.`)}
+        ${warningState(count === 1
+          ? t('The preset this section selects no longer exists. Re-select presets in the section configuration.')
+          : t('The {count} presets this section selects no longer exist. Re-select presets in the section configuration.', { count }))}
       </section>
     `;
   }

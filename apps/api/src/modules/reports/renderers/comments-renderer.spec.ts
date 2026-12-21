@@ -14,6 +14,7 @@ import type {
   MetricsTimeSeriesPanel,
 } from '../services/report-data-fetcher.service';
 import { ReportSectionConfig, TestRun } from '@perfana/shared';
+import { withReportLanguage } from './i18n';
 
 const testRun = { id: 'run-uuid', testRunId: 'App-acc-load-00001', organizationId: 'org-1' } as TestRun;
 const section = (config: Record<string, unknown> = {}): ReportSectionConfig => ({ type: 'comments', order: 1, config });
@@ -81,6 +82,15 @@ const graphsMarker = (over: Partial<ReportCommentRow> = {}) => row({
 });
 
 describe('CommentsRenderer', () => {
+  it('renders its labels in Dutch for a Dutch report, leaving the comment text alone', async () => {
+    const { renderer } = setup([row({ body: 'looks fine', tag: 'symptom' })]);
+    const html = await withReportLanguage('nl', () => renderer.renderCommentsSection(section(), testRun));
+    expect(html).toContain('Performanceanalyse');
+    expect(html).not.toContain('Performance analysis');
+    expect(html).toContain('Symptoom');
+    expect(html).toContain('looks fine');
+  });
+
   it('renders an HTML payload in a body, an author name and an item label as text', async () => {
     const payload = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
     const { renderer } = setup([

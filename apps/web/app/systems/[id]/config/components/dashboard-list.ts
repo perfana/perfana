@@ -4,7 +4,7 @@ import type { ApplicationDashboard } from './types';
 
 /**
  * The rows the Grafana dashboards tab shows. Artificial placeholders (Dynatrace, performance-test,
- * Splunk and Loki entries that Perfana writes so its own metrics have somewhere to hang) are not
+ * Splunk, Loki and Elasticsearch entries that Perfana writes so its own metrics have somewhere to hang) are not
  * Grafana dashboards and are configured in their own tabs.
  *
  * One definition on purpose: the table used to hide them while the section's select-all, the

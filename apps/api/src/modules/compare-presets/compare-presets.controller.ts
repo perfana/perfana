@@ -7,6 +7,7 @@ import {
   Param,
   Delete,
   Query,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -23,6 +24,7 @@ import { ComparePresetResponseDto } from './dto/compare-preset-response.dto';
 import {
   UserCtx,
   UserContext,
+  authorKindOf,
 } from '../../common/decorators/user-context.decorator';
 
 @ApiTags('Compare Presets')
@@ -54,7 +56,7 @@ export class ComparePresetsController {
     @Body() createComparePresetDto: CreateComparePresetDto,
     @UserCtx() ctx: UserContext,
   ): Promise<ComparePresetResponseDto> {
-    return this.comparePresetsService.create(createComparePresetDto, ctx.userId, ctx.roles);
+    return this.comparePresetsService.create(createComparePresetDto, ctx.userId, ctx.roles, authorKindOf(ctx));
   }
 
   @Get()
@@ -153,6 +155,10 @@ export class ComparePresetsController {
     @Body() updateComparePresetDto: UpdateComparePresetDto,
     @UserCtx() ctx: UserContext,
   ): Promise<ComparePresetResponseDto> {
+    // The agent saves run-only drafts; widening one is a person's decision.
+    if (ctx.viaAgent && (updateComparePresetDto.is_global === true || updateComparePresetDto.preset_type === 'generic')) {
+      throw new ForbiddenException('The Perfana agent cannot widen a preset: a person does');
+    }
     return this.comparePresetsService.update(
       id,
       updateComparePresetDto,

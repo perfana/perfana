@@ -25,14 +25,10 @@ import SoftBadge from '../shared/SoftBadge';
 import { DeepLinkItem, DeepLinkDialog, DeepLinksFilters } from './components';
 import { useDeepLinksData } from './hooks';
 import { ResolvedDeepLink } from './types';
+import type { TestRun } from '@/types/test-runs';
 
 interface DeepLinksCardProps {
-  testRun: {
-    test_run_id: string;
-    system_under_test_id: string;
-    test_environment: string;
-    workload: string;
-  };
+  testRun: TestRun;
   expanded: boolean;
   onExpand: () => void;
 }
@@ -51,6 +47,7 @@ export default function DeepLinksCard({ testRun, expanded, onExpand }: DeepLinks
     systemUnderTestId,
     testEnvironment,
     workload,
+    testRun,
   });
 
   // Derive the full set of tags across all links (sorted, deduplicated)

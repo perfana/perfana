@@ -25,6 +25,9 @@ export const Capability = {
   IntegrationLokiCreate: 'integration:loki:create',
   IntegrationLokiUpdate: 'integration:loki:update',
   IntegrationLokiDelete: 'integration:loki:delete',
+  IntegrationElasticsearchCreate: 'integration:elasticsearch:create',
+  IntegrationElasticsearchUpdate: 'integration:elasticsearch:update',
+  IntegrationElasticsearchDelete: 'integration:elasticsearch:delete',
   IntegrationConfluenceCreate: 'integration:confluence:create',
   IntegrationConfluenceUpdate: 'integration:confluence:update',
   IntegrationConfluenceDelete: 'integration:confluence:delete',
@@ -64,6 +67,9 @@ export const Capability = {
   // Proxy server (org-scoped — only org-admins can configure the outbound proxy)
   ProxyManage: 'proxy:manage',
 
+  // AI agent model settings (org-scoped — the key is billed to the org)
+  AgentManage: 'agent:manage',
+
   // System-level (global admin only)
   SystemAuditRead: 'system:audit-read',
   SystemManageUsers: 'system:manage-users',
@@ -96,6 +102,9 @@ const integrationCrud: CapabilityValue[] = [
   Capability.IntegrationLokiCreate,
   Capability.IntegrationLokiUpdate,
   Capability.IntegrationLokiDelete,
+  Capability.IntegrationElasticsearchCreate,
+  Capability.IntegrationElasticsearchUpdate,
+  Capability.IntegrationElasticsearchDelete,
   Capability.IntegrationConfluenceCreate,
   Capability.IntegrationConfluenceUpdate,
   Capability.IntegrationConfluenceDelete,
@@ -124,6 +133,7 @@ const orgAdminExtras: CapabilityValue[] = [
   Capability.ApiKeyCreate,
   Capability.ApiKeyDelete,
   Capability.ProxyManage,
+  Capability.AgentManage,
 ];
 
 /**

@@ -113,6 +113,8 @@ describe('DynatraceService', () => {
     return repo;
   };
 
+  let proxyResolverMock: { resolve: jest.Mock };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -146,6 +148,7 @@ describe('DynatraceService', () => {
     repository = module.get(DynatraceRepository);
     auditService = module.get(AuditService);
     authzService = module.get(AuthorizationService);
+    proxyResolverMock = module.get(ProxyResolverService) as unknown as { resolve: jest.Mock };
 
     // create() resolves the target organization from the caller when the body
     // omits one; the shared mock defaults this to [], which every create test
@@ -487,6 +490,46 @@ describe('DynatraceService', () => {
 
   describe('Connection Testing', () => {
     describe('testConnection', () => {
+      describe('testConnectionForUser', () => {
+        const proxy = { host: 'proxy.internal', port: 3128, protocol: 'http' };
+
+        it('makes the request directly, with no capability check, when useProxy is off', async () => {
+          mockedAxios.get.mockResolvedValue({ data: { totalCount: 1 } });
+
+          await service.testConnectionForUser('user-1', [], { host: 'https://example.com', apiToken: 't' });
+
+          expect(authzService.getCapabilities).not.toHaveBeenCalled();
+          expect(mockedAxios.get.mock.calls[0][1]).not.toHaveProperty('proxy');
+        });
+
+        it("sends the request through the organization's proxy when useProxy is on", async () => {
+          proxyResolverMock.resolve.mockResolvedValueOnce({ axiosProxy: proxy });
+          authzService.getCapabilities.mockResolvedValue([Capability.IntegrationDynatraceCreate]);
+          mockedAxios.get.mockResolvedValue({ data: { totalCount: 1 } });
+
+          await service.testConnectionForUser('user-1', [], {
+            host: 'https://example.com', apiToken: 't', useProxy: true, organizationId: 'org-9',
+          });
+
+          expect(proxyResolverMock.resolve).toHaveBeenCalledWith('org-9', true);
+          expect(mockedAxios.get).toHaveBeenCalledWith(
+            'https://example.com/api/v2/entities',
+            expect.objectContaining({ proxy }),
+          );
+        });
+
+        it("refuses to use an organization's proxy without a Dynatrace capability there", async () => {
+          authzService.getCapabilities.mockResolvedValue([]);
+
+          await expect(
+            service.testConnectionForUser('user-1', [], {
+              host: 'https://example.com', apiToken: 't', useProxy: true, organizationId: 'org-9',
+            }),
+          ).rejects.toThrow(ForbiddenException);
+          expect(mockedAxios.get).not.toHaveBeenCalled();
+        });
+      });
+
       it('should successfully test connection', async () => {
         mockedAxios.get.mockResolvedValue({
           data: { totalCount: 150 },
@@ -990,14 +1033,54 @@ describe('DynatraceService', () => {
         );
       });
 
-      it('should skip ensureArtificialDashboardExists when applicationDashboardId is absent', async () => {
-        const dtoWithoutId = { ...createQueryDto, applicationDashboardId: undefined };
+      // A client-minted id put queries under one label on different artificial dashboards,
+      // so a request without one gets the deterministic id query/smart derives.
+      it('derives the deterministic dashboard id when applicationDashboardId is absent', async () => {
+        const { applicationDashboardId: _omit, ...dtoWithoutId } = createQueryDto;
+        repository.findById.mockResolvedValue(mockDynatraceConfig);
+        repository.findDashboardByLabel.mockResolvedValue(null);
+        repository.generateDynatraceDashboardUuid.mockReturnValue('derived-uuid');
+        repository.createQueryWithSharedUuid.mockResolvedValue(mockDynatraceQuery);
+
+        await service.createQuery(dtoWithoutId, mockUserId, mockRoles);
+
+        expect(repository.createQuery).not.toHaveBeenCalled();
+        expect(repository.generateDynatraceDashboardUuid).toHaveBeenCalledWith(
+          'sys-123',
+          'production',
+          'Performance Dashboard',
+          'load-test',
+        );
+        expect(repository.ensureArtificialDashboardExists).toHaveBeenCalledWith(
+          'sys-123',
+          'production',
+          'load-test',
+          'Performance Dashboard',
+          'derived-uuid',
+          mockDynatraceConfig.organizationId,
+        );
+        expect(repository.createQueryWithSharedUuid).toHaveBeenCalledWith(
+          dtoWithoutId,
+          'derived-uuid',
+          expect.anything(),
+        );
+      });
+
+      // Deliberate: the host default (USE_utilization, lower is better) is wrong for an
+      // arbitrary query such as throughput. A manual query resolves to
+      // DEFAULT_COMPARE_CONFIG (unclassified) until a person or a template classifies it.
+      it('writes no ds_compare_config row for a manually added query', async () => {
         repository.findById.mockResolvedValue(mockDynatraceConfig);
         repository.createQuery.mockResolvedValue(mockDynatraceQuery);
+        repository.findDashboardByLabel.mockResolvedValue(null);
+        repository.createQueryWithSharedUuid.mockResolvedValue(mockDynatraceQuery);
 
-        await service.createQuery(dtoWithoutId as any, mockUserId, mockRoles);
+        await service.createQuery(createQueryDto, mockUserId, mockRoles);
+        const { applicationDashboardId: _omit, ...dtoWithoutId } = createQueryDto;
+        await service.createQuery(dtoWithoutId, mockUserId, mockRoles);
+        await service.createQuerySmart(createQueryDto, mockUserId, mockRoles);
 
-        expect(repository.ensureArtificialDashboardExists).not.toHaveBeenCalled();
+        expect(repository.createDsCompareConfigForMetric).not.toHaveBeenCalled();
       });
     });
 
@@ -2316,7 +2399,7 @@ describe('DynatraceService', () => {
           }),
           expect.anything(),
         );
-        // The four-plus metric queries are what make a copied host collect anything.
+        // The eight metric queries are what make a copied host collect anything.
         expect(repository.createQuery).toHaveBeenCalled();
       });
 

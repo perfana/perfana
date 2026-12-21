@@ -48,6 +48,7 @@ export interface BatchOptions {
     dynatrace?: boolean;
     splunk?: boolean;
     loki?: boolean;
+    elasticsearch?: boolean;
     performanceMetrics?: boolean;
   };
   forceRefetch?: boolean;

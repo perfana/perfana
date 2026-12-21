@@ -649,12 +649,12 @@ describe('ConfigurationComparisonSection', () => {
 
       render(<ConfigurationComparisonSection {...defaultProps} configExpanded={true} />);
 
-      // Wait for component to load, then enable 'same' filter by clicking 'Select All'
+      // Wait for component to load, then pick the 'Unchanged' view
       await waitFor(() => {
-        expect(screen.getByText('Select All')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^Unchanged \(\d+\)$/ })).toBeInTheDocument();
       });
 
-      fireEvent.click(screen.getByText('Select All'));
+      fireEvent.click(screen.getByRole('button', { name: /^Unchanged \(\d+\)$/ }));
 
       await waitFor(() => {
         expect(screen.getByText('spring.version')).toBeInTheDocument();
@@ -681,30 +681,29 @@ describe('ConfigurationComparisonSection', () => {
 
       render(<ConfigurationComparisonSection {...defaultProps} configExpanded={true} />);
 
-      // Wait for component to load, then enable 'expected' filter by clicking 'Select All'
+      // Wait for component to load, then include ignored changes with the switch
       await waitFor(() => {
-        expect(screen.getByText('Select All')).toBeInTheDocument();
+        expect(screen.getByRole('switch', { name: /Include ignored changes/ })).toBeEnabled();
       });
 
-      fireEvent.click(screen.getByText('Select All'));
+      fireEvent.click(screen.getByRole('switch', { name: /Include ignored changes/ }));
 
       await waitFor(() => {
-        const statusChips = screen.queryAllByText('IGN');
-        // Expected changes should be marked as IGN
-        expect(statusChips.length).toBeGreaterThanOrEqual(0);
+        // Ignored changes are marked as IGN
+        expect(screen.getAllByText('IGN').length).toBeGreaterThan(0);
       });
     });
   });
 
   describe('Status Filters', () => {
-    beforeEach(() => {
-      // Use URL-based mocking for reliable API responses
+    // One mock backend for the filter tests; `expected` is what the server reports as ignored.
+    const mockBackend = (expected: unknown[]) => {
       (authenticatedFetch as jest.Mock).mockImplementation((url: string) => {
         if (url.includes('/related')) {
           return Promise.resolve({ ok: true, json: async () => mockRelatedTestRuns });
         }
         if (url.includes('expected-config-changes')) {
-          return Promise.resolve({ ok: true, json: async () => [] });
+          return Promise.resolve({ ok: true, json: async () => expected });
         }
         if (url.includes('/configs')) {
           if (url.includes('TR-2024-000')) {
@@ -714,92 +713,87 @@ describe('ConfigurationComparisonSection', () => {
         }
         return Promise.resolve({ ok: true, json: async () => [] });
       });
+    };
+
+    const viewButton = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label} \\(\\d+\\)$`) });
+    const ignoredSwitch = () => screen.getByRole('switch', { name: /Include ignored changes/ });
+
+    beforeEach(() => {
+      mockBackend([]);
     });
 
-    it('should display status filter chips when expanded', async () => {
+    it('should show the status view choices with counts', async () => {
       render(<ConfigurationComparisonSection {...defaultProps} configExpanded={true} />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Show Configuration Status:/)).toBeInTheDocument();
+        expect(viewButton('Needs attention')).toBeInTheDocument();
       });
+      for (const label of ['All', 'Changed', 'New', 'Removed', 'Unchanged']) {
+        expect(viewButton(label)).toBeInTheDocument();
+      }
     });
 
-    it('should toggle status filter when chip is clicked', async () => {
-      render(<ConfigurationComparisonSection {...defaultProps} configExpanded={true} />);
-
-      // Wait for the config diff table to render (indicating all data is loaded)
-      await waitFor(() => {
-        expect(screen.getByText('java.version')).toBeInTheDocument();
-      }, { timeout: 3000 });
-
-      // Now the status filters should be visible - look for "Show Configuration Status:" text
-      await waitFor(() => {
-        expect(screen.getByText(/Show Configuration Status:/)).toBeInTheDocument();
-      });
-
-      // Find and click a status filter chip (there might be multiple matches)
-      const statusChips = screen.getAllByText(/Changes \(\d+\)/);
-      expect(statusChips.length).toBeGreaterThan(0);
-      fireEvent.click(statusChips[0]);
-
-      // After clicking, the chip should still be present (just toggled)
-      expect(screen.getAllByText(/Changes \(\d+\)/).length).toBeGreaterThan(0);
-    });
-
-    it('should show "Clear All" button to remove all filters', async () => {
+    it('should default to Needs attention with ignored changes hidden', async () => {
       render(<ConfigurationComparisonSection {...defaultProps} configExpanded={true} />);
 
       await waitFor(() => {
-        const clearAllButton = screen.getByText('Clear All');
-        expect(clearAllButton).toBeInTheDocument();
+        expect(viewButton('Needs attention')).toHaveAttribute('aria-pressed', 'true');
       });
+      expect(ignoredSwitch()).not.toBeChecked();
+      expect(screen.getByText(/ignored changes hidden/)).toBeInTheDocument();
     });
 
-    it('should show "Select All" button to enable all filters', async () => {
+    it('should switch to the chosen view, and keep it when that view is pressed again', async () => {
       render(<ConfigurationComparisonSection {...defaultProps} configExpanded={true} />);
 
       await waitFor(() => {
-        const selectAllButton = screen.getByText('Select All');
-        expect(selectAllButton).toBeInTheDocument();
+        expect(viewButton('Removed')).toBeInTheDocument();
       });
+      fireEvent.click(viewButton('Removed'));
+      expect(viewButton('Removed')).toHaveAttribute('aria-pressed', 'true');
+      expect(viewButton('Needs attention')).toHaveAttribute('aria-pressed', 'false');
+
+      // An exclusive group reports null for a second press; the view must not clear.
+      fireEvent.click(viewButton('Removed'));
+      expect(viewButton('Removed')).toHaveAttribute('aria-pressed', 'true');
     });
 
-    it('should clear all filters when "Clear All" is clicked', async () => {
+    it('should include ignored changes when the switch is turned on', async () => {
+      mockBackend(mockExpectedChanges);
       render(<ConfigurationComparisonSection {...defaultProps} configExpanded={true} />);
 
       await waitFor(() => {
-        const clearAllButton = screen.getByText('Clear All');
-        fireEvent.click(clearAllButton);
+        expect(ignoredSwitch()).toBeEnabled();
       });
-
-      // Filters should be cleared
-      await waitFor(() => {
-        expect(screen.getByText('Clear All')).toBeInTheDocument();
-      });
+      fireEvent.click(ignoredSwitch());
+      expect(ignoredSwitch()).toBeChecked();
+      expect(screen.getByText(/ignored changes included/)).toBeInTheDocument();
     });
 
-    it('should select all filters when "Select All" is clicked', async () => {
+    it('should reset the view and the ignored toggle with Reset view', async () => {
+      mockBackend(mockExpectedChanges);
       render(<ConfigurationComparisonSection {...defaultProps} configExpanded={true} />);
 
       await waitFor(() => {
-        const selectAllButton = screen.getByText('Select All');
-        fireEvent.click(selectAllButton);
+        expect(viewButton('Removed')).toBeInTheDocument();
       });
+      fireEvent.click(viewButton('Removed'));
+      fireEvent.click(ignoredSwitch());
 
-      // All filters should be selected
-      await waitFor(() => {
-        expect(screen.getByText('Select All')).toBeInTheDocument();
-      });
+      fireEvent.click(screen.getByRole('button', { name: 'Reset view' }));
+      expect(viewButton('Needs attention')).toHaveAttribute('aria-pressed', 'true');
+      expect(ignoredSwitch()).not.toBeChecked();
+      expect(screen.queryByRole('button', { name: 'Reset view' })).not.toBeInTheDocument();
     });
 
-    it('should show filtered count when filters are applied', async () => {
+    it('should not offer "Clear All" or "Select All" any more', async () => {
       render(<ConfigurationComparisonSection {...defaultProps} configExpanded={true} />);
 
       await waitFor(() => {
-        const filterText = screen.queryByText(/Showing \d+ of \d+ configuration items/);
-        // May or may not show depending on filter state
-        expect(filterText || true).toBeTruthy();
+        expect(viewButton('Needs attention')).toBeInTheDocument();
       });
+      expect(screen.queryByText('Clear All')).not.toBeInTheDocument();
+      expect(screen.queryByText('Select All')).not.toBeInTheDocument();
     });
   });
 
@@ -1265,15 +1259,11 @@ describe('ConfigurationComparisonSection', () => {
 
       // Clear all filters to hide all items
       await waitFor(() => {
-        const clearAllButton = screen.queryByText('Clear All');
-        if (clearAllButton) {
-          fireEvent.click(clearAllButton);
-        }
+        fireEvent.change(screen.getByLabelText('Filter by key'), { target: { value: 'zzz-no-match' } });
       });
 
       await waitFor(() => {
-        const helpText = screen.queryByText(/Try selecting different status filters/);
-        expect(helpText || true).toBeTruthy();
+        expect(screen.getByText(/Try another view, including ignored changes/)).toBeInTheDocument();
       });
     });
   });

@@ -4,6 +4,7 @@ import { ReportUtilsService } from '../services/report-utils.service';
 import { ReportDataFetcherService } from '../services/report-data-fetcher.service';
 import { statusFromConclusion } from './comparison-bands';
 import { sectionText } from './report-style';
+import { reportLocale, t } from './i18n';
 
 const nonBlank = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value : undefined;
@@ -38,7 +39,7 @@ export class HeaderRenderer {
     const config = section.config || {};
     // The builder's "Header Text" is `config.text`. `config.title` is what a template posted
     // straight to the API carries, and the form cannot see it, so an edit in the UI has to win.
-    const title = nonBlank(config.text) ?? nonBlank(config.title) ?? 'Performance Test Report';
+    const title = nonBlank(config.text) ?? nonBlank(config.title) ?? t('Performance Test Report');
     const titleTag = coverHeadingTag(config.level);
     const subtitle = config.subtitle as string;
     const includeCoverPage = config.includeCoverPage !== false;
@@ -54,7 +55,7 @@ export class HeaderRenderer {
     const annotations = testRun?.annotations || [];
 
     const testStartDate = testRun?.startTime
-      ? new Date(testRun.startTime).toLocaleString('en-US', {
+      ? new Date(testRun.startTime).toLocaleString(reportLocale(), {
           month: 'short',
           day: 'numeric',
           year: 'numeric',
@@ -77,17 +78,17 @@ export class HeaderRenderer {
       ]);
 
       if (sloSummary.total === 0) {
-        sloStatusHtml = '<span class="badge badge-info">No SLO data</span>';
+        sloStatusHtml = `<span class="badge badge-info">${t('No SLO data')}</span>`;
       } else if (sloSummary.failed === 0) {
-        sloStatusHtml = `<span class="badge badge-success">${sloSummary.passed}/${sloSummary.total} PASSED</span>`;
+        sloStatusHtml = `<span class="badge badge-success">${t('{passed}/{total} PASSED', { passed: sloSummary.passed, total: sloSummary.total })}</span>`;
       } else {
-        sloStatusHtml = `<span class="badge badge-error">${sloSummary.passed}/${sloSummary.total} PASSED</span>`;
+        sloStatusHtml = `<span class="badge badge-error">${t('{passed}/{total} PASSED', { passed: sloSummary.passed, total: sloSummary.total })}</span>`;
       }
 
       anomalyStatusHtml = this.anomalyBadge(anomalySummary.conclusion, anomalySummary.regressionCount);
     } else {
-      sloStatusHtml = '<span class="badge badge-info">No SLO data</span>';
-      anomalyStatusHtml = '<span class="badge badge-info">No anomaly data</span>';
+      sloStatusHtml = `<span class="badge badge-info">${t('No SLO data')}</span>`;
+      anomalyStatusHtml = `<span class="badge badge-info">${t('No anomaly data')}</span>`;
     }
 
     let html = '';
@@ -101,23 +102,23 @@ export class HeaderRenderer {
 
           <div class="cover-info-card">
             <div class="cover-info-row">
-              <div class="cover-info-label">System Under Test</div>
+              <div class="cover-info-label">${t('System Under Test')}</div>
               <div class="cover-info-value">${this.utils.escapeHtml(systemName)}</div>
             </div>
             <div class="cover-info-row">
-              <div class="cover-info-label">Environment</div>
+              <div class="cover-info-label">${t('Environment')}</div>
               <div class="cover-info-value">${this.utils.escapeHtml(environment)}</div>
             </div>
             <div class="cover-info-row">
-              <div class="cover-info-label">Workload</div>
+              <div class="cover-info-label">${t('Workload')}</div>
               <div class="cover-info-value">${this.utils.escapeHtml(workload)}</div>
             </div>
             <div class="cover-info-row">
-              <div class="cover-info-label">Test Run ID</div>
+              <div class="cover-info-label">${t('Test Run ID')}</div>
               <div class="cover-info-value link">${this.utils.escapeHtml(testRunId)}</div>
             </div>
             <div class="cover-info-row">
-              <div class="cover-info-label">Test Run Date</div>
+              <div class="cover-info-label">${t('Test Run Date')}</div>
               <div class="cover-info-value">${testStartDate}</div>
             </div>
           </div>
@@ -130,50 +131,50 @@ export class HeaderRenderer {
     if (includeSummary) {
       html += `
         <section>
-          <h2>${this.utils.escapeHtml(section.title || 'Test Run Summary')}</h2>
+          <h2>${this.utils.escapeHtml(section.title || t('Test Run Summary'))}</h2>
           ${sectionText(getSectionText(section))}
 
           <!-- Info Grid (3 columns x 3 rows) -->
           <div class="info-grid">
             <!-- Row 1 -->
             <div class="info-item">
-              <div class="info-label">System Under Test</div>
+              <div class="info-label">${t('System Under Test')}</div>
               <div class="info-value">${this.utils.escapeHtml(systemName)}</div>
             </div>
             <div class="info-item">
-              <div class="info-label">Test Run ID</div>
+              <div class="info-label">${t('Test Run ID')}</div>
               <div class="info-value">${this.utils.escapeHtml(testRunId)}</div>
             </div>
             <div class="info-item">
-              <div class="info-label">Environment</div>
+              <div class="info-label">${t('Environment')}</div>
               <div class="info-value">${this.utils.escapeHtml(environment)}</div>
             </div>
 
             <!-- Row 2 -->
             <div class="info-item">
-              <div class="info-label">Workload</div>
+              <div class="info-label">${t('Workload')}</div>
               <div class="info-value">${this.utils.escapeHtml(workload)}</div>
             </div>
             <div class="info-item">
-              <div class="info-label">Start Time</div>
+              <div class="info-label">${t('Start Time')}</div>
               <div class="info-value">${testStartDate}</div>
             </div>
             <div class="info-item">
-              <div class="info-label">Duration</div>
+              <div class="info-label">${t('Duration')}</div>
               <div class="info-value">${durationFormatted}</div>
             </div>
 
             <!-- Row 3 -->
             <div class="info-item">
-              <div class="info-label">Release</div>
+              <div class="info-label">${t('Release')}</div>
               <div class="info-value">${this.utils.escapeHtml(applicationRelease)}</div>
             </div>
             <div class="info-item">
-              <div class="info-label">SLO Status</div>
+              <div class="info-label">${t('SLO Status')}</div>
               <div class="info-value">${sloStatusHtml}</div>
             </div>
             <div class="info-item">
-              <div class="info-label">Anomaly Detection</div>
+              <div class="info-label">${t('Anomaly Detection')}</div>
               <div class="info-value">${anomalyStatusHtml}</div>
             </div>
           </div>
@@ -181,7 +182,7 @@ export class HeaderRenderer {
           <!-- Annotations (if present) -->
           ${annotations.length > 0 ? `
             <div class="annotations-box">
-              <h4>Annotations</h4>
+              <h4>${t('Annotations')}</h4>
               <ul>
                 ${annotations.map((ann) => `<li>${this.utils.escapeHtml(ann)}</li>`).join('')}
               </ul>
@@ -204,12 +205,14 @@ export class HeaderRenderer {
    */
   private anomalyBadge(conclusion: string, regressionCount: number): string {
     if (regressionCount > 0) {
-      const noun = regressionCount === 1 ? 'REGRESSION' : 'REGRESSIONS';
-      return `<span class="badge badge-warning">${regressionCount} ${noun} DETECTED</span>`;
+      const label = regressionCount === 1
+        ? t('{count} REGRESSION DETECTED', { count: regressionCount })
+        : t('{count} REGRESSIONS DETECTED', { count: regressionCount });
+      return `<span class="badge badge-warning">${label}</span>`;
     }
     const status = statusFromConclusion(conclusion);
-    if (status === 'regression') return '<span class="badge badge-warning">REGRESSIONS DETECTED</span>';
-    if (status === 'ok' || status === 'improvement') return '<span class="badge badge-success">NO REGRESSIONS</span>';
-    return '<span class="badge badge-info">NOT EVALUATED</span>';
+    if (status === 'regression') return `<span class="badge badge-warning">${t('REGRESSIONS DETECTED')}</span>`;
+    if (status === 'ok' || status === 'improvement') return `<span class="badge badge-success">${t('NO REGRESSIONS')}</span>`;
+    return `<span class="badge badge-info">${t('NOT EVALUATED')}</span>`;
   }
 }

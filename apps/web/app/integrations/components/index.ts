@@ -12,4 +12,5 @@ export {
 } from './expanded-content';
 export { useSplunkIntegration, SplunkFormDialog, SplunkDeleteDialog } from './SplunkIntegration';
 export { useLokiIntegration, LokiFormDialog, LokiDeleteDialog } from './LokiIntegration';
+export { useEsIntegration, EsFormDialog, EsDeleteDialog } from './ElasticsearchIntegration';
 export { useConfluenceIntegration, ConfluenceFormDialog, ConfluenceDeleteDialog } from './ConfluenceIntegration';

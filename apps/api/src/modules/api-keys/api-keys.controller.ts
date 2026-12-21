@@ -6,6 +6,23 @@ import { AdminOnly } from '../../decorators/admin-only.decorator';
 import { ThrottleConfig } from '../../decorators/throttle-config.decorator';
 import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
 import { AuthorizationService } from '../../common/services/authorization.service';
+import type { ApiKey } from '@perfana/shared/entities';
+
+/**
+ * The one wire shape for an API key. The entity is camelCase and carries the
+ * bcrypt `apiKey` hash; neither may leave the API, and every read and the create
+ * response use this mapper so they cannot drift apart.
+ */
+export function toApiKeyResponse(apiKey: ApiKey) {
+  return {
+    id: apiKey.id,
+    description: apiKey.description,
+    roles: apiKey.roles,
+    valid_until: apiKey.validUntil,
+    created_at: apiKey.createdAt,
+    last_used: apiKey.lastUsed,
+  };
+}
 
 @ApiTags('api-keys')
 @Controller('api-keys')
@@ -20,7 +37,8 @@ export class ApiKeysController {
   @ApiOperation({ summary: 'Get all API keys' })
   @ApiResponse({ status: 200, description: 'API keys retrieved successfully', type: [ApiKeyDto] })
   async findAll(@UserCtx() ctx: UserContext, @Query('organizationId') organizationId?: string) {
-    return this.apiKeysService.findAll(ctx.userId, ctx.roles, organizationId);
+    const apiKeys = await this.apiKeysService.findAll(ctx.userId, ctx.roles, organizationId);
+    return apiKeys.map(toApiKeyResponse);
   }
 
   @Get(':id')
@@ -28,7 +46,7 @@ export class ApiKeysController {
   @ApiResponse({ status: 200, description: 'API key retrieved successfully', type: ApiKeyDto })
   @ApiResponse({ status: 404, description: 'API key not found' })
   async findOne(@Param('id') id: string, @UserCtx() ctx: UserContext) {
-    return this.apiKeysService.findOne(id, ctx.userId, ctx.roles);
+    return toApiKeyResponse(await this.apiKeysService.findOne(id, ctx.userId, ctx.roles));
   }
 
   @Post()
@@ -58,14 +76,7 @@ export class ApiKeysController {
     const result = await this.apiKeysService.createApiKey(createDto, ctx.userId, ctx.roles, organizationId!);
 
     return {
-      apiKey: {
-        id: result.apiKey.id,
-        description: result.apiKey.description,
-        roles: result.apiKey.roles,
-        valid_until: result.apiKey.validUntil,
-        created_at: result.apiKey.createdAt,
-        last_used: result.apiKey.lastUsed,
-      },
+      apiKey: toApiKeyResponse(result.apiKey),
       token: result.token, // Only returned once during creation
     };
   }

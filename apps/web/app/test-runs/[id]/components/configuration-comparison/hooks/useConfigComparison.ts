@@ -3,12 +3,15 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { authenticatedFetch } from '@/lib/api';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
 import {
   ConfigItem,
   RelatedTestRun,
   ExpectedConfigChange,
   ConfigComparison,
   UseConfigComparisonProps,
+  StatusView,
+  DEFAULT_STATUS_VIEW,
 } from '../types';
 import {
   normalizeConfigs,
@@ -48,9 +51,12 @@ export function useConfigComparison({
   // The run the picker shows; a slower answer for a run picked earlier must not overwrite it.
   const selectedRunRef = useRef('');
   const selectedConfigsInFlight = useRef(new Set<string>());
+  // Bumped per related-runs refresh and per run change, so a slower refresh cannot land on another run.
+  const relatedRefreshIdRef = useRef(0);
 
   // Status filters and expected changes state
-  const [statusFilters, setStatusFilters] = useState<string[]>(['changed', 'new']);
+  const [statusView, setStatusView] = useState<StatusView>(DEFAULT_STATUS_VIEW);
+  const [includeIgnored, setIncludeIgnored] = useState(false);
   const [expectedConfigChanges, setExpectedConfigChanges] = useState<ExpectedConfigChange[]>([]);
   const [expectedChangesLoading, setExpectedChangesLoading] = useState(false);
   const [expectedChangesLoaded, setExpectedChangesLoaded] = useState(false);
@@ -165,6 +171,19 @@ export function useConfigComparison({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buildUrlWithParams, testRun, selectedRelatedTestRun]);
+
+  // Replaces only the list: the picked run and the diff table stay on screen.
+  const refreshRelatedTestRuns = useCallback(async (targetTestRunId: string) => {
+    const requestId = ++relatedRefreshIdRef.current;
+    try {
+      const response = await authenticatedFetch(buildUrlWithParams(`/test-runs/${targetTestRunId}/related`));
+      if (!response.ok) return;
+      const relatedRuns = await response.json();
+      if (requestId === relatedRefreshIdRef.current) setRelatedTestRuns(relatedRuns);
+    } catch (err) {
+      console.error('Failed to refresh related test runs:', err);
+    }
+  }, [buildUrlWithParams]);
 
   // Load selected test run configurations
   const loadSelectedTestRunConfigs = useCallback(async (selectedTestRunId: string) => {
@@ -307,9 +326,9 @@ export function useConfigComparison({
 
         showToast(`"${configKey}" is no longer ignored and will reappear`);
 
-        // Ensure the item will be visible after unflagging
-        if (!statusFilters.includes('changed')) {
-          setStatusFilters(prev => [...prev, 'changed']);
+        // Ensure the item will be visible after unflagging: "Unchanged" is the one view that cannot show a change.
+        if (statusView === 'same') {
+          setStatusView('attention');
         }
       } else {
         // Add to expected changes
@@ -335,13 +354,11 @@ export function useConfigComparison({
 
         showToast(`"${configKey}" is now ignored and hidden from this view`);
 
-        // Temporarily show expected changes to provide visual feedback
-        setStatusFilters(prev => [...prev, 'expected']);
-
-        // After a short delay, remove 'expected' from filters to hide it again
-        setTimeout(() => {
-          setStatusFilters(prev => prev.filter(status => status !== 'expected'));
-        }, 2000);
+        // Briefly reveal ignored changes so the row visibly drops out; a reader who had the toggle on keeps it.
+        if (!includeIgnored) {
+          setIncludeIgnored(true);
+          setTimeout(() => setIncludeIgnored(false), 2000);
+        }
       }
 
       // Reload expected changes
@@ -350,7 +367,7 @@ export function useConfigComparison({
       console.error('Failed to toggle expected config change:', err);
       showToast('Failed to update ignore status');
     }
-  }, [getScope, statusFilters, showToast, loadExpectedConfigChanges]);
+  }, [getScope, statusView, includeIgnored, showToast, loadExpectedConfigChanges]);
 
   // Handle related test run selection change
   const handleRelatedTestRunChange = useCallback((selectedTestRunId: string) => {
@@ -371,6 +388,7 @@ export function useConfigComparison({
     selectedTestRunConfigsAttempted.current = {};
     selectedConfigsCache.current = {};
     selectedRunRef.current = '';
+    relatedRefreshIdRef.current++;
     setRelatedTestRunsLoaded(false);
     setRelatedTestRuns([]);
     setTestRunConfigs([]);
@@ -385,6 +403,11 @@ export function useConfigComparison({
       loadRelatedTestRuns(testRunId);
     }
   }, [testRun?.id, testRunId, relatedTestRuns.length, loadRelatedTestRuns]);
+
+  // A live run's completion can add related runs; refresh the list silently once it has loaded.
+  useTestRunChange(testRun, () => {
+    if (relatedTestRunsAttempted.current) refreshRelatedTestRuns(testRunId);
+  });
 
   useEffect(() => {
     if (testRun?.id && !expectedChangesLoaded && !expectedChangesLoading) {
@@ -427,7 +450,8 @@ export function useConfigComparison({
   // Apply filters
   const filteredComparisons = filterComparisons(
     configComparisons,
-    statusFilters,
+    statusView,
+    includeIgnored,
     selectedTags,
     keyFilter
   );
@@ -455,9 +479,11 @@ export function useConfigComparison({
     relatedTestRunsLoaded,
     handleRelatedTestRunChange,
 
-    // Status filters and expected changes
-    statusFilters,
-    setStatusFilters,
+    // Status view, ignored toggle and expected changes
+    statusView,
+    setStatusView,
+    includeIgnored,
+    setIncludeIgnored,
     expectedConfigChanges,
     expectedChangesLoading,
     toggleExpectedConfigChange,

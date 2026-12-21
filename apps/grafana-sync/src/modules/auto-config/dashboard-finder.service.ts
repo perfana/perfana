@@ -376,11 +376,31 @@ export class DashboardFinderService {
     );
   }
 
+  /** The Elasticsearch twin, over `elasticsearch_queries` and the `perfana-elasticsearch-` uids. */
+  async findElasticsearchPanelsByUidPattern(
+    uidPattern: string,
+    panelTitle: string,
+    application: string,
+    testEnvironment: string,
+    workload: string,
+    organizationId: string | undefined,
+  ): Promise<Array<{ applicationDashboard: ApplicationDashboard; panelId: number }>> {
+    return this.findQueryPanelsByUidPattern(
+      { table: 'elasticsearch_queries', uidLike: 'perfana-elasticsearch-%' },
+      uidPattern,
+      panelTitle,
+      application,
+      testEnvironment,
+      workload,
+      organizationId,
+    );
+  }
+
   /** `source` is one of the constants above; it is interpolated, never caller input. */
   private async findQueryPanelsByUidPattern(
     source: {
-      table: 'dynatrace_queries' | 'splunk_queries' | 'loki_queries';
-      uidLike: 'dynatrace-%' | 'splunk-%' | 'perfana-loki-%';
+      table: 'dynatrace_queries' | 'splunk_queries' | 'loki_queries' | 'elasticsearch_queries';
+      uidLike: 'dynatrace-%' | 'splunk-%' | 'perfana-loki-%' | 'perfana-elasticsearch-%';
     },
     uidPattern: string,
     panelTitle: string,

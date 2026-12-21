@@ -108,6 +108,7 @@ export const OrchestrateReevaluateBatchJobSchema = z.object({
     dynatrace: z.boolean().optional(),
     splunk: z.boolean().optional(),
     loki: z.boolean().optional(),
+    elasticsearch: z.boolean().optional(),
     performanceMetrics: z.boolean().optional(),
   }).optional(),
   // Recalculate ds_metric_statistics before evaluating, without collecting any data.
@@ -150,7 +151,7 @@ export interface TestRunGapAnalysis {
 
 export const IncrementalCollectionJobSchema = z.object({
   testRunId: z.string(),
-  sourceType: z.enum(['grafana', 'dynatrace', 'splunk', 'loki', 'performance_test']),
+  sourceType: z.enum(['grafana', 'dynatrace', 'splunk', 'loki', 'elasticsearch', 'performance_test']),
   sourceId: z.string().nullable(),
   applicationDashboardIds: z.array(z.string()),
   fromTime: z.string(), // ISO 8601 timestamp

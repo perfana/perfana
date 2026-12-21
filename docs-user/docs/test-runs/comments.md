@@ -13,21 +13,23 @@ To put comments in order as an argument, see [Write an investigation](investigat
 ## Start a thread on a card
 
 1. Hover over the card you want to comment on.
-   A comment icon appears just outside the card's top-right corner.
+    A comment icon appears just outside the card's top-right corner.
 2. Click the icon.
-   The card expands if it was collapsed, and its comments panel opens beside it (below it on a narrow screen).
+    The card expands if it was collapsed, and its comments panel opens beside it (below it on a narrow screen).
 3. Type your comment in **New comment on this card…** and click **Comment**, or press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (<kbd>Cmd</kbd>+<kbd>Enter</kbd> on a Mac).
-   The thread appears in the panel, and others see it within a second without reloading the page.
+    The thread appears in the panel, and others see it within a second without reloading the page.
 
 Comments are plain text, up to 10,000 characters.
 
+A comment on the Distributed Tracing card also records that card's view, so opening it later restores the same filters, tab, Summary window and Traces Diff comparison. See [Distributed tracing card](tracing-card.md#comments-on-the-card).
+
 ## Comment on a row
 
-Some cards take comments on a single row or section as well as on the whole card: a transaction in **Performance analysis** (on the Overview tab, in each Top 10 list, and an error group on the Error Analysis tab), a row in **Anomaly detection**, an SLO, a Splunk panel, a Loki panel or log pattern, a Dynatrace service or host, a tracing service, a Pyroscope profiler, a configuration item on **Configuration** or a dashboard tile on **Dashboards**.
+Some cards take comments on a single row or section as well as on the whole card: a transaction in **Performance analysis** (on the Overview tab, in each Top 10 list, and an error group on the Error Analysis tab), a row in **Anomaly detection**, an SLO, a Splunk panel, a Loki or Elasticsearch panel or log pattern, a Dynatrace service or host, a tracing service, a Pyroscope profiler, a configuration item on **Configuration** or a dashboard tile on **Dashboards**.
 
-1. Find the row's comment icon. In a table it appears at the end of the row when you hover over it. On a dashboard tile, a Dynatrace service, a tracing service, a Pyroscope profiler and a Splunk or Loki panel it is always shown, at the right of the header.
+1. Find the row's comment icon. In a table it appears at the end of the row when you hover over it. On a dashboard tile, a Dynatrace service, a tracing service, a Pyroscope profiler and a Splunk, Loki or Elasticsearch panel it is always shown, at the right of the header.
 2. Click it.
-   The card's comments panel opens. Above the composer it shows **On:** and the row's name, and the composer reads **Comment on *row name*…**.
+    The card's comments panel opens. Above the composer it shows **On:** and the row's name, and the composer reads **Comment on *row name*…**.
 3. Write the comment and click **Comment**.
 
 A row with threads shows a filled comment icon, with a dot when someone else wrote there since you last looked. To comment on the whole card instead, click the close icon next to the row name in the composer.

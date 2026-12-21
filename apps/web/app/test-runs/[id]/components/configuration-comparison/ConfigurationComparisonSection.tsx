@@ -214,8 +214,10 @@ export default function ConfigurationComparisonSection({
               onTagsChange={configData.setSelectedTags}
               keyFilter={configData.keyFilter}
               onKeyFilterChange={configData.setKeyFilter}
-              statusFilters={configData.statusFilters}
-              onStatusFiltersChange={configData.setStatusFilters}
+              statusView={configData.statusView}
+              onStatusViewChange={configData.setStatusView}
+              includeIgnored={configData.includeIgnored}
+              onIncludeIgnoredChange={configData.setIncludeIgnored}
               configComparisons={configData.configComparisons}
               filteredComparisons={configData.filteredComparisons}
               configLoading={configData.configLoading}
@@ -255,7 +257,7 @@ export default function ConfigurationComparisonSection({
                 </Typography>
                 {!commentFilter && configData.filteredComparisons.length === 0 && configData.configComparisons.length > 0 && (
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                    Try selecting different status filters or clearing all filters.
+                    Try another view, including ignored changes, or clearing the key and tag filters.
                   </Typography>
                 )}
               </Box>

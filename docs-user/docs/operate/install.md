@@ -78,6 +78,7 @@ The [configuration reference](configuration.md) lists every setting. A working i
 - After a first test run completes, its page shows a verdict within a few minutes. If it stays on analysing, check the worker log.
 
 **Related**
+
 - [Configuration reference](configuration.md)
 - [Database](database.md)
 - [Authentication and users](authentication.md)

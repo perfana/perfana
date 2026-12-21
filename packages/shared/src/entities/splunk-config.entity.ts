@@ -6,7 +6,7 @@ import { stripTrailingSlashTransformer } from '../utils/url-column.transformer';
 @Entity('splunk_configs')
 export class SplunkConfig {
   // Credentials are never auditable.
-  static auditableFields = ['label', 'host', 'clientUrl', 'username', 'splunkApp', 'verifyTls', 'useProxy', 'maxConcurrentSearches'] as const;
+  static auditableFields = ['label', 'host', 'clientUrl', 'username', 'splunkApp', 'verifyTls', 'useProxy', 'maxConcurrentSearches', 'serviceField', 'levelField'] as const;
 
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -45,6 +45,14 @@ export class SplunkConfig {
 
   @Column({ name: 'max_concurrent_searches', type: 'integer', default: 2 })
   maxConcurrentSearches!: number;
+
+  /** The field that names an application, for the card's per-application view. */
+  @Column({ name: 'service_field', type: 'varchar', length: 100, default: 'service' })
+  serviceField!: string;
+
+  /** The field that carries an event's log level. */
+  @Column({ name: 'level_field', type: 'varchar', length: 100, default: 'log_level' })
+  levelField!: string;
 
   @Column({ type: 'uuid', name: 'organization_id' })
   organizationId!: string;

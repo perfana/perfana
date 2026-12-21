@@ -1,4 +1,4 @@
-export type SourceType = 'grafana' | 'dynatrace' | 'performance_test' | 'splunk' | 'loki' | 'prometheus' | 'influxdb' | 'unknown';
+export type SourceType = 'grafana' | 'dynatrace' | 'performance_test' | 'splunk' | 'loki' | 'elasticsearch' | 'prometheus' | 'influxdb' | 'unknown';
 
 /**
  * Get the source type for a dashboard. Uses source_type from the linked MetricsSource
@@ -24,6 +24,7 @@ export function getSourceType(dashboard: {
   if (uid.startsWith('splunk-')) return 'splunk';
   // perfana-loki-, never bare loki-: the Loki mixin's real Grafana dashboards (loki-reads, ...) use it.
   if (uid.startsWith('perfana-loki-')) return 'loki';
+  if (uid.startsWith('perfana-elasticsearch-')) return 'elasticsearch';
   return 'grafana';
 }
 
@@ -43,13 +44,17 @@ export function isLoki(dashboard: Parameters<typeof getSourceType>[0]): boolean 
   return getSourceType(dashboard) === 'loki';
 }
 
+export function isElasticsearch(dashboard: Parameters<typeof getSourceType>[0]): boolean {
+  return getSourceType(dashboard) === 'elasticsearch';
+}
+
 export function isGrafana(dashboard: Parameters<typeof getSourceType>[0]): boolean {
   return getSourceType(dashboard) === 'grafana';
 }
 
 export function isArtificialDashboard(dashboard: Parameters<typeof getSourceType>[0]): boolean {
   const type = getSourceType(dashboard);
-  return type === 'dynatrace' || type === 'performance_test' || type === 'splunk' || type === 'loki';
+  return type === 'dynatrace' || type === 'performance_test' || type === 'splunk' || type === 'loki' || type === 'elasticsearch';
 }
 
 /**
@@ -62,6 +67,7 @@ export const SOURCE_DISPLAY: Record<SourceType, { label: string; color: string; 
   performance_test: { label: 'Performance Test',  color: '#1976D2', groupLabel: 'Performance Test Metrics' },
   splunk:           { label: 'Splunk',           color: '#65A637', groupLabel: 'Splunk Logs' },
   loki:             { label: 'Loki',             color: '#F2A900', groupLabel: 'Loki Logs' },
+  elasticsearch:    { label: 'Elasticsearch',    color: '#00BFB3', groupLabel: 'Elasticsearch Logs' },
   prometheus:       { label: 'Prometheus',         color: '#E6522C', groupLabel: 'Prometheus Metrics' },
   influxdb:         { label: 'InfluxDB',           color: '#22ADF6', groupLabel: 'InfluxDB Metrics' },
   unknown:          { label: 'Unknown',            color: '#9E9E9E', groupLabel: 'Other' },

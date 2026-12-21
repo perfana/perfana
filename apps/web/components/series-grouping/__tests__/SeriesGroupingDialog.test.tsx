@@ -497,6 +497,6 @@ describe('SeriesGroupingDialog', () => {
     expect(await screen.findByText(/API pod CPU < 80%/)).toBeInTheDocument();
     expect(screen.getByText(/selects only group names/)).toBeInTheDocument();
     expect(screen.getByText(/is also a series name in a baseline run/)).toBeInTheDocument();
-    expect(screen.getByText(/report at different\s+timestamps/)).toBeInTheDocument();
+    expect(screen.getByText(/rarely measured at the same moment[\s\S]*the total shows one pod instead of all of them/)).toBeInTheDocument();
   });
 });

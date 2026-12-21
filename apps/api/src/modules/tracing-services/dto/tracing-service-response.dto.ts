@@ -39,6 +39,13 @@ class TracingInstanceInfo {
     example: false,
   })
   tracingIframeAllowed!: boolean;
+
+  @ApiProperty({
+    description: 'Grafana datasource UID of this Tempo. Set, a trace point on the graph opens the trace in Grafana Explore.',
+    example: 'bcm-tempo',
+    required: false,
+  })
+  tempoDatasourceUid?: string;
 }
 
 export class TracingServiceResponseDto {
@@ -86,6 +93,24 @@ export class TracingServiceResponseDto {
     type: [String],
   })
   serviceNames!: string[];
+
+  @ApiProperty({
+    description:
+      'Traces analysed per summary or comparison request. null means the default of 20.',
+    example: 20,
+    nullable: true,
+    required: false,
+  })
+  sampleSize?: number | null;
+
+  @ApiProperty({
+    description:
+      'Trace bodies fetched from Tempo at once per summary or comparison request. null means the default of 5.',
+    example: 5,
+    nullable: true,
+    required: false,
+  })
+  fetchConcurrency?: number | null;
 
   @ApiProperty({
     description: 'Timestamp when created',

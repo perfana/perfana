@@ -45,6 +45,20 @@ export function gatedDiffPercent(
 }
 
 /**
+ * The absolute change between the two values, in the units the cells print: a percentunit pair
+ * is scaled to 0-100 first, so `0.585` vs `0.44` reads as `+14.5`, not `+0.145`. Null when either
+ * side is missing. The gate on the percentage (`gatedDiffPercent`) decides whether it is shown.
+ */
+export function absoluteDelta(
+  current: number | null,
+  baseline: number | null,
+  unit?: string,
+): number | null {
+  if (current == null || baseline == null) return null;
+  return toUnitScale(current, unit) - toUnitScale(baseline, unit);
+}
+
+/**
  * A metric's direction preference: `false` lower is better (response times, errors),
  * `true` higher is better (throughput, Apdex), `null`/`undefined` unknown. Read from the
  * series' `ds_compare_config` (`metricClassification.higherIsBetter`), the same field ADAPT

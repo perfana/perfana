@@ -1,7 +1,7 @@
 /**
  * Tests for the batch Re-fetch action in useTestRunsHandlers.
  *
- * Bug: when the selected runs had no Grafana/Dynatrace/Splunk/Loki source, the
+ * Bug: when the selected runs had no Grafana/Dynatrace/Splunk/Loki/Elasticsearch source, the
  * Re-fetch Missing Data dialog was skipped and a missing-data refresh was posted
  * straight away, so a JMeter- or k6-only run could never be force re-fetched.
  */
@@ -50,7 +50,7 @@ describe('useTestRunsHandlers — batch Re-fetch', () => {
   });
 
   it('opens the dialog for runs with only performance-test metrics instead of refreshing at once', async () => {
-    mockSources.mockResolvedValue({ grafana: false, dynatrace: false, splunk: false, loki: false });
+    mockSources.mockResolvedValue({ grafana: false, dynatrace: false, splunk: false, loki: false, elasticsearch: false });
     const { result } = setup();
 
     act(() => result.current.handleSelectOne('uuid-1'));
@@ -69,7 +69,7 @@ describe('useTestRunsHandlers — batch Re-fetch', () => {
     act(() => result.current.handleSelectOne('uuid-1'));
     await act(async () => {
       await result.current.handleBatchRefreshConfirm({
-        grafana: false, dynatrace: false, splunk: false, loki: false,
+        grafana: false, dynatrace: false, splunk: false, loki: false, elasticsearch: false,
         performanceMetrics: true, forceRefetch: true,
       });
     });

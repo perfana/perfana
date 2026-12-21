@@ -102,6 +102,29 @@ describe('ComparePresetsService', () => {
   });
 
   describe('create', () => {
+    it('saves an agent preset as a specific, non-global AI draft on its run', async () => {
+      comparePresetRepo.create.mockReturnValue(mockPreset);
+      comparePresetRepo.save.mockResolvedValue(mockPreset);
+
+      await service.create(
+        { name: 'vs baseline', preset_type: PresetType.GENERIC, show_percentiles: false, is_global: true, created_for_test_run_id: 'test-123' },
+        'user-1',
+        ['admin'],
+        'agent',
+      );
+
+      expect(comparePresetRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ presetType: PresetType.SPECIFIC, isGlobal: false, authorKind: 'agent', createdForTestRunId: 'test-123' }),
+      );
+    });
+
+    it('refuses an agent preset that names no run', async () => {
+      await expect(
+        service.create({ name: 'x', preset_type: PresetType.SPECIFIC, show_percentiles: false, is_global: false }, 'user-1', ['admin'], 'agent'),
+      ).rejects.toThrow(/created_for_test_run_id is required/);
+      expect(comparePresetRepo.save).not.toHaveBeenCalled();
+    });
+
     it('should create a new compare preset', async () => {
       // Arrange
       const createDto: CreateComparePresetDto = {
@@ -140,6 +163,7 @@ describe('ComparePresetsService', () => {
         baselineTestRunId: createDto.baseline_test_run_id,
         createdForTestRunId: createDto.created_for_test_run_id,
         isGlobal: createDto.is_global,
+        authorKind: 'user',
         createdBy: userId,
         organizationId: 'org-1',
         teamId: undefined,

@@ -467,11 +467,112 @@ describe('TestRunsMutationService', () => {
 
   describe('deleteTestRun', () => {
     it('should delegate to delete handler', async () => {
+      testRunRepo.find.mockResolvedValue([
+        { id: 'test-uuid-123', organizationId: 'org-1', teamId: null, createdBy: 'someone', deletionStatus: null },
+      ] as unknown as TestRunEntity[]);
       deleteTestRunHandler.execute.mockResolvedValue({ success: true, testRunId: 'test-001', id: 'test-uuid-123' });
 
       await service.deleteTestRun('test-uuid-123', mockUserId, mockRoles);
 
       expect(deleteTestRunHandler.execute).toHaveBeenCalled();
+    });
+
+    it('refuses a caller without test-run:delete before calling the handler', async () => {
+      testRunRepo.find.mockResolvedValue([
+        { id: 'test-uuid-123', organizationId: 'org-1', teamId: null, createdBy: 'someone', deletionStatus: null },
+      ] as unknown as TestRunEntity[]);
+      authzService.getCapabilities.mockResolvedValue([Capability.TestRunRead, Capability.TestRunUpdate]);
+
+      await expect(service.deleteTestRun('test-uuid-123', mockUserId, mockRoles))
+        .rejects.toBeInstanceOf(ForbiddenException);
+      expect(deleteTestRunHandler.execute).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('assertCanDeleteTestRuns (delete gate)', () => {
+    // Deleting a run needs test-run:delete (org-admins), the bar sut:delete sets for a
+    // whole system. org-members hold test-run:update and may edit a run, not delete it.
+    const run = (id: string, organizationId = 'org-1', teamId: string | null = null, deletionStatus: string | null = null) =>
+      ({ id, organizationId, teamId, createdBy: 'someone', deletionStatus }) as unknown as TestRunEntity;
+
+    it('returns the runs with their deletion status for an org-admin', async () => {
+      testRunRepo.find.mockResolvedValue([run('a'), run('b', 'org-1', null, 'failed')]);
+      authzService.getCapabilities.mockResolvedValue([Capability.TestRunDelete]);
+
+      await expect(service.assertCanDeleteTestRuns(['a', 'b'], mockUserId, mockRoles)).resolves.toEqual([
+        { id: 'a', deletionStatus: null },
+        { id: 'b', deletionStatus: 'failed' },
+      ]);
+    });
+
+    it('refuses an org-member holding test-run:update but not test-run:delete with a 403', async () => {
+      testRunRepo.find.mockResolvedValue([run('a')]);
+      authzService.getCapabilities.mockResolvedValue([Capability.TestRunRead, Capability.TestRunUpdate]);
+
+      await expect(service.assertCanDeleteTestRuns(['a'], mockUserId, mockRoles))
+        .rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('refuses the whole request when any one run is refused', async () => {
+      testRunRepo.find.mockResolvedValue([run('a', 'org-1'), run('b', 'org-2')]);
+      authzService.getCapabilities.mockImplementation(async (_u, _r, orgId) =>
+        orgId === 'org-1' ? [Capability.TestRunDelete] : [Capability.TestRunUpdate],
+      );
+
+      await expect(service.assertCanDeleteTestRuns(['a', 'b'], mockUserId, mockRoles))
+        .rejects.toThrow(/1 of 2 refused/);
+    });
+
+    it('asks for capabilities once per organization and team, not once per run', async () => {
+      testRunRepo.find.mockResolvedValue([run('a'), run('b'), run('c'), run('d', 'org-1', 'team-1')]);
+      authzService.getCapabilities.mockResolvedValue([Capability.TestRunDelete]);
+
+      await service.assertCanDeleteTestRuns(['a', 'b', 'c', 'd'], mockUserId, mockRoles);
+
+      expect(authzService.getCapabilities).toHaveBeenCalledTimes(2);
+      expect(authzService.getCapabilities).toHaveBeenCalledWith(mockUserId, mockRoles, 'org-1', 'team-1');
+    });
+
+    it('answers 404, not 403, for a run that does not exist', async () => {
+      testRunRepo.find.mockResolvedValue([run('a')]);
+      authzService.getCapabilities.mockResolvedValue([Capability.TestRunDelete]);
+
+      await expect(service.assertCanDeleteTestRuns(['a', 'missing'], mockUserId, mockRoles))
+        .rejects.toThrow(new NotFoundException('Test run not found: missing'));
+    });
+
+    it('answers 404, not 403, for a run in an organization the caller cannot see', async () => {
+      // A 403 would confirm the id exists in another tenant.
+      testRunRepo.find.mockResolvedValue([run('other-tenant', 'org-2')]);
+      authzService.canAccessResource.mockResolvedValue({ allowed: false, reason: 'not a member' });
+      authzService.getCapabilities.mockResolvedValue([]);
+
+      await expect(service.assertCanDeleteTestRuns(['other-tenant'], mockUserId, mockRoles))
+        .rejects.toBeInstanceOf(NotFoundException);
+      expect(authzService.getCapabilities).not.toHaveBeenCalled();
+    });
+
+    it('exempts API-key principals from the capability lookup', async () => {
+      testRunRepo.find.mockResolvedValue([run('a')]);
+      authzService.getCapabilities.mockResolvedValue([]);
+
+      await expect(service.assertCanDeleteTestRuns(['a'], 'api-key:abc-123', [])).resolves.toHaveLength(1);
+      expect(authzService.getCapabilities).not.toHaveBeenCalled();
+    });
+
+    it('still refuses an API key a run it cannot see', async () => {
+      testRunRepo.find.mockResolvedValue([run('a', 'org-2')]);
+      authzService.canAccessResource.mockResolvedValue({ allowed: false, reason: 'key of another org' });
+
+      await expect(service.assertCanDeleteTestRuns(['a'], 'api-key:abc-123', []))
+        .rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('de-duplicates repeated ids', async () => {
+      testRunRepo.find.mockResolvedValue([run('a')]);
+      authzService.getCapabilities.mockResolvedValue([Capability.TestRunDelete]);
+
+      await expect(service.assertCanDeleteTestRuns(['a', 'a'], mockUserId, mockRoles)).resolves.toHaveLength(1);
     });
   });
 
@@ -1258,7 +1359,6 @@ describe('TestRunsMutationService', () => {
       ['updateAnalysisTimeRange', (u) => service.updateAnalysisTimeRange('test-run-uuid-123', 60, 30, u, mockRoles)],
       ['updateTestRunTimes', (u) => service.updateTestRunTimes('test-run-uuid-123', { endTime: new Date() }, u, mockRoles)],
       ['updateAdaptConfig', (u) => service.updateAdaptConfig('run-001', 'ACCEPTED', u, mockRoles)],
-      ['deleteTestRun', (u) => service.deleteTestRun('test-run-uuid-123', u, mockRoles)],
       ['abortTestRun', (u) => service.abortTestRun('test-run-uuid-123', u, mockRoles, 'someone@example.com')],
     ];
 
@@ -1278,7 +1378,6 @@ describe('TestRunsMutationService', () => {
       updateTagsHandler.execute,
       updateAnnotationsHandler.execute,
       updateAdaptConfigHandler.execute,
-      deleteTestRunHandler.execute,
     ];
 
     describe.each(mutations)('%s', (_name, call) => {

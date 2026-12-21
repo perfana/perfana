@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { GraphPresetsAPI } from '@/lib/graph-presets';
 import { TrendsPresetsAPI } from '@/lib/trends-presets';
 import { fetchLokiRunSummary } from '@/lib/loki';
+import { fetchEsRunSummary } from '@/lib/elasticsearch';
 import {
   HeaderConfigForm,
   headerPreviewTitle,
@@ -19,6 +20,7 @@ import {
   ComparisonsConfigForm,
   Top10ListsConfigForm,
   LokiLogsConfigForm,
+  ElasticsearchLogsConfigForm,
 } from './SectionConfigs';
 
 // Mock authenticatedFetch so data-fetching effects don't blow up in tests
@@ -52,6 +54,10 @@ jest.mock('@/lib/graph-presets', () => ({
 jest.mock('@/lib/loki', () => ({
   fetchLokiRunSummary: jest.fn(),
 }));
+jest.mock('@/lib/elasticsearch', () => ({
+  fetchEsRunSummary: jest.fn(),
+}));
+
 
 jest.mock('./preview/HtmlSectionPreview', () => ({
   __esModule: true,
@@ -285,6 +291,31 @@ describe('TextBlockConfigForm', () => {
     expect(onChange).toHaveBeenCalledWith({ alignment: 'center', content: '## Summary' });
   });
 
+  it('lets the font size be cleared and retyped without snapping back to 11', () => {
+    // Clearing wrote Number('') = 0 into the config, and the box showed `size || 11`,
+    // so the emptied box re-filled with 11 before the next digit landed.
+    const onChange = jest.fn();
+    render(<TextBlockConfigForm config={{ fontSize: 14 }} onChange={onChange} />);
+    const size = screen.getByLabelText('Font size');
+
+    fireEvent.change(size, { target: { value: '' } });
+    expect(size).toHaveValue(null);
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.change(size, { target: { value: '18' } });
+    expect(onChange).toHaveBeenLastCalledWith({ fontSize: 18 });
+  });
+
+  it('shows the stored font size again when a cleared box loses focus', () => {
+    render(<TextBlockConfigForm config={{ fontSize: 14 }} onChange={jest.fn()} />);
+    const size = screen.getByLabelText('Font size');
+
+    fireEvent.change(size, { target: { value: '' } });
+    fireEvent.blur(size);
+
+    expect(size).toHaveValue(14);
+  });
+
   it('always edits as markdown, with no switch to turn it off', () => {
     // The switch is gone: markdown is the only mode a text block is authored in.
     // It existed as an off ramp for blocks written before markdown rendering, and
@@ -462,12 +493,50 @@ describe('GraphsConfigForm', () => {
 
     // Presets arrive from the same endpoint the Graphs card uses
     expect(GraphPresetsAPI.getAll).toHaveBeenCalledWith('MyApp-acc-loadTest-00001');
-    const picker = await screen.findByText('Auto-discover panels');
+    const picker = await screen.findByText('No graph charts');
+    // Disabled until the preset list has loaded
+    await waitFor(() => expect(picker).not.toHaveAttribute('aria-disabled', 'true'));
 
     fireEvent.mouseDown(picker);
     fireEvent.click(await screen.findByText('JVM overview'));
 
     expect(onChange).toHaveBeenCalledWith({ graphPresetIds: ['preset-1'] });
+  });
+
+  it('has no None row and no auto-discover option, as the trends and compare pickers', async () => {
+    render(
+      <GraphsConfigForm
+        config={{}}
+        onChange={jest.fn()}
+        onTextChange={jest.fn()}
+        testRunId="MyApp-acc-loadTest-00001"
+      />
+    );
+
+    const picker = await screen.findByText('No graph charts');
+    await waitFor(() => expect(picker).not.toHaveAttribute('aria-disabled', 'true'));
+    fireEvent.mouseDown(picker);
+    await screen.findByText('JVM overview');
+
+    expect(screen.queryByRole('option', { name: 'None' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Auto-discover panels')).not.toBeInTheDocument();
+  });
+
+  it('unticks a selected graph preset to leave the section with none', async () => {
+    const onChange = jest.fn();
+    render(
+      <GraphsConfigForm
+        config={{ graphPresetIds: ['preset-2'] }}
+        onChange={onChange}
+        onTextChange={jest.fn()}
+        testRunId="MyApp-acc-loadTest-00001"
+      />
+    );
+
+    fireEvent.mouseDown(await screen.findByText('Docker CPU'));
+    fireEvent.click(await screen.findByRole('option', { name: /Docker CPU/ }));
+
+    expect(onChange).toHaveBeenCalledWith({ graphPresetIds: [] });
   });
 
   it('shows the selected preset names rather than their ids', async () => {
@@ -517,7 +586,7 @@ describe('GraphsConfigForm', () => {
     );
 
     expect(await screen.findByText('No trends presets found. Save one from the Trends card on a test run first.')).toBeInTheDocument();
-    const graphsPicker = screen.getByText('Auto-discover panels');
+    const graphsPicker = screen.getByText('No graph charts');
     fireEvent.mouseDown(graphsPicker);
     expect(await screen.findByText('JVM overview')).toBeInTheDocument();
     // The empty trends picker stays disabled rather than opening on nothing
@@ -661,5 +730,20 @@ describe('LokiLogsConfigForm', () => {
     expect(screen.getByText('Only new patterns')).toBeInTheDocument();
     rerender(<LokiLogsConfigForm config={{ includePatterns: false }} onChange={onChange} onTextChange={() => {}} testRunId="tr-1" />);
     expect(screen.queryByText('Only new patterns')).not.toBeInTheDocument();
+  });
+});
+
+// Value: protects=the Elasticsearch Logs form reads applications from the Elasticsearch summary, not
+// Loki's; fails_when=the wrapper passes the Loki source or drops its own fetcher.
+describe('ElasticsearchLogsConfigForm', () => {
+  it("offers the run's Elasticsearch applications and labels its panels", async () => {
+    (fetchEsRunSummary as jest.Mock).mockResolvedValue({ configured: true, services: [{ service: 'afterburner-be' }] });
+    (fetchLokiRunSummary as jest.Mock).mockReset();
+    render(<ElasticsearchLogsConfigForm config={{}} onChange={() => {}} onTextChange={() => {}} testRunId="tr-1" />);
+    await waitFor(() => expect(fetchEsRunSummary).toHaveBeenCalledWith('tr-1'));
+    expect(fetchLokiRunSummary).not.toHaveBeenCalled();
+    expect(screen.getByText('Elasticsearch panel totals')).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /applications/i }));
+    await waitFor(() => expect(screen.getByRole('option', { name: 'afterburner-be' })).toBeInTheDocument());
   });
 });

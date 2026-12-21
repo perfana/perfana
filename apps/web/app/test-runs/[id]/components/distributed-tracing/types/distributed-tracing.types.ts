@@ -120,6 +120,8 @@ export interface UseDistributedTracingDataReturn {
 
   // URL state
   tracingUrl: string | null;
+  /** Slider window in epoch ms the Summary is restricted to; null is the whole run. */
+  timeWindow: [number, number] | null;
 
   // Derived values
   totalServiceNames: number;
@@ -131,6 +133,7 @@ export interface UseDistributedTracingDataReturn {
   // Actions
   setError: (error: string | null) => void;
   setIframeLoading: (loading: boolean) => void;
+  setTimeWindow: (window: [number, number] | null) => void;
   setSelectedScenario: (value: string | null) => void;
   setSelectedTransaction: (value: string | null) => void;
   setSelectedSampler: (value: string | null) => void;
@@ -138,6 +141,7 @@ export interface UseDistributedTracingDataReturn {
   setMaxDuration: (value: string) => void;
   handleServiceNameTabChange: (event: React.SyntheticEvent, newValue: number) => void;
   handleViewModeTabChange: (event: React.SyntheticEvent, newValue: number) => void;
+  setViewModeTab: (value: number) => void;
   handleOpenExternal: () => void;
   reload: () => Promise<void>;
 }

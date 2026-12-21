@@ -107,6 +107,7 @@ Expand an SLO to see each series with its value and result (**Pass**, **Fail**, 
 The collapsed card counts passed, failed, invalid and outdated SLOs.
 
 **Related**
+
 - [Define SLOs](define-slos.md)
 - [Check SLO results](../test-runs/slo-check-results.md)
 - [The Performance Analysis card](../test-runs/performance-analysis.md)

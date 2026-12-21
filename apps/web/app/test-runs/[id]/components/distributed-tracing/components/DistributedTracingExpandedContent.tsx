@@ -15,10 +15,15 @@ import {
 } from '@mui/icons-material';
 
 import { DistributedTracingCardProps, ServiceNameItem } from '../types';
-import { TracingService } from '@/lib/distributed-tracing';
+import { TracingService, generateTempoExploreUrl } from '@/lib/distributed-tracing';
 import { RequestFilteringSection } from './RequestFilteringSection';
 import { VisualiseTab } from './VisualiseTab';
-import TracesDiffTab, { type DiffTabReport } from '../TracesDiffTab';
+import { TraceSummaryPanel } from './TraceSummaryPanel';
+import type { TimeWindow, TraceSample } from './TraceDurationChart';
+
+// Tempo's API warns that a restricted start/end can miss a trace, so the Explore link opens an hour either side of it.
+const TRACE_EXPLORE_PADDING_MS = 60 * 60 * 1000;
+import TracesDiffTab, { type DiffRestore, type DiffTabReport } from '../TracesDiffTab';
 import type { CommentItemCounts } from '@/lib/test-run-comments';
 import ItemCommentHeader, { TabCommentMark } from '../../comments/ItemCommentHeader';
 import { useDiffCommentView } from '../../comments/useDiffCommentView';
@@ -77,6 +82,11 @@ interface DistributedTracingExpandedContentProps {
   onOpenExternal: () => void;
   onIframeLoad: () => void;
   onIframeError: () => void;
+  // The slider window, owned by the data hook so Open in Tempo and the iframe follow it. Omitted means the summary keeps its own.
+  timeWindow?: TimeWindow | null;
+  onTimeWindowChange?: (window: TimeWindow | null) => void;
+  // A comment's saved diff selection to apply; `key` changes per restore so the tab remounts with it.
+  diffRestore?: { key: string; value: DiffRestore } | null;
 }
 
 export function DistributedTracingExpandedContent({
@@ -111,14 +121,50 @@ export function DistributedTracingExpandedContent({
   onOpenExternal,
   onIframeLoad,
   onIframeError,
+  timeWindow,
+  onTimeWindowChange,
+  diffRestore,
 }: DistributedTracingExpandedContentProps) {
   const filters: TracingFilters = { scenario: selectedScenario, transaction: selectedTransaction, sampler: selectedSampler };
+  // A clicked trace point opens that trace in Grafana Explore. Null when the instance has no Tempo datasource UID.
+  const tracingInstance = currentService?.tracingInstance;
+  // Offered only when a link can actually be built, so a point is never described as clickable when it is not.
+  const explorable = Boolean(tracingInstance?.tempoDatasourceUid?.trim()) && tracingInstance?.tracingUi === 'tempo';
+  const traceLink = tracingInstance && explorable
+    ? (trace: TraceSample) => generateTempoExploreUrl({
+        tracingInstance,
+        traceId: trace.traceId,
+        startMs: trace.startMs - TRACE_EXPLORE_PADDING_MS,
+        endMs: trace.startMs + trace.durationMs + TRACE_EXPLORE_PADDING_MS,
+      })
+    : undefined;
   const diffState = useRef<DiffTabReport | null>(null);
+  // A recorded window or range is seconds from the run's start, as the diff view stores them.
+  const startMs = Date.parse(testRun.start_time);
+  const offsets = (w: TimeWindow | null | undefined): [number, number] | undefined => {
+    if (!w) return undefined;
+    const from = Math.max(0, Math.round((w[0] - startMs) / 1000));
+    const to = Math.max(0, Math.round((w[1] - startMs) / 1000));
+    return to > from ? [from, to] : undefined;
+  };
+  // Recorded on both tabs: the request filters and the slider window the summary is restricted to.
+  // The diff-tab selection (baseline, windows, run ranges) comes from the tab's own report.
   useDiffCommentView('distributed-tracing', () => ({
     open: viewModeTab === 1,
+    summaryTab: true,
     baselineTestRunId: diffState.current?.baselineTestRunId,
     windows: diffState.current?.windows,
     resultSummary: diffState.current?.result ? summarizeTraceAnalysis(diffState.current.result, diffState.current.resultFor) : null,
+    extra: {
+      scenario: selectedScenario ?? undefined,
+      transaction: selectedTransaction ?? undefined,
+      sampler: selectedSampler ?? undefined,
+      minDuration: minDuration || undefined,
+      maxDuration: maxDuration || undefined,
+      timeWindowSeconds: offsets(timeWindow),
+      currentRangeSeconds: offsets(diffState.current?.runRanges?.current),
+      baselineRangeSeconds: offsets(diffState.current?.runRanges?.baseline),
+    },
   }));
   return (
     <Box>
@@ -181,13 +227,13 @@ export function DistributedTracingExpandedContent({
         onMaxDurationChange={onMaxDurationChange}
       />
 
-      {/* View Mode Tabs (Visualise / Traces Diff) */}
+      {/* View Mode Tabs (Summary / Traces Diff) */}
       <Tabs
         value={viewModeTab}
         onChange={onViewModeTabChange}
         sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}
       >
-        <Tab label="Visualise" icon={<Timeline sx={{ fontSize: 18 }} />} iconPosition="start" />
+        <Tab label="Summary" icon={<Timeline sx={{ fontSize: 18 }} />} iconPosition="start" />
         {isTracesDiffSupported && (
           <Tab
             label={
@@ -214,8 +260,31 @@ export function DistributedTracingExpandedContent({
           Traces Diff is available for Grafana Tempo only.
         </Typography>
       )}
+      {/* The tab's tooltip never shows: a disabled Tab takes no pointer events, so say it here. */}
+      {isTracesDiffSupported && !isTracesDiffEnabled && (
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: -2, mb: 2 }}>
+          Select a scenario and a transaction to enable Traces Diff.
+        </Typography>
+      )}
 
-      {/* Visualise Tab Content */}
+      {/* Summary Tab Content: current run only, above the trace viewer */}
+      {viewModeTab === 0 && isTracesDiffSupported && currentServiceNameItem && currentService?.tracingInstance && (
+        <TraceSummaryPanel
+          testRunId={testRun.test_run_id}
+          tracingInstanceId={currentService.tracingInstance.id}
+          serviceName={currentServiceNameItem.serviceName}
+          scenario={selectedScenario}
+          transaction={selectedTransaction}
+          sampler={selectedSampler}
+          startTime={testRun.start_time}
+          endTime={testRun.end_time}
+          sampleSize={currentService.sampleSize ?? undefined}
+          fetchConcurrency={currentService.fetchConcurrency ?? undefined}
+          window={timeWindow}
+          onWindowChange={onTimeWindowChange}
+          traceLink={traceLink}
+        />
+      )}
       {viewModeTab === 0 && (
         <VisualiseTab
           tracingUrl={tracingUrl}
@@ -231,7 +300,9 @@ export function DistributedTracingExpandedContent({
 
       {/* Traces Diff Tab Content */}
       {viewModeTab === 1 && isTracesDiffSupported && currentServiceNameItem && currentService?.tracingInstance && (
+        // The key remounts the tab for each restored comment, so the saved selection is applied on mount.
         <TracesDiffTab
+          key={diffRestore?.key ?? 'live'}
           testRun={testRun}
           tracingInstanceId={currentService.tracingInstance.id}
           serviceName={currentServiceNameItem.serviceName}
@@ -239,7 +310,11 @@ export function DistributedTracingExpandedContent({
           transaction={selectedTransaction!}
           sampler={selectedSampler}
           onSamplerChange={onSamplerChange}
+          sampleSize={currentService.sampleSize ?? undefined}
+          fetchConcurrency={currentService.fetchConcurrency ?? undefined}
           onDiffStateChange={(st) => { diffState.current = st; }}
+          restore={diffRestore?.value ?? null}
+          traceLink={traceLink}
         />
       )}
     </Box>

@@ -18,6 +18,7 @@ import {
   defaultRunWindows,
   runDurationSeconds,
 } from '../../shared/WithinRunWindowsPicker';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
 export function usePyroscopeData({ testRun, expanded }: UsePyroscopeDataProps) {
   const theme = useTheme();
@@ -61,7 +62,14 @@ export function usePyroscopeData({ testRun, expanded }: UsePyroscopeDataProps) {
   const pyroscopeConfig = testRun.systems_under_test || testRun.system_under_test;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const configurations: PyroscopeConfiguration[] = pyroscopeConfig?.pyroscope_configurations || [];
-  const pyroscopeInstance = pyroscopeConfig?.pyroscopeInstance;
+  // Keyed on the instance's contents: a realtime update rebuilds the system object, and a new
+  // identity here re-ran every effect below, which swapped the iframe for a spinner.
+  const instanceKey = JSON.stringify(pyroscopeConfig?.pyroscopeInstance ?? null);
+  const pyroscopeInstance = useMemo(
+    () => pyroscopeConfig?.pyroscopeInstance,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [instanceKey],
+  );
 
   // Derive unique applications and profilers for collapsed state display
   const applications = useMemo(
@@ -118,18 +126,23 @@ export function usePyroscopeData({ testRun, expanded }: UsePyroscopeDataProps) {
     };
   }, [compareMode, runWindows, selectedBaseline, testRun.start_time, testRun.end_time]);
 
+  // Primitives, not the testRun object: a realtime update replaces that object, and the callbacks
+  // below would otherwise re-run the effects that call them.
+  const testRunId = testRun.test_run_id;
+  const startTime = testRun.start_time;
+  const endTime = testRun.end_time;
+  const systemName = testRun.systems_under_test?.name;
+  const environment = testRun.test_environment;
+  const workload = testRun.workload;
+
   // Load related test runs for comparison
   const loadRelatedTestRuns = useCallback(async (): Promise<void> => {
     try {
       setFetchingBaselines(true);
-      const system = testRun.systems_under_test?.name;
-      const environment = testRun.test_environment;
-      const workload = testRun.workload;
-
-      let url = `/test-runs/${testRun.test_run_id}/related`;
-      if (system && environment && workload) {
+      let url = `/test-runs/${testRunId}/related`;
+      if (systemName && environment && workload) {
         const queryParams = new URLSearchParams({
-          system,
+          system: systemName,
           environment,
           workload,
         });
@@ -165,7 +178,7 @@ export function usePyroscopeData({ testRun, expanded }: UsePyroscopeDataProps) {
     } finally {
       setFetchingBaselines(false);
     }
-  }, [testRun, selectedBaseline]);
+  }, [systemName, environment, workload, testRunId, selectedBaseline]);
 
   // Generate single view URL (client-side, no API roundtrip needed)
   const generateSingleViewUrl = useCallback((): void => {
@@ -180,8 +193,8 @@ export function usePyroscopeData({ testRun, expanded }: UsePyroscopeDataProps) {
 
       const pyroscopeUrl = pyroscopeInstance.pyroscope_url || pyroscopeInstance.pyroscopeUrl;
       const isStandalone = pyroscopeInstance.pyroscope_stand_alone ?? pyroscopeInstance.pyroscopeStandAlone;
-      const startTimeMs = dateToMs(testRun.start_time);
-      const endTimeMs = dateToMs(testRun.end_time);
+      const startTimeMs = dateToMs(startTime);
+      const endTimeMs = dateToMs(endTime);
 
       let url: string;
       if (isStandalone) {
@@ -221,7 +234,7 @@ export function usePyroscopeData({ testRun, expanded }: UsePyroscopeDataProps) {
     } finally {
       setLoading(false);
     }
-  }, [pyroscopeInstance, selectedApplication, selectedProfiler, testRun, theme.palette.mode]);
+  }, [pyroscopeInstance, selectedApplication, selectedProfiler, startTime, endTime, theme.palette.mode]);
 
   // Generate comparison view URL (client-side, no API roundtrip needed)
   const generateComparisonUrl = useCallback((): void => {
@@ -318,15 +331,18 @@ export function usePyroscopeData({ testRun, expanded }: UsePyroscopeDataProps) {
   // Analyze flamegraphs. Each committed range change starts another analysis; only the latest may
   // write, or a slow earlier reply would show the analysis of ranges no longer selected.
   const analysisSeq = useRef(0);
-  const analyzeFlamegraphs = useCallback(async (): Promise<void> => {
+  const analyzeFlamegraphs = useCallback(async (silent = false): Promise<void> => {
     if (!pyroscopeInstance || !comparisonWindows || !selectedApplication || !selectedProfiler) {
       return;
     }
 
     const seq = ++analysisSeq.current;
     try {
-      setAnalysingFlamegraph(true);
-      setFlamegraphAnalysis(null);
+      // A silent refresh keeps the analysis on screen until its reply replaces it.
+      if (!silent) {
+        setAnalysingFlamegraph(true);
+        setFlamegraphAnalysis(null);
+      }
 
       const { currentStartTimeMs, currentEndTimeMs, baselineStartTimeMs, baselineEndTimeMs } = comparisonWindows;
 
@@ -402,6 +418,12 @@ export function usePyroscopeData({ testRun, expanded }: UsePyroscopeDataProps) {
       if (seq === analysisSeq.current) setAnalysingFlamegraph(false);
     }
   }, [pyroscopeInstance, comparisonWindows, selectedApplication, selectedProfiler]);
+
+  // A diff analysis on screen is recomputed silently when the run moves. Nothing is fetched for a
+  // diff nobody has opened, and the diff tab is the only one with an analysis to refresh.
+  useTestRunChange(testRun, () => {
+    if (expanded && viewModeTab === 1 && flamegraphAnalysis) void analyzeFlamegraphs(true);
+  });
 
   // Fetch related test runs when diff view tab is active
   useEffect(() => {

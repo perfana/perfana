@@ -27,6 +27,8 @@ export type ReportSectionType =
   | 'dynatrace_hosts'
   | 'comments'
   | 'loki_logs'
+  | 'elasticsearch_logs'
+  | 'distributed_tracing'
   | 'index';
 
 /**
@@ -141,6 +143,10 @@ export class ReportTemplate {
 
   @Column({ type: 'boolean', default: false })
   is_adhoc!: boolean;
+
+  /** 'agent' when the AI agent or an API key saved it (migration 1857); set from the caller, never the request. */
+  @Column({ type: 'varchar', length: 16, default: 'user' })
+  author_kind!: 'user' | 'agent';
 
   @CreateDateColumn()
   created_at!: Date;

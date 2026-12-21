@@ -298,7 +298,7 @@ export function ErrorsTable({ errorsByTransaction, onViewDetails }: ErrorsTableP
             <TableRow>
               <TableCell sx={{ width: 40, px: 1 }} />
               <TableCell sx={{ fontWeight: 700 }}>Transaction</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Sampler</TableCell>
+              <TableCell sx={{ fontWeight: 700 }}>Request</TableCell>
               <TableCell align="right" sx={{ fontWeight: 700 }}>
                 Error Count
               </TableCell>

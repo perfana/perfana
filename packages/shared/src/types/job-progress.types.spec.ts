@@ -18,6 +18,14 @@ describe('getStageName', () => {
     expect(getStageName(id)).toBe(name);
   });
 
+  it.each([
+    ['splunk-collection', 'Splunk collection'],
+    ['loki-collection', 'Loki collection'],
+    ['elasticsearch-collection', 'Elasticsearch collection'],
+  ])('returns a human-readable name for the log collection stage %s', (id, name) => {
+    expect(getStageName(id)).toBe(name);
+  });
+
   it('falls back to the raw id for unknown stages', () => {
     expect(getStageName('unknown-stage')).toBe('unknown-stage');
   });

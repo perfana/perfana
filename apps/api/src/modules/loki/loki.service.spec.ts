@@ -51,7 +51,7 @@ function build(opts: { canModify?: boolean; canAccess?: boolean; caps?: string[]
   sutRepo.findOne.mockResolvedValue({ id: SUT, organization_id: ORG_A, team_id: null });
   grafanaRepo.findOne.mockResolvedValue(grafana);
   configRepo.findOne.mockResolvedValue({ id: CFG, organizationId: ORG_A, grafanaInstanceId: GI, datasourceUid: 'loki', levelLabel: 'detected_level', label: 'logs', grafanaInstance: grafana });
-  return { service, configRepo, mappingRepo, queryRepo, grafanaRepo, sutRepo, testRunRepo, dataSource, authz, audit };
+  return { service, configRepo, mappingRepo, queryRepo, grafanaRepo, sutRepo, metricsSourceRepo, testRunRepo, dataSource, authz, audit };
 }
 
 describe('LokiService connections', () => {
@@ -317,10 +317,42 @@ describe('LokiService run summary', () => {
       if (sql.includes('FROM ds_metrics')) return [{ test_run_id: 'run-1', application_dashboard_id: 'dash', panel_id: 1, metric_name: '(none)', mean: 100, max_value: 120, total: 6000 }];
       if (sql.includes('to_regclass')) return [{ patterns: true, services: true }];
       if (sql.includes('FROM loki_run_services WHERE test_run_id = $1')) return [{ service: 'checkout', total: '1000', errors: '50', warns: '0', loki_config_id: CFG }];
+      if (sql.includes('SELECT id FROM application_dashboards WHERE id = ANY')) return [{ id: 'dash' }];
       return [];
     }) as never);
     return b;
   }
+
+  it('flags a panel whose application dashboard row is gone, and only that one', async () => {
+    // Value: protects=the card names why a panel is empty when the worker skipped it for a missing dashboard; fails_when=dashboardMissing ignores the live-row lookup or is computed from series being empty; why_new=a deleted Loki dashboard read as "No data for this run"; seam=none; no_claim=the SQL against Postgres (mocked)
+    const orphan = { ...LEVEL_PANEL, panelId: 2, panelTitle: 'Orphan', applicationDashboardId: 'gone' };
+    const summary = await setup([LEVEL_PANEL, orphan]).service.runSummary('run-1', 'u', []) as { panels: Array<{ title: string; dashboardMissing: boolean }> };
+    expect(summary.panels.map((p) => [p.title, p.dashboardMissing])).toEqual([['Log lines by level', false], ['Orphan', true]]);
+  });
+
+  it('restores a deleted dashboard row when the panel is saved', async () => {
+    // Value: protects=saving a panel recreates its application_dashboards row under the same deterministic id, which is the fix the card and the collector tell the user to apply; fails_when=updateQuery stops calling ensureArtificialDashboard; why_new=re-saving used to change nothing; seam=none; no_claim=the SQL against Postgres (mocked)
+    const b = build();
+    b.queryRepo.findOne.mockResolvedValueOnce({ id: 'q1', ...LEVEL_PANEL, systemUnderTestId: SUT, testEnvironment: 'acc', workload: 'load' } as never);
+    b.dataSource.manager.query.mockImplementation((async (sql: string) =>
+      sql.includes('INSERT INTO grafana_dashboards') ? [{ id: 'synthetic' }] : []) as never);
+    const saved = await b.service.updateQuery('q1', { panelTitle: 'Log lines by level' }, 'u', []);
+    const inserted = b.dataSource.manager.query.mock.calls.find((c) => String(c[0]).includes('INSERT INTO application_dashboards'));
+    expect(inserted).toBeDefined();
+    expect(saved.applicationDashboardId).toBe((inserted![1] as unknown[])[0]);
+  });
+
+  it('keeps the stored ids when the dashboard row is alive', async () => {
+    // Value: protects=an edit never moves a panel to a re-derived dashboard or metrics source; fails_when=updateQuery re-derives the ids on every save (an imported panel lands on an empty dashboard, a renamed connection forks its source); why_new=review finding on the restore; seam=none; no_claim=the SQL against Postgres (mocked)
+    const b = build();
+    b.queryRepo.findOne.mockResolvedValueOnce({ id: 'q1', ...LEVEL_PANEL, systemUnderTestId: SUT, testEnvironment: 'acc', workload: 'load' } as never);
+    b.dataSource.manager.query.mockImplementation((async (sql: string) =>
+      sql.includes('SELECT 1 FROM application_dashboards') ? [{ '?column?': 1 }] : []) as never);
+    const saved = await b.service.updateQuery('q1', { panelTitle: 'Renamed' }, 'u', []);
+    expect(saved).toMatchObject({ applicationDashboardId: 'dash', metricsSourceId: 'ms' });
+    expect(b.dataSource.manager.query.mock.calls.some((c) => String(c[0]).includes('INSERT INTO'))).toBe(false);
+    expect(b.metricsSourceRepo.upsert).not.toHaveBeenCalled();
+  });
 
   it('shows no error rate when the level label is on none of the lines, even with a per-application snapshot', async () => {
     const summary = await setup([LEVEL_PANEL]).service.runSummary('run-1', 'u', []);

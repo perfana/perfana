@@ -1,5 +1,25 @@
-import { IsNotEmpty, IsOptional, IsString, IsUUID, IsArray, ArrayMinSize } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  IsArray,
+  ArrayMinSize,
+  IsInt,
+  Min,
+  Max,
+} from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
+import { TRACE_FETCH_CONCURRENCY, TRACE_SAMPLE_SIZE } from '@perfana/shared/entities';
+
+const SAMPLE_SIZE_DESCRIPTION =
+  `Traces analysed per summary or comparison request, ${TRACE_SAMPLE_SIZE.MIN}-${TRACE_SAMPLE_SIZE.MAX}. ` +
+  `null (or omitted on create) means the default of ${TRACE_SAMPLE_SIZE.DEFAULT}.`;
+
+const FETCH_CONCURRENCY_DESCRIPTION =
+  `Trace bodies fetched from Tempo at once per summary or comparison request, ` +
+  `${TRACE_FETCH_CONCURRENCY.MIN}-${TRACE_FETCH_CONCURRENCY.MAX}. Lower it if Tempo answers 429. ` +
+  `null (or omitted on create) means the default of ${TRACE_FETCH_CONCURRENCY.DEFAULT}.`;
 
 export class CreateTracingServiceDto {
   @ApiProperty({
@@ -47,6 +67,34 @@ export class CreateTracingServiceDto {
   @ArrayMinSize(1)
   @IsString({ each: true })
   serviceNames!: string[];
+
+  @ApiProperty({
+    description: SAMPLE_SIZE_DESCRIPTION,
+    example: 20,
+    required: false,
+    nullable: true,
+    minimum: TRACE_SAMPLE_SIZE.MIN,
+    maximum: TRACE_SAMPLE_SIZE.MAX,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(TRACE_SAMPLE_SIZE.MIN)
+  @Max(TRACE_SAMPLE_SIZE.MAX)
+  sampleSize?: number | null;
+
+  @ApiProperty({
+    description: FETCH_CONCURRENCY_DESCRIPTION,
+    example: 5,
+    required: false,
+    nullable: true,
+    minimum: TRACE_FETCH_CONCURRENCY.MIN,
+    maximum: TRACE_FETCH_CONCURRENCY.MAX,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(TRACE_FETCH_CONCURRENCY.MIN)
+  @Max(TRACE_FETCH_CONCURRENCY.MAX)
+  fetchConcurrency?: number | null;
 }
 
 export class UpdateTracingServiceDto {
@@ -89,4 +137,32 @@ export class UpdateTracingServiceDto {
   @IsArray()
   @IsString({ each: true })
   serviceNames?: string[];
+
+  @ApiProperty({
+    description: SAMPLE_SIZE_DESCRIPTION,
+    example: 50,
+    required: false,
+    nullable: true,
+    minimum: TRACE_SAMPLE_SIZE.MIN,
+    maximum: TRACE_SAMPLE_SIZE.MAX,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(TRACE_SAMPLE_SIZE.MIN)
+  @Max(TRACE_SAMPLE_SIZE.MAX)
+  sampleSize?: number | null;
+
+  @ApiProperty({
+    description: FETCH_CONCURRENCY_DESCRIPTION,
+    example: 10,
+    required: false,
+    nullable: true,
+    minimum: TRACE_FETCH_CONCURRENCY.MIN,
+    maximum: TRACE_FETCH_CONCURRENCY.MAX,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(TRACE_FETCH_CONCURRENCY.MIN)
+  @Max(TRACE_FETCH_CONCURRENCY.MAX)
+  fetchConcurrency?: number | null;
 }

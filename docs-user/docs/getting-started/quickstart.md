@@ -3,6 +3,7 @@
 Go from an empty Perfana to a judged test run in about half an hour. You sign in, create an API key, run a load test that reports to Perfana, read the result, and add your first SLO.
 
 **Before you start**
+
 - A Perfana account. Your administrator gives you the address, for example `https://perfana.example.com`.
 - A load test in **JMeter** or **k6** that you can run from your machine or from CI.
 - From your administrator: the address of Perfana's database and a database user that may write test results. The load-test listener writes results straight into that database.

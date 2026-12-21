@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import TemplateManagementDialog from '../TemplateManagementDialog';
 import { getTemplate } from '@/lib/api/reports';
@@ -85,18 +85,20 @@ describe('TemplateManagementDialog', () => {
     await screen.findByText('2 section(s) configured');
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Sections' }));
-    fireEvent.click(await screen.findByLabelText('Add Apdex Scores section'));
+    await screen.findByRole('button', { name: 'Add section', hidden: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Add section', hidden: true }));
+    fireEvent.click(within(screen.getByRole('menu')).getByText('Apdex Scores'));
     fireEvent.click(screen.getByRole('button', { name: 'Save Configuration' }));
 
     await screen.findByText('3 section(s) configured');
     expect(screen.getAllByText(/^(header|slo|apdex)$/).map((el) => el.textContent)).toEqual(['header', 'slo', 'apdex']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Sections' }));
-    await screen.findByLabelText('Add Apdex Scores section');
+    await screen.findByRole('button', { name: 'Add section', hidden: true });
     // Delete buttons are the canvas cards: one each, in a builder mounted anew for this open.
     expect(screen.getAllByTestId('DeleteIcon')).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByLabelText('Add Apdex Scores section')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Add section', hidden: true })).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: 'Update' }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());

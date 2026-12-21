@@ -8,6 +8,7 @@ import { DeleteTestRunHandler } from '../handlers/delete-test-run.handler';
 import { DeleteTestRunCommand } from '../commands/delete-test-run.command';
 import { CommandContext } from '../commands/types';
 import { redisConnectionFromConfig, redactRedisUrl } from '../../../config/redis.config';
+import { clearFinishedJob } from '../../../common/utils/clear-finished-job';
 
 /**
  * Job data for test run deletion
@@ -262,13 +263,7 @@ export class TestRunDeletionProcessor implements OnModuleInit, OnModuleDestroy {
 
     const jobId = `delete-tr-${id}`;
 
-    // A failed job left by a deploy that still retained them (removeOnFail: 50) holds the
-    // key, and `add` would return it without running anything. Clear it so a retry of a
-    // `failed` run actually runs. A job in any other state is a delete in flight: keep it.
-    const existing = await this.queue!.getJob(jobId);
-    if (existing && (await existing.isFailed())) {
-      await existing.remove();
-    }
+    await clearFinishedJob(this.queue!, jobId);
 
     const job = await this.queue!.add('delete-test-run', jobData, { jobId });
 

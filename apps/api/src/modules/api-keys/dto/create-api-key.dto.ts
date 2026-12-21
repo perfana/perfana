@@ -67,26 +67,20 @@ export class ApiKeyDto {
     description: 'Timestamp when the API key expires',
     example: '2025-02-15T10:30:00.000Z',
   })
-  validUntil!: Date;
+  valid_until!: Date;
 
   @ApiProperty({
     description: 'Timestamp when the API key was created',
     example: '2024-01-15T10:30:00.000Z',
   })
-  createdAt!: Date;
-
-  @ApiProperty({
-    description: 'Timestamp when the API key was last updated',
-    example: '2024-01-15T10:30:00.000Z',
-  })
-  updatedAt!: Date;
+  created_at!: Date;
 
   @ApiProperty({
     description: 'Timestamp when the API key was last used',
     example: '2024-01-20T14:45:00.000Z',
     required: false,
   })
-  lastUsed?: Date;
+  last_used?: Date;
 }
 
 export class CreateApiKeyResponseDto {

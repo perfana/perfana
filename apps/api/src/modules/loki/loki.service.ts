@@ -533,6 +533,21 @@ export class LokiService {
     if (dto.maxSeries !== undefined) entity.maxSeries = dto.maxSeries;
     if (dto.enabled !== undefined) entity.enabled = dto.enabled;
     entity.updatedBy = userId;
+    // Restore the panel's dashboard rows only if they were deleted (the collector skips a panel without
+    // them and tells the user to re-save it). The id is deterministic, so the series collected before
+    // the delete are found again. A live dashboard keeps its stored ids: re-deriving them on every edit
+    // would move an imported panel (another id scheme) to an empty dashboard, and the metrics-source
+    // upsert keys on the connection's label, so a renamed connection would fork its source.
+    const dashboardGone = !entity.applicationDashboardId || (await withRequestQuery(this.dataSource).query(
+      'SELECT 1 FROM application_dashboards WHERE id = $1', [entity.applicationDashboardId],
+    ) as unknown[]).length === 0;
+    if (dashboardGone) {
+      const sut = await this.loadSut(entity.systemUnderTestId, userId, roles, 'write', 'Loki panel not found');
+      const config = await this.requireSameOrgConfig(entity.lokiConfigId, sut, userId, roles);
+      const { applicationDashboardId, metricsSourceId } = await this.ensureArtificialDashboard(sut, entity, entity.dashboardLabel, config);
+      entity.applicationDashboardId = applicationDashboardId;
+      entity.metricsSourceId = entity.metricsSourceId ?? metricsSourceId;
+    }
     const saved = await this.saveUnique(this.queryRepo, entity, `Panel ${entity.panelId} already exists on "${entity.dashboardLabel}" for this workload`);
     this.auditService.logUpdate(before as unknown as OwnedResource, saved as unknown as OwnedResource, { organizationIdOverride: saved.organizationId });
     return saved;
@@ -647,6 +662,11 @@ export class LokiService {
 
     const dashboardIds = [...new Set(queries.map((x) => x.applicationDashboardId).filter((id): id is string => !!id))];
     const stats = await this.fullRunSeries(run.testRunId, dashboardIds);
+    // A panel whose application_dashboards row is gone is skipped by the collector, so it holds no
+    // data for a reason the card has to name: "No data" would read as a quiet application.
+    const liveDashboards = new Set(dashboardIds.length === 0 ? [] : (await withRequestQuery(this.dataSource).query(
+      'SELECT id FROM application_dashboards WHERE id = ANY($1::uuid[])', [dashboardIds],
+    ) as Array<{ id: string }>).map((r) => r.id));
 
     const start = run.startTime ? new Date(run.startTime) : null;
     const end = run.endTime ? new Date(run.endTime) : new Date();
@@ -680,6 +700,7 @@ export class LokiService {
         isLevelPanel: !!config && query.splitBy === config.levelLabel && /^count$/i.test(query.aggregation.trim()),
         series,
         link,
+        dashboardMissing: !query.applicationDashboardId || !liveDashboards.has(query.applicationDashboardId),
       };
     });
 

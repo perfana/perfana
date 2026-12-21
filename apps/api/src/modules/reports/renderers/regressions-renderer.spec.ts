@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { RegressionsRenderer } from './regressions-renderer';
+import { withReportLanguage } from './i18n';
 import { ReportUtilsService } from '../services/report-utils.service';
 import { ReportDataFetcherService } from '../services/report-data-fetcher.service';
 import { ReportSectionConfig, TestRun } from '@perfana/shared';
@@ -94,6 +95,18 @@ describe('RegressionsRenderer', () => {
     const html = await renderer.renderRegressionsSection(makeSection(), makeTestRun());
 
     expect(html).toContain('No ADAPT anomaly detection data available');
+  });
+
+  it('renders Dutch chips inside a Dutch render', async () => {
+    dataFetcher.getRegressionsData.mockResolvedValue(
+      makeRegressionsData({ regressionCount: 3, controlGroup: makeControlGroup() }),
+    );
+
+    const html = await withReportLanguage('nl', () => renderer.renderRegressionsSection(makeSection(), makeTestRun()));
+
+    expect(html).toContain('3 regressies');
+    expect(html).toContain('Vergeleken met 4 eerdere testruns');
+    expect(html).not.toContain('3 regressions');
   });
 
   it('should render summary chips with counts in the section header', async () => {

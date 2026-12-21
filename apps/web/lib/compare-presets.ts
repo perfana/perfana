@@ -19,7 +19,7 @@ export interface CompareSeriesConfig {
   panelId: number;
   panelTitle: string;
   metricName: string;
-  source: 'grafana' | 'dynatrace' | 'performance-metrics' | 'splunk' | 'loki';
+  source: 'grafana' | 'dynatrace' | 'performance-metrics' | 'splunk' | 'loki' | 'elasticsearch';
   metricsSourceId?: string;
   isAggregated?: boolean;
   yAxesFormat?: string;
@@ -30,6 +30,8 @@ export interface CompareDisplayConfig {
   regressionThreshold: number;
   minAbsolute: number;
   percentiles: { p90: boolean; p95: boolean; p99: boolean };
+  /** The chart type the Compare card drew with. Absent means `line`. */
+  chartType?: 'line' | 'step' | 'area' | 'bars' | 'points' | 'summary';
 }
 
 export interface ComparePreset {
@@ -50,6 +52,8 @@ export interface ComparePreset {
   series_config?: CompareSeriesConfig[];
   display_config?: CompareDisplayConfig;
   is_global: boolean;
+  /** 'agent' when Ask Perfana saved it; the list marks it AI. */
+  author_kind?: 'user' | 'agent';
   created_by: string;
   created_at: string;
   updated_at: string;

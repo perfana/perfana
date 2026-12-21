@@ -108,7 +108,7 @@ RootLayout
 - `TestRunStatusChip` — Status badge component
 
 ### Reports
-- `GenerateReportDialog` + `SectionPalette` — Report and template builder: click or drag sections onto the layout (see [[Templates]])
+- `GenerateReportDialog` (with `AddSectionMenu`) — Report and template builder: add sections from the Add section menu, reorder by drag, configure one at a time (see [[Templates]])
 - `MarkdownField` — Text block editor: formatting toolbar over a live preview (see [[Templates]])
 
 ### Layout

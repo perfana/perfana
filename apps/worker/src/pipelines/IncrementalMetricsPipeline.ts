@@ -12,6 +12,7 @@ import {
   DynatraceCollector,
   SplunkCollector,
   LokiCollector,
+  ElasticsearchCollector,
   PerformanceTestCollector,
 } from './helpers/incremental/index.js';
 
@@ -34,6 +35,7 @@ export class IncrementalMetricsPipeline extends BasePipelineTypeORM {
   private dynatraceCollector: DynatraceCollector;
   private splunkCollector: SplunkCollector;
   private lokiCollector: LokiCollector;
+  private elasticsearchCollector: ElasticsearchCollector;
   private perfTestCollector: PerformanceTestCollector;
 
   constructor(logger: Logger) {
@@ -47,6 +49,7 @@ export class IncrementalMetricsPipeline extends BasePipelineTypeORM {
     this.dynatraceCollector = new DynatraceCollector(logger, this.db, metricProcessor, batchProcessor);
     this.splunkCollector = new SplunkCollector(logger, this.db, batchProcessor);
     this.lokiCollector = new LokiCollector(logger, this.db, batchProcessor);
+    this.elasticsearchCollector = new ElasticsearchCollector(logger, this.db, batchProcessor);
     this.perfTestCollector = new PerformanceTestCollector(logger);
   }
 
@@ -77,6 +80,8 @@ export class IncrementalMetricsPipeline extends BasePipelineTypeORM {
       splunkConfigId,
       collectLokiMetrics = false,
       lokiConfigId,
+      collectElasticsearchMetrics = false,
+      elasticsearchConfigId,
     } = validationResult.input!;
 
     try {
@@ -96,6 +101,7 @@ export class IncrementalMetricsPipeline extends BasePipelineTypeORM {
         dynatrace: this.validator.createDefaultCollectionResult(),
         splunk: this.validator.createDefaultCollectionResult(),
         loki: this.validator.createDefaultCollectionResult(),
+        elasticsearch: this.validator.createDefaultCollectionResult(),
         performanceTest: this.validator.createDefaultCollectionResult(),
         totalDataPoints: 0,
         totalErrors: 0,
@@ -137,6 +143,11 @@ export class IncrementalMetricsPipeline extends BasePipelineTypeORM {
         results.loki = await this.lokiCollector.collect(testRunId, testRun, lokiConfigId, fromTime, toTime);
       }
 
+      // Collect Elasticsearch log metrics
+      if (collectElasticsearchMetrics) {
+        results.elasticsearch = await this.elasticsearchCollector.collect(testRunId, testRun, elasticsearchConfigId, fromTime, toTime);
+      }
+
       // Collect performance test metrics
       if (collectPerformanceTestMetrics) {
         results.performanceTest = await this.perfTestCollector.collect(testRunId, fromTime, toTime);
@@ -144,10 +155,10 @@ export class IncrementalMetricsPipeline extends BasePipelineTypeORM {
 
       // Calculate totals
       results.totalDataPoints =
-        results.grafana.dataPoints + results.dynatrace.dataPoints + results.splunk.dataPoints + results.loki.dataPoints +
+        results.grafana.dataPoints + results.dynatrace.dataPoints + results.splunk.dataPoints + results.loki.dataPoints + results.elasticsearch.dataPoints +
         results.performanceTest.dataPoints;
       results.totalErrors =
-        results.grafana.errors.length + results.dynatrace.errors.length + results.splunk.errors.length + results.loki.errors.length +
+        results.grafana.errors.length + results.dynatrace.errors.length + results.splunk.errors.length + results.loki.errors.length + results.elasticsearch.errors.length +
         results.performanceTest.errors.length;
 
       const duration = Date.now() - startTime;
@@ -172,6 +183,9 @@ export class IncrementalMetricsPipeline extends BasePipelineTypeORM {
       }
       if (collectLokiMetrics && !results.loki.success) {
         failedSources.push(`loki (${results.loki.errors.join('; ') || 'unspecified failure'})`);
+      }
+      if (collectElasticsearchMetrics && !results.elasticsearch.success) {
+        failedSources.push(`elasticsearch (${results.elasticsearch.errors.join('; ') || 'unspecified failure'})`);
       }
       if (collectPerformanceTestMetrics && !results.performanceTest.success) {
         failedSources.push(

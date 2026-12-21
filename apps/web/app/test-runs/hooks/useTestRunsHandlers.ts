@@ -147,7 +147,11 @@ export function useTestRunsHandlers({
       });
 
       if (!response.ok) {
-        throw new Error('Failed to queue test runs for deletion');
+        // 403 (not an org admin of every selected run) and 404 carry a reason worth showing;
+        // in either case nothing was queued.
+        const body = await response.json().catch(() => null);
+        const reason = body && typeof body.message === 'string' ? body.message : null;
+        throw new Error(reason ?? 'Failed to delete test runs');
       }
 
       const result = await response.json();
@@ -160,8 +164,8 @@ export function useTestRunsHandlers({
       setBatchDeleteDialogOpen(false);
       handleClearSelection();
       await onLoadTestRuns();
-    } catch (_err) {
-      onSnackbar({ open: true, message: 'Failed to delete test runs' });
+    } catch (err) {
+      onSnackbar({ open: true, message: err instanceof Error ? err.message : 'Failed to delete test runs' });
       setBatchDeleteDialogOpen(false);
     }
   }, [selectedTestRunIds, onSnackbar, handleClearSelection, onLoadTestRuns]);

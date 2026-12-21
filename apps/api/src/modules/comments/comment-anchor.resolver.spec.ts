@@ -239,6 +239,15 @@ describe('Adapt, tracing and Pyroscope anchors', () => {
     expect(r.itemKey).toBe('abcdef01-2345-4678-89ab-cdef01234567|7|m');
   });
 
+  it('adapt-filter: the Anomaly detection card filtered to a conclusion, in the run\'s own spelling; an unknown one lists what exists', async () => {
+    const em = emWith([["conclusion->>'label'", [{ label: 'regression' }, { label: 'increase' }]]]);
+    const r = await resolve(em, { type: 'adapt-filter', conclusion: 'Regression' });
+    expect(r.card).toBe('anomaly');
+    expect(r.itemKey).toBeNull();
+    expect(validateChartContext('anomaly', undefined, r.chartContext!)).toEqual({ conclusion: 'regression', kind: 'anomaly' });
+    await expect(resolve(em, { type: 'adapt-filter', conclusion: 'worse' })).rejects.toThrow(/has: increase, regression|has: regression, increase/);
+  });
+
   it('adapt: no result for the series lists what the panel has; no result for the panel says so', async () => {
     const em = emWith([['SELECT DISTINCT metric_name FROM ds_adapt_results', [{ metric_name: 'a' }, { metric_name: 'b' }]]]);
     await expect(resolve(em, { type: 'adapt', applicationDashboardId: DASH, panelId: 7, metricName: 'ghost' })).rejects.toThrow(

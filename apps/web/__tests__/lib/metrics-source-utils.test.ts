@@ -7,6 +7,12 @@ describe('getSourceType prefix fallback', () => {
     expect(isArtificialDashboard({ dashboard_uid: 'perfana-loki-loki-logs' })).toBe(true);
   });
 
+  it('reads Perfana\'s Elasticsearch placeholder prefix as Elasticsearch', () => {
+    expect(getSourceType({ dashboard_uid: 'perfana-elasticsearch-elasticsearch-logs' })).toBe('elasticsearch');
+    expect(isArtificialDashboard({ dashboard_uid: 'perfana-elasticsearch-elasticsearch-logs' })).toBe(true);
+    expect(getSourceType({ dashboard_uid: 'elasticsearch-cluster' })).toBe('grafana');
+  });
+
   it('keeps a real loki-* Grafana dashboard as Grafana', () => {
     expect(getSourceType({ dashboard_uid: 'loki-reads' })).toBe('grafana');
     expect(isArtificialDashboard({ dashboard_uid: 'loki-reads' })).toBe(false);

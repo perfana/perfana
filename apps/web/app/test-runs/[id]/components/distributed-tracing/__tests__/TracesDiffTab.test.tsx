@@ -113,3 +113,51 @@ describe('TracesDiffTab within mode', () => {
     expect(reports[reports.length - 1]!.result).toBeNull();
   });
 });
+
+// Value: protects=a result shown after the sampler above the tab moved on is marked stale, says what it was
+// computed for, and "Compare again" re-runs it for the current choice; fails_when=the stale check ignores the
+// sampler prop or the banner is dropped; why_new=the sampler is set in the filter above the tab, which changes no
+// state here, so the result on screen silently described another request; seam=none (compareTraces mocked);
+// no_claim=how Tempo samples a request's traces
+describe('TracesDiffTab result freshness', () => {
+  beforeEach(() => mockedCompare.mockReset());
+
+  const withSampler = (sampler: string | null) => (
+    <TracesDiffTab
+      testRun={testRun}
+      tracingInstanceId="tracing-1"
+      serviceName="orders"
+      scenario="Checkout"
+      transaction="Pay"
+      sampler={sampler}
+      onSamplerChange={jest.fn()}
+    />
+  );
+
+  it('marks a result stale when the sampler moves on, and compares again on request', async () => {
+    mockedCompare.mockResolvedValue(result);
+    const { rerender } = render(withSampler(null));
+    fireEvent.click(screen.getByRole('button', { name: 'Two time ranges in this run' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Compare Traces' }));
+    expect(await screen.findByTestId('trace-report')).toBeTruthy();
+    expect(screen.getByText(/^Showing: orders: Checkout \/ Pay /)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Compare again' })).toBeNull();
+
+    rerender(withSampler('Charge'));
+    expect(screen.getByRole('button', { name: 'Compare again' })).toBeTruthy();
+    expect(screen.getByTestId('trace-report')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Compare again' }));
+    await waitFor(() => expect(mockedCompare).toHaveBeenCalledTimes(2));
+    expect(mockedCompare.mock.calls[1]![0]).toMatchObject({ sampler: 'Charge' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Compare again' })).toBeNull());
+  });
+
+  it('names the range that is compared against the baseline "Current range"', () => {
+    render(withSampler(null));
+    fireEvent.click(screen.getByRole('button', { name: 'Two time ranges in this run' }));
+    // The picker's summary and the graph panel's slider both name it.
+    expect(screen.getAllByText(/Current range:/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Compare range/)).toBeNull();
+  });
+});

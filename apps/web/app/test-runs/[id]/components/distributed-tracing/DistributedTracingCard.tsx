@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -20,6 +20,8 @@ import { useDistributedTracingData } from './hooks';
 import { useCommentItemCounts, useCommentItemFocus } from '../comments/CommentsContext';
 import { NO_EVENT } from '../comments/ItemCommentHeader';
 import { parseTracingItemKey } from './components/DistributedTracingExpandedContent';
+import { useTracingCommentView } from './hooks/useTracingCommentView';
+import type { DiffRestore } from './TracesDiffTab';
 
 // Components
 import {
@@ -40,6 +42,8 @@ export default function DistributedTracingCard({
   onConfigurationStatus,
 }: DistributedTracingCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
+  // The diff tab's saved selection from a restored comment; its key remounts the tab with it.
+  const [diffRestore, setDiffRestore] = useState<{ key: string; value: DiffRestore } | null>(null);
 
   // Data hook manages all state and data loading
   const data = useDistributedTracingData({
@@ -63,6 +67,9 @@ export default function DistributedTracingCard({
     data.setSelectedSampler(target.sampler);
     return true;
   });
+
+  // "Restore view" and a deep link put the card back to the state the comment recorded.
+  useTracingCommentView({ data, testRun, onRestoreDiff: setDiffRestore });
 
   // Handle expand/collapse with auto-focus
   const handleExpand = (): void => {
@@ -217,7 +224,12 @@ export default function DistributedTracingCard({
                 onMinDurationChange={data.setMinDuration}
                 onMaxDurationChange={data.setMaxDuration}
                 viewModeTab={data.viewModeTab}
-                onViewModeTabChange={data.handleViewModeTabChange}
+                onViewModeTabChange={(event, value) => {
+                  // A tab opened by hand starts from the live selection, not a comment's saved one.
+                  setDiffRestore(null);
+                  data.handleViewModeTabChange(event, value);
+                }}
+                diffRestore={diffRestore}
                 isTracesDiffEnabled={data.isTracesDiffEnabled}
                 isTracesDiffSupported={data.isTracesDiffSupported}
                 tracingUrl={data.tracingUrl}
@@ -229,6 +241,8 @@ export default function DistributedTracingCard({
                   data.setIframeLoading(false);
                   data.setError('Failed to load tracing iframe');
                 }}
+                timeWindow={data.timeWindow}
+                onTimeWindowChange={data.setTimeWindow}
               />
             )}
           </Collapse>

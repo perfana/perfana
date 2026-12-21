@@ -14,9 +14,11 @@ import {
   Button,
   Snackbar,
 } from '@mui/material';
-import { Share, Business, CloudUpload } from '@mui/icons-material';
+import { Share, Business, CloudUpload, Add } from '@mui/icons-material';
 import { RefreshMissingDataDialog } from '@/components/dialogs/RefreshSourcesDialog';
 import { JtlUploadDialog } from '@/components/dialogs/JtlUploadDialog';
+import { ManualTestRunDialog } from '@/components/dialogs/ManualTestRunDialog';
+import { env } from '@/lib/env';
 import { useOrganizationContext } from '@/lib/contexts/organization-context';
 import { NoOrganizationMembership } from '@/components/NoOrganizationMembership';
 import { NoOrganizationsExist } from '@/components/NoOrganizationsExist';
@@ -46,6 +48,7 @@ import {
 export default function TestRunsPage() {
   const [snackbar, setSnackbar] = useState<SnackbarState>({ open: false, message: '' });
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
+  const [manualRunDialogOpen, setManualRunDialogOpen] = useState(false);
   const { currentOrganizationId, isReady, isSelectorReadOnly, hasNoOrganizations, isAdmin, organizations } = useOrganizationContext();
 
   const handleSnackbar = useCallback((state: SnackbarState) => setSnackbar(state), []);
@@ -170,11 +173,21 @@ export default function TestRunsPage() {
           <Button
             variant="outlined"
             size="small"
-            startIcon={<CloudUpload />}
-            onClick={() => setUploadDialogOpen(true)}
+            startIcon={<Add />}
+            onClick={() => setManualRunDialogOpen(true)}
           >
-            Upload JTL
+            New Test Run
           </Button>
+          {env.JTL_UPLOAD_ENABLED && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<CloudUpload />}
+              onClick={() => setUploadDialogOpen(true)}
+            >
+              Upload JTL
+            </Button>
+          )}
           {hasActiveFilters && (
             <Tooltip title="Share filtered view">
               <IconButton onClick={handleShareFilters}>
@@ -296,12 +309,26 @@ export default function TestRunsPage() {
         availableSources={availableSources}
       />
 
-      {/* JTL Upload Dialog */}
-      <JtlUploadDialog
-        open={uploadDialogOpen}
-        onClose={() => setUploadDialogOpen(false)}
-        onSuccess={loadTestRuns}
-        filterOptions={filterOptions}
+      {/* JTL Upload Dialog (behind NEXT_PUBLIC_JTL_UPLOAD_ENABLED) */}
+      {env.JTL_UPLOAD_ENABLED && (
+        <JtlUploadDialog
+          open={uploadDialogOpen}
+          onClose={() => setUploadDialogOpen(false)}
+          onSuccess={loadTestRuns}
+          filterOptions={filterOptions}
+        />
+      )}
+
+      {/* New manual test run: starts with the list's current filters */}
+      <ManualTestRunDialog
+        open={manualRunDialogOpen}
+        onClose={() => setManualRunDialogOpen(false)}
+        onCreated={() => {
+          loadTestRuns();
+          handleSnackbar({ open: true, message: 'Test run created. Auto-config applies within about two minutes.' });
+        }}
+        organizationId={currentOrganizationId}
+        initial={{ system: systemFilter, environment: environmentFilter, workload: workloadFilter }}
       />
     </Box>
   );

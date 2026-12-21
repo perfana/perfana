@@ -5,6 +5,7 @@
  * Uses authenticatedFetch for automatic auth header injection and token refresh.
  */
 
+import type { ReportLanguage } from '@perfana/shared/types';
 import { authenticatedFetch } from '../api';
 import { env } from '../env';
 
@@ -21,7 +22,7 @@ import { env } from '../env';
  */
 export const REPORT_SECTION_TYPES = [
   'header',
-  // Second on purpose: this array is the order the builder's section palette lists
+  // Second on purpose: this array is the order the builder's Add section menu lists
   // types in, and an index belongs near the top of a report, right after its header.
   'index',
   'text_block',
@@ -38,6 +39,8 @@ export const REPORT_SECTION_TYPES = [
   'dynatrace_hosts',
   'comments',
   'loki_logs',
+  'elasticsearch_logs',
+  'distributed_tracing',
 ] as const;
 
 export type ReportSectionType = (typeof REPORT_SECTION_TYPES)[number];
@@ -171,6 +174,10 @@ export interface PublicShareResponse {
  */
 export interface ReportListItem {
   id: string;
+  /** 1 for the first report of a lineage; each regenerate from the builder adds one. */
+  version_number?: number;
+  /** The lineage's first report id; null on that report itself. */
+  version_group_id?: string | null;
   test_run_id: string;
   template_name: string;
   name: string;
@@ -203,6 +210,8 @@ export interface ReportListResponse {
  */
 export interface ReportSummary {
   total_reports: number;
+  /** Distinct reports; absent from an API older than the versions change. */
+  report_count?: number;
   completed_reports: number;
   pending_reports: number;
   failed_reports: number;
@@ -216,9 +225,16 @@ export interface ReportSummary {
  */
 export interface ReportDetail {
   id: string;
+  version_number?: number;
+  /** The lineage's first report; null on that report itself. */
+  version_group_id?: string | null;
+  /** What the report was generated from. Null for reports made before version history. */
+  configuration?: ReportConfiguration | null;
   test_run_id: string;
   /** Null once the template has been deleted; the report itself is kept. */
   template_id: string | null;
+  /** Null = the organization's default language at generation time. */
+  language?: string | null;
   name: string;
   generated_by: string;
   html_content?: string;
@@ -260,6 +276,8 @@ export interface TemplateListItem {
   section_count: number;
   section_types: ReportSectionType[];
   is_default: boolean;
+  /** 'agent' when Ask Perfana saved it. */
+  author_kind?: 'user' | 'agent';
   created_at: string;
   updated_at: string;
 }
@@ -311,6 +329,8 @@ export interface GenerateReportFromTemplateRequest {
   test_run_id: string;
   template_id: string;
   name?: string;
+  /** Omit for the organization's default report language */
+  language?: ReportLanguage;
 }
 
 /**
@@ -318,12 +338,16 @@ export interface GenerateReportFromTemplateRequest {
  */
 export interface GenerateAdHocReportRequest {
   test_run_id: string;
+  /** Regenerate this report as its next version instead of starting a new report. */
+  version_of_report_id?: string;
   name: string;
   sections: ReportSectionConfig[];
   styling?: ReportStyling;
   save_as_template?: boolean;
   template_name?: string;
   template_description?: string;
+  /** Omit for the organization's default report language */
+  language?: ReportLanguage;
 }
 
 /**
@@ -453,6 +477,68 @@ export async function generateAdHocReport(
   return response.json();
 }
 
+/** What a report was generated from: the builder's sections, styling and language. */
+export interface ReportConfiguration {
+  sections: ReportSectionConfig[];
+  styling?: ReportStyling;
+  language?: string | null;
+}
+
+export interface ReportVersion {
+  id: string;
+  name: string;
+  generated_by: string;
+  status: ReportStatus;
+  version_number: number;
+  created_at: string;
+  completed_at?: string | null;
+}
+
+export interface ReportFieldChange {
+  path: string;
+  from: unknown;
+  to: unknown;
+}
+
+export interface ReportSectionDiff {
+  change: 'added' | 'removed' | 'changed';
+  type: string;
+  title: string | null;
+  fields: ReportFieldChange[];
+}
+
+/** The change from an earlier version (`from`) to a later one (`to`). */
+export interface ReportVersionDiff {
+  from: { id: string; version_number: number; generated_by: string; created_at: string };
+  to: { id: string; version_number: number; generated_by: string; created_at: string };
+  language: { from: string | null; to: string | null } | null;
+  styling: ReportFieldChange[];
+  sections: ReportSectionDiff[];
+  /** Sections identical on both sides. */
+  unchanged: number;
+}
+
+async function reportErrorMessage(response: Response, fallback: string): Promise<string> {
+  const body = await response.json().catch(() => null);
+  return body && typeof body === 'object' && 'message' in body ? String((body as { message: unknown }).message) : fallback;
+}
+
+/** Every version of a report, oldest first. */
+export async function listReportVersions(reportId: string): Promise<ReportVersion[]> {
+  const response = await authenticatedFetch(`reports/${reportId}/versions`);
+  if (!response.ok) throw new Error(await reportErrorMessage(response, 'Failed to load report versions'));
+  return response.json();
+}
+
+/** What changed from the version `fromId` to the version `reportId`. */
+export async function compareReportVersions(reportId: string, fromId: string): Promise<ReportVersionDiff> {
+  const response = await authenticatedFetch(
+    `reports/${reportId}/versions/diff?from=${encodeURIComponent(fromId)}`,
+  );
+  if (!response.ok) throw new Error(await reportErrorMessage(response, 'Failed to compare versions'));
+  return response.json();
+}
+
 /**
  * Preview a single section with styling
  * Returns raw HTML that can be displayed in an iframe
@@ -461,7 +547,9 @@ export async function previewSection(
   section: ReportSectionConfig,
   testRunId?: string,
   styling?: ReportStyling,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Omit for the organization's default report language */
+  language?: ReportLanguage
 ): Promise<string> {
   const response = await authenticatedFetch('reports/preview-section', {
     method: 'POST',
@@ -470,6 +558,7 @@ export async function previewSection(
       test_run_id: testRunId,
       section,
       styling,
+      language,
     }),
     signal,
   });
@@ -1063,6 +1152,8 @@ export function getSectionTypeLabel(type: ReportSectionType): string {
     dynatrace_hosts: 'Dynatrace Hosts',
     comments: 'Comments',
     loki_logs: 'Loki Logs',
+    elasticsearch_logs: 'Elasticsearch Logs',
+    distributed_tracing: 'Distributed Tracing',
     index: 'Index',
   };
   return labels[type] || type;

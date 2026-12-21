@@ -133,6 +133,15 @@ export function incrementalMetricsWorker() {
           );
           break;
 
+        case 'elasticsearch':
+          result = await collectElasticsearchMetrics(
+            testRunId,
+            sourceId!,
+            new Date(fromTime),
+            new Date(toTime)
+          );
+          break;
+
         case 'performance_test':
           result = await collectPerformanceTestMetrics(
             testRunId,
@@ -629,6 +638,50 @@ async function collectLokiMetrics(
     };
   } catch (error) {
     logger.error({ testRunId, lokiConfigId, error: error instanceof Error ? error.message : String(error) }, 'Loki metrics collection error');
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/**
+ * Collect Elasticsearch log metrics for one connection. Same shape as collectSplunkMetrics; the collector
+ * re-queries ELASTICSEARCH_INGEST_LOOKBACK_MS behind the window while the run is live.
+ */
+async function collectElasticsearchMetrics(
+  testRunId: string,
+  elasticsearchConfigId: string,
+  fromTime: Date,
+  toTime: Date
+): Promise<CollectionResult> {
+  try {
+    const pipeline = new IncrementalMetricsPipeline(logger);
+    const result = await pipeline.execute({
+      testRunId,
+      fromTime,
+      toTime,
+      elasticsearchConfigId,
+      collectGrafanaMetrics: false,
+      collectDynatraceMetrics: false,
+      collectSplunkMetrics: false,
+      collectLokiMetrics: false,
+      collectElasticsearchMetrics: true,
+      collectPerformanceTestMetrics: false,
+    });
+
+    if (!result.success) {
+      const errorMessage = result.error
+        ? (typeof result.error === 'string' ? result.error : result.error.message)
+        : 'Elasticsearch metrics collection failed';
+      return { success: false, error: errorMessage };
+    }
+
+    const data = result.data as { elasticsearch?: { dataPoints?: number; maxDataTimestamp?: string } } | undefined;
+    return {
+      success: true,
+      dataPoints: data?.elasticsearch?.dataPoints ?? 0,
+      maxDataTimestamp: data?.elasticsearch?.maxDataTimestamp ? new Date(data.elasticsearch.maxDataTimestamp) : undefined,
+    };
+  } catch (error) {
+    logger.error({ testRunId, elasticsearchConfigId, error: error instanceof Error ? error.message : String(error) }, 'Elasticsearch metrics collection error');
     return { success: false, error: error instanceof Error ? error.message : String(error) };
   }
 }

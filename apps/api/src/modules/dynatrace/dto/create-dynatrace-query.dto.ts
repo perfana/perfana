@@ -26,10 +26,17 @@ export class CreateDynatraceQueryDto {
   @IsNotEmpty()
   dashboardLabel!: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    required: false,
+    description:
+      'Artificial dashboard id. Omit it and the server derives the deterministic id for ' +
+      '(system, environment, workload, dashboardLabel), reusing the dashboard an earlier query ' +
+      'under the same label already created. POST /dynatrace/query/smart always derives it.',
+  })
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  applicationDashboardId!: string;
+  applicationDashboardId?: string;
 
   @ApiProperty()
   @IsString()

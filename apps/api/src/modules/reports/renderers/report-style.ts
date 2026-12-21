@@ -13,6 +13,7 @@
 import { renderMarkdown } from '@perfana/shared';
 import type { DiffThresholds } from './comparison-bands';
 import { formatValueWithUnit } from './unit-format';
+import { t } from './i18n';
 
 // ---------------------------------------------------------------------------
 // Palette (rule: one palette for the whole report)
@@ -153,14 +154,28 @@ const GROUP_FILTER_TONES = [
 const BANDS = ['regression', 'warning', 'ok'] as const satisfies readonly ReportBand[];
 
 /**
+ * Every set of bands a panel block can hold, except the full set: a panel that holds all three
+ * is never hidden (some band is always ticked when a filter is on), so it needs no rule. A block
+ * carries its set as `data-panel-bands` ("regression ok", in band order), and a rule hides it
+ * when that value is exactly one of these and none of the set is ticked. An exact attribute
+ * value, not a list of `:not([data-…])` checks: jsdom's selector engine rejects a `:not(:has())`
+ * scope followed by a compound that itself has a `:not()`, and a browser needs no such shape.
+ */
+const PANEL_BAND_SETS: ReportBand[][] = [
+  ['regression'], ['warning'], ['ok'],
+  ['regression', 'warning'], ['regression', 'ok'], ['warning', 'ok'],
+];
+
+/**
  * The comparisons section's two filters, with no script: the "Show only" radios over
  * whole groups, and each group's band chips over its own rows.
  *
  * Inputs plus `:has()`, not the interactivity script, because the in-app viewer and the
  * public share page load the report into an iframe with no `allow-scripts` — a script-built
  * control would work only in a downloaded HTML file, never where reports are read. The
- * renderer stamps each group `data-has-<band>` and emits the radios (`groupFilter` in
- * `comparisons-renderer.ts`) and, at the top of each group's content, the chip checkboxes
+ * renderer stamps each group `data-has-<band>`, each panel block its exact band set in
+ * `data-panel-bands` (so a panel with no ticked-band row goes whole, heading included), and emits
+ * the radios (`groupFilter` in `comparisons-renderer.ts`) and, at the top of each group's content, the chip checkboxes
  * (`bandFilterChip`); rows carry `data-band`, and a row's chart follows it as an unbanded
  * row. The chips are not in the `<summary>`: there a fast double-click on a closed group
  * opened it AND filtered it. The heading keeps the same counts as plain chips.
@@ -242,6 +257,34 @@ export const REPORT_GROUP_FILTER_CSS = `
       outline: 2px solid ${ACCENT};
       outline-offset: 2px;
     }
+
+    /* The Show diff as switch (deltaModeFilter): one segmented control. It has no tone, so the
+       tone dot is dropped (content: none keeps it out of the layout) and the checked segment is ink. */
+    .report-delta-filter .report-delta-switch {
+      display: inline-flex;
+      padding: 2px;
+      border: 1px solid ${REPORT_COLORS.controlBorder};
+      border-radius: 999px;
+      background: ${REPORT_COLORS.controlBg};
+    }
+
+    .report-delta-filter .report-delta-switch label {
+      min-height: 28px;
+      padding: 0 14px;
+      gap: 0;
+      border: 0;
+      background: transparent;
+      color: ${REPORT_COLORS.secondaryInk};
+    }
+
+    .report-delta-filter .report-delta-switch label::before {
+      content: none;
+    }
+
+    .report-delta-filter .report-delta-switch label:has(input:checked) {
+      background: ${REPORT_COLORS.ink};
+      color: #ffffff;
+    }
 ${GROUP_FILTER_TONES.map(([band, dot, fill]) => `
     .report-group-filter [data-band-pick="${band}"] {
       --tone-dot: ${dot};
@@ -288,6 +331,21 @@ ${BANDS.map((band) => {
         display: none;
       }`;
 }).join('')}
+${PANEL_BAND_SETS.map((bands) => {
+  // Same anchoring as the row rules above: the group, with some band ticked and none of this
+  // panel's bands ticked; the panel must hold exactly this set.
+  // One negation over the list, not one per band: jsdom refuses chained `:not(:has())` here.
+  const ticked = bands.map((band) => `.report-band-filter input[value="${band}"]:checked`).join(', ');
+  const scope = `[data-band-scope]:has(.report-band-filter input:checked):not(:has(${ticked}))`;
+  return `
+      ${scope} [data-panel-block][data-panel-bands="${bands.join(' ')}"] {
+        display: none;
+      }`;
+}).join('')}
+      .comparisons-section:has(.report-delta-filter input[value="absolute"]:checked) [data-delta="percentage"],
+      .comparisons-section:has(.report-delta-filter input[value="percentage"]:checked) [data-delta="absolute"] {
+        display: none;
+      }
     }
 
     @media print {
@@ -327,6 +385,7 @@ const toFiniteNumber = (value: number | string | null | undefined): number | nul
 
 export type ReportStatus = 'ok' | 'warning' | 'regression' | 'improvement' | 'na';
 
+/** English keys; translated with t() at use time (a module-level t() would always be English). */
 const STATUS_LABEL: Record<ReportStatus, string> = {
   ok: 'OK',
   warning: 'WARNING',
@@ -382,7 +441,7 @@ export function pill(label: string, kind: PillKind): string {
 
 /** Status pill for the five-state scale (rule 01 + 06). */
 export function statusPill(status: ReportStatus): string {
-  return pill(STATUS_LABEL[status], STATUS_PILL_KIND[status]);
+  return pill(t(STATUS_LABEL[status]), STATUS_PILL_KIND[status]);
 }
 
 function chipHtml(label: string, kind: PillKind, attrs: string, tag = 'span', lead = ''): string {
@@ -443,24 +502,49 @@ export function deltaText(diffPercent: number | string | null | undefined): stri
   return `${deltaArrow(pct)} ${pct > 0 ? '+' : ''}${formatPercent(pct)}`;
 }
 
+/** The delta's pill. data-pill: the Confluence converter turns it into a status lozenge of the same colour. */
+function deltaPill(kind: PillKind, content: string): string {
+  return `<span data-pill="${kind}" style="display:inline-flex; align-items:center; gap:3px; padding:2px 8px; border-radius:999px; overflow-wrap:normal; font-size:11.5px; font-weight:700; font-variant-numeric:tabular-nums; background:${PILL_FILLS[kind].bg}; color:${PILL_FILLS[kind].fg};">${content}</span>`;
+}
+
 /**
  * Delta chip: arrow + signed percentage, colored by what the movement MEANS
  * (status), not by its raw direction. Zero/missing → neutral em-dash chip.
  */
+
 export function deltaChip(
   diffPercent: number | string | null | undefined,
   thresholds: DiffThresholds = DEFAULT_THRESHOLDS,
   higherIsWorse = true,
 ): string {
   const pct = toFiniteNumber(diffPercent);
-  // data-pill: the Confluence converter turns the delta into a status lozenge of the same colour.
-  const chipStyle = (kind: PillKind, content: string): string =>
-    `<span data-pill="${kind}" style="display:inline-flex; align-items:center; gap:3px; padding:2px 8px; border-radius:999px; overflow-wrap:normal; font-size:11.5px; font-weight:700; font-variant-numeric:tabular-nums; background:${PILL_FILLS[kind].bg}; color:${PILL_FILLS[kind].fg};">${content}</span>`;
   if (pct == null || pct === 0) {
-    return chipStyle('neutral', '—');
+    return deltaPill('neutral', '—');
   }
   const status = statusFor(pct, thresholds, higherIsWorse);
-  return chipStyle(STATUS_PILL_KIND[status], `${deltaArrow(pct)} ${pct > 0 ? '+' : ''}${formatPercent(pct)}`);
+  return deltaPill(STATUS_PILL_KIND[status], `${deltaArrow(pct)} ${pct > 0 ? '+' : ''}${formatPercent(pct)}`);
+}
+
+/**
+ * The absolute change, the chip the "Abs" choice of a Comparisons section's Δ filter shows
+ * instead of `deltaChip`'s percentage. Coloured by the percentage's band, because the thresholds
+ * are percentages. A true zero (or a change gated to none) is an em-dash, as in `deltaChip`.
+ */
+export function absoluteDeltaChip(
+  absolute: number | null,
+  diffPercent: number | string | null | undefined,
+  thresholds: DiffThresholds = DEFAULT_THRESHOLDS,
+  higherIsWorse = true,
+): string {
+  const abs = toFiniteNumber(absolute);
+  if (abs == null || abs === 0) {
+    return deltaPill('neutral', '—');
+  }
+  const pct = toFiniteNumber(diffPercent);
+  const kind: PillKind = pct == null || pct === 0
+    ? 'neutral'
+    : STATUS_PILL_KIND[statusFor(pct, thresholds, higherIsWorse)];
+  return deltaPill(kind, `${deltaArrow(abs)} ${abs > 0 ? '+' : ''}${formatNum(abs)}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -624,7 +708,7 @@ export function emptyState(message: string): string {
  */
 export function warningState(message: string): string {
   const { bg, fg } = PILL_FILLS.warn;
-  return `<div style="padding:20px; background:${bg}; border:1px solid ${fg}33; border-left:4px solid ${fg}; border-radius:4px; color:${fg}; font-size:13px;"><strong>Section incomplete.</strong> ${escapeHtml(message)}</div>`;
+  return `<div style="padding:20px; background:${bg}; border:1px solid ${fg}33; border-left:4px solid ${fg}; border-radius:4px; color:${fg}; font-size:13px;"><strong>${t('Section incomplete.')}</strong> ${escapeHtml(message)}</div>`;
 }
 
 /** Summary stat card (label + big value + optional sub-line). valueHtml is raw HTML. */

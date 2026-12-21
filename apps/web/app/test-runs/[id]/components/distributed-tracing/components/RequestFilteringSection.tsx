@@ -85,7 +85,7 @@ export function RequestFilteringSection({
           )}
         />
 
-        {/* Sampler Filter */}
+        {/* Request Filter */}
         <Autocomplete
           size="small"
           options={samplers}
@@ -93,7 +93,7 @@ export function RequestFilteringSection({
           onChange={(_event, newValue) => onSamplerChange(newValue)}
           disabled={!selectedTransaction}
           renderInput={(params) => (
-            <TextField {...params} label="Sampler" placeholder="Select sampler" />
+            <TextField {...params} label="Request" placeholder="Select request" />
           )}
         />
       </Box>

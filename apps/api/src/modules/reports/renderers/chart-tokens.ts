@@ -31,6 +31,7 @@
  * The app pins a non-negative axis to `[0, niceTop]`; the report keeps its padded
  * min..max, because re-framing a shipped report's charts is not a styling change.
  */
+import { t } from './i18n';
 
 /** Categorical series colours. Index = colour slot. `CAT.light` in the web tokens. */
 export const CHART_CAT = [
@@ -52,6 +53,8 @@ export const CHART_INK = {
   faint: 'rgba(0,0,0,0.58)',
   divider: 'rgba(0,0,0,0.12)',
   grid: 'rgba(15,23,42,0.07)',
+  /** The hovered legend row's tint, the app SeriesTable's row hover. */
+  hover: 'rgba(0,0,0,0.04)',
   /** Mirror-only: no report reads this — use `excludedPrint`. Here so the drift spec can pin it. */
   excluded: 'rgba(15,23,42,0.04)',
   /**
@@ -246,11 +249,11 @@ export function chartSeriesTable(
   const units = rows.some((row) => row.unit);
 
   const headerCells = [
-    `<div role="columnheader" style="${head('left')}">Series</div>`,
-    units ? `<div role="columnheader" style="${head('left')} padding-left:14px;">Unit</div>` : '',
-    `<div role="columnheader" style="${head('right')}">Min</div>`,
-    `<div role="columnheader" style="${head('right')}">Mean</div>`,
-    `<div role="columnheader" style="${head('right')}">Max</div>`,
+    `<div role="columnheader" style="${head('left')}">${t('Series')}</div>`,
+    units ? `<div role="columnheader" style="${head('left')} padding-left:14px;">${t('Unit')}</div>` : '',
+    `<div role="columnheader" style="${head('right')}">${t('Min')}</div>`,
+    `<div role="columnheader" style="${head('right')}">${t('Mean')}</div>`,
+    `<div role="columnheader" style="${head('right')}">${t('Max')}</div>`,
   ].join('');
 
   return `
@@ -379,6 +382,23 @@ export const CHART_HOVER_CSS = `
 ${Array.from(
   { length: HOVER_SERIES_SLOTS },
   (_, slot) => `    .chart-hover:has([data-series="${slot}"]:hover) svg [data-series="${slot}"] { opacity: 1; }`,
+).join('\n')}
+
+    /* The hovered legend row itself, as the app's SeriesTable does it. The series table's
+       rows are display:contents and paint nothing, so the tint goes on the cells; a <tr>'s
+       inline stripe is painted under its cells, so the same goes for it. */
+    .chart-hover [role="row"][data-series]:hover > [role="cell"],
+    .chart-hover tr[data-series]:hover > td,
+    .chart-hover span[data-series]:hover {
+      background: ${CHART_INK.hover};
+    }
+
+    /* Hovering a bar, or any series' mark, highlights that series' legend row. A bar has no
+       row of its own, so this is the same per-slot pairing as the dim rule above. */
+${Array.from(
+  { length: HOVER_SERIES_SLOTS },
+  (_, slot) => `    .chart-hover:has(svg [data-series="${slot}"]:hover) [role="row"][data-series="${slot}"] > [role="cell"],
+    .chart-hover:has(svg [data-series="${slot}"]:hover) tr[data-series="${slot}"] > td { background: ${CHART_INK.hover}; }`,
 ).join('\n')}
 
     .chart-cursor-band > rect {

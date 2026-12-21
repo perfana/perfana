@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import { fetchDynatraceConfigs } from '@/lib/dynatrace';
 import { fetchSplunkConfigs } from '@/lib/splunk';
 import { fetchLokiConfigs } from '@/lib/loki';
+import { fetchEsConfigs } from '@/lib/elasticsearch';
 import { ConfiguredIntegrations } from '@/lib/profile-benchmarks';
 
-const NONE: ConfiguredIntegrations = { dynatrace: false, splunk: false, loki: false };
+const NONE: ConfiguredIntegrations = { dynatrace: false, splunk: false, loki: false, elasticsearch: false };
 
 /**
  * Whether a Dynatrace and a Splunk connection exist, looked up each time the dialog opens: the
@@ -23,12 +24,14 @@ export function useConfiguredIntegrations(open: boolean): ConfiguredIntegrations
       fetchDynatraceConfigs().catch(() => []),
       fetchSplunkConfigs().catch(() => []),
       fetchLokiConfigs().catch(() => []),
-    ]).then(([dynatraceConfigs, splunkConfigs, lokiConfigs]) => {
+      fetchEsConfigs().catch(() => []),
+    ]).then(([dynatraceConfigs, splunkConfigs, lokiConfigs, esConfigs]) => {
       if (cancelled) return;
       setIntegrations({
         dynatrace: (dynatraceConfigs ?? []).length > 0,
         splunk: (splunkConfigs ?? []).length > 0,
         loki: (lokiConfigs ?? []).length > 0,
+        elasticsearch: (esConfigs ?? []).length > 0,
       });
     });
     return () => {

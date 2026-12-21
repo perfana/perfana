@@ -1,6 +1,7 @@
 import { RelatedTestRun, CompareSeries, MetricComparison } from '../types/compare.types';
 import { DiffThresholds } from './compare-bands';
 import { toUnitScale } from '@/lib/units';
+import type { GraphChartType } from '@/lib/graph-presets';
 import {
   CONTROL_GROUP_BASELINE,
   controlGroupRunCount,
@@ -228,6 +229,8 @@ export interface DisplayConfig {
   /** Min absolute change gate; 0 = off. */
   minAbsolute: number;
   percentiles: { p90: boolean; p95: boolean; p99: boolean };
+  /** The graph's chart type, saved with the preset. Absent means `line`. */
+  chartType?: GraphChartType;
 }
 
 export const DEFAULT_DISPLAY_CONFIG: DisplayConfig = {

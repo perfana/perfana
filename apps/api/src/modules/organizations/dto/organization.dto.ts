@@ -1,4 +1,5 @@
-import { IsNotEmpty, IsString, IsOptional, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, MaxLength, IsIn } from 'class-validator';
+import { REPORT_LANGUAGES, type ReportLanguage } from '@perfana/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateOrganizationDto {
@@ -13,6 +14,11 @@ export class CreateOrganizationDto {
   @IsString()
   @MaxLength(1000)
   description?: string;
+
+  @ApiPropertyOptional({ description: 'Default language of generated reports', enum: REPORT_LANGUAGES, example: 'en' })
+  @IsOptional()
+  @IsIn(REPORT_LANGUAGES)
+  report_language?: ReportLanguage;
 }
 
 export class UpdateOrganizationDto {
@@ -27,4 +33,9 @@ export class UpdateOrganizationDto {
   @IsString()
   @MaxLength(1000)
   description?: string;
+
+  @ApiPropertyOptional({ description: 'Default language of generated reports', enum: REPORT_LANGUAGES, example: 'en' })
+  @IsOptional()
+  @IsIn(REPORT_LANGUAGES)
+  report_language?: ReportLanguage;
 }

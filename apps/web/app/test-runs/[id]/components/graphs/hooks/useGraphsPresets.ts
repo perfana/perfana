@@ -2,11 +2,12 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { authenticatedFetch } from '@/lib/api';
-import { GraphPresetsAPI, GraphPreset } from '@/lib/graph-presets';
+import { GraphPresetsAPI, GraphPreset, type GraphChartType } from '@/lib/graph-presets';
 import { fetchGrafanaDashboardByUid } from '@/lib/grafana-dashboards';
 import { GraphPresetFormData } from '../SaveGraphPresetModal';
 import { SeriesConfig, MetricDataPoint } from '../types';
 import { convertToSeriesConfigDto, convertFromAPISeriesConfig, extractYAxisFormat, generateChartName } from '../utils';
+import { chartTypeOf } from '@/lib/charts';
 import { TestRun } from '@/types/test-runs';
 
 interface UseGraphsPresetsProps {
@@ -17,6 +18,9 @@ interface UseGraphsPresetsProps {
   /** Overlay / split, saved into the preset's `chartOptions`. */
   axisMode: 'overlay' | 'split';
   setAxisMode: (mode: 'overlay' | 'split') => void;
+  /** How the series are drawn, saved into `chartOptions` beside the axis mode. */
+  chartType: GraphChartType;
+  setChartType: (type: GraphChartType) => void;
   /** The title on screen, saved into `chartOptions` beside the axis mode. */
   chartName: string;
   /** `null` hands the title back to the series. */
@@ -34,6 +38,8 @@ export function useGraphsPresets({
   addedSeries,
   axisMode,
   setAxisMode,
+  chartType,
+  setChartType,
   chartName,
   setChartName,
   setAddedSeries,
@@ -138,6 +144,8 @@ export function useGraphsPresets({
       setAddedSeries(enrichedSeries);
       // Absent on presets saved before the standard: overlay is what they were drawn as.
       setAxisMode(preset.chartOptions?.axisMode === 'split' ? 'split' : 'overlay');
+      // Absent on presets saved before chart types, and unknown values, read as a line.
+      setChartType(chartTypeOf(preset.chartOptions?.chartType));
       // A preset saved before the title was stored has only its name, which the save dialog
       // defaults to the title on screen. `chartOptions` is unvalidated and global presets are
       // shared, hence the typeof. A title that is just the composed default keeps following
@@ -165,7 +173,7 @@ export function useGraphsPresets({
     } finally {
       setChartDataLoading(false);
     }
-  }, [enrichSeriesWithFormat, setAddedSeries, setAxisMode, setChartName, setChartDataLoading, fetchSeriesData, setSeriesData, showToast]);
+  }, [enrichSeriesWithFormat, setAddedSeries, setAxisMode, setChartType, setChartName, setChartDataLoading, fetchSeriesData, setSeriesData, showToast]);
 
   /**
    * Handle saving a preset (with upsert logic)
@@ -209,7 +217,7 @@ export function useGraphsPresets({
             name: formData.name,
             description: formData.description,
             seriesConfig: seriesConfigDto,
-            chartOptions: { axisMode, title: chartName },
+            chartOptions: { axisMode, chartType, title: chartName },
             isGlobal: formData.is_global
           }),
         });
@@ -224,7 +232,7 @@ export function useGraphsPresets({
             name: formData.name,
             description: formData.description,
             seriesConfig: seriesConfigDto,
-            chartOptions: { axisMode, title: chartName },
+            chartOptions: { axisMode, chartType, title: chartName },
             testRunId: formData.test_run_id,
             isGlobal: formData.is_global
           }),
@@ -247,7 +255,7 @@ export function useGraphsPresets({
     } finally {
       setPresetSaving(false);
     }
-  }, [addedSeries, axisMode, chartName, presets, currentUserId, showToast, fetchPresets]);
+  }, [addedSeries, axisMode, chartType, chartName, presets, currentUserId, showToast, fetchPresets]);
 
   /**
    * Handle deleting a preset

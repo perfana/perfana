@@ -23,7 +23,7 @@ import { MARKER_MAX_SERIES } from './comment.dto';
  * thing, the server builds the key"). Validated by the service per `type`, like a chart context,
  * because one nested union type here would have the global whitelist strip the other types' fields.
  */
-export const COMMENT_ANCHOR_TYPES = ['card', 'transaction', 'config', 'dashboard', 'slo', 'marker', 'adapt', 'tracing', 'pyroscope'] as const;
+export const COMMENT_ANCHOR_TYPES = ['card', 'transaction', 'config', 'dashboard', 'slo', 'marker', 'adapt', 'adapt-filter', 'tracing', 'pyroscope'] as const;
 export type CommentAnchorType = (typeof COMMENT_ANCHOR_TYPES)[number];
 
 /** The card each anchor type belongs to; `card` names its own. */
@@ -34,6 +34,7 @@ export const ANCHOR_CARD: Readonly<Record<Exclude<CommentAnchorType, 'card'>, Co
   slo: 'slo',
   marker: 'graphs',
   adapt: 'anomaly',
+  'adapt-filter': 'anomaly',
   tracing: 'distributed-tracing',
   pyroscope: 'pyroscope',
 });
@@ -109,6 +110,15 @@ export class AdaptAnchorDto {
   @IsString() @Length(1, 500) metricName!: string;
 }
 
+/** Anomaly detection with its table filtered, e.g. to every regression: for a comment about a set of rows. */
+export class AdaptFilterAnchorDto {
+  @IsIn(['adapt-filter']) type!: 'adapt-filter';
+  @ApiPropertyOptional({ description: 'Conclusion to filter on, e.g. "regression", "increase", "decrease"' })
+  @IsOptional() @IsString() @Length(1, 64) conclusion?: string;
+  @ApiPropertyOptional({ description: 'Dashboard label to filter on, as get_adapt_results names it' })
+  @IsOptional() @IsString() @Length(1, 255) dashboard?: string;
+}
+
 export class TracingAnchorDto {
   @IsIn(['tracing']) type!: 'tracing';
   @ApiProperty({ description: 'A service name configured in the run\'s tracing service' })
@@ -136,6 +146,7 @@ export const ANCHOR_DTO_BY_TYPE = {
   slo: SloAnchorDto,
   marker: MarkerAnchorDto,
   adapt: AdaptAnchorDto,
+  'adapt-filter': AdaptFilterAnchorDto,
   tracing: TracingAnchorDto,
   pyroscope: PyroscopeAnchorDto,
 } as const;
@@ -148,5 +159,6 @@ export type CommentAnchor =
   | SloAnchorDto
   | MarkerAnchorDto
   | AdaptAnchorDto
+  | AdaptFilterAnchorDto
   | TracingAnchorDto
   | PyroscopeAnchorDto;

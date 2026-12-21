@@ -24,6 +24,8 @@ import {
   SPLUNK_DASHBOARD_UID_PATTERN_DEFAULT,
   LOKI_PROFILE_SOURCE,
   LOKI_DASHBOARD_UID_PATTERN_DEFAULT,
+  ELASTICSEARCH_PROFILE_SOURCE,
+  ELASTICSEARCH_DASHBOARD_UID_PATTERN_DEFAULT,
   PROVISIONED_SLO_AUTO_DISABLED_KEY,
   dynatraceHostPanelTitle,
 } from '@perfana/shared/constants';
@@ -36,13 +38,14 @@ import { AuditService } from '../audit/audit.service';
 import { deleteOwnedProvisionedRules, profileRuleIdsOf } from './provisioned-grouping-rules';
 
 /**
- * Profile benchmark sources whose panels are user-authored per workload (Splunk, Loki): keyed on the
+ * Profile benchmark sources whose panels are user-authored per workload (Splunk, Loki, Elasticsearch): keyed on the
  * panel TITLE, with each workload's panel id read from its query table by grafana-sync.
  * `table` is a constant interpolated into SQL below, never user input.
  */
 const TITLE_KEYED_SOURCES: Record<string, { name: string; table: string; defaultPattern: string }> = {
   [SPLUNK_PROFILE_SOURCE]: { name: 'Splunk', table: 'splunk_queries', defaultPattern: SPLUNK_DASHBOARD_UID_PATTERN_DEFAULT },
   [LOKI_PROFILE_SOURCE]: { name: 'Loki', table: 'loki_queries', defaultPattern: LOKI_DASHBOARD_UID_PATTERN_DEFAULT },
+  [ELASTICSEARCH_PROFILE_SOURCE]: { name: 'Elasticsearch', table: 'elasticsearch_queries', defaultPattern: ELASTICSEARCH_DASHBOARD_UID_PATTERN_DEFAULT },
 };
 const isTitleKeyed = (source: string | null | undefined): boolean => !!source && source in TITLE_KEYED_SOURCES;
 
@@ -1016,7 +1019,7 @@ export class ProfilesService {
     // And for the Splunk dashboards. Splunk panels are user-authored per workload, so there is no
     // fixed panel list to check an id against: the title is the key, and grafana-sync reads each
     // workload's panel id from its splunk_queries row with that title.
-    // Loki panels are the same: user-authored per workload, keyed on the title.
+    // Loki and Elasticsearch panels are the same: user-authored per workload, keyed on the title.
     if (isTitleKeyed(source)) {
       const keyed = TITLE_KEYED_SOURCES[source]!;
       const pattern = dto.dashboardUid || keyed.defaultPattern;

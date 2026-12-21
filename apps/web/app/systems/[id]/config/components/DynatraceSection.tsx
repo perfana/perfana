@@ -28,7 +28,13 @@ import {
 import { DynatraceSectionProps } from './dynatrace-section/types';
 
 // Hooks
-import { useDynatraceQueries } from './dynatrace-section/hooks';
+import {
+  useDynatraceQueries,
+  useDynatraceEditPermission,
+  DYNATRACE_UPDATE_ACTION,
+  DYNATRACE_EDIT_DENIED_REASON,
+} from './dynatrace-section/hooks';
+import { RequiresPermission } from '@/components/auth/RequiresPermission';
 
 // Components
 import { QueriesTable, QueriesToolbar } from './dynatrace-section/components';
@@ -49,6 +55,10 @@ export default function DynatraceSection({
   const [activeSubTab, setActiveSubTab] = useState(0);
   const [copyDialogOpen, setCopyDialogOpen] = useState(false);
   const [copySuccess, setCopySuccess] = useState<string | null>(null);
+  // Adding, importing and copying queries need integration:dynatrace:update on the
+  // Dynatrace connection, which only org admins hold. Gate the buttons the way the
+  // row actions are gated, instead of letting a member submit and get a 403.
+  const dynatraceEditPermission = useDynatraceEditPermission();
 
   // Use the custom hook for all query-related state and handlers
   const dynatraceQueries = useDynatraceQueries({
@@ -141,33 +151,51 @@ export default function DynatraceSection({
             </Box>
             <Box sx={{ display: 'flex', gap: 1 }}>
               {dynatraceQueries.queries.length > 0 && (
+                <RequiresPermission
+                  action={DYNATRACE_UPDATE_ACTION}
+                  resourcePermissions={dynatraceEditPermission}
+                  disabledReason={DYNATRACE_EDIT_DENIED_REASON}
+                >
+                  <Button
+                    variant="outlined"
+                    startIcon={<CopyIcon />}
+                    onClick={() => setCopyDialogOpen(true)}
+                    disabled={dynatraceQueries.loading}
+                  >
+                    {dynatraceQueries.selectedQueryIds.size > 0
+                      ? `Copy ${dynatraceQueries.selectedQueryIds.size} to...`
+                      : 'Copy to...'}
+                  </Button>
+                </RequiresPermission>
+              )}
+              <RequiresPermission
+                action={DYNATRACE_UPDATE_ACTION}
+                resourcePermissions={dynatraceEditPermission}
+                disabledReason={DYNATRACE_EDIT_DENIED_REASON}
+              >
                 <Button
                   variant="outlined"
-                  startIcon={<CopyIcon />}
-                  onClick={() => setCopyDialogOpen(true)}
+                  startIcon={<UploadIcon />}
+                  onClick={dynatraceQueries.handleImportDashboard}
                   disabled={dynatraceQueries.loading}
                 >
-                  {dynatraceQueries.selectedQueryIds.size > 0
-                    ? `Copy ${dynatraceQueries.selectedQueryIds.size} to...`
-                    : 'Copy to...'}
+                  Import Dashboard
                 </Button>
-              )}
-              <Button
-                variant="outlined"
-                startIcon={<UploadIcon />}
-                onClick={dynatraceQueries.handleImportDashboard}
-                disabled={dynatraceQueries.loading}
+              </RequiresPermission>
+              <RequiresPermission
+                action={DYNATRACE_UPDATE_ACTION}
+                resourcePermissions={dynatraceEditPermission}
+                disabledReason={DYNATRACE_EDIT_DENIED_REASON}
               >
-                Import Dashboard
-              </Button>
-              <Button
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={dynatraceQueries.handleAddQuery}
-                disabled={dynatraceQueries.loading}
-              >
-                Add Query
-              </Button>
+                <Button
+                  variant="contained"
+                  startIcon={<AddIcon />}
+                  onClick={dynatraceQueries.handleAddQuery}
+                  disabled={dynatraceQueries.loading}
+                >
+                  Add Query
+                </Button>
+              </RequiresPermission>
             </Box>
           </Box>
 
@@ -261,6 +289,7 @@ export default function DynatraceSection({
           selectedEnvironment={selectedEnvironment}
           selectedWorkload={selectedWorkload}
           onHostQueriesCreated={dynatraceQueries.fetchQueries}
+          dynatraceEditPermission={dynatraceEditPermission}
         />
       )}
 

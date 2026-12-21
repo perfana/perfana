@@ -47,15 +47,28 @@ interface Props {
   startTime: string;
   endTime?: string | null;
   value: RunWindows;
-  /** Fires when a drag ends, not on every pixel, so callers can refetch on it. */
-  onChange: (value: RunWindows) => void;
+  /**
+   * Inline range sliders, for a caller with no response-time graph to pick on (Pyroscope).
+   * Fires when a drag ends, not on every pixel, so callers can refetch on it.
+   */
+  onChange?: (value: RunWindows) => void;
+  /** Name of the second range; the Traces Diff tab calls it "Current range" to match its result cards. */
+  currentLabel?: string;
 }
 
 /**
- * Compare-against toggle (another run / two windows of this run) plus, in "within" mode,
- * one range slider per window.
+ * Compare-against toggle (another run / two windows of this run). In "within" mode the two ranges
+ * are picked with inline sliders (`onChange`) when the caller supplies it.
  */
-export function WithinRunWindowsPicker({ mode, onModeChange, startTime, endTime, value, onChange }: Props) {
+export function WithinRunWindowsPicker({
+  mode,
+  onModeChange,
+  startTime,
+  endTime,
+  value,
+  onChange,
+  currentLabel = 'Compare range',
+}: Props) {
   const duration = runDurationSeconds(startTime, endTime);
   // Local copy so dragging stays smooth while the parent only hears about committed values.
   const [draft, setDraft] = useState<RunWindows>(value);
@@ -83,12 +96,21 @@ export function WithinRunWindowsPicker({ mode, onModeChange, startTime, endTime,
           valueLabelDisplay="auto"
           valueLabelFormat={formatOffset}
           onChange={(_e, v) => setDraft({ ...draft, [key]: v as SecondRange })}
-          onChangeCommitted={(_e, v) => onChange({ ...draft, [key]: v as SecondRange })}
-          aria-label={label}
+          onChangeCommitted={(_e, v) => onChange?.({ ...draft, [key]: v as SecondRange })}
+          getAriaLabel={() => label}
         />
       </Box>
     );
   };
+
+  const describeRange = (label: string, [from, to]: SecondRange) => (
+    <Typography variant="body2">
+      {label}: <strong>{formatOffset(from)} – {formatOffset(to)}</strong>{' '}
+      <Typography component="span" variant="caption" color="text.secondary">
+        ({clock(startTime, from)} – {clock(startTime, to)})
+      </Typography>
+    </Typography>
+  );
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -104,10 +126,16 @@ export function WithinRunWindowsPicker({ mode, onModeChange, startTime, endTime,
           Two time ranges in this run
         </ToggleButton>
       </ToggleButtonGroup>
-      {mode === 'within' && (
+      {mode === 'within' && onChange && (
         <Box sx={{ px: 1 }}>
           {slider('baseline', 'Baseline range', 'secondary')}
-          {slider('current', 'Compare range', 'primary')}
+          {slider('current', currentLabel, 'primary')}
+        </Box>
+      )}
+      {mode === 'within' && !onChange && (
+        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2, px: 1 }}>
+          {describeRange('Baseline range', value.baseline)}
+          {describeRange(currentLabel, value.current)}
         </Box>
       )}
     </Box>

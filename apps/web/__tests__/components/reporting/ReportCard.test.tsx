@@ -198,6 +198,34 @@ describe('ReportCard', () => {
     });
   });
 
+  describe('Reports made outside the card', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('re-reads the summary while the tab is shown, and the list only when a count moves', async () => {
+      render(<ReportCard {...defaultProps} expanded />);
+      await jest.advanceTimersByTimeAsync(0);
+      const summaryCalls = () => (reportsApi.getReportSummary as jest.Mock).mock.calls.length;
+      const listCalls = () => (reportsApi.listReports as jest.Mock).mock.calls.length;
+      const summaryBefore = summaryCalls();
+      const listBefore = listCalls();
+
+      // Nothing moved: the summary is read again, the list is not.
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(summaryCalls()).toBeGreaterThan(summaryBefore);
+      expect(listCalls()).toBe(listBefore);
+
+      // A report appeared from outside the card: the list is read again too.
+      (reportsApi.getReportSummary as jest.Mock).mockResolvedValue({
+        ...mockSummary,
+        total_reports: mockSummary.total_reports + 1,
+        pending_reports: mockSummary.pending_reports + 1,
+      });
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(listCalls()).toBeGreaterThan(listBefore);
+    });
+  });
+
   describe('Rendering - Collapsed State', () => {
     it('should render collapsed card with Reports title', async () => {
       render(<ReportCard {...defaultProps} />);
@@ -373,6 +401,45 @@ describe('ReportCard', () => {
       await waitFor(() => {
         expect(screen.getByTestId('kpi-value')).toHaveTextContent('Error');
       });
+    });
+
+    it('counts distinct reports, and says how many versions they hold', async () => {
+      (reportsApi.getReportSummary as jest.Mock).mockResolvedValue({
+        total_reports: 2,
+        report_count: 1,
+        completed_reports: 2,
+        pending_reports: 0,
+        failed_reports: 0,
+        total_downloads: 0,
+        total_share_views: 0,
+      });
+
+      render(<ReportCard {...defaultProps} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('kpi-value')).toHaveTextContent('1');
+        expect(screen.getByText('versions')).toBeInTheDocument();
+        expect(screen.getByText('ready')).toBeInTheDocument();
+      });
+    });
+
+    it('shows no versions badge when every report is a single version', async () => {
+      (reportsApi.getReportSummary as jest.Mock).mockResolvedValue({
+        total_reports: 2,
+        report_count: 2,
+        completed_reports: 2,
+        pending_reports: 0,
+        failed_reports: 0,
+        total_downloads: 0,
+        total_share_views: 0,
+      });
+
+      render(<ReportCard {...defaultProps} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('kpi-value')).toHaveTextContent('2');
+      });
+      expect(screen.queryByText('versions')).not.toBeInTheDocument();
     });
 
     it('should display zero reports when summary has no reports', async () => {
@@ -760,13 +827,17 @@ describe('ReportCard', () => {
         expect(reportsApi.listReports).toHaveBeenCalled();
       });
 
+      // The Reporting tab's poll also reads these, so compare against the counts before the trigger
+      // rather than an exact total.
+      const summaryBefore = (reportsApi.getReportSummary as jest.Mock).mock.calls.length;
+      const listBefore = (reportsApi.listReports as jest.Mock).mock.calls.length;
+
       // Trigger refresh by changing refreshTrigger prop
       rerender(<ReportCard {...defaultProps} expanded={true} refreshTrigger={1} />);
 
       await waitFor(() => {
-        // Should call APIs again after initial call
-        expect(reportsApi.getReportSummary).toHaveBeenCalledTimes(2);
-        expect(reportsApi.listReports).toHaveBeenCalledTimes(2);
+        expect((reportsApi.getReportSummary as jest.Mock).mock.calls.length).toBeGreaterThan(summaryBefore);
+        expect((reportsApi.listReports as jest.Mock).mock.calls.length).toBeGreaterThan(listBefore);
       });
     });
 

@@ -22,9 +22,9 @@ Use the same offsets for every run of a workload. ADAPT compares a run with earl
 ## Change it after a run
 
 1. Open the run. In the **Test Run Info** card, expand **Timing Information**.
-   **Analysis Window** shows the window in use and how long it is (*effective*).
+    **Analysis Window** shows the window in use and how long it is (*effective*).
 2. Click **Change analysis time range**.
-   A chart of throughput, response time and errors opens, with the excluded parts shaded.
+    A chart of throughput, response time and errors opens, with the excluded parts shaded.
 3. Drag the two handles of the slider to where the steady load starts and ends. The readouts show the **Start offset**, the **End offset** and what remains (**Effective**).
 4. Decide which runs change:
     - Leave **Apply to all test runs of this workload** unticked to change only this run. Its baseline runs keep their own window, so ADAPT then compares two different windows.
@@ -50,6 +50,7 @@ If the start and end offsets together are as long as the run or longer, nothing 
 - If every data point falls inside the ramp-up, the Performance Analysis card says *No data within the configured analysis timerange*, and the run reports a **Data Issues** reason. Reduce the start offset.
 
 **Related**
+
 - [How a test run is analysed](how-a-run-is-analysed.md)
 - [Re-evaluate or re-fetch a test run](reevaluate-and-refetch.md)
 - [Performance Analysis card](performance-analysis.md)

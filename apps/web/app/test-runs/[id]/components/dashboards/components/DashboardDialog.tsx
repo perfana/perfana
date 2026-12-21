@@ -19,12 +19,37 @@ import {
 } from '@mui/icons-material';
 import { Dashboard } from '../types';
 import { filterSystemTags } from '@perfana/shared/utils';
+import { getRuntimeEnv } from '@/lib/runtime-config';
+
+/**
+ * Hostnames from NEXT_PUBLIC_GRAFANA_HTTP_HOSTS (comma- or whitespace-separated), lowercased.
+ * An entry may be a bare hostname, a host:port, or a pasted URL; each reduces to its hostname,
+ * because the iframe check compares against `URL.hostname`, which never carries a port or path.
+ * Entries that do not parse are dropped.
+ */
+export function parseHttpHostList(raw: string | undefined): string[] {
+  return (raw ?? '')
+    .split(/[\s,]+/)
+    .map((entry) => {
+      const trimmed = entry.trim().toLowerCase();
+      if (!trimmed) return '';
+      try {
+        const withScheme = trimmed.includes('://') ? trimmed : `http://${trimmed}`;
+        return new URL(withScheme).hostname;
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean);
+}
 
 /**
  * Validates a URL for safe iframe embedding.
  * Ensures URL is well-formed and uses secure protocol (HTTPS or localhost for development).
+ * Plain HTTP is also allowed for hosts listed in `allowedHttpHosts`, for trusted internal
+ * Grafana instances that have no TLS.
  */
-function isValidIframeUrl(url: string): boolean {
+export function isValidIframeUrl(url: string, allowedHttpHosts: readonly string[] = []): boolean {
   if (!url || typeof url !== 'string') {
     return false;
   }
@@ -32,11 +57,12 @@ function isValidIframeUrl(url: string): boolean {
   try {
     const parsedUrl = new URL(url);
 
-    // Allow HTTPS always; allow HTTP in development/test or for localhost
+    // Allow HTTPS always; allow HTTP in development/test, for localhost, or for an allowlisted host
     const isSecureProtocol = parsedUrl.protocol === 'https:';
     const isNonProduction = process.env.NODE_ENV !== 'production';
     const isLocalhost = parsedUrl.hostname === 'localhost' || parsedUrl.hostname === '127.0.0.1';
-    const isHttpAllowed = (isNonProduction || isLocalhost) && parsedUrl.protocol === 'http:';
+    const isAllowlistedHost = allowedHttpHosts.includes(parsedUrl.hostname);
+    const isHttpAllowed = (isNonProduction || isLocalhost || isAllowlistedHost) && parsedUrl.protocol === 'http:';
 
     if (!isSecureProtocol && !isHttpAllowed) {
       return false;
@@ -72,7 +98,10 @@ export function DashboardDialog({
   const newTabUrl = iframeUrl.replace('&kiosk', '');
 
   // Validate the iframe URL for security - must be before any conditional returns
-  const isUrlValid = useMemo(() => isValidIframeUrl(iframeUrl), [iframeUrl]);
+  const isUrlValid = useMemo(
+    () => isValidIframeUrl(iframeUrl, parseHttpHostList(getRuntimeEnv('NEXT_PUBLIC_GRAFANA_HTTP_HOSTS'))),
+    [iframeUrl],
+  );
 
   // Early return after all hooks
   if (!dashboard) return null;

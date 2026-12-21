@@ -1,4 +1,4 @@
-import { bandOf, rankOf, worstBand, gatedDiffPercent, higherIsBetterOf, DiffThresholds } from '../compare-bands';
+import { bandOf, rankOf, worstBand, gatedDiffPercent, higherIsBetterOf, absoluteDelta, DiffThresholds } from '../compare-bands';
 import { DEFAULT_DISPLAY_CONFIG, getMetricColumns, toDiffThresholds, graphKeyOf } from '../compare-utils';
 
 const T: DiffThresholds = { good: 10, warning: 50 };
@@ -83,5 +83,12 @@ describe('display-config helpers', () => {
   });
   it('graphKeyOf is unique per dashboard+panel+metric', () => {
     expect(graphKeyOf('d1', 3, 'cpu')).toBe('d1::3::cpu');
+  });
+  // The Δ toggle's absolute figure: the difference of the two values as the cells print them.
+  it('is the difference of the two values, in display units', () => {
+    expect(absoluteDelta(5.85, 4.4)).toBeCloseTo(1.45);
+    expect(absoluteDelta(0.585, 0.44, 'percentunit')).toBeCloseTo(14.5);
+    expect(absoluteDelta(null, 4)).toBeNull();
+    expect(absoluteDelta(5, null)).toBeNull();
   });
 });

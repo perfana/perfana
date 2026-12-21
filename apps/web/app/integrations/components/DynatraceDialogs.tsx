@@ -126,7 +126,7 @@ export function DynatraceFormDialog({
             />
             {form.watch('dynatraceType') === 'saas' && (
               <TextField
-                label="Platform API Token (Optional)"
+                label="Platform API Token (DQL queries only)"
                 placeholder={isEdit ? 'Leave blank to keep existing' : 'dt0s16.XXXXXXXXXXXX.YYYYYYYYYYYY'}
                 fullWidth
                 variant="outlined"
@@ -135,7 +135,9 @@ export function DynatraceFormDialog({
                 sx={{ mb: 2 }}
                 {...form.register('platformApiToken')}
                 error={!!form.formState.errors.platformApiToken}
-                helperText={form.formState.errors.platformApiToken?.message || (isEdit ? 'Leave blank to keep the existing token' : 'OAuth client token for DQL queries (Grail Platform API)')}
+                helperText={form.formState.errors.platformApiToken?.message || (isEdit
+                  ? 'Leave blank to keep the existing token. Without one, DQL queries are skipped; metric-selector queries still run.'
+                  : 'Needed only for DQL queries (Grail platform API). Without it, DQL queries are skipped; metric-selector queries (builtin:…) run on the API token.')}
               />
             )}
             <TextField

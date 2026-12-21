@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import type { SeriesGroupingStatus } from '@/lib/api/series-grouping';
 import { Box, Typography, CircularProgress } from '@mui/material';
 import FilterControls from '../../FilterControls';
 import AnomalyDetectionTable from '../../AnomalyDetectionTable';
@@ -71,6 +72,8 @@ export function AnomalyTabContent({
   onSortChange,
   onDiffSortModeChange,
 }: AnomalyTabContentProps) {
+  const [misaligned, setMisaligned] = useState<SeriesGroupingStatus['misaligned']>([]);
+
   if (loading) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" py={4}>
@@ -128,6 +131,7 @@ export function AnomalyTabContent({
           handleDashboardFilterChange({ target: { value: dashboardLabel } });
           handlePanelFilterChange({ target: { value: panelTitle } });
         }}
+        onMisalignedChange={setMisaligned}
         showToast={showToast}
       />
 
@@ -166,6 +170,7 @@ export function AnomalyTabContent({
         diffSortMode={diffSortMode}
         onSortChange={onSortChange}
         onDiffSortModeChange={onDiffSortModeChange}
+        misalignedGroups={misaligned}
       />
     </>
   );

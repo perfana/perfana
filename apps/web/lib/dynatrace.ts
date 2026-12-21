@@ -14,6 +14,8 @@ export interface DynatraceConfig {
   useProxy?: boolean
   createdAt: string
   updatedAt: string
+  /** Per-config capabilities the API attaches to GET /dynatrace (attachPermissions). */
+  _permissions?: { update: boolean; delete: boolean }
 }
 
 export interface CreateDynatraceConfigDto {
@@ -70,7 +72,8 @@ export async function createDynatraceConfig(
 }
 
 export async function testDynatraceConnection(
-  data: { host: string; apiToken: string }
+  // useProxy sends the test through the organization's proxy, as collection does.
+  data: { host: string; apiToken: string; useProxy?: boolean; organizationId?: string }
 ): Promise<TestConnectionResponse> {
   const response = await authenticatedFetch('/dynatrace/test-connection', {
     method: 'POST',
@@ -197,7 +200,8 @@ export interface CreateDynatraceQueryDto {
   testEnvironment: string
   workload: string
   dashboardLabel: string
-  applicationDashboardId: string
+  // No applicationDashboardId: the server derives it from (system, environment, workload,
+  // dashboardLabel), so every query under one label lands on the same artificial dashboard.
   panelTitle: string
   panelId?: number
   query: string
@@ -269,7 +273,9 @@ export async function fetchDynatraceQueryById(id: string): Promise<DynatraceQuer
 export async function createDynatraceQuery(
   data: CreateDynatraceQueryDto
 ): Promise<DynatraceQuery> {
-  const response = await authenticatedFetch('/dynatrace/queries', {
+  // query/smart reuses the dashboard of an existing query with this label in this scope and
+  // otherwise derives the deterministic id; a client-minted id split one label across several.
+  const response = await authenticatedFetch('/dynatrace/query/smart', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

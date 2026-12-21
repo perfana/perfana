@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { authenticatedFetch } from '@/lib/api';
+import type { StoredTimeRange } from '@/lib/trends-presets';
+import { readFromStorage, writeToStorage } from '@/lib/safe-storage';
 import { fetchDynatraceDashboards, DynatraceDashboard } from '@/lib/dynatrace';
 import {
   ApplicationDashboard,
@@ -13,7 +15,7 @@ import {
   TIME_RANGE_OPTIONS,
 } from '../types';
 import { TestRun } from '@/types/test-runs';
-import { isGrafana, isPerformanceTest, isSplunk, isLoki } from '@/lib/metrics-source-utils';
+import { isGrafana, isPerformanceTest, isSplunk, isLoki, isElasticsearch } from '@/lib/metrics-source-utils';
 import { nextFreeSlot } from '@/lib/charts';
 import {
   ALL_AGGREGATED_OPTION,
@@ -24,6 +26,24 @@ import {
 } from '@/lib/aggregated-perf-series';
 import { buildAggregatedTrendsStatistics, rangeAnchorOf, resolveTimeRange } from '../utils/trends-utils';
 import { mapLimit, OPTION_FETCH_CONCURRENCY, type SeriesPick } from '../../shared/metric-options';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
+
+// The time range picked on the Trends card is remembered per browser, like the Performance Analysis
+// refresh period. Stored by label, not value: "Last day" and "Last month" are both value 1.
+const TIME_RANGE_STORAGE_KEY = 'perfana.trends.timeRange';
+const DEFAULT_TIME_RANGE = TIME_RANGE_OPTIONS[3]; // Last week
+
+function readStoredTimeRange(): { range: typeof TIME_RANGE_OPTIONS[number]; custom: TimeRange } {
+  const stored = readFromStorage<{ label?: unknown; from?: unknown; to?: unknown } | null>(TIME_RANGE_STORAGE_KEY, null);
+  const range = TIME_RANGE_OPTIONS.find((o) => o.label === stored?.label) ?? DEFAULT_TIME_RANGE;
+  const from = typeof stored?.from === 'string' ? new Date(stored.from) : null;
+  const to = typeof stored?.to === 'string' ? new Date(stored.to) : null;
+  const storedCustom = from && to && !Number.isNaN(from.getTime()) && !Number.isNaN(to.getTime()) ? { from, to } : null;
+  return {
+    range,
+    custom: storedCustom ?? { from: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), to: new Date() },
+  };
+}
 
 interface UseTrendsDataProps {
   testRun: TestRun | null;
@@ -41,7 +61,8 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
 
   // Time range state. A relative range ends at the viewed run (rangeAnchorOf), so an older run
   // is on its own chart; a run still going ends it at now, read at fetch time.
-  const [timeRange, setTimeRange] = useState<typeof TIME_RANGE_OPTIONS[number]>(TIME_RANGE_OPTIONS[3]); // Default to "Last week"
+  const [storedTimeRange] = useState(readStoredTimeRange);
+  const [timeRange, setTimeRange] = useState<typeof TIME_RANGE_OPTIONS[number]>(storedTimeRange.range); // Default to "Last week"
   const anchorEnd = testRun?.end_time ?? null;
   const anchorStart = testRun?.start_time ?? null;
   const anchorCreated = testRun?.created_at ?? null;
@@ -49,12 +70,14 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     () => rangeAnchorOf({ end_time: anchorEnd, start_time: anchorStart, created_at: anchorCreated }),
     [anchorEnd, anchorStart, anchorCreated],
   );
-  const [customTimeRange, setCustomTimeRange] = useState<TimeRange>({
-    from: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
-    to: new Date()
-  });
+  const [customTimeRange, setCustomTimeRange] = useState<TimeRange>(storedTimeRange.custom);
   // Until the user edits a date, switching to Custom starts from the window on screen.
   const customTouched = useRef(false);
+  useEffect(() => {
+    writeToStorage(TIME_RANGE_STORAGE_KEY, timeRange.value === 'custom'
+      ? { label: timeRange.label, from: customTimeRange.from.toISOString(), to: customTimeRange.to.toISOString() }
+      : { label: timeRange.label });
+  }, [timeRange, customTimeRange]);
   const [evaluateType, setEvaluateType] = useState<string>('avg');
 
   // Grafana data state
@@ -71,6 +94,10 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
   const [metricsLoading, setMetricsLoading] = useState(false);
   // The loaded preset's name, which titles the chart. A Trends preset has no title of its own.
   const [presetName, setPresetName] = useState<string | null>(null);
+  // The latest run, read by the fetch. The request whose reply may write the series is the latest one.
+  const testRunRef = useRef(testRun);
+  testRunRef.current = testRun;
+  const metricsRequestRef = useRef(0);
 
   // Load Grafana dashboards
   const fetchApplicationDashboards = useCallback(async (): Promise<ApplicationDashboard[]> => {
@@ -130,18 +157,24 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     }
   }, [testRun]);
 
-  // Load metrics data for all added series
-  const fetchMetricsData = useCallback(async () => {
+  // Load metrics data for all added series. `silent` refreshes in place: no loading flag, so the
+  // chart keeps its points until the reply lands.
+  const fetchMetricsData = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
+    // The run is read through a ref: its identity changes on every realtime update, and a fetch
+    // keyed on it reloaded the chart each time.
+    const run = testRunRef.current;
+    const request = ++metricsRequestRef.current;
+    const isStale = () => request !== metricsRequestRef.current;
     if (addedSeries.length === 0) {
       setMetricsData([]);
       return;
     }
 
     try {
-      setMetricsLoading(true);
+      if (!silent) setMetricsLoading(true);
 
       // Calculate time range
-      const { from: fromDate, to: toDate } = resolveTimeRange(timeRange, customTimeRange, rangeAnchor());
+      const { from: fromDate, to: toDate } = resolveTimeRange(timeRange, customTimeRange, rangeAnchorOf(run));
 
       const aggregatedSeries = addedSeries.filter(s => s.isAggregated);
       const normalSeries = addedSeries.filter(s => !s.isAggregated);
@@ -180,9 +213,9 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
           to: toDate.toISOString()
         });
         if (metricsSourceId) queryParams.set('metricsSourceId', metricsSourceId);
-        if (testRun?.systems_under_test?.name) queryParams.set('system', testRun.systems_under_test.name);
-        if (testRun?.test_environment) queryParams.set('environment', testRun.test_environment);
-        if (testRun?.workload) queryParams.set('workload', testRun.workload);
+        if (run?.systems_under_test?.name) queryParams.set('system', run.systems_under_test.name);
+        if (run?.test_environment) queryParams.set('environment', run.test_environment);
+        if (run?.workload) queryParams.set('workload', run.workload);
 
         const response = await authenticatedFetch(
           `/metrics/ds-metric-statistics?${queryParams.toString()}`,
@@ -203,12 +236,12 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
       allData.push(...perGroup.flat());
 
       // Aggregated series: one batch call each across all related runs in range.
-      if (aggregatedSeries.length > 0 && testRun) {
+      if (aggregatedSeries.length > 0 && run) {
         const relatedUrl = (() => {
           const p = new URLSearchParams();
-          if (testRun.systems_under_test?.name) p.set('system', testRun.systems_under_test.name);
-          if (testRun.test_environment) p.set('environment', testRun.test_environment);
-          if (testRun.workload) p.set('workload', testRun.workload);
+          if (run.systems_under_test?.name) p.set('system', run.systems_under_test.name);
+          if (run.test_environment) p.set('environment', run.test_environment);
+          if (run.workload) p.set('workload', run.workload);
           const qs = p.toString();
           return `/test-runs/${testRunId}/related${qs ? `?${qs}` : ''}`;
         })();
@@ -216,7 +249,7 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
         const related: Array<{ test_run_id: string; created_at: string; version?: string | null }> =
           relatedRes.ok ? await relatedRes.json() : [];
         const runs = [
-          { test_run_id: testRun.test_run_id, created_at: testRun.created_at, version: (testRun as { version?: string | null }).version ?? null },
+          { test_run_id: run.test_run_id, created_at: run.created_at, version: (run as { version?: string | null }).version ?? null },
           ...related,
         ];
         // De-dupe (the anchor run may also appear in related) and clip to time range.
@@ -243,7 +276,7 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
           const specByMetric = new Map(specced.map(e => [e.spec.metric, e.spec]));
           const fetched = await Promise.all(
             [...specByMetric.values()].map(async spec => {
-              const values = await fetchAggregatedStatistics(testRun.test_run_id, ids, spec);
+              const values = await fetchAggregatedStatistics(run.test_run_id, ids, spec);
               return [spec.metric, values] as const;
             }),
           );
@@ -257,15 +290,16 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
         }
       }
 
-      setMetricsData(allData);
+      if (!isStale()) setMetricsData(allData);
 
     } catch (error) {
       console.error('Error fetching metrics data:', error);
-      setMetricsData([]);
+      if (!isStale()) setMetricsData([]);
     } finally {
-      setMetricsLoading(false);
+      // The latest request owns the loading flag, so a superseded one never clears it early.
+      if (!isStale()) setMetricsLoading(false);
     }
-  }, [addedSeries, evaluateType, timeRange, customTimeRange, testRun, testRunId, rangeAnchor]);
+  }, [addedSeries, evaluateType, timeRange, customTimeRange, testRunId]);
 
   // Load dashboards when expanded and no data is available
   useEffect(() => {
@@ -286,12 +320,19 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     }
   }, [addedSeries, evaluateType, timeRange, customTimeRange, fetchMetricsData]);
 
+  // A realtime change refetches the series in place: the chart keeps its points until the
+  // reply lands, and a live run's chart gains them as they arrive.
+  useTestRunChange(testRun, () => {
+    fetchMetricsData({ silent: true });
+  });
+
   // Get all dashboards merged for the grouped dropdown
   const getAllDashboardsMerged = useCallback((): ApplicationDashboard[] => {
     const grafanaOnly = dashboards.filter(d => isGrafana(d));
     const perfTestOnly = dashboards.filter(d => isPerformanceTest(d));
     const splunkOnly = dashboards.filter(d => isSplunk(d));
     const lokiOnly = dashboards.filter(d => isLoki(d));
+    const esOnly = dashboards.filter(d => isElasticsearch(d));
     const dynatraceAsDashboards: ApplicationDashboard[] = dynatraceDashboards.map((d, index) => ({
       id: `dynatrace-${index}`,
       dashboard_label: d.dashboardLabel,
@@ -299,7 +340,7 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
       dashboard_uid: `dynatrace-${d.dashboardLabel}`,
       source_type: 'dynatrace',
     } as ApplicationDashboard));
-    return [...grafanaOnly, ...perfTestOnly, ...splunkOnly, ...lokiOnly, ...dynatraceAsDashboards];
+    return [...grafanaOnly, ...perfTestOnly, ...splunkOnly, ...lokiOnly, ...esOnly, ...dynatraceAsDashboards];
   }, [dashboards, dynatraceDashboards]);
 
   // The cascade's first pick, kept as preset-save context.
@@ -399,6 +440,23 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     setCustomTimeRange(prev => ({ ...prev, [field]: date }));
   }, []);
 
+  // Restore the range a preset was saved with. A relative range the option list does not
+  // offer, or a custom range without both dates, leaves the card's range as it is.
+  const restoreTimeRange = useCallback((stored: StoredTimeRange) => {
+    if (stored.time_range_unit === 'custom') {
+      const from = stored.time_range_from ? new Date(stored.time_range_from) : null;
+      const to = stored.time_range_to ? new Date(stored.time_range_to) : null;
+      const custom = TIME_RANGE_OPTIONS.find((o) => o.value === 'custom');
+      if (!from || !to || !custom || Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return;
+      customTouched.current = true;
+      setCustomTimeRange({ from, to });
+      setTimeRange(custom);
+      return;
+    }
+    const option = TIME_RANGE_OPTIONS.find((o) => o.type === stored.time_range_unit && o.value === stored.time_range_value);
+    if (option) setTimeRange(option);
+  }, []);
+
   // Handle evaluate type change
   const handleEvaluateTypeChange = useCallback((newType: string) => {
     setEvaluateType(newType);
@@ -445,6 +503,7 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     handleToggleSeriesVisibility,
     handleTimeRangeChange,
     handleCustomTimeRangeChange,
+    restoreTimeRange,
     handleEvaluateTypeChange,
   };
 }

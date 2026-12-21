@@ -35,6 +35,7 @@ export interface ExpansionState {
   pyroscopeExpanded: boolean;
   splunkExpanded: boolean;
   lokiExpanded: boolean;
+  elasticsearchExpanded: boolean;
   compareExpanded: boolean;
   performanceExpanded: boolean;
   graphsExpanded: boolean;

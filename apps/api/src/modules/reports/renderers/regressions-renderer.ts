@@ -19,6 +19,7 @@ import {
   sectionHeader,
   statusPill,
 } from './report-style';
+import { t, reportLocale } from './i18n';
 
 /**
  * Renderer for the Anomaly Detection section (section type `regressions`)
@@ -46,7 +47,7 @@ export class RegressionsRenderer {
     roles: string[] = [],
   ): Promise<string> {
     const config = section.config || {};
-    const title = section.title || 'Anomaly Detection';
+    const title = section.title || t('Anomaly Detection');
     const text = getSectionText(section);
     const showImprovements = config.showImprovements === true;
     // maxItems is what the config form writes; maxRows is the older key some saved templates hold.
@@ -62,7 +63,7 @@ export class RegressionsRenderer {
         <section class="regressions-section">
           ${sectionHeader(title)}
           ${sectionText(text)}
-          ${emptyState('No ADAPT anomaly detection data available for this test run.')}
+          ${emptyState(t('No ADAPT anomaly detection data available for this test run.'))}
         </section>
       `;
     }
@@ -77,10 +78,10 @@ export class RegressionsRenderer {
     const headerChips = overallStatus === 'na'
       ? [statusPill('na'), rawConclusion ? chip(rawConclusion, 'neutral') : '']
       : [
-          data.regressionCount > 0 ? chip(`${formatInt(data.regressionCount)} regressions`, 'bad') : '',
-          data.improvementCount > 0 ? chip(`${formatInt(data.improvementCount)} improvements`, 'info') : '',
-          data.regressionCount === 0 && data.improvementCount === 0 ? chip('no anomalies', 'good') : '',
-          cg ? chip(`control group: ${formatInt(cg.nTestRuns)} runs`, 'neutral') : '',
+          data.regressionCount > 0 ? chip(t('{count} regressions', { count: formatInt(data.regressionCount) }), 'bad') : '',
+          data.improvementCount > 0 ? chip(t('{count} improvements', { count: formatInt(data.improvementCount) }), 'info') : '',
+          data.regressionCount === 0 && data.improvementCount === 0 ? chip(t('no anomalies'), 'good') : '',
+          cg ? chip(t('control group: {count} runs', { count: formatInt(cg.nTestRuns) }), 'neutral') : '',
         ];
 
     return `
@@ -90,11 +91,11 @@ export class RegressionsRenderer {
         ${sectionText(text)}
 
         <!-- Regressions Table -->
-        ${data.regressions.length > 0 ? this.renderMetricsTable(data.regressions.slice(0, maxRows), 'Regressions') : ''}
+        ${data.regressions.length > 0 ? this.renderMetricsTable(data.regressions.slice(0, maxRows), t('Regressions')) : ''}
 
         <!-- Improvements Table (optional) -->
         ${showImprovements && data.improvements.length > 0
-          ? this.renderMetricsTable(data.improvements.slice(0, maxRows), 'Improvements')
+          ? this.renderMetricsTable(data.improvements.slice(0, maxRows), t('Improvements'))
           : ''}
       </section>
     `;
@@ -108,7 +109,7 @@ export class RegressionsRenderer {
     if (!cg) return '';
     const window = [cg.firstDatetime, cg.lastDatetime]
       .filter((d): d is string => !!d)
-      .map((d) => new Date(d).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }));
+      .map((d) => new Date(d).toLocaleDateString(reportLocale(), { day: 'numeric', month: 'short', year: 'numeric' }));
     const range = window.length === 2 && window[0] !== window[1]
       ? ` · ${window[0]} – ${window[1]}`
       : window.length ? ` · ${window[0]}` : '';
@@ -116,11 +117,11 @@ export class RegressionsRenderer {
     const shown = cg.testRuns.slice(0, 12);
     const rest = cg.testRuns.length - shown.length;
     const runs = shown.length
-      ? `${shown.map((r) => this.utils.escapeHtml(r)).join(', ')}${rest > 0 ? ` and ${formatInt(rest)} more` : ''}`
-      : 'run ids not recorded';
+      ? `${shown.map((r) => this.utils.escapeHtml(r)).join(', ')}${rest > 0 ? ` ${t('and {count} more', { count: formatInt(rest) })}` : ''}`
+      : t('run ids not recorded');
 
     return `<div style="margin:-8px 0 20px; padding:12px 14px; background:${REPORT_COLORS.emptyBg}; border-radius:6px; font-size:12px; color:${REPORT_COLORS.mutedInk};">
-      <strong style="color:${REPORT_COLORS.ink}; font-weight:600;">Compared against ${formatInt(cg.nTestRuns)} previous ${cg.nTestRuns === 1 ? 'run' : 'runs'}</strong>${range}
+      <strong style="color:${REPORT_COLORS.ink}; font-weight:600;">${t(cg.nTestRuns === 1 ? 'Compared against {count} previous run' : 'Compared against {count} previous runs', { count: formatInt(cg.nTestRuns) })}</strong>${range}
       <div style="margin-top:6px; line-height:1.6;">${runs}</div>
     </div>`;
   }
@@ -132,7 +133,7 @@ export class RegressionsRenderer {
       // A configured value stands in for a baseline the series never had; say so, so nobody goes
       // looking for control runs that hold it.
       const controlStr = formatMetricValue(m.controlValue, m.unit) +
-        (m.controlIsConfigured ? `<div style="font-size: 8pt; color: ${REPORT_COLORS.mutedInk};">configured, no baseline</div>` : '');
+        (m.controlIsConfigured ? `<div style="font-size: 8pt; color: ${REPORT_COLORS.mutedInk};">${t('configured, no baseline')}</div>` : '');
 
       return `
         <tr style="background: white;">
@@ -149,18 +150,18 @@ export class RegressionsRenderer {
 
     return `
       <div style="margin-top: 28px;">
-        ${groupHeader(tableTitle, [chip(`${formatInt(metrics.length)} metrics`, 'neutral')])}
+        ${groupHeader(tableTitle, [chip(t('{count} metrics', { count: formatInt(metrics.length) }), 'neutral')])}
         <div class="table-scroll">
           <table style="width: 100%; border-collapse: collapse;">
           <thead>
             <tr style="${THEAD_ROW}">
-              <th style="${TH_TEXT}">Dashboard</th>
-              <th style="${TH_TEXT}">Panel</th>
-              <th style="${TH_TEXT}">Metric</th>
-              <th style="${TH_NUM}">Test Value</th>
-              <th style="${TH_NUM}">Control</th>
-              <th style="${TH_NUM}">Diff %</th>
-              <th style="${TH_CENTER}">Status</th>
+              <th style="${TH_TEXT}">${t('Dashboard')}</th>
+              <th style="${TH_TEXT}">${t('Panel')}</th>
+              <th style="${TH_TEXT}">${t('Metric')}</th>
+              <th style="${TH_NUM}">${t('Test Value')}</th>
+              <th style="${TH_NUM}">${t('Control')}</th>
+              <th style="${TH_NUM}">${t('Diff %')}</th>
+              <th style="${TH_CENTER}">${t('Status')}</th>
             </tr>
           </thead>
           <tbody>

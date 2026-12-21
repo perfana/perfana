@@ -42,6 +42,31 @@ export class CreateTracingInstanceDto {
   @IsBoolean()
   useProxy?: boolean;
 
+  @ApiPropertyOptional({
+    description: 'Grafana datasource UID of this Tempo (Tempo only). Lets a trace point open in Grafana Explore.',
+    example: 'bcm-tempo',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  tempoDatasourceUid?: string;
+
+  @ApiPropertyOptional({ description: 'API key / service-account token for the Tempo API, sent as a Bearer token. Wins over username/password. On update: omit to keep, "" to remove.' })
+  @IsOptional()
+  @IsString()
+  apiKey?: string;
+
+  @ApiPropertyOptional({ description: 'Username for basic auth to the Tempo API' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  username?: string;
+
+  @ApiPropertyOptional({ description: 'Password for basic auth to the Tempo API. On update: omit to keep.' })
+  @IsOptional()
+  @IsString()
+  password?: string;
+
   @ApiPropertyOptional({ description: 'Organization ID to assign this instance to' })
   @IsOptional()
   @IsString()
@@ -85,6 +110,31 @@ export class UpdateTracingInstanceDto {
   @IsOptional()
   @IsBoolean()
   useProxy?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Grafana datasource UID of this Tempo (Tempo only). On update: omit to keep, "" to clear.',
+    example: 'bcm-tempo',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  tempoDatasourceUid?: string;
+
+  @ApiPropertyOptional({ description: 'API key / service-account token for the Tempo API, sent as a Bearer token. Wins over username/password. On update: omit to keep, "" to remove.' })
+  @IsOptional()
+  @IsString()
+  apiKey?: string;
+
+  @ApiPropertyOptional({ description: 'Username for basic auth to the Tempo API' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  username?: string;
+
+  @ApiPropertyOptional({ description: 'Password for basic auth to the Tempo API. On update: omit to keep.' })
+  @IsOptional()
+  @IsString()
+  password?: string;
 }
 
 export class TracingInstanceResponseDto {
@@ -108,6 +158,21 @@ export class TracingInstanceResponseDto {
 
   @ApiProperty({ description: 'Whether the tracing UI can be embedded in an iframe' })
   tracing_iframe_allowed!: boolean;
+
+  @ApiProperty({ description: 'Route outbound requests through the organization proxy' })
+  use_proxy!: boolean;
+
+  @ApiPropertyOptional({ description: 'Grafana datasource UID of this Tempo, if set' })
+  tempo_datasource_uid?: string;
+
+  @ApiPropertyOptional({ description: "'[MASKED]' when an API key is stored" })
+  api_key?: string;
+
+  @ApiPropertyOptional({ description: 'Username for basic auth' })
+  username?: string;
+
+  @ApiPropertyOptional({ description: "'[MASKED]' when a password is stored" })
+  password?: string;
 
   @ApiProperty({ description: 'Creation timestamp' })
   created_at!: string;

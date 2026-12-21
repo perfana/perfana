@@ -402,6 +402,47 @@ describe('PerfanaClient', () => {
     });
   });
 
+  // ─── getTraceSummary / compareTraces ──────────────────────────────────────
+
+  describe('getTraceSummary', () => {
+    it('sends the request filter and the window, leaving out what was not given', async () => {
+      const fetchMock = mockFetch(200, { totalCount: 0, analyzedCount: 0, durationMs: null, samples: [] });
+      await client.getTraceSummary('run-1', { service: 'checkout', scenario: 'Checkout', transaction: 'T04' });
+
+      const url = (fetchMock.mock.calls[0] as { arguments: unknown[] }).arguments[0] as string;
+      assert.ok(url.includes('/test-runs/run-1/traces/summary?'));
+      assert.ok(url.includes('service=checkout'));
+      assert.ok(url.includes('transaction=T04'));
+      assert.ok(!url.includes('sampler='));
+      assert.ok(!url.includes('startTime='));
+      assert.ok(!url.includes('undefined'));
+    });
+
+    it('passes a window through as given', async () => {
+      const fetchMock = mockFetch(200, {});
+      await client.getTraceSummary('run-1', {
+        service: 'checkout', scenario: 'Checkout', transaction: 'T04',
+        startTime: '2026-12-01T10:15:00.000Z', endTime: '2026-12-01T10:30:00.000Z',
+      });
+
+      const url = (fetchMock.mock.calls[0] as { arguments: unknown[] }).arguments[0] as string;
+      assert.ok(url.includes('startTime=2026-12-01T10%3A15%3A00.000Z'));
+      assert.ok(url.includes('endTime=2026-12-01T10%3A30%3A00.000Z'));
+    });
+  });
+
+  describe('compareTraces', () => {
+    it('sends the baseline run with the request filter', async () => {
+      const fetchMock = mockFetch(200, {});
+      await client.compareTraces('run-1', 'run-0', { service: 'checkout', scenario: 'Checkout', transaction: 'T04', sampler: 'POST /pay' });
+
+      const url = (fetchMock.mock.calls[0] as { arguments: unknown[] }).arguments[0] as string;
+      assert.ok(url.includes('/test-runs/run-1/traces/compare?'));
+      assert.ok(url.includes('baselineTestRunId=run-0'));
+      assert.ok(url.includes('sampler=POST+%2Fpay'));
+    });
+  });
+
   // ─── getErrorTraces ───────────────────────────────────────────────────────
 
   describe('getErrorTraces', () => {

@@ -1,3 +1,4 @@
+import type { PerfanaEvent } from '@/lib/events';
 import { TestRun } from '@/types/test-runs';
 import type { ControlGroup } from '@/lib/control-group-baseline';
 import type { ToastAction } from '../../../types';
@@ -8,6 +9,8 @@ export interface CompareCardProps {
   compareExpanded: boolean;
   onCompareExpand: () => void;
   showToast: (message: string, action?: ToastAction) => void;
+  /** The run's events, drawn on each comparison graph behind an "events" toggle. */
+  events?: PerfanaEvent[];
 }
 
 export interface RelatedTestRun {
@@ -114,7 +117,7 @@ export interface GraphData {
   metricName: string | null;
 }
 
-export type DataSource = 'grafana' | 'dynatrace' | 'performance-metrics' | 'splunk' | 'loki';
+export type DataSource = 'grafana' | 'dynatrace' | 'performance-metrics' | 'splunk' | 'loki' | 'elasticsearch';
 
 /**
  * Represents a series added for comparison (matching TrendsCard pattern)

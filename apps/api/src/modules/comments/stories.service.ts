@@ -227,8 +227,8 @@ export class StoriesService {
     if (dto.title === undefined && dto.summary === undefined && dto.status === undefined) {
       throw new BadRequestException('Send title, summary, status or a combination');
     }
-    if (dto.status !== undefined && isKey(caller)) {
-      throw new ForbiddenException('An API key cannot publish or unpublish an investigation: a person reviews and publishes it');
+    if (dto.status !== undefined && isAgentCaller(caller)) {
+      throw new ForbiddenException('An agent cannot publish or unpublish an investigation: a person reviews and publishes it');
     }
     const result = await this.tx(async (em) => {
       const story = await this.loadStory(id, caller, em, true);
@@ -239,7 +239,7 @@ export class StoriesService {
       if (dto.summary !== undefined) story.summary = dto.summary;
       // Unread again for the others: every publish, and an agent's own edit of its draft. A person's
       // title or summary edit is a correction, not news.
-      let bump = isKey(caller) && (dto.title !== undefined || dto.summary !== undefined);
+      let bump = isAgentCaller(caller) && (dto.title !== undefined || dto.summary !== undefined);
       if (dto.status !== undefined && dto.status !== story.status) {
         if (dto.status === 'published') {
           const steps = await em.getRepository(TestRunStoryStep).count({ where: { storyId: story.id } });
@@ -451,21 +451,28 @@ export function assertUnchangedSince(story: Pick<TestRunStory, 'updatedAt'>, exp
 }
 
 const isKey = (caller: Pick<CommentCaller, 'userId'>): boolean => caller.userId.startsWith('api-key:');
+/**
+ * An API key or the in-app agent. The agent writes with the user's own token, so its userId is the
+ * user's: it is told apart by authorKind, and must get a key's limits, not the user's rights.
+ */
+const isAgentCaller = (caller: Pick<CommentCaller, 'userId' | 'authorKind'>): boolean => isKey(caller) || caller.authorKind === 'agent';
 
 /**
  * Why the caller may not change this story's title, summary, steps or status, or null when it may.
- * - An agent (key): its own story, and only while it is a draft no person has ever published.
+ * - An agent (an API key or the in-app agent): its own agent-written story, and only while it is a
+ *   draft no person has ever published.
  * - A user: their own story; an agent's draft (any user who can see the run may review it); or an
  *   agent's story they published themselves, until it is unpublished.
  * The story is already known to be readable by the caller (`loadStory`).
  */
 export function editDenial(s: TestRunStory, caller: CommentCaller): string | null {
-  if (isKey(caller)) {
-    if (caller.authorKind !== 'agent' || s.authorId !== caller.userId) return 'An API key can edit only investigations it created';
+  if (isAgentCaller(caller)) {
+    // s.authorKind too: the in-app agent shares the user's id, and must not edit the user's own story.
+    if (caller.authorKind !== 'agent' || s.authorKind !== 'agent' || s.authorId !== caller.userId) return 'An agent can edit only investigations it created';
     // Once a person has published it, it stays closed to the agent, also after an unpublish: the
     // content is what a person reviewed, and a later republish would put that person's review (or
     // the next publisher's) under text the agent rewrote in between.
-    if (s.status !== 'draft' || s.publishedById) return 'This investigation was published by a person; an API key can no longer change it';
+    if (s.status !== 'draft' || s.publishedById) return 'This investigation was published by a person; an agent can no longer change it';
     return null;
   }
   if (s.authorKind === 'agent') {

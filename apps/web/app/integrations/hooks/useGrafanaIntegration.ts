@@ -17,6 +17,20 @@ import {
 } from '@/lib/validations';
 import { SnackbarState } from '../types';
 
+/**
+ * The PATCH body for an edit. Secrets are sent only when typed (blank means "keep the
+ * stored one"); `clearApiKey` sends `apiKey: ''`, which the API stores and grafanaAuthHeader
+ * reads as "no key", so the instance falls back to username/password.
+ */
+export function buildGrafanaUpdatePayload(data: CreateGrafanaInstanceFormData) {
+  const { apiKey, password, clearApiKey, ...rest } = data;
+  return {
+    ...rest,
+    ...(clearApiKey ? { apiKey: '' } : apiKey ? { apiKey } : {}),
+    ...(password ? { password } : {}),
+  };
+}
+
 interface UseGrafanaIntegrationProps {
   onSnackbar: (state: SnackbarState) => void;
   organizationId?: string | null;
@@ -55,6 +69,7 @@ export function useGrafanaIntegration({ onSnackbar, organizationId }: UseGrafana
         serverUrl: selectedInstance.serverUrl || '',
         orgId: selectedInstance.orgId,
         apiKey: '', // Don't pre-fill secrets — API returns '[MASKED]'; blank means "keep existing"
+        clearApiKey: false,
         username: selectedInstance.username || '',
         password: '', // Don't pre-fill password for security
         snapshotInstance: selectedInstance.snapshotInstance,
@@ -107,13 +122,7 @@ export function useGrafanaIntegration({ onSnackbar, organizationId }: UseGrafana
     if (!selectedInstance) return;
 
     try {
-      // Only send secrets the user actually typed — blank means "keep existing".
-      const { apiKey, password, ...rest } = data;
-      const instance = await updateGrafanaInstance(selectedInstance.id, {
-        ...rest,
-        ...(apiKey ? { apiKey } : {}),
-        ...(password ? { password } : {}),
-      });
+      const instance = await updateGrafanaInstance(selectedInstance.id, buildGrafanaUpdatePayload(data));
       setInstances(instances.map(g => g.id === instance.id ? instance : g));
       setEditDialogOpen(false);
       setSelectedInstance(null);

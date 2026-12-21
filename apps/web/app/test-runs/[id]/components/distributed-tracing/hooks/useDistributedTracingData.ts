@@ -1,9 +1,11 @@
 'use client';
 
+import type { TestRunChangeSource } from '@/types/test-runs';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTheme } from '@mui/material';
 import { authenticatedFetch } from '@/lib/api';
 import { TracingService, TracingRequestFilter, generateTracingUrl } from '@/lib/distributed-tracing';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
 import {
   DrillDownFilters,
   ServiceNameItem,
@@ -22,7 +24,7 @@ interface UseDistributedTracingDataProps {
     systems_under_test?: {
       name: string;
     };
-  };
+  } & TestRunChangeSource;
   expanded: boolean;
   initialFilters?: DrillDownFilters;
   onConfigurationStatus?: (hasConfiguration: boolean) => void;
@@ -61,7 +63,11 @@ export function useDistributedTracingData({
   const [tracingUrl, setTracingUrl] = useState<string | null>(null);
   const [iframeLoading, setIframeLoading] = useState(false);
 
-  // View mode tab state (0 = Visualise, 1 = Traces Diff)
+  // The slider window (epoch ms) the Summary is restricted to. Null means the whole run. The
+  // external link and the iframe follow it, so they show the same traces the summary is built from.
+  const [timeWindow, setTimeWindow] = useState<[number, number] | null>(null);
+
+  // View mode tab state (0 = Summary, 1 = Traces Diff)
   const [viewModeTab, setViewModeTab] = useState<number>(0);
 
   // Derive unique scenarios from request names
@@ -184,14 +190,26 @@ export function useDistributedTracingData({
       );
 
       if (response.ok) {
-        const names = await response.json();
-        setRequestNames(names || []);
+        const names: string[] = (await response.json()) || [];
+        // Keep the same array when nothing changed: a new one re-runs the initial-filter effect below.
+        setRequestNames((prev) => (prev.length === names.length && prev.every((n, i) => n === names[i]) ? prev : names));
       }
     } catch (err) {
       // Non-critical error, continue without request names
       setRequestNames([]);
     }
   }, [testRun.test_run_id]);
+
+  // The request names are what changes during analysis; the tracing services are configuration.
+  useTestRunChange(testRun, () => {
+    if (expanded && tracingServices.length > 0) void loadRequestNames();
+  });
+
+  // Primitives, not the testRun object: a realtime update replaces that object, and a new
+  // generateUrl would re-run its effect and swap the iframe for a spinner.
+  const testRunId = testRun.test_run_id;
+  const startTime = testRun.start_time;
+  const endTime = testRun.end_time;
 
   // Generate tracing URL
   const generateUrl = useCallback(async (): Promise<void> => {
@@ -205,9 +223,9 @@ export function useDistributedTracingData({
 
       const url = generateTracingUrl({
         tracingService: currentService,
-        testRunId: testRun.test_run_id,
-        startTime: testRun.start_time,
-        endTime: testRun.end_time,
+        testRunId,
+        startTime: timeWindow ? new Date(timeWindow[0]).toISOString() : startTime,
+        endTime: timeWindow ? new Date(timeWindow[1]).toISOString() : endTime,
         serviceName: currentServiceNameItem.serviceName,
         requestFilter,
         minDuration: minDuration || undefined,
@@ -224,7 +242,7 @@ export function useDistributedTracingData({
       );
       setTracingUrl(null);
     }
-  }, [currentService, currentServiceNameItem, testRun, requestFilter, minDuration, maxDuration, theme.palette.mode]);
+  }, [currentService, currentServiceNameItem, testRunId, startTime, endTime, timeWindow, requestFilter, minDuration, maxDuration, theme.palette.mode]);
 
   // Load tracing services on mount
   useEffect(() => {
@@ -365,6 +383,7 @@ export function useDistributedTracingData({
 
     // URL state
     tracingUrl,
+    timeWindow,
 
     // Derived values
     totalServiceNames,
@@ -375,6 +394,8 @@ export function useDistributedTracingData({
     // Actions
     setError,
     setIframeLoading,
+    setViewModeTab,
+    setTimeWindow,
     setSelectedScenario,
     setSelectedTransaction,
     setSelectedSampler,

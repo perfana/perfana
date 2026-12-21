@@ -15,6 +15,7 @@ import {
   isDynatraceHostsProfileDashboard,
   isSplunkProfileDashboard,
   isLokiProfileDashboard,
+  isEsProfileDashboard,
   isPatternProfileDashboard,
   availablePseudoDashboards,
   ConfiguredIntegrations,
@@ -29,7 +30,9 @@ const pseudoDashboardDescription = (option: ProfileDashboard): string | null =>
         ? "Applies to the panel with this title on every workload's Splunk dashboards, including panels added later"
         : isLokiProfileDashboard(option)
           ? "Applies to the panel with this title on every workload's Loki dashboards, including panels added later"
-          : null;
+          : isEsProfileDashboard(option)
+            ? "Applies to the panel with this title on every workload's Elasticsearch dashboards, including panels added later"
+            : null;
 
 interface DashboardSelectFieldProps {
   profileDashboards: ProfileDashboard[];

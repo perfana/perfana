@@ -7,6 +7,7 @@ import { ValidationException } from '../../../common/exceptions/business.excepti
 import { UuidValidationPipe } from '../../../common/pipes';
 import { UserCtx, UserContext } from '../../../common/decorators/user-context.decorator';
 import { BulkDeleteTestRunsDto } from '../dto/bulk-delete-test-runs.dto';
+import { ManualTestRunDto } from '../dto/manual-test-run.dto';
 import { TestRunDeletionProcessor } from '../processors/test-run-deletion.processor';
 
 /** postgres `integer` upper bound — `test_runs.ramp_up` / `ramp_down` are int4. */
@@ -141,19 +142,16 @@ export class TestRunsController {
   })
   @ApiBody({ type: BulkDeleteTestRunsDto })
   @ApiResponse({ status: 202, description: 'Test runs queued for deletion' })
-  @ApiResponse({ status: 400, description: 'Invalid request or some IDs already queued for deletion' })
+  @ApiResponse({ status: 400, description: 'Invalid request body' })
+  @ApiResponse({ status: 403, description: 'The caller lacks test-run:delete on at least one run (organization admins only); nothing is queued' })
+  @ApiResponse({ status: 404, description: 'At least one run does not exist or is not visible to the caller; nothing is queued' })
   async bulkDelete(
     @Body() dto: BulkDeleteTestRunsDto,
     @UserCtx() ctx: UserContext,
   ) {
-    // Check which IDs are already queued for deletion
-    const existing = await this.testRunsService.findByIds(dto.ids);
-    const existingIds = new Set(existing.map(tr => tr.id));
-    const notFound = dto.ids.filter(id => !existingIds.has(id));
-
-    if (notFound.length > 0) {
-      throw new ValidationException(`Test runs not found: ${notFound.join(', ')}`);
-    }
+    // Authorize every run before anything is marked or queued: 404 for a run the caller
+    // cannot see, 403 for one they may not delete, and in either case nothing changes.
+    const existing = await this.testRunsService.assertCanDeleteTestRuns(dto.ids, ctx.userId, ctx.roles);
 
     // In flight only. A `failed` row is deliberately re-queueable — it is how the run page's
     // "retry from the test runs list" works — matching the system-under-test delete.
@@ -203,6 +201,22 @@ export class TestRunsController {
       ids: idsToQueue,
       ...(alreadyQueued.length > 0 ? { skipped: alreadyQueued } : {}),
     };
+  }
+
+  @Post('manual')
+  @ApiOperation({
+    summary: 'Create a test run that was started without perfana-cli',
+    description: 'Creates a running test run for a system, environment and workload that may not exist yet. It starts now, or with the startTime and endTime given (a test that already ran). Auto-config picks it up on its next pass (within about two minutes).',
+  })
+  @ApiBody({ type: ManualTestRunDto })
+  @ApiResponse({ status: 201, description: 'Test run created' })
+  @ApiResponse({ status: 400, description: 'Invalid request, or the caller has no organization' })
+  @ApiResponse({ status: 403, description: 'The caller lacks test-run:update in the organization, or the API key belongs to another one' })
+  async createManual(
+    @Body() dto: ManualTestRunDto,
+    @UserCtx() ctx: UserContext,
+  ) {
+    return this.testRunsService.createManualTestRun(dto, ctx.userId, ctx.roles, ctx.organizationId);
   }
 
   @Get(':testRunId')
@@ -465,18 +479,15 @@ export class TestRunsController {
   @ApiParam({ name: 'id', description: 'Test run UUID', example: '550e8400-e29b-41d4-a716-446655440000' })
   @ApiResponse({ status: 202, description: 'Test run deletion queued' })
   @ApiResponse({ status: 400, description: 'Invalid UUID format' })
-  @ApiResponse({ status: 404, description: 'Test run not found' })
+  @ApiResponse({ status: 403, description: 'The caller lacks test-run:delete (organization admins only); deletion_status is left alone' })
+  @ApiResponse({ status: 404, description: 'Test run not found, or not visible to the caller' })
   async deleteTestRun(
     @Param('id', ParseUUIDPipe) id: string,
     @UserCtx() ctx: UserContext,
   ) {
-    // Check if already queued for deletion (same guard as bulk-delete)
-    const existing = await this.testRunsService.findByIds([id]);
-    if (existing.length === 0) {
-      throw new ValidationException(`Test run not found: ${id}`);
-    }
-    const testRun = existing[0];
-    // A `failed` deletion falls through and is queued again.
+    // Authorize before marking anything (same guard as bulk-delete), then check whether
+    // it is already queued for deletion. A `failed` deletion falls through and is queued again.
+    const [testRun] = await this.testRunsService.assertCanDeleteTestRuns([id], ctx.userId, ctx.roles);
     if (testRun && isDeletionInFlight(testRun.deletionStatus)) {
       return { message: 'Test run is already queued for deletion', status: testRun.deletionStatus };
     }

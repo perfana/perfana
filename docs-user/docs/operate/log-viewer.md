@@ -48,5 +48,6 @@ The complete log is streamed from Docker as it is read, so it has no known size 
 | A large download fails | A proxy buffered it or timed out. Download visible lines instead, or read the log on the host with `docker logs`. |
 
 **Related**
+
 - [Configuration reference](configuration.md#api)
 - [Troubleshooting](../troubleshooting.md)

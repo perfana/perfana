@@ -3,6 +3,7 @@
 After every analysis, Perfana checks whether the run's data is complete enough to trust. When it is not, the run is flagged with **Data Issues** and lists the reasons. The SLO and ADAPT results are still shown, but they rest on incomplete data.
 
 **Where you see it**
+
 - In the **Test Runs** list, the result icon turns into an orange **!**. Hover it for the reasons.
 - On the run, the collapsed **Test Run Info** card shows a **Data Issues** badge. Expand it: the **Evaluation Results** section lists the reasons under **Data Quality Issues**.
 - Slack, Teams and Mattermost notifications for the run add a *Data Issues* line.
@@ -39,6 +40,7 @@ If a sparse series is expected, click the crossed-out eye next to it to **exclud
 A run with Data Issues can still become part of a later run's ADAPT baseline: Perfana does not leave it out on its own. Fix its data with a re-fetch where you can. A run whose differences you confirm as a regression in **Anomaly Detection** (it then reads *Confirmed as regression*) is left out of later baselines. See [Understand ADAPT verdicts](understand-adapt.md).
 
 **Related**
+
 - [How a test run is analysed](how-a-run-is-analysed.md)
 - [Re-evaluate or re-fetch a test run](reevaluate-and-refetch.md)
 - [Troubleshooting](../troubleshooting.md)

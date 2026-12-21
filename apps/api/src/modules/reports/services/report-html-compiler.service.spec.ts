@@ -27,6 +27,7 @@ import { ErrorAnalysisRenderer } from '../renderers/error-analysis-renderer';
 import { DynatraceHostsRenderer } from '../renderers/dynatrace-hosts-renderer';
 import { CommentsRenderer } from '../renderers/comments-renderer';
 import { LokiLogsRenderer } from '../renderers/loki-logs-renderer';
+import { ElasticsearchLogsRenderer } from '../renderers/elasticsearch-logs-renderer';
 import { ReportsModule } from '../reports.module';
 import { PlaceholderRenderer } from '../renderers/placeholder-renderer';
 import { IndexRenderer } from '../renderers/index-renderer';
@@ -35,6 +36,7 @@ import {
   ReportStyling,
 } from '@perfana/shared';
 import { TestRun, GeneratedReport } from '../../../entities';
+import { withReportLanguage } from '../renderers/i18n';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -195,6 +197,12 @@ describe('ReportHtmlCompilerService', () => {
           provide: LokiLogsRenderer,
           useValue: {
             renderLokiLogsSection: jest.fn().mockResolvedValue('<div>loki_logs</div>'),
+          },
+        },
+        {
+          provide: ElasticsearchLogsRenderer,
+          useValue: {
+            renderElasticsearchLogsSection: jest.fn().mockResolvedValue('<div>elasticsearch_logs</div>'),
           },
         },
         {
@@ -396,6 +404,20 @@ describe('ReportHtmlCompilerService', () => {
         expect(Reflect.getMetadata('providers', ReportsModule)).toContain(LokiLogsRenderer);
       });
 
+      // Value: protects=an elasticsearch_logs section reaches its renderer and the renderer is wired into
+      // ReportsModule; fails_when=the case is dropped or the @Optional provider is not registered.
+      it('should render an elasticsearch_logs section through ElasticsearchLogsRenderer and wire it into ReportsModule', async () => {
+        const testRun = makeTestRun();
+        const sections = [makeSection('elasticsearch_logs', 0)];
+        const result = await service.renderSections(sections, testRun, null, 'user-1', ['user']);
+        const es = (service as unknown as { elasticsearchLogsRenderer: jest.Mocked<ElasticsearchLogsRenderer> }).elasticsearchLogsRenderer;
+
+        expect(es.renderElasticsearchLogsSection).toHaveBeenCalledWith(sections[0], testRun, 'user-1', ['user']);
+        expect(result).toContain('<div>elasticsearch_logs</div>');
+        expect(placeholderRenderer.renderPlaceholderSection).not.toHaveBeenCalled();
+        expect(Reflect.getMetadata('providers', ReportsModule)).toContain(ElasticsearchLogsRenderer);
+      });
+
       it('should delegate unknown section types to placeholderRenderer', async () => {
         const sections = [makeSection('unknown_type' as ReportSectionConfig['type'], 0)];
         const result = await service.renderSections(sections, null, null);
@@ -446,6 +468,27 @@ describe('ReportHtmlCompilerService', () => {
 
         expect(headerPos).toBeLessThan(textPos);
         expect(textPos).toBeLessThan(sloPos);
+      });
+
+      it('marks each section with its position in the sorted order, for the viewer edit icon', async () => {
+        const sections: ReportSectionConfig[] = [
+          makeSection('slo', 2),
+          makeSection('header', 0),
+          makeSection('text_block', 1),
+        ];
+
+        headerRenderer.renderHeaderSection.mockResolvedValue('<div>HEADER</div>');
+        textBlockRenderer.renderTextBlockSection.mockReturnValue('<div>TEXT</div>');
+        sloRenderer.renderSloSection.mockResolvedValue('<div>SLO</div>');
+
+        const result = await service.renderSections(sections, null, null);
+
+        // Sorted order is header, text, slo: the index is the position in that order, not in the input.
+        const markers = [...result.matchAll(/data-section-index="(\d+)"/g)].map((m) => m[1]);
+        expect(markers).toEqual(['0', '1', '2']);
+        expect(result.indexOf('data-section-index="0"')).toBeLessThan(result.indexOf('HEADER'));
+        expect(result.indexOf('data-section-index="1"')).toBeLessThan(result.indexOf('TEXT'));
+        expect(result.indexOf('data-section-index="2"')).toBeLessThan(result.indexOf('SLO'));
       });
 
       it('should not mutate the original sections array when sorting', async () => {
@@ -783,6 +826,15 @@ describe('ReportHtmlCompilerService', () => {
         expect(html).toContain('Perfana Performance Analysis Platform');
         expect(html).toContain('Continuous Performance Testing & Analysis');
         expect(html).toContain('<footer>');
+      });
+
+      it('renders the chrome in Dutch inside a Dutch render', () => {
+        const html = withReportLanguage('nl', () => service.compileHtml('My Report', '<p/>', makeStyling()));
+
+        expect(html).toContain('<html lang="nl">');
+        expect(html).toContain('My Report - Perfana-performancerapport');
+        expect(html).toContain('Gegenereerd:');
+        expect(html).not.toContain('Generated:');
       });
 
       it('should include a page-header div', () => {

@@ -35,10 +35,14 @@ import { ErrorAnalysisRenderer } from '../renderers/error-analysis-renderer';
 import { DynatraceHostsRenderer } from '../renderers/dynatrace-hosts-renderer';
 import { CommentsRenderer } from '../renderers/comments-renderer';
 import { LokiLogsRenderer } from '../renderers/loki-logs-renderer';
+import { ElasticsearchLogsRenderer } from '../renderers/elasticsearch-logs-renderer';
+import { DistributedTracingRenderer } from '../renderers/distributed-tracing-renderer';
 import { PlaceholderRenderer } from '../renderers/placeholder-renderer';
 import { IndexRenderer } from '../renderers/index-renderer';
+import { applyRetentionNotice, retentionNotice } from '../renderers/retention-notice';
 import { REPORT_DETAILS_CSS, REPORT_GROUP_FILTER_CSS } from '../renderers/report-style';
 import { CHART_HOVER_CSS } from '../renderers/chart-tokens';
+import { t, reportLanguage, reportLocale } from '../renderers/i18n';
 import {
   REPORT_INTERACTIVITY_CSS,
   REPORT_INTERACTIVITY_SCRIPT,
@@ -265,6 +269,8 @@ export class ReportHtmlCompilerService {
     // Optional and last for the same positional-construction reason as above.
     @Optional() private readonly commentsRenderer?: CommentsRenderer,
     @Optional() private readonly lokiLogsRenderer?: LokiLogsRenderer,
+    @Optional() private readonly elasticsearchLogsRenderer?: ElasticsearchLogsRenderer,
+    @Optional() private readonly distributedTracingRenderer?: DistributedTracingRenderer,
   ) {}
 
   /**
@@ -318,11 +324,17 @@ export class ReportHtmlCompilerService {
     // in the document, and prose/index links pointing at it must resolve to
     // where it landed, not to nothing. Both branches below go through this one
     // prepend so they can never drift apart.
-    const withAnchor = (section: ReportSectionConfig, html: string): string => {
+    //
+    // Every section also gets an empty marker carrying its position in sortedSections. The viewer
+    // draws its edit icon there and opens the editor on that position, which is the position the
+    // editor sorts the same configuration to. A marker is present whether or not the section has an
+    // anchor, so a section that reserves no slug still has an edit icon.
+    const withAnchor = (index: number, section: ReportSectionConfig, html: string): string => {
       const anchor = anchors.get(section);
+      const marker = `<div class="report-section-edit-marker" data-section-index="${index}"></div>`;
       return anchor
-        ? `<a id="${this.utils.escapeHtml(anchor)}" class="section-anchor" aria-hidden="true"></a>\n${html}`
-        : html;
+        ? `${marker}<a id="${this.utils.escapeHtml(anchor)}" class="section-anchor" aria-hidden="true"></a>\n${html}`
+        : `${marker}${html}`;
     };
 
     const renderedSections: string[] = [];
@@ -332,22 +344,33 @@ export class ReportHtmlCompilerService {
       const section = resolvedSections[i]!;
       onProgress?.(i, sortedSections.length, authored.title || this.utils.getSectionTitle(authored.type));
       try {
-        const sectionHtml = await this.renderSection(
-          section,
-          testRun,
-          report,
-          userId,
-          roles,
-          anchors,
+        // A run past data retention keeps its stored results; a section that reads raw data
+        // either falls back to them (and says so) or has nothing left and is replaced outright.
+        const notice = retentionNotice(section.type, testRun);
+        const sectionTitle = section.title || this.utils.displaySectionTitle(section.type);
+        const sectionHtml = notice?.replace
+          ? applyRetentionNotice('', sectionTitle, notice)
+          : await this.renderSection(
+            section,
+            testRun,
+            report,
+            userId,
+            roles,
+            anchors,
+            authored,
+          );
+        renderedSections.push(withAnchor(
+          i,
           authored,
-        );
-        renderedSections.push(withAnchor(authored, sectionHtml));
+          notice && !notice.replace ? applyRetentionNotice(sectionHtml, sectionTitle, notice) : sectionHtml,
+        ));
       } catch (error) {
         this.logger.warn(
           `Failed to render section ${section.type}: ${(error as Error).message}`,
         );
         renderedSections.push(
           withAnchor(
+            i,
             authored,
             this.placeholderRenderer.renderErrorSection(section, (error as Error).message),
           ),
@@ -561,7 +584,7 @@ export class ReportHtmlCompilerService {
     // `section` here is the resolved copy and would never match.
     authored: ReportSectionConfig = section,
   ): Promise<string> {
-    const sectionTitle = section.title || this.utils.getSectionTitle(section.type);
+    const sectionTitle = section.title || this.utils.displaySectionTitle(section.type);
 
     switch (section.type) {
       case 'header':
@@ -598,13 +621,21 @@ export class ReportHtmlCompilerService {
         return this.lokiLogsRenderer
           ? await this.lokiLogsRenderer.renderLokiLogsSection(section, testRun, userId, roles)
           : this.placeholderRenderer.renderPlaceholderSection(sectionTitle, section.type);
+      case 'elasticsearch_logs':
+        return this.elasticsearchLogsRenderer
+          ? await this.elasticsearchLogsRenderer.renderElasticsearchLogsSection(section, testRun, userId, roles)
+          : this.placeholderRenderer.renderPlaceholderSection(sectionTitle, section.type);
+      case 'distributed_tracing':
+        return this.distributedTracingRenderer
+          ? await this.distributedTracingRenderer.renderDistributedTracingSection(section, testRun, userId, roles)
+          : this.placeholderRenderer.renderPlaceholderSection(sectionTitle, section.type);
       case 'index':
         return this.indexRenderer.renderIndexSection(
           section,
           [...anchors.entries()]
             .filter(([target]) => target !== authored)
             .map(([target, anchor]) => ({
-              title: target.title || this.utils.getSectionTitle(target.type),
+              title: target.title || this.utils.displaySectionTitle(target.type),
               anchor,
             })),
         );
@@ -633,11 +664,11 @@ export class ReportHtmlCompilerService {
     const customCss = styling.customCss || '';
 
     return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${reportLanguage()}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Section Preview: ${this.utils.getSectionTitle(section.type)}</title>
+  <title>${this.utils.escapeHtml(t('Section Preview: {title}', { title: this.utils.displaySectionTitle(section.type) }))}</title>
   <style>
     :root {
       --primary-color: ${primaryColor};
@@ -804,7 +835,7 @@ export class ReportHtmlCompilerService {
       'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
     const customCss = styling.customCss || '';
 
-    const currentDate = new Date().toLocaleString('en-US', {
+    const currentDate = new Date().toLocaleString(reportLocale(), {
       month: 'short',
       day: 'numeric',
       year: 'numeric',
@@ -814,11 +845,11 @@ export class ReportHtmlCompilerService {
     });
 
     return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${reportLanguage()}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${this.utils.escapeHtml(reportName)} - Perfana Performance Report</title>
+  <title>${this.utils.escapeHtml(reportName)} - ${t('Perfana Performance Report')}</title>
   <style>
     :root {
       --primary-color: ${primaryColor};
@@ -1258,10 +1289,10 @@ export class ReportHtmlCompilerService {
 
   <!-- Footer -->
   <footer>
-    <div class="footer-brand">Perfana Performance Analysis Platform</div>
-    <div class="footer-tagline">Continuous Performance Testing & Analysis</div>
+    <div class="footer-brand">${t('Perfana Performance Analysis Platform')}</div>
+    <div class="footer-tagline">${t('Continuous Performance Testing & Analysis')}</div>
     <div class="footer-meta">
-      Generated: ${currentDate}
+      ${t('Generated: {date}', { date: currentDate })}
     </div>
   </footer>
 

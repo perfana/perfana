@@ -11,7 +11,8 @@ describe('TestRunsController deletion retry', () => {
   const ctx = { userId: 'user-1', roles: ['user'], organizationId: 'org-1', teamId: undefined } as any;
 
   function setup(rows: Array<{ id: string; deletionStatus: string | null }>) {
-    const svc = { findByIds: jest.fn().mockResolvedValue(rows) };
+    // The routes authorize through assertCanDeleteTestRuns, which returns the rows it checked.
+    const svc = { assertCanDeleteTestRuns: jest.fn().mockResolvedValue(rows) };
     const processor = {
       isAvailable: jest.fn().mockReturnValue(true),
       markQueued: jest.fn().mockResolvedValue(undefined),

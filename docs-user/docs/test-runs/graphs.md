@@ -38,6 +38,13 @@ Below the chart, the **series table** is the legend. It shows each series' unit,
 - Drag across the chart to zoom in. Perfana fetches that window again at a finer resolution, and the y-axis follows the data.
 - **reset zoom**, or double-clicking the chart, shows the whole run again.
 - **analysis range only** draws only the run's [analysis window](analysis-window.md). It appears when the run has ramp-up or ramp-down offsets.
+- **events** shows or hides the run's [events](results-cards.md#events) as vertical lines. It appears when the run has events, and starts on.
+
+### Chart type
+
+The strip above the chart chooses how the series are drawn: **line** (the default), **step** for a value that holds until the next change, **area** for volume, **bars** for one value per sample, **points** for sparse samples, and **run mean**.
+
+**run mean** draws the mean of each series over the whole test, ramp-up included, as bars. The bars are grouped by transaction, with one bar per panel inside each group, so the percentiles of a transaction sit side by side. The events, the analysis-window shading and zoom are not available in this view. A zoomed window is reset when you switch to it, so the means always cover the whole test.
 
 ## Title, presets and clearing
 
@@ -78,13 +85,14 @@ Many other places offer **Open in Graphs** in a ⋮ menu, which opens this card 
 - SLO rows;
 - Anomaly Detection rows;
 - the Dynatrace host details;
-- Splunk and Loki panels.
+- Splunk, Loki and Elasticsearch panels.
 
 The icon at the end of the menu item, or Ctrl/Cmd-click, opens it in a new tab.
 
 Such a link has the form `/test-runs/<id>?card=graphs&dashboard=…&panel=…&metric=…`. A link without a series adds the first 50 series of the panel or dashboard.
 
 **Related**
+
 - [Trends](trends.md)
 - [Compare test runs](compare-runs.md)
 - [Mark a chart](chart-markers.md)

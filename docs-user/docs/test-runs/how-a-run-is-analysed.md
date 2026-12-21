@@ -6,7 +6,7 @@ What Perfana does with a test run from the moment it starts until it shows a ver
 
 1. **The run is announced.** perfana-cli (or your own `POST /api/test` call) tells Perfana the system under test, test environment, workload and test run id. If the system is new, Perfana creates it, and the run gets the [profiles](../configuration/create-profile.md) whose tags it carries.
 2. **Load-test results arrive.** The JMeter listener or k6 extension writes every request, transaction, error and virtual-user count into Perfana's database as the test runs.
-3. **Metrics are collected as you go.** About once a minute, Perfana collects the newest part of the run from your monitoring sources: the Grafana dashboards, Dynatrace queries, Splunk and Loki panels configured for the system.
+3. **Metrics are collected as you go.** About once a minute, Perfana collects the newest part of the run from your monitoring sources: the Grafana dashboards, Dynatrace queries, Splunk, Loki and Elasticsearch panels configured for the system.
 4. **Live figures update.** The **Performance Analysis** card shows throughput, response times and errors so far, with a **LIVE** badge.
 
 The run reads **Running** in the Test Runs list. If Perfana hears nothing from it for a few minutes (perfana-cli sends a heartbeat every 30 seconds), it reads **Stale**, and Perfana closes it and analyses what it has.
@@ -17,13 +17,16 @@ The run ends when perfana-cli reports completion, when it is aborted through the
 
 | Stage | What happens |
 |---|---|
-| **Dynatrace collection**, **Panels processing**, **Metrics collection** | Fills any gaps left by the live collection, so every source covers the whole run. |
+| **Dynatrace collection**, **Panels processing**, **Metrics collection** | Fills any gaps left by the live collection from Dynatrace and Grafana, so every source covers the whole run. |
+| **Splunk collection**, **Loki collection**, **Elasticsearch collection** | Reads the whole run again from each log source, so events that were indexed late during the test are counted too. Loki and Elasticsearch also store the run's top log patterns and latest error lines with the run, for the Logs cards on the [Root Cause Analysis](root-cause-analysis.md) tab; the cards keep them after the source's retention has removed the logs. A run that was collected live and ended more than 24 hours ago keeps its live data; a [force re-fetch](reevaluate-and-refetch.md) reads it again. A log source that fails is skipped and the analysis carries on. On a system without that source, the stage finishes at once. |
 | **Performance test metrics**, **Transaction stats rollup** | Builds the per-transaction and per-request figures behind the Performance Analysis card. |
-| **Statistics calculation** | Summarises every metric series over the [analysis window](analysis-window.md): average, percentiles, minimum, maximum, last value, trend. |
+| **Statistics calculation** | Summarises every metric series, log metrics included, over the [analysis window](analysis-window.md): average, percentiles, minimum, maximum, last value, trend. |
 | **Checks evaluation** | Checks each enabled SLO against those statistics. See [SLO types](../configuration/slo-types.md). |
 | **Control groups creation**, **Control group statistics** | Picks the earlier runs of the same workload that form the baseline, and summarises them. |
 | **ADAPT analysis** | Compares every metric series with the baseline and labels it as a regression, an improvement, or no meaningful change. See [Understand ADAPT verdicts](understand-adapt.md). |
 | **Data sanity check** | Looks for missing or incomplete data and records [data issues](data-issues.md). |
+
+From the statistics stage on, the log metrics from Splunk, Loki and Elasticsearch are treated like any other metric: they get statistics, can carry SLOs and are compared with the baseline by ADAPT. See [Connect Splunk](../integrations/connect-splunk.md), [Connect Loki](../integrations/connect-loki.md) and [Connect Elasticsearch](../integrations/connect-elasticsearch.md) for which log panels ADAPT judges out of the box.
 
 **Queued** in the progress indicator means a stage is waiting: for a free worker, for a retry, or for another run's analysis to finish a database-heavy stage. Those stages run one at a time across the installation, so runs that finish together are analysed one after another.
 
@@ -54,6 +57,7 @@ Results are stored, so changing a setting does not change past results until the
 See [Re-evaluate or re-fetch a test run](reevaluate-and-refetch.md) for the details.
 
 **Related**
+
 - [Concepts](../concepts.md)
 - [Read a test run](read-a-run.md)
 - [Set the analysis window](analysis-window.md)

@@ -7,6 +7,7 @@ Perfana reaches Loki **through Grafana**: a Loki connection is a Loki datasource
 Setting Loki up has two parts: connect it once for the organization, then choose which log streams and panels each system uses.
 
 **Before you start**
+
 - Select your active organization in the sidebar (**Configuration** group).
 - Connect the Grafana instance that has your Loki datasource — see [Connect Grafana](connect-grafana.md). Its service account needs the **Viewer** role and permission to query the Loki datasource.
 - Log patterns need **Loki 3** with the pattern ingester enabled and **Grafana 11** or later. Without them everything else works, and Perfana groups sampled error lines itself.
@@ -15,40 +16,40 @@ Setting Loki up has two parts: connect it once for the organization, then choose
 
 1. In the sidebar, open **Integrations**.
 2. Click **Add Integration**, choose **Loki**, then click **Connect**.
-   The **Add Loki connection** dialog opens.
+    The **Add Loki connection** dialog opens.
 3. Choose the **Grafana instance**.
-   Perfana lists the Loki datasources on that Grafana. If Grafana does not list them, type the datasource **uid**: in Grafana open **Connections** → **Data sources** → your Loki datasource; the uid is the last part of the address.
+    Perfana lists the Loki datasources on that Grafana. If Grafana does not list them, type the datasource **uid**: in Grafana open **Connections** → **Data sources** → your Loki datasource; the uid is the last part of the address.
 4. Choose the **Loki datasource** and enter a **Label**, for example `Loki production`.
 5. Check the **Level parser** and **Level label**: where a line's level comes from.
-   With the parser set to **None (a label)**, the level label is a label Loki already attaches. Loki 3 adds `detected_level` when level discovery is on; older setups often use `level` or `severity`.
-   When the level is a field inside the line itself, as in JSON logs (`{"level":"ERROR", …}`) or logfmt logs (`level=error …`), set the parser to **json** or **logfmt** and the level label to the field's name, usually `level`.
-   Check the **Application label** too: the label that names an application, `service_name` by default (Loki 3 adds it to every stream). The run page's Applications table is built from it.
+    With the parser set to **None (a label)**, the level label is a label Loki already attaches. Loki 3 adds `detected_level` when level discovery is on; older setups often use `level` or `severity`.
+    When the level is a field inside the line itself, as in JSON logs (`{"level":"ERROR", …}`) or logfmt logs (`level=error …`), set the parser to **json** or **logfmt** and the level label to the field's name, usually `level`.
+    Check the **Application label** too: the label that names an application, `service_name` by default (Loki 3 adds it to every stream). The run page's Applications table is built from it.
 6. Optional: change **Concurrent queries**, the number of queries Perfana runs at once.
 7. Click **Test connection**.
-   Perfana lists the labels Loki has seen in the last hour, or says why it could not reach it. It also checks the level over the last hour.
-   If the level label is on none of the lines but a parsed field is, the result names that field. Click **Use it** to fill in the parser and label.
+    Perfana lists the labels Loki has seen in the last hour, or says why it could not reach it. It also checks the level over the last hour.
+    If the level label is on none of the lines but a parsed field is, the result names that field. Click **Use it** to fill in the parser and label.
 8. Click **Add**.
-   A Loki card appears on the Integrations page with **Settings** and **Delete** actions.
+    A Loki card appears on the Integrations page with **Settings** and **Delete** actions.
 
 ## Choose log streams and panels for a system
 
 1. Open the system's configuration (**Systems Under Test** → **Edit Config**) and select the **Loki** tab.
-   The tab appears once a Loki connection exists.
+    The tab appears once a Loki connection exists.
 2. Select an **environment** and a **workload**. If the organization has more than one Loki connection, pick one under **Loki connection**.
 3. Under **Streams**, click **Add streams** and build a stream selector from label matchers, for example `namespace = perf` and `app =~ shop-.*`.
-   Label names and values come from Loki. Each value you pick narrows the values offered for the next label. Use a regex (`=~`) for pods, whose names change on every deploy. At least one matcher must select something; `app =~ ".*"` alone is refused, as Loki itself would.
+    Label names and values come from Loki. Each value you pick narrows the values offered for the next label. Use a regex (`=~`) for pods, whose names change on every deploy. At least one matcher must select something; `app =~ ".*"` alone is refused, as Loki itself would.
 4. Choose what the streams **Apply to**: every environment of this system, this environment, or this workload only. Optionally add **Tags** such as `frontend` or `backend`, then click **Add streams**.
 5. Under **Panels**, click **Add starter panels**, choose the **Label that names a service** (often `service_name`, `app` or `container`), and click **Add panels**.
-   Perfana adds **Log lines by level**, **Error lines by service**, **Log volume by service** and **Error rate by service** (each application's error lines as a percentage of its lines). Keep **Log lines by level**: the run page's error rate is computed from it.
+    Perfana adds **Log lines by level**, **Error lines by service**, **Log volume by service** and **Error rate by service** (each application's error lines as a percentage of its lines). Keep **Log lines by level**: the run page's error rate is computed from it.
 6. Optional: click **Add panel** to write your own. A panel has:
-   - **LogQL** — start with `$entities`, which stands for the streams mapped above (`$entities[backend]` keeps only streams tagged `backend`), followed by pipeline stages: `|= "timeout"`, `| json`, `| level="error"`. Perfana adds the aggregation and the time range, so leave out `{…}`, `[5m]`, `unwrap` and functions such as `count_over_time`.
-   - **Value** — `count` (lines), `bytes`, `error_rate` (each application's error lines as a percentage of its lines; needs the connection's level label), or `sum(field)`, `avg(field)`, `max(field)`, `min(field)`, `p95(field)` of a number a parser stage extracts, for example `avg(duration_ms)` after `| json`.
-   - **One series per** — a label to split on, such as the level label or `service_name`.
-   - **Max series** — count series beyond this number are added up into `OTHER`, so totals stay correct. On a panel split by the level label they are added up per level instead (`OTHER / error`, `OTHER / info`), so the error lines of the applications past the cap still count towards the error rate.
+    - **LogQL** — start with `$entities`, which stands for the streams mapped above (`$entities[backend]` keeps only streams tagged `backend`), followed by pipeline stages: `|= "timeout"`, `| json`, `| level="error"`. Perfana adds the aggregation and the time range, so leave out `{…}`, `[5m]`, `unwrap` and functions such as `count_over_time`.
+    - **Value** — `count` (lines), `bytes`, `error_rate` (each application's error lines as a percentage of its lines; needs the connection's level label), or `sum(field)`, `avg(field)`, `max(field)`, `min(field)`, `p95(field)` of a number a parser stage extracts, for example `avg(duration_ms)` after `| json`.
+    - **One series per** — a label to split on, such as the level label or `service_name`.
+    - **Max series** — count series beyond this number are added up into `OTHER`, so totals stay correct. On a panel split by the level label they are added up per level instead (`OTHER / error`, `OTHER / info`), so the error lines of the applications past the cap still count towards the error rate.
 
-   Every panel keeps its series per application, named by the connection's **Application label**: `checkout / error` on a panel split by level, `checkout` on a panel that is not split. A panel split by the Application label itself keeps the plain application name. Lines that do not carry the label are named after the stream mapping they came from.
+    Every panel keeps its series per application, named by the connection's **Application label**: `checkout / error` on a panel split by level, `checkout` on a panel that is not split. A panel split by the Application label itself keeps the plain application name. Lines that do not carry the label are named after the stream mapping they came from.
 
-   **Preview last hour** shows the LogQL Perfana sends, the series it returns with their totals, and the labels Loki has.
+    **Preview last hour** shows the LogQL Perfana sends, the series it returns with their totals, and the labels Loki has.
 
 ## Result
 

@@ -9,8 +9,9 @@ Usage: python3 scripts/check_site.py [site-dir]   (default: site)
    mistake: a list item's continuation line indented too far, which renders
    the rest of the step as code.
 2. Raw Markdown left in the HTML. A line starting with "1. " or "- " inside a
-   <p>, or a "**" pair, means a list or emphasis that did not render, usually
-   because a blank line is missing before it.
+   <p>, or a "**" pair, means a list or emphasis that did not render: a blank
+   line missing before the list, or a step's later paragraph indented 3 spaces
+   instead of 4, which ends the list and leaves the next steps as plain text.
 
 3. Unused images. A file in docs/assets that no page, mkdocs.yml or the
    stylesheet references is dead weight, usually an old screenshot.
@@ -30,7 +31,9 @@ if not (site / "index.html").is_file():
 SKIP = {"404.html"}
 CHECKS = [
     ("indented code block (mis-indented list continuation?)", re.compile(r"<pre><code")),
-    ("unrendered list item", re.compile(r"<p>(?:[^<]*\n)?\s*(?:\d+\.|-) \S[^<]*\n\s*(?:\d+\.|-) ")),
+    # Any paragraph with a line that starts like a list item. The paragraph may
+    # hold links, bold and code, so match up to </p>, not up to the next tag.
+    ("unrendered list item", re.compile(r"<p>(?:(?!</p>).)*?\n[ \t]*(?:\d+\.|[-*]) \S", re.S)),
     ("unrendered bold", re.compile(r"<p>[^<]*\*\*[^<*]+\*\*")),
 ]
 

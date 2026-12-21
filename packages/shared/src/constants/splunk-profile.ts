@@ -24,3 +24,9 @@ export const SPLUNK_BENCHMARK_SOURCE = 'splunk';
  * engine, grafana-sync executes it in Postgres.
  */
 export const SPLUNK_DASHBOARD_UID_PATTERN_DEFAULT = '^splunk-';
+
+/**
+ * The starter panels by title, the Splunk twin of ELASTICSEARCH_STARTER_PANEL_TITLES. The worker
+ * matches the two error panels by title to classify them for ADAPT (seedSplunkCompareConfigs).
+ */
+export const SPLUNK_STARTER_PANEL_TITLES = ['Log lines by level', 'Error lines by service', 'Log volume by service', 'Error rate by service'] as const;

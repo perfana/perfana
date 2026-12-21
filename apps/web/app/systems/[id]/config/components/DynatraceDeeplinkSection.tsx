@@ -38,6 +38,12 @@ import DeleteConfirmationDialog from './DeleteConfirmationDialog';
 import { DynatraceEntityMapping } from './dynatrace-deeplinks/types';
 import { CopyToScopeDialog, type CopyTarget } from './shared/CopyToScopeDialog';
 import { copyDynatraceEntities } from '@/lib/api/config-copy';
+import { RequiresPermission } from '@/components/auth/RequiresPermission';
+import {
+  useDynatraceEditPermission,
+  DYNATRACE_UPDATE_ACTION,
+  DYNATRACE_EDIT_DENIED_REASON,
+} from './dynatrace-section/hooks';
 
 export default function DynatraceDeeplinkSection({
   systemId,
@@ -45,7 +51,13 @@ export default function DynatraceDeeplinkSection({
   selectedEnvironment,
   selectedWorkload,
   onHostQueriesCreated,
+  dynatraceEditPermission: editPermissionFromParent,
 }: DynatraceDeeplinkSectionProps) {
+  // Mapping an entity (and copying mappings) needs integration:dynatrace:update on the
+  // Dynatrace connection — org admins only — so the buttons are disabled for anyone
+  // else, like the row actions, rather than answering a filled-in dialog with a 403.
+  const ownEditPermission = useDynatraceEditPermission({ skip: editPermissionFromParent !== undefined });
+  const dynatraceEditPermission = editPermissionFromParent ?? ownEditPermission;
   const {
     // Dynatrace instances
     dynatraceInstances,
@@ -135,7 +147,7 @@ export default function DynatraceDeeplinkSection({
       `Copied ${result.copied} entit${result.copied === 1 ? 'y' : 'ies'}` +
         (result.skipped > 0 ? `, skipped ${result.skipped} existing` : ''),
     );
-    // A copied HOST also gets its four metric queries, so the Queries tab is stale.
+    // A copied HOST also gets its eight metric queries, so the Queries tab is stale.
     onHostQueriesCreated?.();
   };
 
@@ -194,23 +206,35 @@ export default function DynatraceDeeplinkSection({
         </Box>
         <Box sx={{ display: 'flex', gap: 1 }}>
           {filteredMappings.length > 0 && (
+            <RequiresPermission
+              action={DYNATRACE_UPDATE_ACTION}
+              resourcePermissions={dynatraceEditPermission}
+              disabledReason={DYNATRACE_EDIT_DENIED_REASON}
+            >
+              <Button
+                variant="outlined"
+                startIcon={<CopyIcon />}
+                onClick={() => setCopyDialogOpen(true)}
+                disabled={loading}
+              >
+                {selectedMappingIds.size > 0 ? `Copy ${selectedMappingIds.size} to...` : 'Copy to...'}
+              </Button>
+            </RequiresPermission>
+          )}
+          <RequiresPermission
+            action={DYNATRACE_UPDATE_ACTION}
+            resourcePermissions={dynatraceEditPermission}
+            disabledReason={DYNATRACE_EDIT_DENIED_REASON}
+          >
             <Button
-              variant="outlined"
-              startIcon={<CopyIcon />}
-              onClick={() => setCopyDialogOpen(true)}
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={handleAddEntity}
               disabled={loading}
             >
-              {selectedMappingIds.size > 0 ? `Copy ${selectedMappingIds.size} to...` : 'Copy to...'}
+              Add Entity
             </Button>
-          )}
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={handleAddEntity}
-            disabled={loading}
-          >
-            Add Entity
-          </Button>
+          </RequiresPermission>
         </Box>
       </Box>
 

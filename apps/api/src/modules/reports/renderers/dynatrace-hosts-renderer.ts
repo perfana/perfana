@@ -26,6 +26,7 @@ import {
   sectionText,
   warningState,
 } from './report-style';
+import { t } from './i18n';
 
 const TD = `padding:10px 12px; border-bottom:1px solid ${REPORT_COLORS.rowBorder};`;
 const TD_NUM = `${TD} text-align:right; font-variant-numeric:tabular-nums;`;
@@ -49,7 +50,7 @@ export class DynatraceHostsRenderer {
 
   async renderDynatraceHostsSection(section: ReportSectionConfig, testRun: TestRun | null): Promise<string> {
     const config = section.config || {};
-    const title = section.title || 'Dynatrace Hosts';
+    const title = section.title || t('Dynatrace Hosts');
     const text = getSectionText(section);
     const columns = pickColumns(config.columns);
     const hostIds = Array.isArray(config.hostIds)
@@ -57,7 +58,7 @@ export class DynatraceHostsRenderer {
       : [];
 
     if (!testRun?.startTime || !testRun.endTime) {
-      return this.wrap(title, text, [], emptyState('No test run data available for the Dynatrace hosts.'));
+      return this.wrap(title, text, [], emptyState(t('No test run data available for the Dynatrace hosts.')));
     }
 
     let rows: HostReportRow[];
@@ -72,11 +73,11 @@ export class DynatraceHostsRenderer {
       );
     } catch (error) {
       this.logger.warn(`Dynatrace hosts section failed for ${testRun.testRunId}`, error);
-      return this.wrap(title, text, [], warningState('Dynatrace host data could not be loaded.'));
+      return this.wrap(title, text, [], warningState(t('Dynatrace host data could not be loaded.')));
     }
 
     if (rows.length === 0) {
-      return this.wrap(title, text, [], emptyState('No Dynatrace hosts are mapped to this test run.'));
+      return this.wrap(title, text, [], emptyState(t('No Dynatrace hosts are mapped to this test run.')));
     }
 
     // Same default order as the Hosts tab: hosts with problems first, then CPU descending.
@@ -91,7 +92,7 @@ export class DynatraceHostsRenderer {
       ? groupByLabel(rows)
           .map(({ label, hosts }) => `
             <div style="margin-top:24px;">
-              ${groupHeader(label, [chip(hostCount(hosts.length), 'neutral')])}
+              ${groupHeader(label === NO_LABEL_GROUP ? t(NO_LABEL_GROUP) : label, [chip(hostCount(hosts.length), 'neutral')])}
               ${this.renderTable(hosts, columns)}
             </div>`)
           .join('')
@@ -113,15 +114,15 @@ export class DynatraceHostsRenderer {
   private renderTable(rows: HostReportRow[], columns: readonly DynatraceHostColumn[]): string {
     const has = (c: DynatraceHostColumn) => columns.includes(c);
     const head = [
-      `<th style="${TH_TEXT}">Host</th>`,
-      `<th style="${TH_TEXT}">Labels</th>`,
-      has('cpu') ? `<th style="${TH_NUM}">CPU avg</th><th style="${TH_NUM}">CPU cores</th>` : '',
-      has('memory') ? `<th style="${TH_NUM}">Memory avg</th><th style="${TH_NUM}">Memory total</th>` : '',
-      has('diskLatency') ? `<th style="${TH_NUM}">Disk read avg</th><th style="${TH_NUM}">Disk write avg</th>` : '',
-      has('diskIops') ? `<th style="${TH_NUM}">Disk read ops</th><th style="${TH_NUM}">Disk write ops</th>` : '',
-      has('disk') ? `<th style="${TH_NUM}">Disk util avg</th>` : '',
-      has('network') ? `<th style="${TH_NUM}">Network traffic avg</th>` : '',
-      has('problems') ? `<th style="${TH_CENTER}">Problems</th>` : '',
+      `<th style="${TH_TEXT}">${t('Host')}</th>`,
+      `<th style="${TH_TEXT}">${t('Labels')}</th>`,
+      has('cpu') ? `<th style="${TH_NUM}">${t('CPU avg')}</th><th style="${TH_NUM}">${t('CPU cores')}</th>` : '',
+      has('memory') ? `<th style="${TH_NUM}">${t('Memory avg')}</th><th style="${TH_NUM}">${t('Memory total')}</th>` : '',
+      has('diskLatency') ? `<th style="${TH_NUM}">${t('Disk read avg')}</th><th style="${TH_NUM}">${t('Disk write avg')}</th>` : '',
+      has('diskIops') ? `<th style="${TH_NUM}">${t('Disk read ops')}</th><th style="${TH_NUM}">${t('Disk write ops')}</th>` : '',
+      has('disk') ? `<th style="${TH_NUM}">${t('Disk util avg')}</th>` : '',
+      has('network') ? `<th style="${TH_NUM}">${t('Network traffic avg')}</th>` : '',
+      has('problems') ? `<th style="${TH_CENTER}">${t('Problems')}</th>` : '',
     ].join('');
 
     const body = rows.map((r, idx) => `
@@ -148,12 +149,12 @@ export class DynatraceHostsRenderer {
   }
 
   private problems(r: HostReportRow): string {
-    if (!r.problemCount) return `<span style="color:${REPORT_COLORS.mutedInk}; font-size:12px;">healthy</span>`;
+    if (!r.problemCount) return `<span style="color:${REPORT_COLORS.mutedInk}; font-size:12px;">${t('healthy')}</span>`;
     return pill(String(r.problemCount), (r.worstSeverity && SEVERITY_KIND[r.worstSeverity]) || 'info');
   }
 }
 
-const hostCount = (n: number) => `${formatInt(n)} host${n === 1 ? '' : 's'}`;
+const hostCount = (n: number) => t(n === 1 ? '{count} host' : '{count} hosts', { count: formatInt(n) });
 
 export const NO_LABEL_GROUP = 'No label';
 

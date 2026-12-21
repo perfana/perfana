@@ -14,13 +14,14 @@ import {
   HttpCode,
   Res,
   StreamableFile,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { ApiTags, ApiOperation, ApiQuery, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthenticatedRequest } from '../../../types/auth.types';
 import { ReportGenerationService } from '../services/report-generation.service';
 import { runAfterRequestCommit } from '../../../common/db/request-em';
-import { UserCtx, UserContext } from '../../../common/decorators/user-context.decorator';
+import { UserCtx, UserContext, authorKindOf } from '../../../common/decorators/user-context.decorator';
 import { ReportShareService } from '../services/report-share.service';
 import { HtmlGenerationProcessor } from '../processors/html-generation.processor';
 import { PdfGenerationProcessor } from '../processors/pdf-generation.processor';
@@ -140,6 +141,8 @@ export class ReportGenerationController {
           test_run_id: report.test_run_id,
           template_name: report.template?.name || '',
           generated_by: report.generated_by,
+          version_number: report.version_number,
+          version_group_id: report.version_group_id ?? null,
           share_enabled: report.share_enabled,
           share_id: report.share_id,
           share_view_count: report.share_view_count,
@@ -195,6 +198,8 @@ export class ReportGenerationController {
           template_name: report.template?.name || 'Unknown Template',
           name: report.name,
           generated_by: report.generated_by,
+          version_number: report.version_number,
+          version_group_id: report.version_group_id ?? null,
           status: report.status as ReportStatus,
           share_enabled: report.share_enabled,
           share_id: report.share_id,
@@ -236,6 +241,7 @@ export class ReportGenerationController {
 
       return {
         total_reports: summary.totalReports,
+        report_count: summary.reportCount,
         completed_reports: summary.completedReports,
         pending_reports: summary.pendingReports,
         failed_reports: summary.failedReports,
@@ -246,6 +252,8 @@ export class ReportGenerationController {
               template_name: summary.latestReport.template?.name || 'Unknown Template',
               name: summary.latestReport.name,
               generated_by: summary.latestReport.generated_by,
+              version_number: summary.latestReport.version_number,
+              version_group_id: summary.latestReport.version_group_id ?? null,
               status: summary.latestReport.status as ReportStatus,
               share_enabled: summary.latestReport.share_enabled,
               share_id: summary.latestReport.share_id,
@@ -291,6 +299,7 @@ export class ReportGenerationController {
         templateId: dto.template_id,
         templateName: dto.template_name,
         name: dto.name,
+        language: dto.language,
         generatedBy,
         userId: ctx.userId,
         roles: ctx.roles,
@@ -371,11 +380,14 @@ export class ReportGenerationController {
             }
           : undefined,
         generatedBy,
+        versionOfReportId: dto.version_of_report_id,
         saveAsTemplate: dto.save_as_template,
         templateName: dto.template_name,
         templateDescription: dto.template_description,
+        language: dto.language,
         userId: ctx.userId,
         roles: ctx.roles,
+        authorKind: authorKindOf(ctx),
       });
 
       this.logger.log(`Ad-hoc report ${report.id} generation started`);
@@ -449,6 +461,7 @@ export class ReportGenerationController {
           : undefined,
         ctx.userId,
         ctx.roles,
+        dto.language,
       );
 
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -493,6 +506,68 @@ export class ReportGenerationController {
     }
   }
 
+  @Get(':reportId/versions')
+  @ApiOperation({ summary: 'List every version of a report, oldest first' })
+  @ApiResponse({ status: 200, description: 'Versions of the report lineage (metadata only)' })
+  @ApiResponse({ status: 404, description: 'Report not found' })
+  async listVersions(
+    @Param('reportId') reportId: string,
+    @UserCtx() ctx: UserContext,
+  ) {
+    try {
+      const versions = await this.reportGenerationService.listVersions(reportId, ctx.userId, ctx.roles);
+      return versions.map((v) => ({
+        id: v.id,
+        name: v.name,
+        generated_by: v.generated_by,
+        status: v.status as ReportStatus,
+        version_number: v.version_number,
+        created_at: v.created_at,
+        completed_at: v.completed_at,
+      }));
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('not found')) throw new HttpException('Report not found', HttpStatus.NOT_FOUND);
+      this.logger.error(`Failed to list versions of report ${reportId}:`, error);
+      throw new HttpException('Failed to list report versions', HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+  }
+
+  @Get(':reportId/versions/diff')
+  @ApiOperation({ summary: 'What changed in the configuration from an earlier version to this one' })
+  @ApiQuery({ name: 'from', required: true, description: 'The earlier version to compare from' })
+  @ApiResponse({ status: 200, description: 'Configuration diff between the two versions' })
+  @ApiResponse({ status: 400, description: 'Not versions of one report, or one has no recorded configuration' })
+  @ApiResponse({ status: 404, description: 'Report not found' })
+  async compareVersions(
+    @Param('reportId') reportId: string,
+    @Query('from', new ParseUUIDPipe({ version: '4' })) from: string,
+    @UserCtx() ctx: UserContext,
+  ) {
+    try {
+      const { from: before, to: after, diff } = await this.reportGenerationService.compareVersions(
+        reportId,
+        from,
+        ctx.userId,
+        ctx.roles,
+      );
+      const summary = (r: { id: string; version_number: number; generated_by: string; created_at: Date }) => ({
+        id: r.id,
+        version_number: r.version_number,
+        generated_by: r.generated_by,
+        created_at: r.created_at,
+      });
+      return { from: summary(before), to: summary(after), ...diff };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('not found')) throw new HttpException('Report not found', HttpStatus.NOT_FOUND);
+      this.logger.error(`Failed to compare versions of report ${reportId}:`, error);
+      throw new HttpException('Failed to compare report versions', HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+  }
+
   @Get(':reportId')
   @ApiOperation({ summary: 'Get a single report by ID' })
   @ApiResponse({ status: 200, description: 'Return the report', type: ReportDetailDto })
@@ -509,8 +584,12 @@ export class ReportGenerationController {
         id: report.id,
         test_run_id: report.test_run_id,
         template_id: report.template_id,
+        language: report.language ?? null,
         name: report.name,
         generated_by: report.generated_by,
+        version_number: report.version_number,
+        version_group_id: report.version_group_id ?? null,
+        configuration: report.configuration ?? null,
         html_content: report.html_content,
         progress: await this.generationProgress(report.status, report.job_id),
         html_generated_at: report.html_generated_at,
@@ -1013,8 +1092,6 @@ export class ReportGenerationController {
           HttpStatus.BAD_REQUEST,
         );
       }
-
-      await this.reportGenerationService.assertRunNotPurgedForRetry(report.test_run_id);
 
       // Reset status to pending for retry
       await this.reportGenerationService.updateStatus(reportId, 'pending');

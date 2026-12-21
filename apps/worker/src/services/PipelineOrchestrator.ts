@@ -21,13 +21,17 @@ import { WorkerDatabaseService } from '../common/database.service.js';
 import { ProgressReporter } from './ProgressReporter.js';
 import { HEAVY_STAGES, HeavyStageMutex } from './HeavyStageMutex.js';
 import type { DsMetricCollectionStatus } from '@perfana/shared/entities';
-import { collectionSourceKey, getCollectableLokiConfigIds, getCollectableSplunkConfigIds, getConfiguredSourceKeys } from './collectable-sources.js';
+import { collectionSourceKey, getCollectableElasticsearchConfigIds, getCollectableLokiConfigIds, getCollectableSplunkConfigIds, getConfiguredSourceKeys } from './collectable-sources.js';
 import { snapshotLokiInsights } from '../pipelines/helpers/loki-insights.js';
+import { snapshotElasticsearchInsights } from '../pipelines/helpers/elasticsearch-insights.js';
+import { snapshotSplunkInsights } from '../pipelines/helpers/splunk-insights.js';
 
 /** How long after a ticked run ends analyze still re-reads it from Splunk. */
 const SPLUNK_RECOLLECT_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** Same for Loki: re-read a ticked run once at analyze if it ended within this window. */
 const LOKI_RECOLLECT_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** And for Elasticsearch. */
+const ELASTICSEARCH_RECOLLECT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Pipeline Orchestrator - Coordinates the execution of pipeline stages
@@ -52,6 +56,7 @@ export const ORCHESTRATED_STAGES = [
   'dynatrace-collection',
   'splunk-collection',
   'loki-collection',
+  'elasticsearch-collection',
   'panels-processing',
   'performance-test-metrics',
   'transaction-stats-rollup',
@@ -375,45 +380,59 @@ export class PipelineOrchestrator {
     // next analyze treat the run as incrementally collected and skip its Grafana and Dynatrace
     // stages, so the range is recorded only if some other writer created rows meanwhile.
     const hasStatusRows = (await this.databaseService.getAllCollectionStatuses(testRunId)).length > 0;
+    let total = 0;
+    const errors: string[] = [];
+    let skipped: string | undefined;
     // A ticked run re-analysed long after it ended: its chunks may be compressed, and an upsert
     // of every bucket into columnstore is the decompression-limit failure (root CLAUDE.md #23).
     // The ticks' data stands; a force-refetch re-reads Splunk deliberately.
     // ponytail: fixed 24 h, under ds_metrics' 2-day compress_after.
     if (hasStatusRows && Date.now() - new Date(testRun.endTime).getTime() > SPLUNK_RECOLLECT_WINDOW_MS) {
-      return { success: true, stage: 'splunk-collection', duration: Date.now() - startedAt, data: { skipped: 'collected live; ended over 24 h ago (force-refetch to re-read Splunk)' } };
-    }
-    let total = 0;
-    const errors: string[] = [];
-    for (const splunkConfigId of configIds) {
-      const result = await this.incrementalMetricsPipeline.execute({
-        testRunId,
-        fromTime: testRun.startTime,
-        toTime: testRun.endTime,
-        splunkConfigId,
-        collectGrafanaMetrics: false,
-        collectDynatraceMetrics: false,
-        collectSplunkMetrics: true,
-        collectPerformanceTestMetrics: false,
-      });
-      if (!result.success) {
-        errors.push(result.error?.message ?? `Splunk collection failed for ${splunkConfigId}`);
-        continue;
-      }
-      total += (result.data as { splunk?: { dataPoints?: number } } | undefined)?.splunk?.dataPoints ?? 0;
-      if (hasStatusRows) {
-        await this.databaseService.updateCollectedRanges(testRunId, 'splunk', splunkConfigId, {
-          from: testRun.startTime,
-          to: testRun.endTime,
+      skipped = 'collected live; ended over 24 h ago (force-refetch to re-read Splunk)';
+    } else if (configIds.length === 0) {
+      return { success: true, stage: 'splunk-collection', duration: Date.now() - startedAt, data: { skipped: 'no Splunk panel with a mapping' } };
+    } else {
+      for (const splunkConfigId of configIds) {
+        const result = await this.incrementalMetricsPipeline.execute({
+          testRunId,
+          fromTime: testRun.startTime,
+          toTime: testRun.endTime,
+          splunkConfigId,
+          collectGrafanaMetrics: false,
+          collectDynatraceMetrics: false,
+          collectSplunkMetrics: true,
+          collectPerformanceTestMetrics: false,
         });
+        if (!result.success) {
+          errors.push(result.error?.message ?? `Splunk collection failed for ${splunkConfigId}`);
+          continue;
+        }
+        total += (result.data as { splunk?: { dataPoints?: number } } | undefined)?.splunk?.dataPoints ?? 0;
+        if (hasStatusRows) {
+          await this.databaseService.updateCollectedRanges(testRunId, 'splunk', splunkConfigId, {
+            from: testRun.startTime,
+            to: testRun.endTime,
+          });
+        }
       }
     }
+    // The snapshot runs either way, like the Elasticsearch one: it keeps the run page's patterns once
+    // Splunk's retention has dropped the events, and an empty answer leaves an earlier snapshot alone.
+    let snapshot: Awaited<ReturnType<typeof snapshotSplunkInsights>> | null = null;
+    try {
+      snapshot = await snapshotSplunkInsights(this.databaseService, this.logger, testRun);
+      if (snapshot.errors.length > 0) {this.logger.warn(`Splunk snapshot for ${testRunId} had errors: ${snapshot.errors.join(' | ')}`);}
+    } catch (err) {
+      this.logger.warn(`Splunk snapshot for ${testRunId} failed, continuing the analysis: ${err instanceof Error ? err.message : err}`);
+    }
+    const data = { dataPoints: total, patterns: snapshot?.patterns ?? 0, samples: snapshot?.samples ?? 0, ...(skipped ? { skipped } : {}) };
     if (errors.length > 0) {
       // Soft-fail: analyze runs with errorHandling 'abort', and an optional log source must not
       // take down statistics, checks and ADAPT for the whole run.
       this.logger.warn(`Splunk collection for ${testRunId} failed, continuing the analysis: ${errors.join(' | ')}`);
-      return { success: true, stage: 'splunk-collection', duration: Date.now() - startedAt, data: { dataPoints: total, skipped: 'splunk-failed', reason: errors.join(' | ') } };
+      return { success: true, stage: 'splunk-collection', duration: Date.now() - startedAt, data: { ...data, skipped: 'splunk-failed', reason: errors.join(' | ') } };
     }
-    return { success: true, stage: 'splunk-collection', duration: Date.now() - startedAt, data: { dataPoints: total } };
+    return { success: true, stage: 'splunk-collection', duration: Date.now() - startedAt, data };
   }
 
   /**
@@ -478,6 +497,67 @@ export class PipelineOrchestrator {
   }
 
   /**
+   * Whole-run Elasticsearch collection, one pass per collectable connection, then the pattern and error-line
+   * snapshot for the run page's Elasticsearch card. The collection half is collectSplunkForWholeRun with the
+   * nouns changed (same no-first-row guard, same 24 h window for a ticked run). The snapshot runs
+   * either way: it is what keeps the card's patterns once index retention has dropped the documents, and an empty answer leaves an earlier snapshot alone. Soft-failed throughout.
+   */
+  private async collectElasticsearchForWholeRun(testRunId: string): Promise<PipelineResult> {
+    const startedAt = Date.now();
+    const testRun = await this.databaseService.getTestRunByTestRunId(testRunId);
+    if (!testRun?.startTime || !testRun.endTime) {
+      return { success: true, stage: 'elasticsearch-collection', duration: Date.now() - startedAt, data: { skipped: 'run has no start or end time' } };
+    }
+    const configIds = await getCollectableElasticsearchConfigIds(this.databaseService, testRun);
+    if (configIds.length === 0) {
+      return { success: true, stage: 'elasticsearch-collection', duration: Date.now() - startedAt, data: { skipped: 'no Elasticsearch panel with a mapping' } };
+    }
+    const hasStatusRows = (await this.databaseService.getAllCollectionStatuses(testRunId)).length > 0;
+    let total = 0;
+    const errors: string[] = [];
+    let skipped: string | undefined;
+    if (hasStatusRows && Date.now() - new Date(testRun.endTime).getTime() > ELASTICSEARCH_RECOLLECT_WINDOW_MS) {
+      skipped = 'collected live; ended over 24 h ago (force-refetch to re-read Elasticsearch)';
+    } else {
+      for (const elasticsearchConfigId of configIds) {
+        const result = await this.incrementalMetricsPipeline.execute({
+          testRunId,
+          fromTime: testRun.startTime,
+          toTime: testRun.endTime,
+          elasticsearchConfigId,
+          collectGrafanaMetrics: false,
+          collectDynatraceMetrics: false,
+          collectSplunkMetrics: false,
+          collectLokiMetrics: false,
+          collectElasticsearchMetrics: true,
+          collectPerformanceTestMetrics: false,
+        });
+        if (!result.success) {
+          errors.push(result.error?.message ?? `Elasticsearch collection failed for ${elasticsearchConfigId}`);
+          continue;
+        }
+        total += (result.data as { elasticsearch?: { dataPoints?: number } } | undefined)?.elasticsearch?.dataPoints ?? 0;
+        if (hasStatusRows) {
+          await this.databaseService.updateCollectedRanges(testRunId, 'elasticsearch', elasticsearchConfigId, { from: testRun.startTime, to: testRun.endTime });
+        }
+      }
+    }
+    let snapshot: Awaited<ReturnType<typeof snapshotElasticsearchInsights>> | null = null;
+    try {
+      snapshot = await snapshotElasticsearchInsights(this.databaseService, this.logger, testRun);
+      if (snapshot.errors.length > 0) {this.logger.warn(`Elasticsearch snapshot for ${testRunId} had errors: ${snapshot.errors.join(' | ')}`);}
+    } catch (err) {
+      this.logger.warn(`Elasticsearch snapshot for ${testRunId} failed, continuing the analysis: ${err instanceof Error ? err.message : err}`);
+    }
+    const data = { dataPoints: total, patterns: snapshot?.patterns ?? 0, samples: snapshot?.samples ?? 0, ...(skipped ? { skipped } : {}) };
+    if (errors.length > 0) {
+      this.logger.warn(`Elasticsearch collection for ${testRunId} failed, continuing the analysis: ${errors.join(' | ')}`);
+      return { success: true, stage: 'elasticsearch-collection', duration: Date.now() - startedAt, data: { ...data, skipped: 'elasticsearch-failed', reason: errors.join(' | ') } };
+    }
+    return { success: true, stage: 'elasticsearch-collection', duration: Date.now() - startedAt, data };
+  }
+
+  /**
    * Retry collection for a specific time range and source
    *
    * @param testRunId - Test run ID
@@ -505,12 +585,14 @@ export class PipelineOrchestrator {
       collectDynatraceMetrics: sourceType === 'dynatrace',
       collectSplunkMetrics: sourceType === 'splunk',
       collectLokiMetrics: sourceType === 'loki',
+      collectElasticsearchMetrics: sourceType === 'elasticsearch',
       collectPerformanceTestMetrics: sourceType === 'performance_test',
       // Filter by specific source if needed
       ...(sourceType === 'grafana' && sourceId ? { grafanaInstanceId: sourceId } : {}),
       ...(sourceType === 'dynatrace' && sourceId ? { dynatraceConfigId: sourceId } : {}),
       ...(sourceType === 'splunk' && sourceId ? { splunkConfigId: sourceId } : {}),
       ...(sourceType === 'loki' && sourceId ? { lokiConfigId: sourceId } : {}),
+      ...(sourceType === 'elasticsearch' && sourceId ? { elasticsearchConfigId: sourceId } : {}),
     });
 
     if (!result.success) {
@@ -636,6 +718,7 @@ export class PipelineOrchestrator {
         'dynatrace-collection',
         'splunk-collection',
         'loki-collection',
+        'elasticsearch-collection',
         'panels-processing',
         'performance-test-metrics',
         'metrics-collection'
@@ -652,9 +735,11 @@ export class PipelineOrchestrator {
       // whole-run search per panel at analyze re-reads the run once everything has arrived and
       // overwrites the tick buckets on the same grid. collectSplunkForWholeRun decides whether a
       // ticked run is still recent enough for that. loki-collection is not skipped for the same
-      // reason (ingest lag), and because it also takes the run's pattern snapshot.
+      // reason (ingest lag), and because it also takes the run's pattern snapshot; elasticsearch-collection
+      // likewise.
       const skippableCollectionStages = metricCollectionStages.filter(
         (stage) => stage !== 'performance-test-metrics' && stage !== 'splunk-collection' && stage !== 'loki-collection'
+          && stage !== 'elasticsearch-collection'
       );
 
       // Check if we should skip metric collection stages
@@ -937,6 +1022,10 @@ ${results.map(r => {
 
       case 'loki-collection':
         executionPromise = this.collectLokiForWholeRun(testRunId);
+        break;
+
+      case 'elasticsearch-collection':
+        executionPromise = this.collectElasticsearchForWholeRun(testRunId);
         break;
 
       case 'panels-processing':

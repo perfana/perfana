@@ -136,6 +136,10 @@ const envValidationSchema = Joi.object({
     .valid('true', 'false')
     .default('false')
     .description('Enable admin SUT export/import feature (exports production data to a file)'),
+  JTL_UPLOAD_ENABLED: Joi.string()
+    .valid('true', 'false')
+    .default('false')
+    .description('Enable the JTL zip upload endpoint (POST /test-runs/jtl-upload); the web button needs NEXT_PUBLIC_JTL_UPLOAD_ENABLED too'),
 
   // Encryption of stored credentials (packages/shared/src/utils/encryption.ts). Optional here,
   // unlike the worker and grafana-sync, because most of the API runs without it and several test

@@ -116,7 +116,7 @@ const LINK_WILDCARD_MAX_SERIES = 50;
 
 /**
  * The toast for a capped wildcard link. A link names a whole dashboard (a Dynatrace host)
- * or one panel with no series (the Loki and Splunk panel menus); "named a whole dashboard"
+ * or one panel with no series (the Loki, Elasticsearch and Splunk panel menus); "named a whole dashboard"
  * was said for both.
  */
 export function linkCapMessage(wholeDashboard: boolean, total: number): string {
@@ -139,12 +139,20 @@ export function MetricSeriesCascade(props: MetricSeriesCascadeProps) {
   const { request } = useContext(CardLinkRequestContext);
   const urlLink = readCardLinkPreselect(useSearchParams(), props.card);
   const own = request
-    ? (request.card === props.card ? { ref: request.ref, key: `request:${request.id}` } : null)
-    : (urlLink ? { ref: urlLink, key: `url:${props.testRun?.test_run_id}:${props.card}:${JSON.stringify(urlLink)}` } : null);
+    ? (request.card === props.card ? { ref: request.ref, key: `request:${request.id}`, focusOnly: request.focusOnly === true } : null)
+    : (urlLink ? { ref: urlLink, key: `url:${props.testRun?.test_run_id}:${props.card}:${JSON.stringify(urlLink)}`, focusOnly: false } : null);
   const [last, setLast] = useState(own);
   if (own && own.key !== last?.key) setLast(own);
   const current = own ?? last;
-  return <CascadeBody key={current?.key ?? ''} link={current?.ref ?? null} linkKey={current?.key ?? ''} {...props} />;
+  return (
+    <CascadeBody
+      key={current?.key ?? ''}
+      link={current?.ref ?? null}
+      linkKey={current?.key ?? ''}
+      focusOnly={current?.focusOnly ?? false}
+      {...props}
+    />
+  );
 }
 
 function CascadeBody({
@@ -161,7 +169,8 @@ function CascadeBody({
   onCancel,
   onRemoveSeries,
   podsByDefault = false,
-}: MetricSeriesCascadeProps & { link: MetricSeriesRef | null; linkKey: string }) {
+  focusOnly = false,
+}: MetricSeriesCascadeProps & { link: MetricSeriesRef | null; linkKey: string; focusOnly?: boolean }) {
   const instant = Boolean(onRemoveSeries);
   // Read off the app theme, NOT taken as a prop. As a `mode = 'light'` prop, two of the
   // three call sites never passed one, so in dark mode the Trends and Compare pickers drew
@@ -347,6 +356,9 @@ function CascadeBody({
   useEffect(() => {
     const want = preselect.current;
     if (!want || selectedPanels.length === 0 || seriesFor.current !== panelsKey) return;
+    // A focus-only walk stops once the panel's series are on screen: they are already added, so
+    // they show ticked, and nothing is sent. Disarmed here, so it reads once per request.
+    if (focusOnly) { disarm(); return; }
     // A link is an instruction, not a draft: it adds outright in both modes. Ticking the
     // checkbox and waiting for Add worked only while the picker was on screen; Graphs and
     // Trends open theirs from `+ add series`, so there the chart would just stay empty.
@@ -393,8 +405,26 @@ function CascadeBody({
   const pickedPanelKeys = new Set(selectedPanels.map(panelKey));
   const pickedSeriesKeys = new Set(selectedSeries.map(seriesKey));
 
+  // Instant mode: the dashboard and panel ticks are a view of what the card holds, the same as a
+  // series tick. Unticking one takes the added series under it off the card; otherwise they stay
+  // drawn with nothing ticked on screen to say where they came from. Called only from the user's
+  // own clicks, never from the link walk: that walk only adds, and a preset's walk must not drop
+  // series the preset just restored.
+  const removeAddedUnder = (dashboards: ApplicationDashboard[], panels: PanelOption[]) => {
+    if (!instant || (dashboards.length === 0 && panels.length === 0)) return;
+    const panelDashboardId = (p: PanelOption) => p.applicationDashboardId || p.dashboard.id;
+    for (const added of addedSeries) {
+      const underDashboard = dashboards.some((d) =>
+        added.dashboardId === d.id
+        || panelOptions.some((p) => p.dashboard.id === d.id && panelDashboardId(p) === added.dashboardId));
+      const underPanel = panels.some((p) => added.panelId === p.id && added.dashboardId === panelDashboardId(p));
+      if (underDashboard || underPanel) onRemoveSeries!(added);
+    }
+  };
+
   const toggleDashboard = (dashboard: ApplicationDashboard) => {
     disarm();
+    if (pickedDashboardIds.has(dashboard.id)) removeAddedUnder([dashboard], []);
     pickDashboards(
       pickedDashboardIds.has(dashboard.id)
         ? selectedDashboards.filter((d) => d.id !== dashboard.id)
@@ -403,6 +433,7 @@ function CascadeBody({
   };
   const togglePanel = (panel: PanelOption) => {
     disarm();
+    if (pickedPanelKeys.has(panelKey(panel))) removeAddedUnder([], [panel]);
     pickPanels(
       pickedPanelKeys.has(panelKey(panel))
         ? selectedPanels.filter((p) => panelKey(p) !== panelKey(panel))
@@ -529,6 +560,7 @@ function CascadeBody({
           allPicked={allVisibleDashboardsPicked}
           onToggleAll={() => {
             disarm();
+            if (allVisibleDashboardsPicked) removeAddedUnder(visibleDashboards.filter((d) => pickedDashboardIds.has(d.id)), []);
             pickDashboards(
               allVisibleDashboardsPicked
                 // Clear only what is on screen; a selection hidden by the query stays.
@@ -581,6 +613,7 @@ function CascadeBody({
           allPicked={allVisiblePanelsPicked}
           onToggleAll={() => {
             disarm();
+            if (allVisiblePanelsPicked) removeAddedUnder([], visiblePanels.filter((p) => pickedPanelKeys.has(panelKey(p))));
             pickPanels(
               allVisiblePanelsPicked
                 ? selectedPanels.filter((p) => !visiblePanelKeys.has(panelKey(p)))

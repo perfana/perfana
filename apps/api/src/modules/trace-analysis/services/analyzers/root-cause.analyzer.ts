@@ -35,6 +35,14 @@ export class RootCauseAnalyzer {
     const { parentMap, depthMap } = hierarchyInfo ||
       this.hierarchyBuilder.buildHierarchyMaps(current, baseline);
 
+    // Pass 1: every span that got slower, with its own-time change per call.
+    const slowed: Array<{
+      key: string;
+      curr: SpanAggregation;
+      base: SpanAggregation;
+      durationIncrease: number;
+      selfIncrease: number;
+    }> = [];
     for (const [key, curr] of current) {
       const base = baseline.get(key);
       if (!base) continue;
@@ -42,16 +50,31 @@ export class RootCauseAnalyzer {
       const currAvgDuration = curr.totalDuration / curr.callCount;
       const baseAvgDuration = base.totalDuration / base.callCount;
       const durationIncrease = currAvgDuration - baseAvgDuration;
+      if (durationIncrease <= 0) continue;
 
       const currAvgSelf = curr.selfDuration / curr.callCount;
       const baseAvgSelf = base.selfDuration / base.callCount;
       const selfIncrease = currAvgSelf - baseAvgSelf;
 
-      if (durationIncrease <= 0) continue;
+      slowed.push({ key, curr, base, durationIncrease, selfIncrease });
+    }
+
+    // Own time, not duration, is the basis of the displayed share: a parent's duration
+    // already includes its children's, so duration shares overlap and sum past 100%.
+    // Own-time growth partitions the slowdown, so the shares sum to 100%.
+    const ownGrowthTotal = slowed.reduce((sum, s) => sum + Math.max(s.selfIncrease, 0), 0);
+
+    // Pass 2: build the rows.
+    for (const { key, curr, base, durationIncrease, selfIncrease } of slowed) {
+      const baseAvgDuration = base.totalDuration / base.callCount;
+      const baseAvgSelf = base.selfDuration / base.callCount;
 
       const percentIncrease = (durationIncrease / baseAvgDuration) * 100;
       const selfPercentIncrease = baseAvgSelf > 0 ? (selfIncrease / baseAvgSelf) * 100 : 0;
+      // Duration share feeds confidence only; it is not the displayed share.
       const contributionToTotal = (durationIncrease / totalIncrease) * 100;
+      const ownShare =
+        ownGrowthTotal > 0 && selfIncrease > 0 ? (selfIncrease / ownGrowthTotal) * 100 : 0;
 
       // Determine if this is likely a root cause
       const isLikelyRootCause = selfIncrease > 0 && selfPercentIncrease > 10;
@@ -86,7 +109,7 @@ export class RootCauseAnalyzer {
         isLikelyRootCause,
         confidence,
         explanation,
-        contributionToTotalIncrease: Math.round(contributionToTotal * 10) / 10,
+        contributionToTotalIncrease: Math.round(ownShare * 10) / 10,
         parentSpanName,
         depth,
       });

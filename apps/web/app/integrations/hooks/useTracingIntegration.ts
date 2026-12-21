@@ -17,6 +17,26 @@ import {
 } from '@/lib/validations';
 import { SnackbarState } from '../types';
 
+/**
+ * The PATCH body for an edit. Secrets are sent only when typed (blank means "keep the
+ * stored one"); `clearApiKey` / `clearPassword` send `''`, which removes the stored secret.
+ */
+export function buildTracingUpdatePayload(data: CreateTracingInstanceFormData) {
+  return {
+    label: data.label,
+    tracingUrl: data.tracingUrl,
+    tracingApiUrl: data.tracingApiUrl,
+    // '' clears the stored UID; the API treats an absent key as "keep" and a blank one as "clear".
+    tempoDatasourceUid: data.tempoDatasourceUid ?? '',
+    tracingUi: data.tracingUi,
+    tracingIframeAllowed: data.tracingIframeAllowed,
+    useProxy: data.useProxy,
+    username: data.username ?? '',
+    ...(data.clearApiKey ? { apiKey: '' } : data.apiKey ? { apiKey: data.apiKey } : {}),
+    ...(data.clearPassword ? { password: '' } : data.password ? { password: data.password } : {}),
+  };
+}
+
 interface UseTracingIntegrationProps {
   onSnackbar: (state: SnackbarState) => void;
   organizationId?: string | null;
@@ -36,9 +56,15 @@ export function useTracingIntegration({ onSnackbar, organizationId }: UseTracing
       label: '',
       tracingUrl: '',
       tracingApiUrl: '',
+      tempoDatasourceUid: '',
       tracingUi: 'tempo',
       tracingIframeAllowed: false,
       useProxy: false,
+      apiKey: '',
+      clearApiKey: false,
+      username: '',
+      password: '',
+      clearPassword: false,
     },
   });
 
@@ -49,9 +75,15 @@ export function useTracingIntegration({ onSnackbar, organizationId }: UseTracing
         label: selectedInstance.label,
         tracingUrl: selectedInstance.tracing_url,
         tracingApiUrl: selectedInstance.tracing_api_url || '',
+        tempoDatasourceUid: selectedInstance.tempo_datasource_uid || '',
         tracingUi: selectedInstance.tracing_ui,
         tracingIframeAllowed: selectedInstance.tracing_iframe_allowed,
         useProxy: selectedInstance.use_proxy ?? false,
+        apiKey: '', // never pre-filled: the API returns '[MASKED]'; blank means "keep existing"
+        clearApiKey: false,
+        username: selectedInstance.username || '',
+        password: '',
+        clearPassword: false,
       });
     }
   }, [editDialogOpen, selectedInstance, form]);
@@ -71,9 +103,13 @@ export function useTracingIntegration({ onSnackbar, organizationId }: UseTracing
         label: data.label!,
         tracingUrl: data.tracingUrl!,
         tracingApiUrl: data.tracingApiUrl,
+        tempoDatasourceUid: data.tempoDatasourceUid || undefined,
         tracingUi: data.tracingUi!,
         tracingIframeAllowed: data.tracingIframeAllowed!,
         useProxy: data.useProxy,
+        apiKey: data.apiKey || undefined,
+        username: data.username || undefined,
+        password: data.password || undefined,
         ...(organizationId && { organizationId }),
       });
       setInstances([instance, ...instances]);
@@ -97,14 +133,7 @@ export function useTracingIntegration({ onSnackbar, organizationId }: UseTracing
     if (!selectedInstance) return;
 
     try {
-      const instance = await updateTracingInstance(selectedInstance.id, {
-        label: data.label!,
-        tracingUrl: data.tracingUrl!,
-        tracingApiUrl: data.tracingApiUrl,
-        tracingUi: data.tracingUi!,
-        tracingIframeAllowed: data.tracingIframeAllowed!,
-        useProxy: data.useProxy,
-      });
+      const instance = await updateTracingInstance(selectedInstance.id, buildTracingUpdatePayload(data));
       setInstances(instances.map(t => t.id === instance.id ? instance : t));
       setEditDialogOpen(false);
       setSelectedInstance(null);

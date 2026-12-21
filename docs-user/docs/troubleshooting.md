@@ -11,9 +11,9 @@ Many fixes below ask you to analyse a run again. The run's actions menu has two 
 - **Re-evaluate** checks the run's SLOs and ADAPT verdicts again against the data and statistics already stored. It collects nothing new.
 - **Re-fetch** opens the **Re-fetch Missing Data** dialog. By default it fills only the gaps in the sources you select. Turn on **Force re-fetch all data** (the button then reads **Force Re-fetch All Data**) to collect everything for the run again and replace what was stored. Statistics, SLOs and ADAPT are recalculated afterwards.
 
-A run whose collection was recorded as complete has no gaps to fill, so a plain **Re-fetch** does nothing for it. When an entry says *force re-fetch*, turn the switch on. A force re-fetch can only collect what the source (Grafana, Dynatrace, Zabbix, Loki) still holds for the run's time window.
+A run whose collection was recorded as complete has no gaps to fill, so a plain **Re-fetch** does nothing for it. When an entry says *force re-fetch*, turn the switch on. A force re-fetch can only collect what the source (Grafana, Dynatrace, Zabbix, Loki, Elasticsearch) still holds for the run's time window.
 
-A run that has only performance-test metrics (no Grafana, Dynatrace, Splunk or Loki source) does not get the dialog, so it has no force switch in the web app; force it through the API instead. See [Re-evaluate or re-fetch a test run](test-runs/reevaluate-and-refetch.md#runs-with-only-performance-test-metrics).
+A run that has only performance-test metrics (no Grafana, Dynatrace, Splunk, Loki or Elasticsearch source) gets the dialog too, with **Performance test metrics** as its only source; the force switch rebuilds its performance-test panels from the stored samples. See [Re-evaluate or re-fetch a test run](test-runs/reevaluate-and-refetch.md#runs-with-only-performance-test-metrics).
 
 ## Sending test runs
 
@@ -65,7 +65,7 @@ To stop it happening on later runs, send shorter offsets when you start the test
 
 **Cause:** Older versions either wrote these panels' points outside the analysis window, or did not have the panels at all (Transaction Errors/sec, Request Errors/sec and Errors/sec by Response Code arrived in version 0.2.97.19). A run that was already complete is not collected again by a plain re-analysis.
 
-**What to do:** Use **Re-fetch** with **Force re-fetch all data** on the run. For a run with only performance-test metrics, force the re-fetch [through the API](test-runs/reevaluate-and-refetch.md#runs-with-only-performance-test-metrics).
+**What to do:** Use **Re-fetch** with **Force re-fetch all data** on the run. The dialog offers it for a run with only performance-test metrics too; see [Runs with only performance-test metrics](test-runs/reevaluate-and-refetch.md#runs-with-only-performance-test-metrics).
 
 Two things are expected and are not a fault:
 

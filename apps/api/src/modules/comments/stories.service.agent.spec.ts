@@ -198,6 +198,20 @@ describe('StoriesService agent stories', () => {
     await expect(own.service.get(STORY, agent)).resolves.toMatchObject({ canEdit: true, canDelete: false });
   });
 
+  /*
+   * Value: protects=the in-app agent (the user's own token + X-Perfana-Agent) gets a key's limits;
+   * fails_when=the service checks isKey alone again, since that caller's userId is the user's;
+   * why_new=the in-app agent was untested here; seam=none; no_claim=the controller's viaAgent gate.
+   */
+  it('gives the in-app agent a key\'s limits: no publish, and never the user\'s own story', async () => {
+    const inApp = { ...ada, authorKind: 'agent' as const };
+    const ownDraft = storyRow({ authorId: 'sub-1', authorKind: 'agent', status: 'draft' });
+    await expect(setup({ story: ownDraft }).service.update(STORY, { status: 'published' }, inApp)).rejects.toThrow(/cannot publish/);
+    const usersOwn = storyRow({ authorId: 'sub-1', authorKind: 'user', status: 'draft' }) as unknown as TestRunStory;
+    expect(editDenial(usersOwn, inApp)).toMatch(/only investigations it created/);
+    expect(editDenial(ownDraft as unknown as TestRunStory, inApp)).toBeNull();
+  });
+
   it('never lets a key edit a user story, published or not', () => {
     const published = storyRow({ authorId: 'sub-1', authorKind: 'user', status: 'published' }) as unknown as TestRunStory;
     expect(editDenial(published, agent)).toMatch(/only investigations it created/);

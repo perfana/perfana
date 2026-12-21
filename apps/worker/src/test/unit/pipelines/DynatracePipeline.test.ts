@@ -672,7 +672,7 @@ describe('DynatracePipeline', () => {
       expect(mockAPIClient.executeBatchQueries).not.toHaveBeenCalled();
     });
 
-    it('should skip SaaS queries when platform token is missing', async () => {
+    it('should skip DQL queries on a SaaS instance when the platform token is missing', async () => {
       // Arrange
       const input = { testRunIds: ['test-run-123'] };
       const mockQueries = [createMockQuery()];
@@ -705,16 +705,48 @@ describe('DynatracePipeline', () => {
       // Assert
       const errorCalls = mockLogger.error.mock.calls.map(call => call[0]);
       const hasPlatformTokenError = errorCalls.some((msg: string) =>
-        msg && typeof msg === 'string' && msg.includes('Platform API token required for SaaS')
+        msg && typeof msg === 'string' && msg.includes('Platform API token required for DQL queries')
       );
       expect(hasPlatformTokenError).toBe(true);
       expect(mockAPIClient.executeBatchQueries).not.toHaveBeenCalled();
     });
 
+    // Metric selectors go to Metrics API v2 on the API token alone, so a SaaS config
+    // without a platform token runs them and skips only the DQL queries — and is not
+    // marked complete, so the DQL queries are collected once a platform token is added.
+    it('runs metric-selector queries on a SaaS config without a platform token, skipping only DQL', async () => {
+      const input = { testRunIds: ['test-run-123'] };
+      const selector = createMockQuery({ query: 'builtin:host.cpu.usage:filter(eq("dt.entity.host","HOST-1")):avg', panelId: 1 });
+      const dql = createMockQuery({ panelId: 2 });
+      const saasConfig = createMockDynatraceConfig({ dynatraceType: 'saas', apiToken: 'api', platformApiToken: null });
+
+      const { getConfig } = await import('../../../config/environment.js');
+      vi.mocked(getConfig).mockReturnValue({ DYNATRACE_API_TOKEN: undefined, DYNATRACE_PLATFORM_TOKEN: undefined } as any);
+      const testPipeline = new DynatracePipeline(mockLogger);
+
+      mockQueryConstructor.constructQueriesFromDatabase.mockResolvedValue([selector, dql]);
+      mockRepository.getDynatraceConfigById.mockResolvedValue(saasConfig);
+      mockAPIClient.executeBatchQueries.mockResolvedValue([
+        { tileId: 'tile-1', tileTitle: 'CPU', result: { records: [] }, error: null },
+      ]);
+      mockDataProcessor.processDynatraceResults.mockResolvedValue({
+        panelDocuments: [],
+        metricsDocuments: [createMockMetricsDocument()],
+      });
+
+      await testPipeline.execute(input);
+
+      expect(mockAPIClient.executeBatchQueries).toHaveBeenCalledTimes(1);
+      expect(mockAPIClient.executeBatchQueries.mock.calls[0][0]).toEqual([selector]);
+      expect(mockLogger.error).toHaveBeenCalledWith(expect.stringContaining('skipping 1/2 DQL queries'));
+      expect(mockDatabaseService.markCollectionComplete).not.toHaveBeenCalled();
+    });
+
     it('should allow managed instances without platform token', async () => {
       // Arrange
       const input = { testRunIds: ['test-run-123'] };
-      const mockQueries = [createMockQuery()];
+      // A metric selector: Managed has no Grail, so a DQL query there is skipped like on SaaS.
+      const mockQueries = [createMockQuery({ query: 'builtin:host.cpu.usage:avg' })];
       const managedConfig = createMockDynatraceConfig({
         dynatraceType: 'managed',
         apiToken: 'managed-api-token',

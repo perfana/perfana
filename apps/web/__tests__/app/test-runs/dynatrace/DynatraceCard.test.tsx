@@ -799,12 +799,12 @@ describe('DynatraceCard', () => {
       });
     });
 
-    it('should show transaction and sampler autocompletes', async () => {
+    it('should show transaction and request autocompletes', async () => {
       render(<DynatraceCard testRun={mockTestRun} expanded={true} onExpand={mockOnExpand} />);
 
       await waitFor(() => {
         expect(screen.getByLabelText('Transaction')).toBeInTheDocument();
-        expect(screen.getByLabelText('Sampler')).toBeInTheDocument();
+        expect(screen.getByLabelText('Request')).toBeInTheDocument();
       });
     });
 

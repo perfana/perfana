@@ -4,10 +4,11 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTheme } from '@mui/material';
 import { useSearchParams } from 'next/navigation';
 import { authenticatedFetch } from '@/lib/api';
-import { TestRun, TestRunStatus } from '@/types/test-runs';
+import { TestRun } from '@/types/test-runs';
 import { SamplerStat, SortField, SortDirection } from '../types/slo.types';
 import { CheckResult, Benchmark } from '@/lib/types';
 import { getCheckResultKey as buildCheckResultKey } from '../utils/slo-formatters';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
 export interface RequestActionMenuData {
   transactionName: string;
@@ -73,7 +74,7 @@ export interface UseSLOSectionReturn {
   cardRef: React.RefObject<HTMLDivElement>;
 
   // Actions
-  loadCheckResults: (testRunId: string) => Promise<void>;
+  loadCheckResults: (testRunId: string, options?: { silent?: boolean }) => Promise<void>;
   loadBenchmarks: () => Promise<void>;
   handleSloExpand: () => void;
   toggleSloRow: (key: string) => void;
@@ -166,17 +167,19 @@ export function useSLOSection({
   const [apdexThresholdsDialogOpen, setApdexThresholdsDialogOpen] = useState(false);
   const [selectedApdexResultForThresholds, setSelectedApdexResultForThresholds] = useState<CheckResult | null>(null);
 
-  // Ref for status change tracking
-  const prevStatusRef = useRef<TestRunStatus | null>(null);
-
   // Identity of one SLO row. Lives in utils/slo-formatters so it can be tested directly —
   // see the note there on why benchmark_id is part of it.
   const getCheckResultKey = useCallback(buildCheckResultKey, []);
 
-  // Load check results
-  const loadCheckResults = useCallback(async (testRunId: string) => {
+  // The latest request is the only one that may write, so an older reply cannot overwrite a newer one.
+  const checkResultsRequestRef = useRef(0);
+
+  // Load check results. A silent load (a live status move) keeps the rows on screen until the reply lands.
+  const loadCheckResults = useCallback(async (testRunId: string, options: { silent?: boolean } = {}) => {
+    const silent = options.silent ?? false;
+    const requestId = ++checkResultsRequestRef.current;
     try {
-      setCheckResultsLoading(true);
+      if (!silent) setCheckResultsLoading(true);
 
       const system = searchParams.get('system');
       const environment = searchParams.get('environment');
@@ -192,19 +195,20 @@ export function useSLOSection({
       if (!response.ok) {
         if (response.status === 404) {
           console.warn('Check results not found');
-          setCheckResults([]);
+          if (requestId === checkResultsRequestRef.current) setCheckResults([]);
           return;
         }
         throw new Error('Failed to fetch check results');
       }
 
       const results = await response.json();
-      setCheckResults(results);
+      if (requestId === checkResultsRequestRef.current) setCheckResults(results);
     } catch (err) {
       console.error('Failed to load check results:', err);
-      setCheckResults([]);
+      if (!silent && requestId === checkResultsRequestRef.current) setCheckResults([]);
     } finally {
-      setCheckResultsLoading(false);
+      // Only the latest request clears the flag: a superseded one would otherwise hide a load still in flight.
+      if (requestId === checkResultsRequestRef.current) setCheckResultsLoading(false);
     }
   }, [searchParams]);
 
@@ -582,27 +586,10 @@ export function useSLOSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [testRun]);
 
-  // Status change effect
-  useEffect(() => {
-    if (!testRun?.status) return;
-
-    const currentStatus = testRun.status;
-    const prevStatus = prevStatusRef.current;
-
-    const statusChanged =
-      prevStatus &&
-      (prevStatus.evaluatingChecks !== currentStatus.evaluatingChecks ||
-       prevStatus.evaluatingComparisons !== currentStatus.evaluatingComparisons ||
-       prevStatus.evaluatingAdapt !== currentStatus.evaluatingAdapt ||
-       prevStatus.lastUpdate !== currentStatus.lastUpdate);
-
-    if (statusChanged) {
-      console.log('[SLOSection] Test run status changed, reloading check results');
-      loadCheckResults(testRunId);
-    }
-
-    prevStatusRef.current = { ...currentStatus };
-  }, [testRun?.status, testRunId, loadCheckResults]);
+  // Status change: refresh the rows silently, so a live run's analysis does not blank the list.
+  useTestRunChange(testRun, () => {
+    loadCheckResults(testRunId, { silent: true });
+  });
 
   /**
    * Comment focus: make one SLO row visible and expanded. Clears the search and shows all

@@ -418,6 +418,8 @@ export class CommentsService {
       const comment = await this.loadComment(id, caller, em, true);
       if (comment.deletedAt) throw new NotFoundException('Comment not found');
       if (comment.authorId !== caller.userId) throw new ForbiddenException('Only the author can edit a comment');
+      // The in-app agent shares the user's id: it may edit only what it wrote, never the user's own comments.
+      if (caller.authorKind === 'agent' && comment.authorKind !== 'agent') throw new ForbiddenException('An agent can edit only comments it wrote');
       if (dto.tag && comment.parentId) {
         throw new BadRequestException('Only a root comment takes a tag; a reply discusses its root');
       }
@@ -535,12 +537,12 @@ export class CommentsService {
 /**
  * Check a comment's recorded view against its card's shape and return what to store: the
  * validated, whitelisted fields plus `kind` (the card), stamped here rather than trusted from
- * the body. Only Graphs, Trends, Compare, Distributed tracing and Pyroscope roots, and Configuration
- * item roots, record a view.
+ * the body. Only Graphs, Trends, Compare, Distributed tracing, Pyroscope and Anomaly detection roots,
+ * and Configuration item roots, record a view.
  */
 export function validateChartContext(card: string, parentId: string | undefined, raw: Record<string, unknown>): Record<string, unknown> {
   const cls = (CHART_CONTEXT_DTO_BY_CARD as Record<string, new () => object>)[card];
-  if (!cls || parentId) throw new BadRequestException('Only a root comment on Graphs, Trends, Compare, Distributed tracing, Pyroscope or a Configuration item records a view');
+  if (!cls || parentId) throw new BadRequestException('Only a root comment on Graphs, Trends, Compare, Distributed tracing, Pyroscope, Anomaly detection or a Configuration item records a view');
   if (Buffer.byteLength(JSON.stringify(raw)) > CHART_CONTEXT_MAX_BYTES) throw new BadRequestException('chartContext is too large');
   const view = plainToInstance(cls, raw);
   const errors = validateSync(view, { whitelist: true });
@@ -563,8 +565,11 @@ export function validateChartContext(card: string, parentId: string | undefined,
   if (!v.baselineWindowSeconds !== !v.currentWindowSeconds) {
     throw new BadRequestException('chartContext.baselineWindowSeconds and currentWindowSeconds come as a pair');
   }
-  for (const key of ['baselineWindowSeconds', 'currentWindowSeconds'] as const) {
-    const w = v[key];
+  // The tracing view's ranges are read back into the card's state, so a reversed one would replay as
+  // an empty window; each one is checked on its own, paired or not.
+  const r = view as Record<string, unknown>;
+  for (const key of ['baselineWindowSeconds', 'currentWindowSeconds', 'baselineRangeSeconds', 'currentRangeSeconds', 'timeWindowSeconds'] as const) {
+    const w = r[key] as [number, number] | undefined;
     if (w && w[0] >= w[1]) throw new BadRequestException(`chartContext.${key} must run forwards`);
   }
   const stored = { ...JSON.parse(JSON.stringify(view)), kind: card };

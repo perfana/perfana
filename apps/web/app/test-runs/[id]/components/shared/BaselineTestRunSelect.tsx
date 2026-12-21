@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The baseline picker shared by the Compare and Loki cards: the run's control group first (the
+ * The baseline picker shared by the Compare, Loki and Elasticsearch cards: the run's control group first (the
  * runs anomaly detection judges it against, pooled), when it has one, then the comparable runs of
  * the same workload (`GET /test-runs/:id/related`). Both cards store the same sentinel for the
  * group, `CONTROL_GROUP_BASELINE`, riding in a `RelatedTestRun` (`controlGroupOption`).

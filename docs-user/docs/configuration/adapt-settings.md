@@ -29,8 +29,8 @@ When you have a few good runs, switch the workload to **Regression**.
     - **Regression (compare against last 10 successful runs)**: ADAPT can fail a run when a metric regresses. Use this normally.
     - **Baseline (always accept into control group)**: every new run is accepted as variability, never fails on ADAPT and always joins the control group, even when its SLOs failed. Use this while you build a new baseline, for example after an infrastructure change.
 4. Select **Save**.
-   ![The ADAPT Settings tab of a system's configuration with the ADAPT Mode selector and Save button](../assets/sut-adapt-settings.png)
-   *Figure: the ADAPT Settings tab.*
+    ![The ADAPT Settings tab of a system's configuration with the ADAPT Mode selector and Save button](../assets/sut-adapt-settings.png)
+    *Figure: the ADAPT Settings tab.*
 
 The mode is copied onto each run when the run starts, so a change applies to **new** runs only. A pipeline can also set the mode of a single run when it creates the run, through the API's `adaptMode` field.
 
@@ -107,6 +107,7 @@ Instead of results, the card shows a message explaining why there is no usable b
 | A known, intended change keeps failing runs | Mark the first run after the change as a changepoint. |
 
 **Related**
+
 - [Tune ADAPT per metric](tune-adapt.md)
 - [Understand ADAPT verdicts](../test-runs/understand-adapt.md)
 - [Group series](series-grouping.md)

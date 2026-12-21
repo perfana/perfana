@@ -3,6 +3,7 @@ import { TestRun } from '@/types/test-runs';
 import type { PerfanaEvent } from '@/lib/events';
 import type { RunComment } from '@/lib/test-run-comments';
 import type { AxisDisplayMode } from '@/components/charts';
+import type { GraphChartType } from '@/lib/graph-presets';
 
 /**
  * A zoom window, as ISO timestamps. Zooming refetches the visible range so the API's
@@ -40,6 +41,9 @@ export interface GraphsChartProps {
   /** Overlay, or one lane per unit family. Persisted with the preset. */
   axisMode?: AxisDisplayMode;
   onAxisModeChange?: (mode: AxisDisplayMode) => void;
+  /** How the series are drawn. Persisted with the preset. Omitted `onChartTypeChange` hides the choice. */
+  chartType?: GraphChartType;
+  onChartTypeChange?: (type: GraphChartType) => void;
   onRemoveSeries?: (seriesId: string) => void;
   onUpdateSeriesUnit?: (seriesId: string, unitId: string) => void;
   onToggleSeriesVisibility?: (seriesId: string) => void;
@@ -68,15 +72,21 @@ export interface GraphsChartProps {
  */
 export interface PlotTrace {
   x: number[];
-  y: number[];
-  type: 'scatter';
-  /** `lines+markers` for a one-point series, which has no segment to draw. See GraphsChart. */
-  mode: 'lines' | 'lines+markers';
+  /** `null` leaves a gap, which a grouped summary needs where a transaction lacks a panel. */
+  y: (number | null)[];
+  /** The chart type's shape: see `traceStyle` in utils/chart-type.ts. */
+  type: 'scatter' | 'bar';
+  mode?: 'lines' | 'lines+markers' | 'markers';
   name: string;
-  line: { color: string; width: number; shape: 'linear'; dash?: string };
-  marker?: { color: string; size: number };
+  line?: { color: string; width: number; shape: 'linear' | 'hv'; dash?: string };
+  marker?: { color: string; size?: number };
+  fill?: 'tozeroy';
+  fillcolor?: string;
+  /** A bar's value label, for the run-mean summary. */
+  text?: string[];
+  textposition?: 'outside';
   yaxis: string;
-  connectgaps: boolean;
+  connectgaps?: boolean;
   /** The series table is the readout, so no floating tooltip is drawn. */
   hoverinfo: 'none';
 }

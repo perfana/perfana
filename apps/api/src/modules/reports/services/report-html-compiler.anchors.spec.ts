@@ -84,6 +84,23 @@ describe('ReportHtmlCompilerService anchors', () => {
     );
   });
 
+  it('on a run past samples retention, replaces the error analysis and notes the apdex, keeping both anchors', async () => {
+    const run = { testRunId: 'run-1', samplesPurgedAt: new Date('2026-11-20T05:00:00Z'), metricsPurgedAt: null } as never;
+    const html = await service.renderSections(
+      [
+        section({ type: 'error_analysis', order: 0, title: 'Errors' }),
+        section({ type: 'apdex', order: 1, title: 'Apdex' }),
+      ],
+      run,
+      null,
+    );
+
+    expect(moduleRef.get(ErrorAnalysisRenderer).renderErrorAnalysisSection).not.toHaveBeenCalled();
+    expect(html).toContain('id="section-errors"');
+    expect(html).toMatch(/<section class="retention-section">[\s\S]*removed by data retention on 2026-11-20/);
+    expect(html).toMatch(/<section class="renderApdexSection"><p class="retention-note"[^>]*>[^<]*approximate/);
+  });
+
   it('uses the type default title when the section has none', async () => {
     const html = await service.renderSections([section({ type: 'trends', order: 0 })], null, null);
     expect(html).toContain('id="section-trends"');

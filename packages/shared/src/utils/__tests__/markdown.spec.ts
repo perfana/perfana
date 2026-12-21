@@ -341,3 +341,34 @@ describe('renderMarkdown', () => {
     });
   });
 });
+
+describe('renderMarkdown pipe tables', () => {
+  const src = [
+    'Before',
+    '| Metric | 00015 | 00017 |',
+    '|---|---:|:-:|',
+    '| GET /delay **peak** | 5.82 | 12.30 |',
+    '| short |',
+    'After',
+  ].join('\n');
+
+  it('renders a header, aligned body cells, inline markup, and pads short rows', () => {
+    const html = renderMarkdown(src, { styled: false });
+    expect(html).toContain('<p>Before</p>');
+    expect(html).toContain('<p>After</p>');
+    expect(html).toContain('<thead><tr><th>Metric</th><th style="text-align:right;">00015</th><th style="text-align:center;">00017</th></tr></thead>');
+    expect(html).toContain('<td>GET /delay <strong>peak</strong></td><td style="text-align:right;">5.82</td>');
+    expect(html).toContain('<tr><td>short</td><td style="text-align:right;"></td><td style="text-align:center;"></td></tr>');
+    expect(html).not.toContain('|');
+  });
+
+  it('keeps a pipe line without a separator as a paragraph, and escapes cell HTML', () => {
+    expect(renderMarkdown('| not a table |', { styled: false })).toBe('<p>| not a table |</p>');
+    const html = renderMarkdown('| a |\n|---|\n| <script> |', { styled: false });
+    expect(html).toContain('<td>&lt;script&gt;</td>');
+  });
+
+  it('bakes borders into the print output', () => {
+    expect(renderMarkdown(src)).toContain('border:1px solid #d1d5db');
+  });
+});

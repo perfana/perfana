@@ -41,19 +41,20 @@ Perfana also records some items itself: the Dynatrace card stores a host's prope
 
 1. Expand the card.
 2. In **Select Test Run for Configuration Comparison**, pick the run to compare with. By default it is the run created just before this one; it is not the ADAPT baseline.
-3. Narrow the list with **Filter by key**, **Filter by tags** (items must have all selected tags), and the status chips under **Show Configuration Status**:
+3. Narrow the list with **Filter by key**, **Filter by tags** (items must have all selected tags), and the **Show** row, which holds one view at a time:
 
-| Status | Meaning |
+| View | Shows |
 |---|---|
-| **Changes** | The value differs from the other run |
-| **Ignored Changes** | The value differs, but the key is ignored (see below) |
+| **Needs attention** | Changed, new and removed items, without ignored changes. This is the default |
+| **All** | Every item. Ignored changes appear only when **Include ignored changes** is on |
+| **Changed** | The value differs from the other run |
 | **New** | Only this run has the key |
 | **Removed** | Only the other run has the key |
 | **Unchanged** | Same value |
 
-By default the card shows **Changes** and **New**. The table shows each key's value in both runs. Items are matched on key and tags.
+Each view shows its count, and those counts follow the key and tag filters. **Include ignored changes** adds the ignored changes (keys you marked as ignored, see below) to the view that shows their kind of change. The line above the table says how many items are shown and whether ignored changes are included. **Reset view** returns to **Needs attention** with ignored changes hidden. The table shows each key's value in both runs. Items are matched on key and tags.
 
-When an item has the tag `github`, its key is a repository URL and its values are commits or tags, **View diff on GitHub** opens the comparison on GitHub.
+When an item has the tag `github`, its key is a repository URL and its values are commits or tags, **View diff on GitHub** opens the comparison on GitHub. When an item has the tag `bitbucket`, **View diff on Bitbucket** opens the same comparison on a Bitbucket Data Center server. Its key is the repository page URL, for example `https://bitbucket.example.com/projects/PROJ/repos/repo`, and the values are commit SHAs. The key must start with `https://` or `http://`, otherwise no link is shown. Bitbucket Cloud (bitbucket.org) is not supported yet.
 
 ### Ignore a key that changes on purpose
 
@@ -76,7 +77,7 @@ An event is a moment worth knowing about during a run: a deployment, a failover,
 
 Events reach a run in three ways:
 
-- **Manual**: **Add Event** on the expanded card, with a **Title**, **Description**, **Timestamp** (in your own time zone; it defaults to now) and **Tags**. The event is recorded for the run's workload.
+- **Manual**: **Add Event** on the expanded card, with a **Title**, **Description**, **Timestamp** (in your own time zone; it defaults to now) and **Tags**. The event is recorded for the run's workload. Once the run has started, the dialog also shows the run's throughput, average response time and errors per second, as in the analysis time range dialog, with a slider below them: drag it to set the timestamp to a moment of the run, to the second. An amber line on the graph marks the chosen moment, and the caption says how far into the run it is. A timestamp typed outside the run reads **Outside the test run**. While the run is going, the slider ends at the moment the dialog was opened.
 - **From the API**: `POST /api/events` with `title`, `systemUnderTest`, `testEnvironment`, and optionally `workload`, `timestamp` (default: now), `description` and `tags`. Use it from a deployment pipeline or a chaos tool. Leave `workload` out for an event that concerns every workload, such as a deployment of the whole environment.
 - **Alerts**: firing alerts that Alertmanager or Grafana sends to `POST /api/webhooks/alerts/alertmanager` with an API key. The alert needs the labels `system_under_test` and `test_environment`. It is recorded once for each workload of that system and environment that has a run going, so each running run shows it once. These show as **Alertmanager** or **Grafana**. Grafana unified alerting sends in the Alertmanager format, so its alerts show as **Alertmanager**; when the alert carries a panel or dashboard link, **View in Grafana** opens it. A plain Prometheus Alertmanager alert has no Grafana link. See [Set up alert filters](../configuration/alert-filters.md) to leave out or act on certain alerts.
 
@@ -86,7 +87,7 @@ Perfana also adds each event as an annotation on the system's Grafana dashboards
 
 Only the event's creator, an admin of its team or organization, or a Perfana administrator can change or delete an event. Alerts are recorded by Perfana itself, so only an admin can delete them.
 
-Events are drawn as vertical lines on the **Graphs** card and on the transaction graph of **Performance Analysis**: orange dotted for manual events, red for alerts.
+Events are drawn as vertical lines on the **Graphs** card, on the graph of a **Compare** row and on the transaction graph of **Performance Analysis**: orange dotted for manual events, red for alerts. On the Graphs and Compare cards, the **events** button above the chart shows or hides them; on Compare it applies to every row's graph. In a report, the Graphs and Comparisons sections draw them too; see [Manage reporting templates](../configuration/reporting-templates.md#events-in-report-graphs).
 
 ## Deep Links
 
@@ -99,6 +100,7 @@ This card holds the workload's [deep links](../configuration/deep-links.md), wit
 - The gear icon opens the system's deep-link configuration.
 
 **Related**
+
 - [Read a test run](read-a-run.md)
 - [Configure deep links](../configuration/deep-links.md)
 - [Connect Grafana](../integrations/connect-grafana.md)

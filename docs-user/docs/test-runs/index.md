@@ -16,7 +16,7 @@
 
     ---
 
-    Add a `.jtl` file by hand from the UI.
+    Add a `.jtl` file by hand from the UI. Off unless an administrator turns it on.
 
     [:octicons-arrow-right-24: Upload JTL](upload-jtl.md)
 

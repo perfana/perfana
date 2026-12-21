@@ -65,7 +65,7 @@ describe('ErrorDetailsDialog', () => {
 
     // The accessible name is derived as `Copy ${label.toLowerCase()}`.
     expect(screen.getByLabelText('Copy transaction')).toBeInTheDocument();
-    expect(screen.getByLabelText('Copy sampler')).toBeInTheDocument();
+    expect(screen.getByLabelText('Copy request')).toBeInTheDocument();
     expect(screen.getByLabelText('Copy response code')).toBeInTheDocument();
     expect(screen.getByLabelText('Copy response time')).toBeInTheDocument();
     expect(screen.getByLabelText('Copy url')).toBeInTheDocument();

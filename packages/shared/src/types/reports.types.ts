@@ -559,8 +559,10 @@ export interface TemplateListResponse {
  * Report summary for test run card
  */
 export interface ReportSummary {
-  /** Total number of reports */
+  /** Total number of reports, counting every version */
   total_reports: number;
+  /** Distinct reports: a report and its later versions count once */
+  report_count: number;
   /** Number of completed reports */
   completed_reports: number;
   /** Number of pending/processing reports */
@@ -604,6 +606,8 @@ export const SECTION_TYPE_LABELS: Record<ReportSectionType, string> = {
   dynatrace_hosts: 'Dynatrace Hosts',
   comments: 'Comments',
   loki_logs: 'Loki Logs',
+  elasticsearch_logs: 'Elasticsearch Logs',
+  distributed_tracing: 'Distributed Tracing',
 } as const;
 
 /**
@@ -627,6 +631,11 @@ export const REPORT_SECTION_TYPES: readonly ReportSectionType[] =
  * `apps/api/src/modules/reports/services/report-utils.service.ts`, which is
  * the canonical source and now reads from this map instead of its own copy.
  */
+/** Languages a report can be generated in. Keep in step with the CHECKs of migration 1851. */
+export const REPORT_LANGUAGES = ['en', 'nl'] as const;
+export type ReportLanguage = (typeof REPORT_LANGUAGES)[number];
+export const REPORT_LANGUAGE_LABELS: Record<ReportLanguage, string> = { en: 'English', nl: 'Nederlands' };
+
 export const SECTION_RENDER_TITLES: Record<ReportSectionType, string> = {
   header: 'Report Header',
   index: 'Index',
@@ -644,6 +653,8 @@ export const SECTION_RENDER_TITLES: Record<ReportSectionType, string> = {
   dynatrace_hosts: 'Dynatrace Hosts',
   comments: 'Comments',
   loki_logs: 'Loki Logs',
+  elasticsearch_logs: 'Elasticsearch Logs',
+  distributed_tracing: 'Distributed Tracing',
 } as const;
 
 /**

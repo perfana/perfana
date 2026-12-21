@@ -48,7 +48,20 @@ export class TeamsService {
    * - Global admins see all teams (`organizationIds === null`)
    * - Regular users see only teams in organizations they are members of
    */
-  async findAll(organizationIds: string[] | null): Promise<Team[]> {
+  async findAll(organizationIds: string[] | null): Promise<Array<Team & { member_count: number }>> {
+    return this.withMemberCounts(await this.loadAll(organizationIds));
+  }
+
+  /**
+   * Attach `member_count` to each team, from one grouped count. Shared by the
+   * list reads so the settings cards never show a hardcoded zero.
+   */
+  private async withMemberCounts(teams: Team[]): Promise<Array<Team & { member_count: number }>> {
+    const counts = await this.membersService.countByTeamIds(teams.map((t) => t.id));
+    return teams.map((t) => Object.assign(t, { member_count: counts.get(t.id) ?? 0 }));
+  }
+
+  private async loadAll(organizationIds: string[] | null): Promise<Team[]> {
     try {
       if (organizationIds === null) {
         return await this.teamRepository.find({
@@ -151,13 +164,15 @@ export class TeamsService {
         }
       }
 
-      return await this.teamRepository.find({
-        where: { organization_id: organizationId },
-        relations: ['organization'],
-        order: {
-          created_at: 'DESC',
-        },
-      });
+      return this.withMemberCounts(
+        await this.teamRepository.find({
+          where: { organization_id: organizationId },
+          relations: ['organization'],
+          order: {
+            created_at: 'DESC',
+          },
+        }),
+      );
     } catch (error) {
       if (error instanceof ForbiddenException) {
         throw error;

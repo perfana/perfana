@@ -51,22 +51,4 @@ describe('ReportDataFetcherService: SQL for a panel with no series grouping is p
 
     expect(dsMetricsStatements(query)).toMatchSnapshot();
   });
-
-  it('getAvailableMetricsPanels, org-scoped', async () => {
-    const { service, query } = build();
-
-    await service.getAvailableMetricsPanels('run-1', 'user-1', ['user']);
-
-    expect(dsMetricsStatements(query)).toMatchSnapshot();
-  });
-
-  it('getAvailableMetricsPanels, system call', async () => {
-    const { service, query } = build();
-    query.mockResolvedValue([{ dashboard_label: 'Perf', panel_title: 'RT', metric_name: 'a' }]);
-
-    const panels = await service.getAvailableMetricsPanels('run-1');
-
-    expect(dsMetricsStatements(query)).toMatchSnapshot();
-    expect(panels).toEqual([{ dashboardLabel: 'Perf', panelTitle: 'RT', metricName: 'a' }]);
-  });
 });

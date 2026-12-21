@@ -1053,10 +1053,21 @@ export function isWarnLevel(raw: string | null | undefined): boolean {
   return normalizeLevel(raw) === 'warn';
 }
 
+/**
+ * The two text rules {@link levelOfLine} applies, in order: a `level=` / `lvl=` / `severity=` pair
+ * (case-insensitive), else a standalone upper-case level word. Each has exactly one capturing group,
+ * the level; `group` names it (`'?<name>'`). The Splunk per-application totals search runs the same
+ * two patterns with `rex`, so a count and a sampled line agree on what an error is.
+ */
+export const levelPairPattern = (group = ''): string => String.raw`\b(?:level|lvl|severity)["']?\s*[=:]\s*["']?(` + group + '[a-zA-Z]+)';
+export const levelWordPattern = (group = ''): string =>
+  String.raw`(?:^|[\s[|])(` + group + String.raw`FATAL|ERROR|ERR|WARN(?:ING)?|INFO|DEBUG|TRACE|CRITICAL|SEVERE)(?:[\s\]|:]|$)`;
+const LEVEL_PAIR_RE = new RegExp(levelPairPattern(), 'i');
+const LEVEL_WORD_RE = new RegExp(levelWordPattern());
+
 /** A level guessed from a line's text, for lines whose stream carries no level label. */
 export function levelOfLine(line: string): string | null {
-  const m = /\b(?:level|lvl|severity)["']?\s*[=:]\s*["']?([a-zA-Z]+)/i.exec(line)
-    ?? /(?:^|[\s[|])(FATAL|ERROR|ERR|WARN(?:ING)?|INFO|DEBUG|TRACE|CRITICAL|SEVERE)(?:[\s\]|:]|$)/.exec(line);
+  const m = LEVEL_PAIR_RE.exec(line) ?? LEVEL_WORD_RE.exec(line);
   return normalizeLevel(m?.[1]);
 }
 

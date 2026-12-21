@@ -16,6 +16,7 @@ import {
   REPORT_COLORS,
   PillKind,
 } from './report-style';
+import { t } from './i18n';
 
 /**
  * Renderer for Apdex section
@@ -51,7 +52,7 @@ export class ApdexRenderer {
   /** Rating pill for an Apdex score. */
   private ratingPill(apdex: number): string {
     const rating = this.utils.getApdexRating(apdex);
-    return pill(rating, this.ratingKind(rating));
+    return pill(t(rating), this.ratingKind(rating));
   }
 
   /** Dot color for an Apdex score, derived from the same rating scale as the pill. */
@@ -70,7 +71,7 @@ export class ApdexRenderer {
    */
   async renderApdexSection(section: ReportSectionConfig, testRun: TestRun | null, userId: string = '', roles: string[] = []): Promise<string> {
     const config = section.config || {};
-    const title = section.title || 'Apdex Scores';
+    const title = section.title || t('Apdex Scores');
     const text = getSectionText(section);
     const showOverallMetrics = config.showOverallMetrics !== false;
     const apdexThreshold = (config.apdexThreshold as number) || 500; // Default T=500ms
@@ -81,7 +82,7 @@ export class ApdexRenderer {
         <section class="apdex-section">
           ${sectionHeader(title, { kicker: 'Application Performance Index' })}
           ${sectionText(text)}
-          ${emptyState('No test run data available for Apdex section.')}
+          ${emptyState(t('No test run data available for Apdex section.'))}
         </section>
       `;
     }
@@ -94,7 +95,7 @@ export class ApdexRenderer {
         <section class="apdex-section">
           ${sectionHeader(title, { kicker: 'Application Performance Index' })}
           ${sectionText(text)}
-          ${emptyState('No transaction data available for Apdex calculation.')}
+          ${emptyState(t('No transaction data available for Apdex calculation.'))}
         </section>
       `;
     }
@@ -126,7 +127,7 @@ export class ApdexRenderer {
         ${showOverallMetrics ? this.renderApdexOverallMetrics(apdexData.overall) : ''}
 
         <!-- Scenarios Section Header -->
-        <h3 style="margin: 32px 0 16px 0; font-size: 10pt; font-weight: 700; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em;">Scenarios</h3>
+        <h3 style="margin: 32px 0 16px 0; font-size: 10pt; font-weight: 700; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em;">${t('Scenarios')}</h3>
 
         <!-- Scenarios Section -->
         ${scenariosToDisplay.map(scenarioName => {
@@ -134,7 +135,7 @@ export class ApdexRenderer {
           if (!scenarioData) {
             return `
               <div style="margin: 24px 0;">
-                ${emptyState(`Scenario "${scenarioName}" not found in test run data.`)}
+                ${emptyState(t('Scenario "{name}" not found in test run data.', { name: scenarioName }))}
               </div>
             `;
           }
@@ -157,27 +158,27 @@ export class ApdexRenderer {
 
     return `
       <div style="margin-bottom: 32px;">
-        <h3 style="margin: 24px 0 16px 0; font-size: 10pt; font-weight: 700; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em;">Overall Test Metrics</h3>
+        <h3 style="margin: 24px 0 16px 0; font-size: 10pt; font-weight: 700; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em;">${t('Overall Test Metrics')}</h3>
         <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 24px 0;">
-          ${statCard('Peak Transactions / Second', formatNum(overallData.peakTxnsPerSec))}
-          ${statCard('Peak Requests / Second', formatNum(overallData.peakReqsPerSec))}
+          ${statCard(t('Peak Transactions / Second'), formatNum(overallData.peakTxnsPerSec))}
+          ${statCard(t('Peak Requests / Second'), formatNum(overallData.peakReqsPerSec))}
           ${statCard(
-            'Peak Active Users',
+            t('Peak Active Users'),
             formatInt(overallData.peakActiveUsers),
-            overallData.avgActiveUsers ? sub(`Avg: ${formatInt(overallData.avgActiveUsers)}`) : '',
+            overallData.avgActiveUsers ? sub(t('Avg: {value}', { value: formatInt(overallData.avgActiveUsers) })) : '',
           )}
           ${statCard(
-            'Transaction Error Rate',
+            t('Transaction Error Rate'),
             `<span style="color: ${overallData.errorRate > 1 ? REPORT_COLORS.dot.bad : REPORT_COLORS.dot.good};">${formatPercent(overallData.errorRate)}</span>`,
-            overallData.failedCount ? sub(`${formatInt(overallData.failedCount)} transactions failed`) : '',
+            overallData.failedCount ? sub(t('{count} transactions failed', { count: formatInt(overallData.failedCount) })) : '',
           )}
-          ${statCard('Avg Response Time', msValue(overallData.avgMs), sub('Weighted average'))}
-          ${statCard('P95 Response Time', msValue(overallData.p95Ms), sub('95th percentile'))}
-          ${statCard('P99 Response Time', msValue(overallData.p99Ms), sub('99th percentile'))}
+          ${statCard(t('Avg Response Time'), msValue(overallData.avgMs), sub(t('Weighted average')))}
+          ${statCard(t('P95 Response Time'), msValue(overallData.p95Ms), sub(t('95th percentile')))}
+          ${statCard(t('P99 Response Time'), msValue(overallData.p99Ms), sub(t('99th percentile')))}
           ${statCard(
-            'Overall Apdex Score',
+            t('Overall Apdex Score'),
             `<span style="color: ${apdexColor};">${overallData.apdex.toFixed(3)}</span> ${this.ratingPill(overallData.apdex)}`,
-            sub(overallData.thresholdVaries ? 'T=varies per txn' : `T=${overallData.threshold}ms`),
+            sub(overallData.thresholdVaries ? t('T=varies per txn') : `T=${overallData.threshold}ms`),
           )}
         </div>
       </div>
@@ -199,27 +200,27 @@ export class ApdexRenderer {
         <!-- Inline Scenario Metrics -->
         <div style="display: flex; justify-content: space-between; padding: 16px; background: #fafafa; border-radius: 4px; margin-bottom: 20px; align-items: baseline;">
           <div style="display: flex; flex-direction: column;">
-            <span style="font-size: 9pt; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Peak Txns / Sec</span>
+            <span style="font-size: 9pt; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">${t('Peak Txns / Sec')}</span>
             <span style="font-size: 16pt; font-weight: 700; color: ${REPORT_COLORS.primary}; font-variant-numeric: tabular-nums; margin-top: 4px;">${formatNum(scenarioData.summary.peakTxnsPerSec)}</span>
           </div>
 
           <div style="display: flex; flex-direction: column;">
-            <span style="font-size: 9pt; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Peak Reqs / Sec</span>
+            <span style="font-size: 9pt; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">${t('Peak Reqs / Sec')}</span>
             <span style="font-size: 16pt; font-weight: 700; color: ${REPORT_COLORS.primary}; font-variant-numeric: tabular-nums; margin-top: 4px;">${formatNum(scenarioData.summary.peakReqsPerSec)}</span>
           </div>
 
           <div style="display: flex; flex-direction: column;">
-            <span style="font-size: 9pt; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Peak VU</span>
+            <span style="font-size: 9pt; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">${t('Peak VU')}</span>
             <span style="font-size: 16pt; font-weight: 700; color: ${REPORT_COLORS.primary}; font-variant-numeric: tabular-nums; margin-top: 4px;">${formatInt(scenarioData.summary.peakVu)}</span>
           </div>
 
           <div style="display: flex; flex-direction: column;">
-            <span style="font-size: 9pt; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Errors</span>
+            <span style="font-size: 9pt; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">${t('Errors')}</span>
             <span style="font-size: 16pt; font-weight: 700; color: ${scenarioData.summary.errors > 0 ? REPORT_COLORS.dot.warn : REPORT_COLORS.dot.good}; font-variant-numeric: tabular-nums; margin-top: 4px;">${formatPercent(scenarioData.summary.errors)}</span>
           </div>
 
           <div style="display: flex; flex-direction: column;">
-            <span style="font-size: 9pt; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Avg (MS)</span>
+            <span style="font-size: 9pt; color: ${REPORT_COLORS.mutedInk}; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">${t('Avg (MS)')}</span>
             <span style="font-size: 16pt; font-weight: 700; color: ${REPORT_COLORS.primary}; font-variant-numeric: tabular-nums; margin-top: 4px;">${formatNum(scenarioData.summary.avgMs)}</span>
           </div>
 
@@ -274,15 +275,15 @@ export class ApdexRenderer {
         <table class="data-table">
         <thead>
           <tr>
-            <th>Transaction Name</th>
-            <th style="text-align: right;">Avg Response<br/>(ms)</th>
-            <th style="text-align: right;">95th Pct<br/>(ms)</th>
-            <th style="text-align: right;">99th Pct<br/>(ms)</th>
-            <th style="text-align: right;">Passed</th>
-            <th style="text-align: right;">Failed</th>
-            <th style="text-align: right;">Errors<br/>%</th>
-            <th style="text-align: right;">Threshold<br/>(ms)</th>
-            <th style="text-align: right;">Apdex<br/>Score</th>
+            <th>${t('Transaction Name')}</th>
+            <th style="text-align: right;">${t('Avg Response<br/>(ms)')}</th>
+            <th style="text-align: right;">${t('95th Pct<br/>(ms)')}</th>
+            <th style="text-align: right;">${t('99th Pct<br/>(ms)')}</th>
+            <th style="text-align: right;">${t('Passed')}</th>
+            <th style="text-align: right;">${t('Failed')}</th>
+            <th style="text-align: right;">${t('Errors<br/>%')}</th>
+            <th style="text-align: right;">${t('Threshold<br/>(ms)')}</th>
+            <th style="text-align: right;">${t('Apdex<br/>Score')}</th>
           </tr>
         </thead>
         <tbody>

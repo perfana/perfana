@@ -14,6 +14,8 @@ export interface AvailableSources {
   splunk?: boolean;
   /** Absent from an API older than the Loki integration. */
   loki?: boolean;
+  /** Absent from an API older than the Elasticsearch integration. */
+  elasticsearch?: boolean;
 }
 
 /**
@@ -41,11 +43,11 @@ export async function fetchAvailableSources(scopes: TestRunScope[]): Promise<Ava
     });
 
     if (!response.ok) {
-      return { grafana: true, dynatrace: true, splunk: true, loki: true };
+      return { grafana: true, dynatrace: true, splunk: true, loki: true, elasticsearch: true };
     }
 
     return await response.json();
   } catch {
-    return { grafana: true, dynatrace: true, splunk: true, loki: true };
+    return { grafana: true, dynatrace: true, splunk: true, loki: true, elasticsearch: true };
   }
 }

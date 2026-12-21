@@ -18,6 +18,8 @@ import { useCardSeriesTransfer } from '../shared/metric-card-links';
 import { useComments, useGraphMarkers } from '../comments/CommentsContext';
 import { convertFromAPISeriesConfig, convertToSeriesConfigDto } from './utils/graph-formatters';
 import { viewOf, type MarkerChartContext } from '@/lib/test-run-comments';
+import { usePresetDeepLink } from '../shared/usePresetDeepLink';
+import { useAgentCardState } from '@/components/agent/agent-card-state';
 
 /** Most series a marker records (the API's MARKER_MAX_SERIES, the card links' wildcard cap). */
 const MARKER_MAX_SERIES = 50;
@@ -47,12 +49,30 @@ export default function GraphsCard({
     addedSeries: graphsData.addedSeries,
     axisMode: graphsData.axisMode,
     setAxisMode: graphsData.setAxisMode,
+    chartType: graphsData.chartType,
+    setChartType: graphsData.setChartType,
     chartName: graphsData.chartName,
     setChartName: graphsData.setChartName,
     setAddedSeries: graphsData.setAddedSeries,
     setSeriesData: graphsData.setSeriesData,
     setChartDataLoading: graphsData.setChartDataLoading,
     fetchSeriesData: graphsData.fetchSeriesData,
+  });
+  usePresetDeepLink('graphs', graphsPresets.presets, graphsPresets.handleLoadPreset);
+
+  // What Ask Perfana sees of this card: the chart the user built, not the points behind it.
+  useAgentCardState('graphs', 'Graphs', {
+    chartName: graphsData.chartName,
+    axisMode: graphsData.axisMode,
+    chartType: graphsData.chartType,
+    zoomed: graphsData.zoomRange !== null,
+    series: graphsData.addedSeries.map((s) => ({
+      dashboard: s.dashboardLabel,
+      panel: s.panelTitle,
+      metric: s.metricName,
+      source: s.source,
+      hidden: s.hidden ?? false,
+    })),
   });
 
   // Handle expand/collapse with auto-focus
@@ -106,6 +126,7 @@ export default function GraphsCard({
       }),
       ...(g.zoomRange ? { xRange: [g.zoomRange.from, g.zoomRange.to] as [string, string] } : {}),
       axisMode: g.axisMode,
+      chartType: g.chartType,
       ...(g.customChartName ? { title: g.customChartName.slice(0, 255) } : {}),
     };
   }, [showToast]);
@@ -137,6 +158,7 @@ export default function GraphsCard({
       series: g.addedSeries,
       range: g.zoomRange,
       axisMode: g.axisMode,
+      chartType: g.chartType,
       title: g.customChartName,
     };
     const seq = viewRequest.comment.markerSeq;
@@ -146,6 +168,7 @@ export default function GraphsCard({
       range: ctx.xRange ? { from: ctx.xRange[0], to: ctx.xRange[1] } : null,
       axisMode: ctx.axisMode === 'split' ? 'split' : 'overlay',
       title: ctx.title ?? null,
+      chartType: ctx.chartType,
     })
       .then((missing) => {
         // A story walk (silent) shows no per-step Undo; its Exit restores the whole walk.
@@ -245,6 +268,8 @@ export default function GraphsCard({
               onClearAllSeries={handleClearAllSeries}
               axisMode={graphsData.axisMode}
               onAxisModeChange={graphsData.setAxisMode}
+              chartType={graphsData.chartType}
+              onChartTypeChange={graphsData.setChartType}
               events={events}
               showToast={showToast}
               onZoomRange={graphsData.applyZoomRange}

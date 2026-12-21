@@ -14,10 +14,13 @@ import SectionPreviewModal from './SectionPreviewModal';
 import dynamic from 'next/dynamic';
 import { authenticatedFetch } from '@/lib/api';
 import { fetchLokiRunSummary } from '@/lib/loki';
+import { fetchEsRunSummary } from '@/lib/elasticsearch';
+import { fetchTracingServices, type TracingService } from '@/lib/distributed-tracing';
 import type { ReportSectionType, ReportSectionConfig } from '@/lib/api/reports';
 import { REPORT_LIMITS } from '@/lib/api/reports';
 import { GraphPresetsAPI, type GraphPreset } from '@/lib/graph-presets';
 import { TrendsPresetsAPI, type TrendsPreset } from '@/lib/trends-presets';
+import { ComparePresetsAPI, presetBaselineLabel, type ComparePreset } from '@/lib/compare-presets';
 import { BaselineRunSelect, CONTROL_GROUP_BASELINE, useBaselineCandidates } from './BaselineRunSelect';
 import { MetricSelectionCascade, useSourceDashboards } from './MetricSelectionCascade';
 import { TEXT_BLOCK_MARKDOWN_DEFAULT } from '@perfana/shared/utils';
@@ -413,6 +416,40 @@ interface TextBlockConfigFormProps {
   allSections?: ReportSectionConfig[];
 }
 
+// Matches the header's icon buttons: small type, no outline, a hover tint.
+const TOOLBAR_FIELD_SX = {
+  fontSize: '0.8125rem',
+  borderRadius: 1,
+  '& .MuiInputBase-input, & .MuiSelect-select': { py: 0.5, px: 1 },
+  '&:hover': { bgcolor: 'action.hover' },
+} as const;
+
+// Keeps what is being typed apart from the stored size. Writing Number('') (0) into
+// the config and showing `size || 11` snapped a cleared box back to 11 before the
+// next digit could land. Only a number is written up; an emptied box shows the
+// stored size again on blur.
+function FontSizeField({ value, onCommit }: { value: number; onCommit: (size: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+  return (
+    <TextField
+      variant="standard"
+      type="number"
+      value={draft}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        if (e.target.value !== '' && Number.isFinite(Number(e.target.value))) onCommit(Number(e.target.value));
+      }}
+      onBlur={() => setDraft(String(value))}
+      slotProps={{ input: { disableUnderline: true } }}
+      sx={{ width: 40, ...TOOLBAR_FIELD_SX }}
+      inputProps={{ min: 8, max: 24, 'aria-label': 'Font size' }}
+    />
+  );
+}
+
 // A text block has no accompanying text — its Content field already is the
 // text, so the shell gets no text/onTextChange and renders no second editor.
 export function TextBlockConfigForm({ config, onChange, testRunId, allSections }: TextBlockConfigFormProps) {
@@ -443,30 +480,32 @@ export function TextBlockConfigForm({ config, onChange, testRunId, allSections }
         onChange={(content) => onChange({ ...config, content })}
         markdown={config.markdown ?? TEXT_BLOCK_MARKDOWN_DEFAULT}
         placeholder="Write your text here, or use the buttons above to format it"
+        // ponytail: fixed rows, not autosize — the expand button covers anything longer.
+        rows={12}
         linkTargets={linkTargets}
+        toolbarExtra={
+          // Flat, like the icon buttons beside them: the standard variant has no outline or underline.
+          <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', ml: 0.5 }}>
+            <FontSizeField
+              value={config.fontSize || 11}
+              onCommit={(fontSize) => onChange({ ...config, fontSize })}
+            />
+            <Select
+              variant="standard"
+              disableUnderline
+              value={config.alignment || 'left'}
+              onChange={(e) => onChange({ ...config, alignment: e.target.value as TextBlockConfig['alignment'] })}
+              sx={{ width: 84, ...TOOLBAR_FIELD_SX }}
+              inputProps={{ 'aria-label': 'Alignment' }}
+            >
+              <MenuItem value="left">Left</MenuItem>
+              <MenuItem value="center">Center</MenuItem>
+              <MenuItem value="right">Right</MenuItem>
+              <MenuItem value="justify">Justify</MenuItem>
+            </Select>
+          </Box>
+        }
       />
-      <Box sx={{ display: 'flex', gap: 2 }}>
-        <TextField
-          label="Font Size"
-          type="number"
-          value={config.fontSize || 11}
-          onChange={(e) => onChange({ ...config, fontSize: Number(e.target.value) })}
-          size="small"
-          sx={{ width: 120 }}
-          inputProps={{ min: 8, max: 24 }}
-        />
-        <Select
-          value={config.alignment || 'left'}
-          onChange={(e) => onChange({ ...config, alignment: e.target.value as TextBlockConfig['alignment'] })}
-          size="small"
-          sx={{ flex: 1 }}
-        >
-          <MenuItem value="left">Left</MenuItem>
-          <MenuItem value="center">Center</MenuItem>
-          <MenuItem value="right">Right</MenuItem>
-          <MenuItem value="justify">Justify</MenuItem>
-        </Select>
-      </Box>
     </SectionConfigShell>
   );
 }
@@ -1097,6 +1136,158 @@ export interface DynatraceHostsConfig {
   groupByLabel?: boolean;
 }
 
+interface DistributedTracingConfig {
+  tracingInstanceId?: string;
+  serviceName?: string;
+  scenario?: string;
+  transaction?: string;
+  sampler?: string;
+  baselineTestRunId?: string;
+}
+
+interface DistributedTracingConfigFormProps {
+  config: DistributedTracingConfig;
+  onChange: (config: DistributedTracingConfig) => void;
+  text?: string;
+  onTextChange: (text: string) => void;
+  testRunId?: string;
+  systemUnderTestId?: string;
+  testEnvironment?: string;
+  workload?: string;
+  allSections?: ReportSectionConfig[];
+}
+
+export function DistributedTracingConfigForm({ config, onChange, text, onTextChange, testRunId, systemUnderTestId, testEnvironment, workload, allSections }: DistributedTracingConfigFormProps) {
+  const [services, setServices] = useState<TracingService[]>([]);
+  // Same source as the tracing card's request filter: `scenario|transaction|request` names.
+  const [requestNames, setRequestNames] = useState<string[]>([]);
+  const baselineCandidates = useBaselineCandidates(systemUnderTestId, testRunId, true);
+
+  useEffect(() => {
+    if (!systemUnderTestId) return;
+    let cancelled = false;
+    fetchTracingServices(systemUnderTestId, testEnvironment, workload)
+      .then((rows) => { if (!cancelled) setServices(rows); })
+      .catch(() => { if (!cancelled) setServices([]); });
+    return () => { cancelled = true; };
+  }, [systemUnderTestId, testEnvironment, workload]);
+
+  useEffect(() => {
+    if (!testRunId) return;
+    let cancelled = false;
+    authenticatedFetch(`/test-runs/${testRunId}/request-names`, { method: 'GET' })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((names) => { if (!cancelled && Array.isArray(names)) setRequestNames(names); })
+      .catch(() => { if (!cancelled) setRequestNames([]); });
+    return () => { cancelled = true; };
+  }, [testRunId]);
+
+  // One entry per tracing instance; a service's names come from the instance the config points at.
+  const instances = useMemo(() => {
+    const byId = new Map<string, TracingService['tracingInstance']>();
+    services.forEach((s) => byId.set(s.tracingInstanceId, s.tracingInstance));
+    return Array.from(byId.entries());
+  }, [services]);
+  const serviceNames = services.find((s) => s.tracingInstanceId === config.tracingInstanceId)?.serviceNames ?? [];
+  // Each level narrows the one above it, exactly as the card's RequestFilteringSection does.
+  const parts = useMemo(() => requestNames.map((name) => name.split('|')), [requestNames]);
+  const distinct = (values: Array<string | undefined>) =>
+    Array.from(new Set(values.filter((v): v is string => !!v))).sort();
+  const scenarios = useMemo(() => distinct(parts.map((p) => p[0])), [parts]);
+  const transactionNames = useMemo(
+    () => distinct(parts.filter((p) => !config.scenario || p[0] === config.scenario).map((p) => p[1])),
+    [parts, config.scenario],
+  );
+  const samplerNames = useMemo(
+    () => distinct(parts.filter((p) => p[0] === config.scenario && p[1] === config.transaction).map((p) => p[2])),
+    [parts, config.scenario, config.transaction],
+  );
+
+  return (
+    <SectionConfigShell
+      sectionTitle="Distributed Tracing"
+      sectionType="Distributed Tracing"
+      previewType="distributed_tracing"
+      previewConfig={config}
+      text={text}
+      onTextChange={onTextChange}
+      testRunId={testRunId}
+      allSections={allSections}
+      previewDisabled={!config.tracingInstanceId || !config.serviceName || !config.scenario || !config.transaction}
+      previewDisabledReason="Select a tracing service, scenario and transaction to enable preview"
+    >
+      <FormControl size="small" fullWidth>
+        <InputLabel id="tracing-instance-label">Tracing instance</InputLabel>
+        <Select
+          labelId="tracing-instance-label"
+          label="Tracing instance"
+          value={config.tracingInstanceId ?? ''}
+          onChange={(e) => onChange({ ...config, tracingInstanceId: e.target.value || undefined, serviceName: undefined })}
+        >
+          {instances.map(([id, instance]) => (
+            <MenuItem key={id} value={id}>{instance.label}</MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+
+      <FormControl size="small" fullWidth disabled={!config.tracingInstanceId}>
+        <InputLabel id="tracing-service-label">Service</InputLabel>
+        <Select
+          labelId="tracing-service-label"
+          label="Service"
+          value={config.serviceName ?? ''}
+          onChange={(e) => onChange({ ...config, serviceName: e.target.value || undefined })}
+        >
+          {serviceNames.map((name) => (
+            <MenuItem key={name} value={name}>{name}</MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+
+      <FormControl size="small" fullWidth>
+        <InputLabel id="tracing-scenario-label">Scenario</InputLabel>
+        <Select
+          labelId="tracing-scenario-label"
+          label="Scenario"
+          value={config.scenario ?? ''}
+          onChange={(e) => onChange({ ...config, scenario: e.target.value || undefined, transaction: undefined, sampler: undefined })}
+        >
+          {scenarios.map((name) => (
+            <MenuItem key={name} value={name}>{name}</MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+
+      <Autocomplete
+        size="small"
+        options={transactionNames}
+        value={config.transaction ?? null}
+        onChange={(_e, value) => onChange({ ...config, transaction: value ?? undefined, sampler: undefined })}
+        renderInput={(params) => <TextField {...params} label="Transaction" />}
+      />
+
+      {/* Optional: without a request the summary covers every request of the transaction. */}
+      <Autocomplete
+        size="small"
+        options={samplerNames}
+        value={config.sampler ?? null}
+        disabled={!config.transaction}
+        onChange={(_e, value) => onChange({ ...config, sampler: value ?? undefined })}
+        renderInput={(params) => (
+          <TextField {...params} label="Request (optional)" helperText="Leave empty for every request of the transaction." />
+        )}
+      />
+
+      <BaselineRunSelect
+        candidates={baselineCandidates}
+        value={config.baselineTestRunId}
+        withoutSynthetic
+        onChange={(c) => onChange({ ...config, baselineTestRunId: c?.test_run_id })}
+      />
+    </SectionConfigShell>
+  );
+}
+
 interface DynatraceHostsConfigFormProps {
   config: DynatraceHostsConfig;
   onChange: (config: DynatraceHostsConfig) => void;
@@ -1285,12 +1476,16 @@ export function RegressionsConfigForm({ config, onChange, text, onTextChange, te
 
 /** @public */
 export interface GraphsConfig {
-  /** Graph presets saved from the Graphs card; empty = auto-discover panels. */
+  /** Graph presets saved from the Graphs card; the section draws only what it selects. */
   graphPresetIds?: string[];
   /** Trends presets saved from the Trends card, drawn as one value-per-run chart each. */
   trendsPresetIds?: string[];
+  /**
+   * Compare presets saved from the Compare card, each drawn as a chart of the current run's
+   * series over the same series in the run the preset was saved against.
+   */
+  comparePresetIds?: string[];
   panels?: string[];
-  quality?: 'low' | 'standard' | 'high';
   showLegends?: boolean;
   /**
    * Draw only the analysis time range (plus a thin margin), with each Y axis
@@ -1298,6 +1493,8 @@ export interface GraphsConfig {
    * dimmed, which is what the Graphs card shows.
    */
   analysisRangeOnly?: boolean;
+  /** Draw the run's events on each time-series chart, like the Graphs card. Unset = on. */
+  showEvents?: boolean;
   /**
    * No longer offered by the form. Kept on the type so a template saved before
    * the toggle was removed still type-checks and keeps rendering as it did.
@@ -1317,22 +1514,25 @@ interface GraphsConfigFormProps {
 export function GraphsConfigForm({ config, onChange, text, onTextChange, testRunId, allSections }: GraphsConfigFormProps) {
   const [presets, setPresets] = useState<GraphPreset[]>([]);
   const [trendsPresets, setTrendsPresets] = useState<TrendsPreset[]>([]);
+  const [comparePresets, setComparePresets] = useState<ComparePreset[]>([]);
   const [loadingPresets, setLoadingPresets] = useState(false);
 
-  // The same lists the Graphs and Trends cards show for this run: their own presets
+  // The same lists the Graphs, Trends and Compare cards show for this run: their own presets
   // plus the global ones.
   useEffect(() => {
     let cancelled = false;
     const fetchPresets = async () => {
       setLoadingPresets(true);
       try {
-        const [graphs, trends] = await Promise.all([
+        const [graphs, trends, compares] = await Promise.all([
           GraphPresetsAPI.getAll(testRunId).catch(() => [] as GraphPreset[]),
           TrendsPresetsAPI.getAll(testRunId ?? '').catch(() => [] as TrendsPreset[]),
+          ComparePresetsAPI.getAll(testRunId).catch(() => [] as ComparePreset[]),
         ]);
         if (!cancelled) {
           setPresets(graphs);
           setTrendsPresets(trends);
+          setComparePresets(compares);
         }
       } finally {
         if (!cancelled) setLoadingPresets(false);
@@ -1344,8 +1544,10 @@ export function GraphsConfigForm({ config, onChange, text, onTextChange, testRun
 
   const selectedPresetIds = config.graphPresetIds ?? [];
   const selectedTrendsPresetIds = config.trendsPresetIds ?? [];
+  const selectedComparePresetIds = config.comparePresetIds ?? [];
   const nameOf = (id: string) => presets.find((p) => p.id === id)?.name ?? id;
   const trendsNameOf = (id: string) => trendsPresets.find((p) => p.id === id)?.name ?? id;
+  const compareNameOf = (id: string) => comparePresets.find((p) => p.id === id)?.name ?? id;
 
   return (
     <SectionConfigShell
@@ -1358,10 +1560,10 @@ export function GraphsConfigForm({ config, onChange, text, onTextChange, testRun
       testRunId={testRunId}
       allSections={allSections}
     >
-      {/* Graph presets — the section's series selection. Empty means the
-          renderer auto-discovers this run's panels, as it always has. */}
+      {/* Graph presets — the section's series selection. Nothing is discovered: a section
+          with no presets, trends or compare selected draws no charts. */}
       <Typography variant="caption" color="text.secondary">
-        Graph presets (empty = auto-discover panels)
+        Graph presets (one chart each)
       </Typography>
       <Select
         multiple
@@ -1372,7 +1574,7 @@ export function GraphsConfigForm({ config, onChange, text, onTextChange, testRun
         }}
         input={<OutlinedInput />}
         renderValue={(selected) =>
-          (selected as string[]).map(nameOf).join(', ') || 'Auto-discover panels'
+          (selected as string[]).map(nameOf).join(', ') || 'No graph charts'
         }
         fullWidth
         size="small"
@@ -1432,16 +1634,42 @@ export function GraphsConfigForm({ config, onChange, text, onTextChange, testRun
         </Typography>
       )}
 
+      {/* Compare presets — one current-vs-baseline chart each, over the run each was saved against. */}
+      <Typography variant="caption" color="text.secondary">
+        Compare presets (one current-vs-baseline chart each)
+      </Typography>
       <Select
-        value={config.quality || 'standard'}
-        onChange={(e) => onChange({ ...config, quality: e.target.value as GraphsConfig['quality'] })}
+        multiple
+        value={selectedComparePresetIds}
+        onChange={(e) => {
+          const value = e.target.value as string[];
+          onChange({ ...config, comparePresetIds: typeof value === 'string' ? [value] : value });
+        }}
+        input={<OutlinedInput />}
+        renderValue={(selected) =>
+          (selected as string[]).map(compareNameOf).join(', ') || 'No compare charts'
+        }
         fullWidth
         size="small"
+        displayEmpty
+        disabled={loadingPresets || comparePresets.length === 0}
       >
-        <MenuItem value="low">Low Quality</MenuItem>
-        <MenuItem value="standard">Standard Quality</MenuItem>
-        <MenuItem value="high">High Quality</MenuItem>
+        {comparePresets.map((preset) => (
+          <MenuItem key={preset.id} value={preset.id}>
+            <Checkbox checked={selectedComparePresetIds.includes(preset.id)} />
+            <ListItemText
+              primary={preset.name}
+              secondary={`${preset.series_config?.length ?? 0} series · ${preset.baseline_test_run_id ? `vs ${presetBaselineLabel(preset.baseline_test_run_id)}` : 'no baseline'}${preset.is_global ? ' · global' : ''}`}
+            />
+          </MenuItem>
+        ))}
       </Select>
+      {comparePresets.length === 0 && !loadingPresets && (
+        <Typography variant="caption" color="text.secondary">
+          No compare presets found. Save one from the Compare card on a test run first.
+        </Typography>
+      )}
+
       <FormControlLabel
         control={
           <Switch
@@ -1459,6 +1687,16 @@ export function GraphsConfigForm({ config, onChange, text, onTextChange, testRun
           />
         }
         label="Show analysis time range only"
+      />
+      <FormControlLabel
+        control={
+          <Switch
+            checked={config.showEvents ?? true}
+            onChange={(e) => onChange({ ...config, showEvents: e.target.checked })}
+            slotProps={{ input: { 'aria-label': 'Show events' } }}
+          />
+        }
+        label="Show events"
       />
       {/* No offsets here: the chart shades the run's own analysis time range,
           the way the Graphs card does. */}
@@ -1685,6 +1923,8 @@ export interface ComparisonsConfig {
    * is stored, shared and printed.
    */
   showRowGraphs?: boolean;
+  /** Draw the current run's events on the row graphs. Unset = on. */
+  showEvents?: boolean;
 }
 
 interface ComparisonsConfigFormProps {
@@ -1863,6 +2103,18 @@ export function ComparisonsConfigForm({ config, onChange, text, onTextChange, te
         }
         label="Show a graph per changed row"
       />
+      {config.showRowGraphs && (
+        <FormControlLabel
+          control={
+            <Switch
+              checked={config.showEvents ?? true}
+              onChange={(e) => onChange({ ...config, showEvents: e.target.checked })}
+              slotProps={{ input: { 'aria-label': 'Show events on the row graphs' } }}
+            />
+          }
+          label="Show events on the row graphs"
+        />
+      )}
       <Typography variant="caption" color="text.secondary" sx={{ mt: -1 }}>
         {config.showRowGraphs
           ? againstControlGroup
@@ -1988,7 +2240,7 @@ export function CommentsConfigForm({ config, onChange, text, onTextChange, testR
   );
 }
 
-// ==================== Loki Logs Config ====================
+// ==================== Loki / Elasticsearch Logs Config ====================
 
 /** @public Every field optional: an empty config is the recommended default. */
 export interface LokiLogsConfig {
@@ -2003,6 +2255,9 @@ export interface LokiLogsConfig {
   services?: string[];
 }
 
+/** @public Same settings as the Loki section: the Elasticsearch card reports the same findings. */
+export type ElasticsearchLogsConfig = LokiLogsConfig;
+
 interface LokiLogsConfigFormProps {
   config: LokiLogsConfig;
   onChange: (config: LokiLogsConfig) => void;
@@ -2012,17 +2267,40 @@ interface LokiLogsConfigFormProps {
   allSections?: ReportSectionConfig[];
 }
 
-export function LokiLogsConfigForm({ config, onChange, text, onTextChange, testRunId, allSections }: LokiLogsConfigFormProps) {
+type RunServices = (testRunId: string) => Promise<{ configured: boolean; services?: Array<{ service: string }> }>;
+
+interface LogsSource {
+  title: string;
+  previewType: 'loki_logs' | 'elasticsearch_logs';
+  panelsLabel: string;
+  fetchSummary: RunServices;
+}
+
+const LOKI_SOURCE: LogsSource = { title: 'Loki Logs', previewType: 'loki_logs', panelsLabel: 'Loki panel totals', fetchSummary: fetchLokiRunSummary as RunServices };
+const ELASTICSEARCH_SOURCE: LogsSource = {
+  title: 'Elasticsearch Logs', previewType: 'elasticsearch_logs', panelsLabel: 'Elasticsearch panel totals', fetchSummary: fetchEsRunSummary as RunServices,
+};
+
+export function LokiLogsConfigForm(props: LokiLogsConfigFormProps) {
+  return <LogsConfigForm {...props} source={LOKI_SOURCE} />;
+}
+
+export function ElasticsearchLogsConfigForm(props: LokiLogsConfigFormProps) {
+  return <LogsConfigForm {...props} source={ELASTICSEARCH_SOURCE} />;
+}
+
+function LogsConfigForm({ config, onChange, text, onTextChange, testRunId, allSections, source }: LokiLogsConfigFormProps & { source: LogsSource }) {
   // Application names come from this run's snapshot; a saved one the run lacks stays selectable.
   const [services, setServices] = useState<string[]>([]);
+  const { fetchSummary } = source;
   useEffect(() => {
     if (!testRunId) return;
     let cancelled = false;
-    fetchLokiRunSummary(testRunId)
+    fetchSummary(testRunId)
       .then((s) => { if (!cancelled && s.configured) setServices((s.services ?? []).map((x) => x.service)); })
       .catch(() => { if (!cancelled) setServices([]); });
     return () => { cancelled = true; };
-  }, [testRunId]);
+  }, [testRunId, fetchSummary]);
 
   const set = (patch: Partial<LokiLogsConfig>) => onChange({ ...config, ...patch });
   const toggle = (key: keyof LokiLogsConfig, label: string, fallback: boolean, helper?: string) => (
@@ -2036,9 +2314,9 @@ export function LokiLogsConfigForm({ config, onChange, text, onTextChange, testR
 
   return (
     <SectionConfigShell
-      sectionTitle="Loki Logs"
-      sectionType="Loki Logs"
-      previewType="loki_logs"
+      sectionTitle={source.title}
+      sectionType={source.title}
+      previewType={source.previewType}
       previewConfig={config}
       text={text}
       onTextChange={onTextChange}
@@ -2052,11 +2330,11 @@ export function LokiLogsConfigForm({ config, onChange, text, onTextChange, testR
       {toggle('includePatterns', 'Top log patterns', true, 'Most frequent patterns, NEW when no baseline run had them')}
       {(config.includePatterns ?? true) && toggle('onlyNewPatterns', 'Only new patterns', false, 'Leave out patterns the baseline runs already had')}
       {toggle('includeSamples', 'Latest error lines', false, 'Raw log lines; may contain identifiers, check before sharing')}
-      {toggle('includePanels', 'Loki panel totals', false)}
+      {toggle('includePanels', source.panelsLabel, false)}
       <FormControl size="small">
-        <InputLabel id="loki-levels">Levels</InputLabel>
+        <InputLabel id={`${source.previewType}-levels`}>Levels</InputLabel>
         <Select
-          labelId="loki-levels"
+          labelId={`${source.previewType}-levels`}
           label="Levels"
           value={config.patternLevels ?? 'warn'}
           onChange={(e) => set({ patternLevels: e.target.value as LokiLogsConfig['patternLevels'] })}

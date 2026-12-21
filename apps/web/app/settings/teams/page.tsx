@@ -250,6 +250,7 @@ export default function TeamsPage() {
             <Grid size={{ xs: 12, sm: 6, md: 4 }} key={team.id}>
               <TeamCard
                 team={team}
+                memberCount={team.member_count}
                 organizationName={getOrganizationName(team.organization_id)}
                 onViewDetails={() => router.push(`/settings/teams/${team.id}`)}
               />

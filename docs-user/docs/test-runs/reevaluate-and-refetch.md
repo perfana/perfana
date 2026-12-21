@@ -20,7 +20,7 @@ Analyse a finished run again: after you change an SLO or ADAPT setting, or when 
 : Checks the run's SLOs again and repeats the ADAPT comparison, using the data and statistics already stored. It collects nothing and does not recalculate statistics, so it is quick. It takes no options.
 
 **Re-fetch**
-: Opens **Re-fetch Missing Data**. Choose the sources to check: **Grafana metrics**, **Dynatrace metrics**, **Splunk log metrics**, **Loki log metrics** (each shown only when it is set up), and **Performance test metrics**. Perfana collects only the time ranges that are missing. When it collected anything new, it recalculates the run's statistics; it then checks SLOs and ADAPT again.
+: Opens **Re-fetch Missing Data**. Choose the sources to check: **Grafana metrics**, **Dynatrace metrics**, **Splunk log metrics**, **Loki log metrics**, **Elasticsearch log metrics** (each shown only when it is set up), and **Performance test metrics**. Perfana collects only the time ranges that are missing. When it collected anything new, it recalculates the run's statistics; it then checks SLOs and ADAPT again.
 
 **Force re-fetch all data**
 : A switch in the same dialog. Perfana collects *everything* for the run again from the selected sources and replaces what it stored, then recalculates statistics, SLOs and ADAPT. Use it when the stored data is wrong rather than missing. A run whose collection was recorded as complete has no gaps, so a plain re-fetch does nothing for it.
@@ -50,6 +50,7 @@ On the **Test Runs** list, tick the runs, then use the toolbar's **Re-evaluate**
 - **Re-fetch is disabled after data retention** removed the run's raw data. Re-evaluate still works against the stored statistics. See [Set up data retention](../administration/data-retention.md).
 
 **Related**
+
 - [How a test run is analysed](how-a-run-is-analysed.md)
 - [Why a run shows Data Issues](data-issues.md)
 - [Set the analysis window](analysis-window.md)

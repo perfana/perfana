@@ -175,6 +175,19 @@ export class ReportListItemDto {
   generated_by!: string;
 
   @ApiProperty({
+    description: 'Version number within the report lineage (1 = first)',
+    example: 1,
+  })
+  version_number!: number;
+
+  @ApiProperty({
+    description: 'Id of the lineage first report; null on that report itself',
+    type: String,
+    nullable: true,
+  })
+  version_group_id!: string | null;
+
+  @ApiProperty({
     description: 'Current status',
     example: 'html_complete',
     enum: REPORT_STATUS_VALUES,
@@ -270,10 +283,16 @@ export class ReportListResponseDto {
  */
 export class ReportSummaryDto {
   @ApiProperty({
-    description: 'Total number of reports',
+    description: 'Total number of generated reports, counting every version',
     example: 10,
   })
   total_reports!: number;
+
+  @ApiProperty({
+    description: 'Distinct reports: a report and its later versions count once',
+    example: 4,
+  })
+  report_count!: number;
 
   @ApiProperty({
     description: 'Number of completed reports',
@@ -355,6 +374,13 @@ export class ReportDetailDto {
   template_id!: string | null;
 
   @ApiProperty({
+    description: 'Language the report was rendered in (null = organization default at generation time)',
+    type: String,
+    nullable: true,
+  })
+  language!: string | null;
+
+  @ApiProperty({
     description: 'Report name',
     example: 'Performance Report - January 2026',
   })
@@ -365,6 +391,24 @@ export class ReportDetailDto {
     example: 'john.doe@example.com',
   })
   generated_by!: string;
+
+  @ApiProperty({
+    description: 'Version number within the report lineage (1 = first)',
+    example: 1,
+  })
+  version_number!: number;
+
+  @ApiProperty({
+    description: 'Id of the lineage first report; null on that report itself',
+    type: String,
+    nullable: true,
+  })
+  version_group_id!: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Sections, styling and language the report was generated from. Null before version history (migration 1858).',
+  })
+  configuration?: { sections: unknown[]; styling?: unknown; language?: string | null } | null;
 
   @ApiPropertyOptional({
     description: 'HTML content (only included if requested)',
@@ -554,6 +598,9 @@ export class TemplateListItemDto {
   })
   is_default!: boolean;
 
+  @ApiProperty({ description: "'agent' when the AI agent or an API key saved it", enum: ['user', 'agent'], required: false })
+  author_kind?: 'user' | 'agent';
+
   @ApiProperty({
     description: 'When the template was created',
     example: '2026-01-01T00:00:00Z',
@@ -660,6 +707,9 @@ export class TemplateDetailDto {
   })
   is_default!: boolean;
 
+  @ApiProperty({ description: "'agent' when the AI agent or an API key saved it", enum: ['user', 'agent'], required: false })
+  author_kind?: 'user' | 'agent';
+
   @ApiProperty({
     description: 'When the template was created',
     example: '2026-01-01T00:00:00Z',
@@ -694,6 +744,9 @@ export class TemplateSummaryDto {
     example: false,
   })
   is_default!: boolean;
+
+  @ApiProperty({ description: "'agent' when the AI agent or an API key saved it", enum: ['user', 'agent'], required: false })
+  author_kind?: 'user' | 'agent';
 
   @ApiProperty({
     description: 'Number of sections',

@@ -66,6 +66,9 @@ export interface DynatraceDeeplinkSectionProps {
   // Called after host mappings are added — adding a HOST auto-creates metric
   // queries server-side, so the Queries tab needs to refetch to show them.
   onHostQueriesCreated?: () => void;
+  // From useDynatraceEditPermission in the parent section, so the connection list is
+  // fetched once. Omitted, the section fetches it itself.
+  dynatraceEditPermission?: Record<string, boolean>;
 }
 
 export interface EntityTypeOption {

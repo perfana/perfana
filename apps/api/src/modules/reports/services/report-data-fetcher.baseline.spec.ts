@@ -28,6 +28,8 @@ describe('ReportDataFetcherService.getBaselineRunComparison', () => {
       { test_run_id: 'base', scenario_name: 'checkout', transaction_name: 'login', avg_ms: '100', p95_ms: '200', p99_ms: '250' },
     ];
     const testRunRepo = { query: jest.fn()
+      .mockResolvedValueOnce([{ purged: false }])   // current run keeps its samples
+      .mockResolvedValueOnce([{ purged: false }])   // so does the baseline
       .mockResolvedValueOnce(WINDOW_ROW)   // current run's window
       .mockResolvedValueOnce(WINDOW_ROW)   // baseline run's window
       .mockResolvedValue(rows) } as any;
@@ -41,7 +43,7 @@ describe('ReportDataFetcherService.getBaselineRunComparison', () => {
     expect(row.metrics.find(m => m.key === 'avg')!.diffPercent).toBeCloseTo(10);
     expect(row.metrics.find(m => m.key === 'p99')!.diffPercent).toBeCloseTo(20);
     // System call: no org filter params appended, but the span bounds are.
-    const [sql, params] = testRunRepo.query.mock.calls[2]!;
+    const [sql, params] = testRunRepo.query.mock.calls[4]!;
     expect(sql).toContain('FROM transactions');
     expect(sql).toContain('txn.time >= $2');
     expect(params[0]).toEqual(['cur', 'base']);
@@ -297,6 +299,8 @@ describe('ReportDataFetcherService.getBaselineRunComparison', () => {
     const dataSource = { query: jest.fn().mockResolvedValue(statsRows) };
     // Both scalar reads run under one Promise.all, so both window lookups land first.
     const repo = { query: jest.fn()
+      .mockResolvedValueOnce([{ purged: false }])                                                        // current keeps samples
+      .mockResolvedValueOnce([{ purged: false }])                                                        // baseline keeps samples
       .mockResolvedValueOnce(WINDOW_ROW)                                                                 // current window
       .mockResolvedValueOnce(WINDOW_ROW)                                                                 // baseline window
       .mockResolvedValueOnce([{ avg: '150', p90: null, p95: '250', p99: '300', pass: '1', fail: '0' }])  // current

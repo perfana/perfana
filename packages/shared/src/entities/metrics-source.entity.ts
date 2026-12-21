@@ -107,4 +107,5 @@ export type MetricsSourceType =
   | 'influxdb'
   | 'performance_test'
   | 'splunk'
-  | 'loki';
+  | 'loki'
+  | 'elasticsearch';

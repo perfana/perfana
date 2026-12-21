@@ -4,6 +4,7 @@ import { ReportUtilsService } from '../services/report-utils.service';
 import { ReportDataFetcherService, ScenarioData } from '../services/report-data-fetcher.service';
 import { ReportSectionConfig, TestRun } from '@perfana/shared';
 import { CHART_INK, CHART_SIZE, HOVER_SERIES_SLOTS, chartColor } from './chart-tokens';
+import { withReportLanguage } from './i18n';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -86,6 +87,13 @@ describe('TransactionResponseTimesRenderer', () => {
     // The transactions are drawn in order, each as one <g> holding its path and its markers.
     const groupOf = (html: string, index: number) => html.split(/<g\b/).slice(1)[index]!;
     const yOf = (group: string) => [...group.matchAll(/<circle [^>]*cy="([^"]+)"/g)].map((m) => Number(m[1]));
+
+    it('titles the chart in Dutch inside a Dutch render', () => {
+      const html = withReportLanguage('nl', () => chartOf(series('Login', [100, 200])));
+
+      expect(html).toContain('Responstijden in de tijd');
+      expect(html).not.toContain('Response Times Over Time');
+    });
 
     // REGRESSION GUARD. A missing bucket was drawn as 0 ms, so a transaction whose last sample
     // landed just before the run's final bucket appeared to collapse to zero at the end.

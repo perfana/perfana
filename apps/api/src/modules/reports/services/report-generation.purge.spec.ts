@@ -1,59 +1,35 @@
-import { ConflictException } from '@nestjs/common';
 import { ReportGenerationService } from './report-generation.service';
 
 /**
- * A report reads raw samples and metric series. Once retention removed them, generating one
- * would render half its sections empty, so the service answers 409 — and the catch blocks
- * must not re-wrap that into a 500.
+ * A run past data retention can still be reported on: each section is built from what is left
+ * (report-html-compiler + retention-notice). Until v0.2.97.151 the service answered 409 here, so
+ * this pins that the guard stays gone — a rebase that takes the old side of these methods would
+ * otherwise bring it back with nothing failing.
  */
 describe('ReportGenerationService on a run past data retention', () => {
-  const purged = { id: 'uuid-1', testRunId: 'run-1', samplesPurgedAt: new Date('2026-11-20T05:00:00Z') };
+  const purged = {
+    id: 'uuid-1', testRunId: 'run-1', organizationId: 'org-1',
+    samplesPurgedAt: new Date('2026-11-20T05:00:00Z'), metricsPurgedAt: null,
+  };
 
-  function setup() {
-    const save = jest.fn();
+  it('previews a section instead of refusing it, handing the purged run to the compiler', async () => {
+    const renderSections = jest.fn().mockResolvedValue('<section></section>');
     const service = Object.create(ReportGenerationService.prototype) as ReportGenerationService;
     Object.assign(service, {
       isTestRunAccessible: jest.fn().mockResolvedValue({ accessible: true, testRun: purged }),
-      reportRepo: { save, manager: undefined },
+      orgReportLanguage: jest.fn().mockResolvedValue('en'),
+      utils: { getDefaultStyling: () => ({}) },
+      htmlCompiler: { renderSections, compilePreviewHtml: jest.fn().mockReturnValue('<html>preview</html>') },
       logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
     });
-    return { service, save };
-  }
 
-  it('refuses a report from a template with a 409, before anything is saved', async () => {
-    const { service, save } = setup();
-
-    await expect(
-      service.createFromTemplate({ testRunId: 'run-1', userId: 'u1', roles: [] } as never),
-    ).rejects.toThrow(ConflictException);
-    expect(save).not.toHaveBeenCalled();
+    await expect(service.previewSection({ type: 'apdex', order: 0 } as never, 'run-1', undefined, 'u1', []))
+      .resolves.toBe('<html>preview</html>');
+    expect(renderSections.mock.calls[0][1]).toBe(purged);
   });
 
-  it('refuses an ad-hoc report with a 409', async () => {
-    const { service } = setup();
-
-    await expect(
-      service.createAdHocReport({ testRunId: 'run-1', userId: 'u1', roles: [], sections: [{}] } as never),
-    ).rejects.toThrow(/run-1 cannot be reported on: its raw samples were removed by data retention on 2026-11-20/);
-  });
-
-  it('refuses a retry of a report whose run retention has since marked', async () => {
-    const service = Object.create(ReportGenerationService.prototype) as ReportGenerationService;
-    const findTestRunByEitherId = jest.fn().mockResolvedValue(purged);
-    Object.assign(service, { findTestRunByEitherId });
-
-    await expect(service.assertRunNotPurgedForRetry('run-1')).rejects.toThrow(ConflictException);
-    expect(findTestRunByEitherId.mock.calls[0][1].select).toEqual(
-      expect.arrayContaining(['samplesPurgedAt', 'metricsPurgedAt']),
-    );
-  });
-
-  it('lets a retry through for a run that keeps its raw data', async () => {
-    const service = Object.create(ReportGenerationService.prototype) as ReportGenerationService;
-    Object.assign(service, {
-      findTestRunByEitherId: jest.fn().mockResolvedValue({ id: 'uuid-2', testRunId: 'run-2', samplesPurgedAt: null, metricsPurgedAt: null }),
-    });
-
-    await expect(service.assertRunNotPurgedForRetry('run-2')).resolves.toBeUndefined();
+  it('no longer carries a retry-time purge check', () => {
+    expect((ReportGenerationService.prototype as unknown as Record<string, unknown>).assertRunNotPurgedForRetry)
+      .toBeUndefined();
   });
 });

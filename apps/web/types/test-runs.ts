@@ -8,6 +8,12 @@ export interface TestRunStatus {
   lastUpdate?: string;
 }
 
+/** The fields the realtime change hook reads. Narrower card prop types extend or intersect it. */
+export interface TestRunChangeSource {
+  completed?: boolean;
+  status?: Pick<TestRunStatus, 'lastUpdate' | 'evaluatingChecks' | 'evaluatingComparisons' | 'evaluatingAdapt'> | null;
+}
+
 export interface ConsolidatedResult {
   passed: boolean;
   score?: number;

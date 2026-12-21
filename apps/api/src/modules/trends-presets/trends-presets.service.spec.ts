@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 /**
  * TrendsPresetsService — Phase 5a audit-logging assertions.
  *
@@ -105,12 +106,37 @@ describe('TrendsPresetsService', () => {
           preset_type: 'generic',
         } as never,
         mockUserId,
+        null,
       );
 
       expect(auditService.logCreate).toHaveBeenCalledTimes(1);
       expect(auditService.logCreate).toHaveBeenCalledWith(
         created,
         { organizationIdOverride: mockOrgId },
+      );
+    });
+
+    it('refuses a run outside the caller\'s organizations, with the not-found 400', async () => {
+      await expect(
+        service.create({ name: 'x', preset_type: 'generic', created_for_test_run_id: 'run-1', is_global: true } as never, mockUserId, ['other-org']),
+      ).rejects.toThrow(BadRequestException);
+      expect(trendsPresetRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('saves an agent preset as a specific, non-global AI draft whatever the request asked', async () => {
+      const created = createMockPreset({ id: 'tp-agent' });
+      trendsPresetRepo.create.mockReturnValue(created);
+      trendsPresetRepo.save.mockResolvedValue(created);
+
+      await service.create(
+        { name: 'x', preset_type: 'generic', created_for_test_run_id: 'run-1', is_global: true } as never,
+        mockUserId,
+        null,
+        'agent',
+      );
+
+      expect(trendsPresetRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ presetType: 'specific', isGlobal: false, authorKind: 'agent' }),
       );
     });
 

@@ -15,6 +15,8 @@ import {
   Close as CloseIcon,
 } from '@mui/icons-material';
 import { TestRun } from '@/types/test-runs';
+import { RequiresPermission } from '@/components/auth/RequiresPermission';
+import { usePermissions } from '@/hooks/usePermissions';
 
 interface BatchActionsToolbarProps {
   selectedCount: number;
@@ -53,6 +55,15 @@ export function BatchActionsToolbar({
 }: BatchActionsToolbarProps) {
   const selectedRun = selectedCount === 1 ? selectedTestRuns[0] : null;
   const isChangepoint = selectedRun?.is_changepoint;
+
+  // The API refuses the whole bulk delete if any one run is refused, and a selection can
+  // span organizations, so Delete needs test-run:delete (org admins) in every run's org.
+  const { can } = usePermissions();
+  const canDeleteAll =
+    selectedTestRuns.length > 0 &&
+    selectedTestRuns.every((run) =>
+      can('test-run:delete', { organizationId: run.organizationId ?? run.organization_id }),
+    );
 
   return (
     <Card sx={{ mb: 2, flexShrink: 0 }}>
@@ -100,11 +111,27 @@ export function BatchActionsToolbar({
           )
         )}
 
-        <Tooltip title="Delete" arrow placement="top" sx={tooltipStyles}>
-          <IconButton onClick={onDelete} color="error">
-            <DeleteIcon />
-          </IconButton>
-        </Tooltip>
+        {canDeleteAll ? (
+          <Tooltip title="Delete" arrow placement="top" sx={tooltipStyles}>
+            <IconButton onClick={onDelete} color="error" aria-label="Delete">
+              <DeleteIcon />
+            </IconButton>
+          </Tooltip>
+        ) : (
+          <RequiresPermission
+            action="test-run:delete"
+            resourcePermissions={{ 'test-run:delete': false }}
+            disabledReason={
+              selectedCount > 1
+                ? 'Only an organization admin can delete test runs, and you are not one for every selected run'
+                : 'Only an organization admin can delete a test run'
+            }
+          >
+            <IconButton onClick={onDelete} color="error" aria-label="Delete">
+              <DeleteIcon />
+            </IconButton>
+          </RequiresPermission>
+        )}
 
         <Tooltip title="Clear selection" arrow placement="top" sx={tooltipStyles}>
           <IconButton onClick={onClearSelection}>

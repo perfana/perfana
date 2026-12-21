@@ -407,7 +407,7 @@ describe('DataScienceController', () => {
         const dto: AvailableSourcesRequestDto = { scopes: [] };
         const result = await controller.getAvailableSources(dto);
 
-        expect(result).toEqual({ grafana: false, dynatrace: false, splunk: false, loki: false });
+        expect(result).toEqual({ grafana: false, dynatrace: false, splunk: false, loki: false, elasticsearch: false });
       });
 
       it('should return both false when all scopes have invalid UUIDs', async () => {
@@ -418,7 +418,7 @@ describe('DataScienceController', () => {
         };
         const result = await controller.getAvailableSources(dto);
 
-        expect(result).toEqual({ grafana: false, dynatrace: false, splunk: false, loki: false });
+        expect(result).toEqual({ grafana: false, dynatrace: false, splunk: false, loki: false, elasticsearch: false });
       });
 
       it('should return grafana=true when application_dashboards row exists', async () => {
@@ -429,6 +429,7 @@ describe('DataScienceController', () => {
           .mockResolvedValueOnce([{ has_rows: false }])   // dynatrace
           .mockResolvedValueOnce([{ present: false }])    // splunk table probe
           .mockResolvedValueOnce([{ present: false }])    // loki table probe
+          .mockResolvedValueOnce([{ present: false }])    // elasticsearch table probe
           .mockResolvedValueOnce([{ has_rows: true }]);   // grafana
 
         const dto: AvailableSourcesRequestDto = {
@@ -440,7 +441,7 @@ describe('DataScienceController', () => {
         };
         const result = await controller.getAvailableSources(dto);
 
-        expect(result).toEqual({ grafana: true, dynatrace: false, splunk: false, loki: false });
+        expect(result).toEqual({ grafana: true, dynatrace: false, splunk: false, loki: false, elasticsearch: false });
       });
 
       it('should return splunk=true for an enabled Splunk query and keep splunk- placeholders out of grafana', async () => {
@@ -450,13 +451,14 @@ describe('DataScienceController', () => {
           .mockResolvedValueOnce([{ present: true }])     // splunk table probe
           .mockResolvedValueOnce([{ has_rows: true }])    // splunk
           .mockResolvedValueOnce([{ present: false }])    // loki table probe
+          .mockResolvedValueOnce([{ present: false }])    // elasticsearch table probe
           .mockResolvedValueOnce([{ has_rows: false }]);  // grafana
         const result = await controller.getAvailableSources({
           scopes: [{ systemUnderTestId: '550e8400-e29b-41d4-a716-446655440001', testEnvironment: 'production', workload: 'loadTest' }],
         } as AvailableSourcesRequestDto);
-        expect(result).toEqual({ grafana: false, dynatrace: false, splunk: true, loki: false });
+        expect(result).toEqual({ grafana: false, dynatrace: false, splunk: true, loki: false, elasticsearch: false });
         expect(String(dataSource.query.mock.calls[2][0])).toContain('FROM splunk_queries WHERE enabled');
-        expect(String(dataSource.query.mock.calls[4][0])).toContain("NOT LIKE 'splunk-%'");
+        expect(String(dataSource.query.mock.calls[5][0])).toContain("NOT LIKE 'splunk-%'");
       });
 
       it('should return loki=true for an enabled Loki query and keep loki- placeholders out of grafana', async () => {
@@ -466,17 +468,35 @@ describe('DataScienceController', () => {
           .mockResolvedValueOnce([{ present: false }])    // splunk table probe
           .mockResolvedValueOnce([{ present: true }])     // loki table probe
           .mockResolvedValueOnce([{ has_rows: true }])    // loki
+          .mockResolvedValueOnce([{ present: false }])    // elasticsearch table probe
           .mockResolvedValueOnce([{ has_rows: false }]);  // grafana
         const result = await controller.getAvailableSources({
           scopes: [{ systemUnderTestId: '550e8400-e29b-41d4-a716-446655440001', testEnvironment: 'production', workload: 'loadTest' }],
         } as AvailableSourcesRequestDto);
-        expect(result).toEqual({ grafana: false, dynatrace: false, splunk: false, loki: true });
+        expect(result).toEqual({ grafana: false, dynatrace: false, splunk: false, loki: true, elasticsearch: false });
         expect(String(dataSource.query.mock.calls[3][0])).toContain('FROM loki_queries WHERE enabled');
         // Only Perfana's own placeholders are excluded: the Loki mixin's real dashboards (loki-reads, ...)
         // share the bare loki- prefix and still count as Grafana.
-        const sql = String(dataSource.query.mock.calls[4][0]);
+        const sql = String(dataSource.query.mock.calls[5][0]);
         expect(sql).toContain("NOT LIKE 'perfana-loki-%'");
         expect(sql).not.toContain("'loki-%'");
+      });
+
+      it('should return elasticsearch=true for an enabled Elasticsearch query and keep its placeholders out of grafana', async () => {
+        const { controller, dataSource } = await buildModule();
+        dataSource.query
+          .mockResolvedValueOnce([{ has_rows: false }])   // dynatrace
+          .mockResolvedValueOnce([{ present: false }])    // splunk table probe
+          .mockResolvedValueOnce([{ present: false }])    // loki table probe
+          .mockResolvedValueOnce([{ present: true }])     // elasticsearch table probe
+          .mockResolvedValueOnce([{ has_rows: true }])    // elasticsearch
+          .mockResolvedValueOnce([{ has_rows: false }]);  // grafana
+        const result = await controller.getAvailableSources({
+          scopes: [{ systemUnderTestId: '550e8400-e29b-41d4-a716-446655440001', testEnvironment: 'production', workload: 'loadTest' }],
+        } as AvailableSourcesRequestDto);
+        expect(result).toEqual({ grafana: false, dynatrace: false, splunk: false, loki: false, elasticsearch: true });
+        expect(String(dataSource.query.mock.calls[4][0])).toContain('FROM elasticsearch_queries WHERE enabled');
+        expect(String(dataSource.query.mock.calls[5][0])).toContain("NOT LIKE 'perfana-elasticsearch-%'");
       });
 
       it('should return dynatrace=true when dynatrace_queries row exists', async () => {
@@ -486,6 +506,7 @@ describe('DataScienceController', () => {
           .mockResolvedValueOnce([{ has_rows: true }])    // dynatrace
           .mockResolvedValueOnce([{ present: false }])    // splunk table probe
           .mockResolvedValueOnce([{ present: false }])    // loki table probe
+          .mockResolvedValueOnce([{ present: false }])    // elasticsearch table probe
           .mockResolvedValueOnce([{ has_rows: false }]);  // grafana
 
         const dto: AvailableSourcesRequestDto = {
@@ -497,7 +518,7 @@ describe('DataScienceController', () => {
         };
         const result = await controller.getAvailableSources(dto);
 
-        expect(result).toEqual({ grafana: false, dynatrace: true, splunk: false, loki: false });
+        expect(result).toEqual({ grafana: false, dynatrace: true, splunk: false, loki: false, elasticsearch: false });
       });
 
       it('should deduplicate identical scopes before querying', async () => {
@@ -505,6 +526,7 @@ describe('DataScienceController', () => {
 
         dataSource.query
           .mockResolvedValueOnce([{ has_rows: false }])
+          .mockResolvedValueOnce([{ present: false }])
           .mockResolvedValueOnce([{ present: false }])
           .mockResolvedValueOnce([{ present: false }])
           .mockResolvedValueOnce([{ has_rows: false }]);
@@ -518,8 +540,8 @@ describe('DataScienceController', () => {
 
         await controller.getAvailableSources(dto);
 
-        // dt + splunk probe + loki probe + grafana once, not twice
-        expect(dataSource.query).toHaveBeenCalledTimes(4);
+        // dt + splunk probe + loki probe + elasticsearch probe + grafana once, not twice
+        expect(dataSource.query).toHaveBeenCalledTimes(5);
       });
 
       it('should skip dynatrace query when no scope has a workload', async () => {
@@ -556,7 +578,7 @@ describe('DataScienceController', () => {
 
         const result = await controller.getAvailableSources(dto);
 
-        expect(result).toEqual({ grafana: true, dynatrace: true, splunk: true, loki: true });
+        expect(result).toEqual({ grafana: true, dynatrace: true, splunk: true, loki: true, elasticsearch: true });
       });
     });
   });

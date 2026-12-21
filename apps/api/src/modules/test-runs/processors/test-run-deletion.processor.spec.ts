@@ -6,7 +6,7 @@
  */
 import { TestRunDeletionProcessor } from './test-run-deletion.processor';
 
-function processorWithQueue(existing: { isFailed: () => Promise<boolean>; remove: jest.Mock } | undefined) {
+function processorWithQueue(existing: { getState: () => Promise<string>; remove: jest.Mock } | undefined) {
   const queue = {
     getJob: jest.fn().mockResolvedValue(existing),
     add: jest.fn().mockImplementation((_name, _data, opts) => Promise.resolve({ id: opts.jobId })),
@@ -19,21 +19,23 @@ function processorWithQueue(existing: { isFailed: () => Promise<boolean>; remove
 const ctx = { userId: 'user-1', roles: ['user'] };
 
 describe('TestRunDeletionProcessor.addJob', () => {
-  it('removes a failed job holding the key before queueing the retry', async () => {
-    const failed = { isFailed: jest.fn().mockResolvedValue(true), remove: jest.fn() };
-    const { processor, queue } = processorWithQueue(failed);
+  // completed: a SUT import keeps ids, so a run deleted once and imported again finds its
+  // old retained completed job (removeOnComplete: 100) holding the key.
+  it.each(['failed', 'completed'])('removes a %s job holding the key before queueing', async (state) => {
+    const finished = { getState: jest.fn().mockResolvedValue(state), remove: jest.fn() };
+    const { processor, queue } = processorWithQueue(finished);
 
     await expect(processor.addJob('r1', ctx)).resolves.toBe('delete-tr-r1');
 
     expect(queue.getJob).toHaveBeenCalledWith('delete-tr-r1');
-    expect(failed.remove).toHaveBeenCalled();
-    expect(failed.remove.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(finished.remove).toHaveBeenCalled();
+    expect(finished.remove.mock.invocationCallOrder[0]).toBeLessThan(
       queue.add.mock.invocationCallOrder[0],
     );
   });
 
   it('leaves a job that is still in flight alone', async () => {
-    const active = { isFailed: jest.fn().mockResolvedValue(false), remove: jest.fn() };
+    const active = { getState: jest.fn().mockResolvedValue('active'), remove: jest.fn() };
     const { processor, queue } = processorWithQueue(active);
 
     await processor.addJob('r1', ctx);

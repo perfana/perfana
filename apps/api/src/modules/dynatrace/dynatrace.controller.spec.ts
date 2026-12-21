@@ -64,6 +64,7 @@ describe('DynatraceController', () => {
     update: jest.fn(),
     delete: jest.fn(),
     testConnection: jest.fn(),
+    testConnectionForUser: jest.fn(),
     fetchEntities: jest.fn(),
     fetchRequestAttributes: jest.fn(),
     getRequestAttributesForConfig: jest.fn(),
@@ -171,19 +172,20 @@ describe('DynatraceController', () => {
 
       it('should test connection successfully', async () => {
         const mockResult = { success: true, version: 'Entities API v2 (100 entities available)' };
-        service.testConnection.mockResolvedValue(mockResult);
+        service.testConnectionForUser.mockResolvedValue(mockResult);
 
         const result = await controller.testConnection(testConnectionDto, mockUserContext);
 
         expect(result).toEqual(mockResult);
-        expect(service.testConnection).toHaveBeenCalledWith(
-          testConnectionDto.host,
-          testConnectionDto.apiToken
+        expect(service.testConnectionForUser).toHaveBeenCalledWith(
+          mockUserContext.userId,
+          mockUserContext.roles,
+          testConnectionDto
         );
       });
 
       it('should handle connection test failure', async () => {
-        service.testConnection.mockRejectedValue(new BadRequestException('Invalid API token'));
+        service.testConnectionForUser.mockRejectedValue(new BadRequestException('Invalid API token'));
 
         await expect(controller.testConnection(testConnectionDto, mockUserContext)).rejects.toThrow(
           BadRequestException

@@ -29,6 +29,9 @@ export const createGrafanaInstanceSchema = z.object({
   serverUrl: z.string().url('Invalid URL format').optional().or(z.literal('')),
   orgId: z.string().min(1, 'Organization ID is required').max(50, 'Organization ID must be less than 50 characters'),
   apiKey: z.string().optional(),
+  // Edit only: remove the stored API key. A blank apiKey means "keep it", so without this
+  // flag an instance could never be moved from a token to basic auth from the UI.
+  clearApiKey: z.boolean().optional(),
   username: z.string().max(255, 'Username must be less than 255 characters').optional(),
   password: z.string().optional(),
   snapshotInstance: z.boolean().optional(),
@@ -106,9 +109,18 @@ export const createTracingInstanceSchema = z.object({
   label: z.string().min(1, 'Label is required').max(255, 'Label must be less than 255 characters'),
   tracingUrl: z.string().url('Invalid URL format'),
   tracingApiUrl: z.string().url('Invalid URL format').optional().or(z.literal('')),
+  // Grafana datasource UID of this Tempo. Builds the Explore link a clicked trace point opens; blank leaves it off.
+  tempoDatasourceUid: z.string().max(255, 'Datasource UID must be less than 255 characters').optional(),
   tracingUi: z.enum(['tempo', 'jaeger', 'elastic']),
   tracingIframeAllowed: z.boolean(),
   useProxy: z.boolean().optional(),
+  // Tempo API credentials. On edit a blank apiKey/password means "keep the stored one".
+  apiKey: z.string().optional(),
+  clearApiKey: z.boolean().optional(),
+  username: z.string().max(255, 'Username must be less than 255 characters').optional(),
+  password: z.string().optional(),
+  // Edit only: remove the stored password (a blank one means "keep it").
+  clearPassword: z.boolean().optional(),
 })
 
 // Form field error helper

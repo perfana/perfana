@@ -142,19 +142,8 @@ export function useDynatraceQueries({
         setImportLoading(true);
         setActionError(null);
 
-        // Check for existing records with the same dashboard_label
-        const existingQuery = queries.find(
-          (query) =>
-            query.dashboardLabel === dashboardName &&
-            query.testEnvironment === selectedEnvironment &&
-            query.application === systemName
-        );
-
-        // Use existing application_dashboard_id if found, otherwise generate new UUID
-        const sharedApplicationDashboardId =
-          existingQuery?.applicationDashboardId || crypto.randomUUID();
-
-        // Create new queries via API
+        // The server picks the artificial dashboard (an existing one for this label in this
+        // scope, else the deterministic id), so every tile lands on the same one.
         for (const tile of tiles) {
           const createData: CreateDynatraceQueryDto = {
             dynatraceConfigId: dynatraceConfigId,
@@ -162,7 +151,6 @@ export function useDynatraceQueries({
             testEnvironment: selectedEnvironment,
             workload: selectedWorkload,
             dashboardLabel: dashboardName,
-            applicationDashboardId: sharedApplicationDashboardId,
             panelTitle: tile.title,
             query: tile.query,
             omitGroupByVariableFromMetricName: [],
@@ -185,7 +173,7 @@ export function useDynatraceQueries({
         setImportLoading(false);
       }
     },
-    [queries, selectedEnvironment, systemName, systemId, selectedWorkload, fetchQueries]
+    [selectedEnvironment, systemId, selectedWorkload, fetchQueries]
   );
 
   // Edit handlers

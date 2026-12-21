@@ -5,5 +5,6 @@ export * from './dynatrace-host-profile';
 export * from './provisioned-slo';
 export * from './splunk-profile';
 export * from './loki-profile';
+export * from './elasticsearch-profile';
 export * from './notifications';
 export * from './comment-cards';

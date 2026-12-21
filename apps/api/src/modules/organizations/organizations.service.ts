@@ -48,7 +48,14 @@ export class OrganizationsService {
    * - Global admins see all organizations (`organizationIds === null`)
    * - Regular users see only organizations they are members of
    */
-  async findAll(organizationIds: string[] | null): Promise<Organization[]> {
+  async findAll(organizationIds: string[] | null): Promise<Array<Organization & { member_count: number }>> {
+    const orgs = await this.loadAll(organizationIds);
+    // ponytail: one grouped count for the whole list, not one per card
+    const counts = await this.membersService.countByOrganizationIds(orgs.map((o) => o.id));
+    return orgs.map((o) => Object.assign(o, { member_count: counts.get(o.id) ?? 0 }));
+  }
+
+  private async loadAll(organizationIds: string[] | null): Promise<Organization[]> {
     try {
       if (organizationIds === null) {
         return await this.organizationRepository.find({

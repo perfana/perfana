@@ -2,6 +2,7 @@ import { Top10ListsRenderer } from './top-10-lists-renderer';
 import { ReportUtilsService } from '../services/report-utils.service';
 import { ReportDataFetcherService, Top10Row } from '../services/report-data-fetcher.service';
 import { TestRun, ReportSectionConfig } from '@perfana/shared';
+import { withReportLanguage } from './i18n';
 
 const utils = new ReportUtilsService();
 
@@ -227,5 +228,14 @@ describe('Top10ListsRenderer', () => {
     const html = await renderer.renderTop10ListsSection(section, testRun);
     expect(html).toContain('&lt;script&gt;');
     expect(html).not.toContain('<script>');
+  });
+
+  it('renders headings and column headers in Dutch for a Dutch report', async () => {
+    const { renderer } = makeRenderer(makeRows());
+    const section = { type: 'top_10_lists', order: 0, config: {} } as ReportSectionConfig;
+    const html = await withReportLanguage('nl', () => renderer.renderTop10ListsSection(section, testRun));
+    expect(html).toContain('Traagste gemiddelde responstijden');
+    expect(html).not.toContain('Slowest Average Response Times');
+    expect(html).toContain('Top 10-lijsten');
   });
 });

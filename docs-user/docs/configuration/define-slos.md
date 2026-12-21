@@ -13,6 +13,7 @@ An SLO belongs to one **system, test environment and workload**. It applies to e
 Every option is explained in the [SLO types reference](slo-types.md).
 
 **Before you start**
+
 - You have a [system under test](create-system-under-test.md) with at least one run, so that its environments, workloads and dashboards are known.
 - You know the metric and threshold you want to enforce, for example *95th percentile response time under 500 ms*.
 
@@ -20,9 +21,9 @@ Every option is explained in the [SLO types reference](slo-types.md).
 
 1. Open **Systems Under Test**, find your system and click **Edit Config**.
 2. Open the **Service Level Objectives** tab, and pick the **test environment** and **workload** at the top of the page.
-   You see the SLOs already defined for that combination.
-   ![The Service Level Objectives tab in system configuration](../assets/sut-slo-config.png)
-   *Figure: the Service Level Objectives tab for a system.*
+    You see the SLOs already defined for that combination.
+    ![The Service Level Objectives tab in system configuration](../assets/sut-slo-config.png)
+    *Figure: the Service Level Objectives tab for a system.*
 3. Click **Add Metric SLO**. On an empty tab, the button is called **Add First SLO**.
 4. Choose a **Dashboard**. The list is grouped into **Grafana Dashboards**, **Performance Test Metrics** and **Dynatrace Metrics**. Picking a dashboard also sets where the data comes from.
 5. Choose a **Metric**, which is a panel of that dashboard.
@@ -34,7 +35,7 @@ Every option is explained in the [SLO types reference](slo-types.md).
     - Add **Tags**, to filter SLOs here and to see which tags failed on a run.
     - Type a **Match Pattern** to judge only the series whose names match it, for example `^checkout_`. Tick **Exclude matching series** to judge every series *except* those.
 8. Click **Create SLO**.
-   The SLO appears in the list and applies to the next runs.
+    The SLO appears in the list and applies to the next runs.
 
 **Options in the SLO dialog**
 These apply to SLOs you add or edit on the system page, the same way as to SLOs a system inherits from a profile.
@@ -59,7 +60,7 @@ After the next run is analysed, the SLO shows **Pass** or **Fail** on the run's 
 ## Add an aggregated SLO
 
 1. On the **Service Level Objectives** tab, open the arrow next to **Add Metric SLO** and choose **Add Aggregated SLO**.
-   You can also open a test run and use **Set SLO** in the Performance Analysis card's Apdex menu.
+    You can also open a test run and use **Set SLO** in the Performance Analysis card's Apdex menu.
 2. Choose the **Metric**: *Aggregated transaction response times* (the default), *Aggregated request response times*, or *Aggregated error percentage*.
 3. For response times, choose the **Statistic**: avg, p50, p90, p95 (the default), p99 or max.
 4. Choose the operator and the **Threshold** (in milliseconds, or in percent for the error percentage).
@@ -106,6 +107,7 @@ Select several rows to copy them to another environment or workload, or to delet
 To give many systems the same SLOs, define them in a [profile](create-profile.md). A profile SLO is copied onto each matching system when its runs start, and later edits to the profile SLO reach every copy nobody has edited by hand.
 
 **Related**
+
 - [SLO types reference](slo-types.md)
 - [Check SLO results](../test-runs/slo-check-results.md)
 - [Set the analysis window](../test-runs/analysis-window.md)

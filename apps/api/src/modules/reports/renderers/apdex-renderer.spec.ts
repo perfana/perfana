@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ApdexRenderer } from './apdex-renderer';
+import { withReportLanguage } from './i18n';
 import { ReportUtilsService } from '../services/report-utils.service';
 import {
   ReportDataFetcherService,
@@ -116,6 +117,15 @@ describe('ApdexRenderer', () => {
 
     expect(html).toContain('apdex-section');
     expect(html).toContain('No transaction data available for Apdex calculation');
+  });
+
+  it('renders Dutch text inside a Dutch render', async () => {
+    dataFetcher.getApdexDataFromDatabase.mockResolvedValue(null);
+
+    const html = await withReportLanguage('nl', () => renderer.renderApdexSection(makeSection(), makeTestRun()));
+
+    expect(html).toContain('Geen transactiegegevens beschikbaar voor de Apdex-berekening.');
+    expect(html).not.toContain('No transaction data available');
   });
 
   it('should render section header via the shared pattern (accent + kicker, no emoji)', async () => {

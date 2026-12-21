@@ -21,6 +21,7 @@ export interface RefreshSources {
   dynatrace: boolean;
   splunk: boolean;
   loki: boolean;
+  elasticsearch: boolean;
   performanceMetrics: boolean;
   forceRefetch?: boolean;
 }
@@ -40,6 +41,7 @@ function initialSources(availableSources?: AvailableSources): RefreshSources {
     dynatrace: availableSources?.dynatrace ?? true,
     splunk: availableSources?.splunk ?? true,
     loki: availableSources?.loki ?? true,
+    elasticsearch: availableSources?.elasticsearch ?? true,
     performanceMetrics: true,
   };
 }
@@ -68,12 +70,13 @@ export function RefreshMissingDataDialog({
   const showDynatrace = availableSources?.dynatrace ?? true;
   const showSplunk = availableSources?.splunk ?? true;
   const showLoki = availableSources?.loki ?? true;
+  const showElasticsearch = availableSources?.elasticsearch ?? true;
 
   const handleToggle = (key: keyof RefreshSources) => {
     setSources(prev => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const noneSelected = !sources.grafana && !sources.dynatrace && !sources.splunk && !sources.loki && !sources.performanceMetrics;
+  const noneSelected = !sources.grafana && !sources.dynatrace && !sources.splunk && !sources.loki && !sources.elasticsearch && !sources.performanceMetrics;
 
   const handleConfirm = () => {
     onConfirm({ ...sources, forceRefetch });
@@ -136,6 +139,17 @@ export function RefreshMissingDataDialog({
                 />
               }
               label="Loki log metrics"
+            />
+          )}
+          {showElasticsearch && (
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={sources.elasticsearch}
+                  onChange={() => handleToggle('elasticsearch')}
+                />
+              }
+              label="Elasticsearch log metrics"
             />
           )}
           <FormControlLabel

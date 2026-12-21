@@ -3,7 +3,8 @@
 // time range and aggregation, a Compare view its baseline; anything malformed or on the wrong card
 // is a 400, and `kind` is stamped from the card; fails_when=SPLUNK leaves DataSource, the series cap
 // drifts, a range stops requiring a readable forwards pair, the whitelist stops stripping unknown
-// keys, or a card without a view shape starts accepting one; why_new=the request DTO types
+// keys, a Graphs or Compare chart type is dropped or accepted unchecked, or a card without a view
+// shape starts accepting one; why_new=the request DTO types
 // chartContext loosely, so validateChartContext is the only check; seam=none; no_claim=the
 // request-level rules (marker/reply/anchor: comments.service.spec.ts, RLS spec).
 import 'reflect-metadata';
@@ -30,6 +31,14 @@ describe('validateChartContext', () => {
       .toMatchObject({ kind: 'trends', timeRange: 'Custom', evaluateType: 'p95', series: [{ metricsSourceId: 'm1' }] });
     expect(validateChartContext('compare', undefined, compare({ baselineTestRunId: 'control-group' })))
       .toMatchObject({ kind: 'compare', baselineTestRunId: 'control-group' });
+  });
+
+  // The client never sent a chart type before this, so a Graphs or Compare comment had none to record; the DTO now
+  // names the field, so a value outside the card's set is refused, and an absent one stays absent.
+  it('keeps the chart type a Graphs or Compare view drew with', () => {
+    expect(validateChartContext('graphs', undefined, graphs({ chartType: 'summary' }))).toMatchObject({ kind: 'graphs', chartType: 'summary' });
+    expect(validateChartContext('compare', undefined, compare({ chartType: 'bars' }))).toMatchObject({ kind: 'compare', chartType: 'bars' });
+    expect(validateChartContext('graphs', undefined, graphs())).not.toHaveProperty('chartType');
   });
 
   it('keeps a Configuration view, values at the cap and null for an absent side', () => {
@@ -73,6 +82,8 @@ describe('validateChartContext', () => {
     ['one series over the cap', 'graphs', graphs({ series: Array.from({ length: MARKER_MAX_SERIES + 1 }, () => s()) })],
     ['no series', 'graphs', graphs({ series: [] })],
     ['an unknown source', 'graphs', graphs({ series: [s('influx')] })],
+    ['an unknown Graphs chart type', 'graphs', graphs({ chartType: 'pie' })],
+    ['an unknown Compare chart type', 'compare', compare({ chartType: 'pie' })],
     ['a one-sided zoom window', 'graphs', graphs({ xRange: ['2026-11-20T10:00:00Z'] })],
     ['a non-ISO zoom bound', 'graphs', graphs({ xRange: ['2026-11-20T10:00:00Z', 'later'] })],
     ['a week-date zoom bound', 'graphs', graphs({ xRange: ['2026-W01', '2026-W02'] })],

@@ -1,4 +1,11 @@
-import { RelatedTestRun, ConfigItem, ConfigComparison, ExpectedConfigChange } from '../types';
+import {
+  RelatedTestRun,
+  ConfigItem,
+  ConfigComparison,
+  ConfigComparisonStatus,
+  ExpectedConfigChange,
+  StatusView,
+} from '../types';
 
 /**
  * Format test run display text for autocomplete options
@@ -186,15 +193,35 @@ export const createConfigComparisons = (
 /**
  * Filter comparisons by status, tags, and key
  */
+/**
+ * An ignored item is one someone flagged as expected. Flagging keeps a new or removed row's status and
+ * sets only `isExpected`, so the flag, not the status, is what makes a change ignored.
+ */
+export const isIgnoredComparison = (comparison: ConfigComparison): boolean =>
+  comparison.isExpected && comparison.status !== 'same';
+
+const STATUSES_IN_VIEW: Record<StatusView, ConfigComparisonStatus[]> = {
+  attention: ['changed', 'new', 'removed'],
+  all: ['changed', 'new', 'removed', 'same'],
+  changed: ['changed'],
+  new: ['new'],
+  removed: ['removed'],
+  same: ['same'],
+};
+
 export const filterComparisons = (
   comparisons: ConfigComparison[],
-  statusFilters: string[],
+  view: StatusView,
+  includeIgnored: boolean,
   selectedTags: string[],
   keyFilter: string
 ): ConfigComparison[] => {
   return comparisons.filter(comparison => {
-    // Status filter (OR logic - if any selected status matches)
-    const matchesStatus = statusFilters.length === 0 || statusFilters.includes(comparison.status);
+    // Status: an ignored row shows in its own status view, and only when the toggle is on.
+    // A flagged row keeps its status ('new' stays 'new'); only an 'expected' row is a changed one.
+    const ownStatus = comparison.status === 'expected' ? 'changed' : comparison.status;
+    const matchesStatus = STATUSES_IN_VIEW[view].includes(ownStatus)
+      && (!isIgnoredComparison(comparison) || includeIgnored);
 
     // Tag filter (AND logic - must have ALL selected tags)
     const comparisonTags = getEffectiveTags(comparison);

@@ -121,6 +121,17 @@ export interface CardLinkRequest {
   card: LinkableCard;
   ref: MetricSeriesRef;
   id: number;
+  /**
+   * Walk the picker to the series and stop there: select its dashboard and panel, add nothing.
+   * A compare preset sets this, because loading it has already added its series — adding again
+   * would only dedupe, and the picker would be left showing nothing of what the preset holds.
+   */
+  focusOnly?: boolean;
+}
+
+/** Options for an in-page card link; see CardLinkRequest.focusOnly. */
+export interface OpenCardLinkOptions {
+  focusOnly?: boolean;
 }
 
 /**
@@ -135,7 +146,9 @@ export const CardLinkRequestContext = createContext<{ request: CardLinkRequest |
 });
 
 /** Hands a series to its card on this page: switches tab, expands the card, records the request. */
-export const OpenCardLinkContext = createContext<((card: LinkableCard, ref: MetricSeriesRef) => void) | undefined>(undefined);
+export const OpenCardLinkContext = createContext<
+  ((card: LinkableCard, ref: MetricSeriesRef, options?: OpenCardLinkOptions) => void) | undefined
+>(undefined);
 
 const isApplePlatform = () => {
   if (typeof navigator === 'undefined') return false;

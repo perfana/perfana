@@ -28,6 +28,8 @@ import { SplunkConfig } from '@/lib/splunk';
 import { SplunkExpandedContent } from './SplunkIntegration';
 import { LokiConfig } from '@/lib/loki';
 import { LokiExpandedContent } from './LokiIntegration';
+import { EsConfig } from '@/lib/elasticsearch';
+import { EsExpandedContent } from './ElasticsearchIntegration';
 import { ConfluenceConfig } from '@/lib/confluence';
 import { ConfluenceExpandedContent } from './ConfluenceIntegration';
 import { TracingInstance } from '@/lib/distributed-tracing';
@@ -67,6 +69,7 @@ export function IntegrationCardComponent({
   const isTracingInstance = card.integrationType === 'tracing' && card.instanceData;
   const isSplunkInstance = card.integrationType === 'splunk' && card.instanceData;
   const isLokiInstance = card.integrationType === 'loki' && card.instanceData;
+  const isEsInstance = card.integrationType === 'elasticsearch' && card.instanceData;
   const isConfluenceInstance = card.integrationType === 'confluence' && card.instanceData;
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -224,6 +227,9 @@ export function IntegrationCardComponent({
             )}
             {isLokiInstance && (
               <LokiExpandedContent config={card.instanceData as LokiConfig} />
+            )}
+            {isEsInstance && (
+              <EsExpandedContent config={card.instanceData as EsConfig} />
             )}
 
             {/* Placeholder content */}

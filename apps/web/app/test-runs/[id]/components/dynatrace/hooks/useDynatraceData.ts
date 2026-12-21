@@ -16,6 +16,7 @@ import {
   hasAnyDynatraceMapping,
   hasDynatraceServiceMapping,
 } from '../utils/dynatrace-mappings';
+import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
 interface UseDynatraceDataProps {
   testRun: TestRun;
@@ -116,21 +117,27 @@ export function useDynatraceData({
   const fetchRequestNames = useCallback(async () => {
     try {
       const response = await authenticatedFetch(`/test-runs/${encodeURIComponent(testRunId)}/request-names`);
-      setMetricNames(response.ok ? (await response.json()) || [] : []);
+      const names: string[] = response.ok ? (await response.json()) || [] : [];
+      // Keep the same array when nothing changed: a new one re-runs the drill-down filter below.
+      setMetricNames((prev) => (prev.length === names.length && prev.every((n, i) => n === names[i]) ? prev : names));
     } catch {
       setMetricNames([]);
     }
   }, [testRunId]);
 
+  // Mappings are configuration and are not refetched on a change; the request names are.
+  useTestRunChange(testRun, fetchRequestNames);
+
+  // Scope read off the run's own fields, not the testRun object, so the callback keeps its
+  // identity across realtime updates and the related-runs effect does not re-run on each one.
+  const system = testRun.systems_under_test?.name;
+  const environment = testRun.test_environment;
+  const workload = testRun.workload;
+
   // Fetch related test runs for comparison
   const fetchRelatedTestRuns = useCallback(async () => {
-    if (!testRun) return;
-
     try {
       setComparisonLoading(true);
-      const system = testRun.systems_under_test?.name;
-      const environment = testRun.test_environment;
-      const workload = testRun.workload;
 
       let url = `/test-runs/${encodeURIComponent(testRunId)}/related`;
       if (system && environment && workload) {
@@ -150,7 +157,7 @@ export function useDynatraceData({
     } finally {
       setComparisonLoading(false);
     }
-  }, [testRun, testRunId]);
+  }, [system, environment, workload, testRunId]);
 
   // Initial data fetch
   useEffect(() => {
@@ -163,10 +170,10 @@ export function useDynatraceData({
 
   // Fetch related test runs when expanded
   useEffect(() => {
-    if (expanded && relatedTestRuns.length === 0 && testRun) {
+    if (expanded && relatedTestRuns.length === 0) {
       fetchRelatedTestRuns();
     }
-  }, [expanded, testRun, relatedTestRuns.length, fetchRelatedTestRuns]);
+  }, [expanded, relatedTestRuns.length, fetchRelatedTestRuns]);
 
   // Report the drill-down gate to the parent. This feeds the "View in Dynatrace"
   // menu items, which open the Services tab, so it is the SERVICE check — not the

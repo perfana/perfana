@@ -5,6 +5,7 @@ The **Compare** card on a test run's **Reporting** tab sets the run's figures ne
 To follow a metric across many runs, use [Trends](trends.md) instead.
 
 **Before you start**
+
 - Have at least two runs of the same system, environment and workload, or one run with an ADAPT control group.
 
 ## Compare with another run
@@ -15,6 +16,7 @@ To follow a metric across many runs, use [Trends](trends.md) instead.
     - A run under *Test runs*: one of the 50 most recently created runs of the workload. The list can include newer runs and runs still going.
 
     The caption under the field names the baseline: its run id, date, release and annotations, or the runs in the control group.
+
 3. In the picker below, choose **Dashboards**, **Panels** and tick the **Series** to compare. Each ticked series is added at once; unticking removes it.
 
 The percentile response-time panels are combined as **Transaction RT** and **Request RT**, and the URL panels are available too.
@@ -64,12 +66,19 @@ Series with no control-group figures show the current value only. These are:
 - The baseline is dashed.
 - Against the control group, the baseline is a flat line, *Control group mean (N runs)*, because a pooled group has no timeline.
 - The shaded area is the current run's analysis window.
+- The current run's [events](results-cards.md#events) are drawn as vertical lines. **events** above the graph hides or shows them on every row's graph. Events outside the current run's samples are not drawn.
 
 **Copy chart to clipboard** and **Download chart as PNG** export the graph.
 
+## Chart type
+
+The strip above the graph chooses how the current and baseline series are drawn: line, step, area, bars, points or run mean, as on the [Graphs card](graphs.md#chart-type). Run mean draws each series' mean over the whole run as a bar, with the baseline's bar beside the current run's. The legend's figures cover the analysis window when it is on, so a bar and the mean in its legend can differ.
+
+The chart type is saved with a preset. A preset saved before this option existed draws as a line.
+
 ## Presets
 
-**Save Preset** saves the series, search, columns, thresholds and baseline:
+**Save Preset** saves the series, search, columns, thresholds, baseline and chart type:
 
 - **Generic Preset**: usable on any run of the workload. When you apply it with no baseline selected, it fills in its stored baseline if that run is still in the list.
 - **Save for This Test Run Only**: locked to the current baseline run.
@@ -91,6 +100,7 @@ A comment on the card records the series and the baseline. See [Mark a chart](ch
 | A cell shows only the current value | The series has no baseline figure. See the list above. |
 
 **Related**
+
 - [Graphs](graphs.md)
 - [Trends](trends.md)
 - [Understand ADAPT verdicts](understand-adapt.md)

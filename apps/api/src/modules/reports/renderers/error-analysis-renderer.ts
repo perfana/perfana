@@ -35,6 +35,7 @@ import {
   tickLabel,
   type ChartLegendRow,
 } from './chart-tokens';
+import { reportLocale, t } from './i18n';
 
 /** Default number of rows in the per-transaction table before it is capped. */
 const DEFAULT_TOP_N = 20;
@@ -61,7 +62,7 @@ export class ErrorAnalysisRenderer {
     roles: string[] = [],
   ): Promise<string> {
     const config = section.config || {};
-    const title = section.title || 'Error Analysis';
+    const title = section.title || t('Error Analysis');
     const text = getSectionText(section);
     const includeChart = config.includeChart !== false;
     const excludeRampUp = config.excludeRampUp !== false;
@@ -71,7 +72,7 @@ export class ErrorAnalysisRenderer {
       : [];
 
     if (!testRun) {
-      return this.wrap(title, text, [], emptyState('No test run data available for error analysis.'));
+      return this.wrap(title, text, [], emptyState(t('No test run data available for error analysis.')));
     }
 
     const data = await this.dataFetcher.getErrorAnalysis(testRun, scenarios, excludeRampUp, userId, roles);
@@ -82,8 +83,8 @@ export class ErrorAnalysisRenderer {
       return this.wrap(
         title,
         text,
-        [chip('No errors', 'good')],
-        emptyState('No errors were recorded for this test run.'),
+        [chip(t('No errors'), 'good')],
+        emptyState(t('No errors were recorded for this test run.')),
       );
     }
 
@@ -107,8 +108,8 @@ export class ErrorAnalysisRenderer {
 
   private headerChips(data: ReportErrorAnalysis): string[] {
     return [
-      chip(`${formatInt(data.totalErrors)} errors`, 'bad'),
-      data.errorRate != null ? chip(`${formatPercent(data.errorRate)} of requests`, 'warn') : '',
+      chip(t(data.totalErrors === 1 ? '{count} error' : '{count} errors', { count: formatInt(data.totalErrors) }), 'bad'),
+      data.errorRate != null ? chip(t('{rate} of requests', { rate: formatPercent(data.errorRate) }), 'warn') : '',
     ].filter(Boolean);
   }
 
@@ -123,16 +124,16 @@ export class ErrorAnalysisRenderer {
 
     return `
       <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 24px 0;">
-        ${statCard('Total errors', formatInt(data.totalErrors))}
+        ${statCard(t('Total errors'), formatInt(data.totalErrors))}
         ${statCard(
-          'Error rate',
+          t('Error rate'),
           `<span style="color: ${rateColor};">${rate == null ? '—' : formatPercent(rate)}</span>`,
           data.totalRequests != null
-            ? `<div style="font-size: 9pt; color: ${REPORT_COLORS.mutedInk};">of ${formatInt(data.totalRequests)} requests</div>`
+            ? `<div style="font-size: 9pt; color: ${REPORT_COLORS.mutedInk};">${t('of {count} requests', { count: formatInt(data.totalRequests) })}</div>`
             : '',
         )}
-        ${statCard('Response codes', formatInt(data.uniqueResponseCodes))}
-        ${statCard('Transactions affected', formatInt(data.transactionsWithErrors))}
+        ${statCard(t('Response codes'), formatInt(data.uniqueResponseCodes))}
+        ${statCard(t('Transactions affected'), formatInt(data.transactionsWithErrors))}
       </div>
     `;
   }
@@ -201,7 +202,7 @@ export class ErrorAnalysisRenderer {
       const point = points[idx]!;
       const x = scaleX(point.time.getTime());
       const y = padding.top + chartHeight + 10;
-      const label = point.time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+      const label = point.time.toLocaleTimeString(reportLocale(), { hour: '2-digit', minute: '2-digit', hour12: false });
       xLabels.push(tickLabel(label, x, y, 'end', `transform="rotate(-30 ${x} ${y})"`));
     }
 
@@ -214,18 +215,18 @@ export class ErrorAnalysisRenderer {
       return {
         name: code,
         color,
-        unit: 'errors',
+        unit: t('errors'),
         ...legendStats(counts, (n) => (Number.isInteger(n) ? formatInt(n) : formatNum(n))),
       };
     });
 
     return `
       <div class="chart-hover" style="margin: 24px 0;">
-        ${groupHeader('Errors over time', [chip('per minute', 'neutral')])}
+        ${groupHeader(t('Errors over time'), [chip(t('per minute'), 'neutral')])}
         ${chartCard(`
           <svg viewBox="0 0 ${width} ${height}" style="width: 100%; height: auto;" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
             <rect x="${padding.left}" y="${padding.top}" width="${chartWidth}" height="${chartHeight}" fill="${CHART_INK.plotBg}"/>
-            ${axisUnitLabel('errors', padding.left, padding.top - 8, 'start')}
+            ${axisUnitLabel(t('errors'), padding.left, padding.top - 8, 'start')}
             ${gridLines.join('')}
             ${lines.map(({ color, path }, i) => `<g${hoverSlot(i)}><path d="${path}" stroke="${color}" stroke-width="${CHART_SIZE.line}" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`).join('')}
             ${xLabels.join('')}
@@ -250,16 +251,16 @@ export class ErrorAnalysisRenderer {
 
     return `
       <div style="margin-top: 30px;">
-        ${groupHeader('By response code', [chip(`${formatInt(data.byCode.length)} codes`, 'neutral')])}
+        ${groupHeader(t('By response code'), [chip(t(data.byCode.length === 1 ? '{count} code' : '{count} codes', { count: formatInt(data.byCode.length) }), 'neutral')])}
         <div class="table-scroll">
           <table style="width: 100%; border-collapse: collapse;">
             <thead><tr style="${THEAD_ROW}">
-              <th style="${TH_TEXT}">Code</th>
-              <th style="${TH_NUM}">Errors</th>
-              <th style="${TH_NUM}">Share</th>
-              <th style="${TH_NUM}">Avg (ms)</th>
-              <th style="${TH_NUM}">Min (ms)</th>
-              <th style="${TH_NUM}">Max (ms)</th>
+              <th style="${TH_TEXT}">${t('Code')}</th>
+              <th style="${TH_NUM}">${t('Errors')}</th>
+              <th style="${TH_NUM}">${t('Share')}</th>
+              <th style="${TH_NUM}">${t('Avg (ms)')}</th>
+              <th style="${TH_NUM}">${t('Min (ms)')}</th>
+              <th style="${TH_NUM}">${t('Max (ms)')}</th>
             </tr></thead>
             <tbody>${rows}</tbody>
           </table>
@@ -288,21 +289,21 @@ export class ErrorAnalysisRenderer {
 
     return `
       <div style="margin-top: 30px;">
-        ${groupHeader('By transaction & request', [chip(`${formatInt(data.byTransaction.length)} failing requests`, 'neutral')])}
+        ${groupHeader(t('By transaction & request'), [chip(t(data.byTransaction.length === 1 ? '{count} failing request' : '{count} failing requests', { count: formatInt(data.byTransaction.length) }), 'neutral')])}
         <div class="table-scroll">
           <table style="width: 100%; border-collapse: collapse;">
             <thead><tr style="${THEAD_ROW}">
-              <th style="${TH_TEXT}">Transaction</th>
-              <th style="${TH_TEXT}">Request</th>
-              <th style="${TH_TEXT}">Code</th>
-              <th style="${TH_NUM}">Errors</th>
-              <th style="${TH_NUM}">Share</th>
-              <th style="${TH_NUM}">Avg (ms)</th>
+              <th style="${TH_TEXT}">${t('Transaction')}</th>
+              <th style="${TH_TEXT}">${t('Request')}</th>
+              <th style="${TH_TEXT}">${t('Code')}</th>
+              <th style="${TH_NUM}">${t('Errors')}</th>
+              <th style="${TH_NUM}">${t('Share')}</th>
+              <th style="${TH_NUM}">${t('Avg (ms)')}</th>
             </tr></thead>
             <tbody>${rows}</tbody>
           </table>
         </div>
-        ${rest > 0 ? `<div style="font-size: 11px; color: ${REPORT_COLORS.mutedInk}; margin-top: 6px;">and ${formatInt(rest)} more failing requests</div>` : ''}
+        ${rest > 0 ? `<div style="font-size: 11px; color: ${REPORT_COLORS.mutedInk}; margin-top: 6px;">${t(rest === 1 ? 'and {count} more failing request' : 'and {count} more failing requests', { count: formatInt(rest) })}</div>` : ''}
       </div>
     `;
   }

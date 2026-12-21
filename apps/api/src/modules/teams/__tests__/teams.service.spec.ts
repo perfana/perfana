@@ -21,6 +21,7 @@ describe('TeamsService — audit logging (Phase 5a)', () => {
   let service: TeamsService;
   let teamRepository: jest.Mocked<Repository<Team>>;
   let auditService: jest.Mocked<AuditService>;
+  let membersService: { countByTeamIds: jest.Mock };
 
   const mockTeam = (overrides?: Partial<Team>): Team =>
     ({
@@ -59,7 +60,10 @@ describe('TeamsService — audit logging (Phase 5a)', () => {
         },
         {
           provide: TeamMembersService,
-          useValue: { addMember: jest.fn() },
+          useValue: {
+            addMember: jest.fn(),
+            countByTeamIds: jest.fn().mockResolvedValue(new Map()),
+          },
         },
         {
           provide: AuditService,
@@ -75,6 +79,7 @@ describe('TeamsService — audit logging (Phase 5a)', () => {
     service = module.get(TeamsService);
     teamRepository = module.get(getRepositoryToken(Team));
     auditService = module.get(AuditService);
+    membersService = module.get(TeamMembersService);
   });
 
   afterEach(() => jest.clearAllMocks());
@@ -163,6 +168,21 @@ describe('TeamsService — audit logging (Phase 5a)', () => {
       ).rejects.toThrow(ForbiddenException);
 
       expect(auditService.logUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('findAll — member_count', () => {
+    it('attaches each team member count, 0 when a team has no members', async () => {
+      teamRepository.find.mockResolvedValue([mockTeam({ id: 'team-1' }), mockTeam({ id: 'team-2' })]);
+      membersService.countByTeamIds.mockResolvedValue(new Map([['team-1', 3]]));
+
+      const teams = await service.findAll(null);
+
+      expect(membersService.countByTeamIds).toHaveBeenCalledWith(['team-1', 'team-2']);
+      expect(teams.map((t) => [t.id, t.member_count])).toEqual([
+        ['team-1', 3],
+        ['team-2', 0],
+      ]);
     });
   });
 

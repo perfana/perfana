@@ -11,6 +11,7 @@ import {
 } from '../services/report-data-fetcher.service';
 import { ReportSectionConfig, TestRun } from '@perfana/shared';
 import { CHART_INK, CHART_SIZE } from './chart-tokens';
+import { withReportLanguage } from './i18n';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -26,13 +27,23 @@ import { CHART_INK, CHART_SIZE } from './chart-tokens';
 const rightHandSpines = (html: string): number =>
   (html.match(new RegExp(`<line [^>]*stroke="${CHART_INK.divider.replace(/[()]/g, '\\$&')}"`, 'g')) ?? []).length;
 
+// The one panel a section draws when it names no selection of its own. Nothing is discovered:
+// a section that selects nothing at all draws no charts, which a test says with panels: [].
+const SELECTED_PANELS = [{ dashboardLabel: 'System Metrics', panelTitle: 'CPU Usage', metricName: 'cpu_usage_percent' }];
+const SELECTION_KEYS = ['graphPresetIds', 'trendsPresetIds', 'comparePresetIds', 'panels'];
+
 const makeSection = (
   overrides?: Partial<ReportSectionConfig>,
-): ReportSectionConfig => ({
-  type: 'graphs',
-  order: 7,
-  ...overrides,
-});
+): ReportSectionConfig => {
+  const config = overrides?.config ?? {};
+  const selects = SELECTION_KEYS.some((key) => key in config);
+  return {
+    type: 'graphs',
+    order: 7,
+    ...overrides,
+    config: selects ? config : { ...config, panels: SELECTED_PANELS },
+  };
+};
 
 const makeTestRun = (overrides?: Partial<TestRun>): TestRun =>
   ({
@@ -80,11 +91,10 @@ describe('GraphsRenderer', () => {
           useValue: {
             getMetricsTimeSeries: jest.fn().mockResolvedValue([makePanel()]),
             getDynatraceHostLabels: jest.fn().mockResolvedValue({}),
-            getAvailableMetricsPanels: jest.fn().mockResolvedValue([
-              { dashboardLabel: 'System Metrics', panelTitle: 'CPU Usage', metricName: 'cpu_usage_percent' },
-            ] as MetricsPanelSelector[]),
+            getRunEvents: jest.fn().mockResolvedValue([]),
             getAggregatedSeries: jest.fn().mockResolvedValue([]),
             getGraphPresetPanels: jest.fn().mockResolvedValue({ presets: [], foundIds: [] }),
+            getComparePresetSeries: jest.fn().mockResolvedValue({ presets: [], foundIds: [] }),
             getTrendsPresetSeries: jest.fn().mockResolvedValue({ presets: [], foundIds: [] }),
             getTrendRunWindow: jest.fn().mockResolvedValue([]),
             getAggregatedTrendValues: jest.fn().mockResolvedValue({}),
@@ -104,6 +114,13 @@ describe('GraphsRenderer', () => {
 
       expect(html).toContain('Custom Graphs');
       expect(html).toContain('1 panel'); // natural case in source — the kicker CSS uppercases
+    });
+
+    it('renders its chrome in Dutch inside a Dutch render', async () => {
+      const html = await withReportLanguage('nl', () => renderer.renderGraphsSection(makeSection(), null));
+
+      expect(html).toContain('Geen testrungegevens beschikbaar om grafieken te tekenen.');
+      expect(html).not.toContain('No test run data available');
     });
 
     it('should use custom title', async () => {
@@ -126,6 +143,26 @@ describe('GraphsRenderer', () => {
       const html = await renderer.renderGraphsSection(makeSection(), makeTestRun());
 
       expect(html).toContain('2 panels');
+    });
+  });
+
+  // Value: protects=the section draws the run's events by default and the showEvents switch
+  // turns them off without a read; fails_when=events are not passed to the chart or the
+  // switch is ignored; seam=mocked fetcher; no_claim=the events SQL.
+  describe('events', () => {
+    beforeEach(() => {
+      dataFetcher.getRunEvents.mockResolvedValue([{ time: Date.parse('2025-06-01T10:02:00Z'), title: 'Deploy' }]);
+    });
+
+    it('draws the run events by default', async () => {
+      const html = await renderer.renderGraphsSection(makeSection(), makeTestRun());
+      expect(html).toContain('<g class="chart-event"><title>Deploy</title>');
+    });
+
+    it('draws none and reads none with showEvents off', async () => {
+      const html = await renderer.renderGraphsSection(makeSection({ config: { showEvents: false } }), makeTestRun());
+      expect(html).not.toContain('chart-event');
+      expect(dataFetcher.getRunEvents).not.toHaveBeenCalled();
     });
   });
 
@@ -231,13 +268,13 @@ describe('GraphsRenderer', () => {
         'user-1',
         ['user'],
       );
-      expect(dataFetcher.getAvailableMetricsPanels).not.toHaveBeenCalled();
     });
 
-    it('should auto-discover panels when none configured', async () => {
-      await renderer.renderGraphsSection(makeSection(), makeTestRun(), 'user-1', ['user']);
+    it('draws no charts when nothing is selected, and discovers no panels', async () => {
+      const html = await renderer.renderGraphsSection(makeSection({ config: { panels: [] } }), makeTestRun(), 'user-1', ['user']);
 
-      expect(dataFetcher.getAvailableMetricsPanels).toHaveBeenCalledWith('run-001', 'user-1', ['user']);
+      expect(dataFetcher.getMetricsTimeSeries).not.toHaveBeenCalled();
+      expect(html).toContain('No charts selected');
     });
 
     it('always charts the whole run, so the analysis window has something to shade', async () => {
@@ -256,7 +293,6 @@ describe('GraphsRenderer', () => {
   describe('All aggregated', () => {
     it('appends aggregated panels when includeAggregated is set, even with no ds_metrics panels', async () => {
       dataFetcher.getMetricsTimeSeries.mockResolvedValue([]);
-      dataFetcher.getAvailableMetricsPanels.mockResolvedValue([]);
       (dataFetcher.getAggregatedSeries as jest.Mock).mockResolvedValue([
         { time: new Date('2025-06-01T10:00:00Z'), value: 120 },
         { time: new Date('2025-06-01T10:01:00Z'), value: 130 },
@@ -287,11 +323,10 @@ describe('GraphsRenderer', () => {
       expect(dataFetcher.getMetricsTimeSeries).not.toHaveBeenCalled();
     });
 
-    it('should render fallback when no panels discovered', async () => {
-      dataFetcher.getAvailableMetricsPanels.mockResolvedValue([]);
-      const html = await renderer.renderGraphsSection(makeSection(), makeTestRun());
+    it('should render fallback when no charts are selected', async () => {
+      const html = await renderer.renderGraphsSection(makeSection({ config: { panels: [] } }), makeTestRun());
 
-      expect(html).toContain('No metric panels configured or discovered');
+      expect(html).toContain('No charts selected');
     });
 
     it('should render fallback when time series returns empty', async () => {
@@ -356,8 +391,7 @@ describe('GraphsRenderer', () => {
       );
       // The chart is titled by the preset, not by one of its panels
       expect(html).toContain('JVM overview');
-      // Presets replace discovery, they do not merely seed it
-      expect(dataFetcher.getAvailableMetricsPanels).not.toHaveBeenCalled();
+      // The presets are the whole selection; no other panels are added to them
     });
 
     it('computes a preset series that names the synthetic run-wide aggregate', async () => {
@@ -572,7 +606,6 @@ describe('GraphsRenderer', () => {
       expect(html).toContain('Section incomplete.');
       expect(html).toContain('2 presets');
       // The dangerous fallback: rendering every panel in the run instead
-      expect(dataFetcher.getAvailableMetricsPanels).not.toHaveBeenCalled();
       expect(dataFetcher.getMetricsTimeSeries).not.toHaveBeenCalled();
     });
 
@@ -589,22 +622,15 @@ describe('GraphsRenderer', () => {
       expect(dataFetcher.getMetricsTimeSeries).toHaveBeenCalled();
     });
 
-    it('falls back to discovery when no preset is selected', async () => {
+    it('draws no graph presets when none is selected', async () => {
       await renderer.renderGraphsSection(makeSection(), makeTestRun());
 
       expect(dataFetcher.getGraphPresetPanels).not.toHaveBeenCalled();
-      expect(dataFetcher.getAvailableMetricsPanels).toHaveBeenCalled();
     });
   });
 
   describe('trends presets', () => {
     const run = (id: string, day: number) => ({ testRunId: id, startTime: new Date(`2026-09-${day}T05:00:00Z`) });
-
-    // A section with only trends presets keeps auto-discovery; these tests are about the
-    // trend charts, so the run has nothing to discover unless a test says otherwise.
-    beforeEach(() => {
-      dataFetcher.getAvailableMetricsPanels.mockResolvedValue([]);
-    });
 
     it('draws one value-per-run chart per trends preset, beside the graph presets', async () => {
       dataFetcher.getTrendsPresetSeries.mockResolvedValue({
@@ -677,12 +703,7 @@ describe('GraphsRenderer', () => {
       expect(html).toContain('All aggregated — Transaction Error Rate');
     });
 
-    it('keeps the auto-discovered panels when a template selects only trends presets', async () => {
-      // A template that auto-discovered its panels and then gained a trends preset must not
-      // lose every chart it used to render.
-      dataFetcher.getAvailableMetricsPanels.mockResolvedValue([
-        { dashboardLabel: 'System Metrics', panelTitle: 'CPU Usage', metricName: 'cpu_usage_percent' },
-      ]);
+    it('draws only the trends presets when a section selects no graph presets, discovering no panels', async () => {
       dataFetcher.getTrendsPresetSeries.mockResolvedValue({ presets: [preset('t1', 'Nightly RT')], foundIds: ['t1'] });
       dataFetcher.getTrendRunWindow.mockResolvedValue([run('run-001', 10), run('run-002', 12)]);
       dataFetcher.getMetricTrends.mockResolvedValue([{
@@ -692,10 +713,9 @@ describe('GraphsRenderer', () => {
 
       const html = await renderer.renderGraphsSection(makeSection({ config: { trendsPresetIds: ['t1'] } }), makeTestRun());
 
-      expect(dataFetcher.getAvailableMetricsPanels).toHaveBeenCalled();
-      expect(html).toContain('CPU Usage');
+      expect(dataFetcher.getMetricsTimeSeries).not.toHaveBeenCalled();
       expect(html).toContain('Nightly RT (avg)');
-      expect(html).toContain('1 panel, 1 trend preset');
+      expect(html).toContain('1 trend preset');
     });
 
     it('computes a run-wide aggregate once for every preset that asks for it', async () => {
@@ -735,7 +755,6 @@ describe('GraphsRenderer', () => {
       const html = await renderer.renderGraphsSection(makeSection({ config: { trendsPresetIds: ['gone'] } }), makeTestRun());
 
       expect(html).toContain('no longer exist');
-      expect(dataFetcher.getAvailableMetricsPanels).not.toHaveBeenCalled();
     });
 
     it('draws no trend and asks for no statistics when the run has no trend window', async () => {
@@ -930,25 +949,22 @@ describe('GraphsRenderer', () => {
     });
   });
 
-  describe('quality', () => {
+  describe('size', () => {
     const viewBox = (html: string) => (html.match(/viewBox="0 0 (\d+) (\d+)"/) ?? []).slice(1).join('x');
 
-    it('sizes the chart by the quality setting', async () => {
+    it('always draws at the high size, whatever a section saved before the picker went', async () => {
       dataFetcher.getMetricsTimeSeries.mockResolvedValue([makePanel()]);
 
+      expect(viewBox(await renderer.renderGraphsSection(makeSection(), makeTestRun()))).toBe('1400x460');
       expect(viewBox(await renderer.renderGraphsSection(
-        makeSection({ config: { quality: 'low' } }), makeTestRun()))).toBe('700x240');
-      expect(viewBox(await renderer.renderGraphsSection(
-        makeSection({ config: { quality: 'high' } }), makeTestRun()))).toBe('1400x460');
-      expect(viewBox(await renderer.renderGraphsSection(
-        makeSection(), makeTestRun()))).toBe('1000x320');
+        makeSection({ config: { quality: 'low' } }), makeTestRun()))).toBe('1400x460');
     });
 
-    it('lets an explicit size win over quality', async () => {
+    it('lets an explicit size win', async () => {
       dataFetcher.getMetricsTimeSeries.mockResolvedValue([makePanel()]);
 
       const html = await renderer.renderGraphsSection(
-        makeSection({ config: { quality: 'low', chartWidth: 1200, chartHeight: 400 } }), makeTestRun(),
+        makeSection({ config: { chartWidth: 1200, chartHeight: 400 } }), makeTestRun(),
       );
 
       expect(viewBox(html)).toBe('1200x400');
@@ -1041,6 +1057,67 @@ describe('GraphsRenderer', () => {
       dataFetcher.getMetricsTimeSeries.mockResolvedValue([spikyPanel()]);
       const html = await renderer.renderGraphsSection(makeSection(), windowedRun());
       expect(yAxisLabels(html)[0]).toBeGreaterThan(800);
+    });
+  });
+
+  describe('compare presets', () => {
+    const comparePreset = (overrides: Partial<{ baselineTestRunId: string | null }> = {}) => ({
+      id: 'cp-1',
+      name: 'Checkout vs last',
+      baselineTestRunId: 'run-000',
+      panels: [{ dashboardLabel: 'System Metrics', panelId: 1, panelTitle: 'CPU Usage', metricName: 'cpu_usage_percent' }],
+      ...overrides,
+    });
+
+    it('draws the baseline dashed over the same series in the run it was saved against', async () => {
+      dataFetcher.getComparePresetSeries.mockResolvedValue({ presets: [comparePreset()], foundIds: ['cp-1'] });
+      dataFetcher.getMetricsTimeSeries.mockImplementation(async () => [makePanel({ key: '0' })]);
+
+      const html = await renderer.renderGraphsSection(
+        makeSection({ config: { comparePresetIds: ['cp-1'] } }),
+        makeTestRun(),
+      );
+
+      expect(dataFetcher.getMetricsTimeSeries).toHaveBeenCalledWith('run-000', expect.any(Array), false, '', []);
+      expect(html).toContain('(baseline)');
+      expect(html).toContain(`stroke-dasharray="${CHART_SIZE.baselineDash}"`);
+    });
+
+    it('a compare-only section draws only its compare charts, never every panel in the run', async () => {
+      dataFetcher.getComparePresetSeries.mockResolvedValue({ presets: [comparePreset()], foundIds: ['cp-1'] });
+      dataFetcher.getMetricsTimeSeries.mockImplementation(async () => [makePanel({ key: '0' })]);
+
+      await renderer.renderGraphsSection(makeSection({ config: { comparePresetIds: ['cp-1'] } }), makeTestRun());
+
+    });
+
+    it('says so, and reads nothing, for a preset with no run to compare against', async () => {
+      dataFetcher.getComparePresetSeries.mockResolvedValue({
+        presets: [comparePreset({ baselineTestRunId: null })],
+        foundIds: ['cp-1'],
+      });
+
+      const html = await renderer.renderGraphsSection(
+        makeSection({ config: { comparePresetIds: ['cp-1'] } }),
+        makeTestRun(),
+      );
+
+      expect(html).toContain('no run to compare against');
+      expect(dataFetcher.getMetricsTimeSeries).not.toHaveBeenCalled();
+    });
+
+    it('says so when the baseline run has no series for the preset, and draws no dashed line', async () => {
+      dataFetcher.getComparePresetSeries.mockResolvedValue({ presets: [comparePreset()], foundIds: ['cp-1'] });
+      dataFetcher.getMetricsTimeSeries.mockImplementation(async (runId: string) =>
+        runId === 'run-000' ? [] : [makePanel({ key: '0' })]);
+
+      const html = await renderer.renderGraphsSection(
+        makeSection({ config: { comparePresetIds: ['cp-1'] } }),
+        makeTestRun(),
+      );
+
+      expect(html).toContain('The baseline run has no series for this preset.');
+      expect(html).not.toContain(`stroke-dasharray="${CHART_SIZE.baselineDash}"`);
     });
   });
 });

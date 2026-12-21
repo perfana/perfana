@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, Collapse, Typography } from '@mui/material';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import { SERIES_GROUPING_PRESETS } from '@perfana/shared/utils';
 import type { TestRun } from '@/types/test-runs';
 import type { AnomalyData } from '../types';
@@ -48,64 +48,19 @@ export interface SeriesGroupingNoticesProps {
   anomalyRows: readonly SeriesGroupingAnomalyRow[];
   /** Narrows the anomaly table to one panel. */
   onShowRows?: (dashboardLabel: string, panelTitle: string) => void;
+  /** The misaligned groups, for the table to mark on the rows they apply to. */
+  onMisalignedChange?: (misaligned: SeriesGroupingStatus['misaligned']) => void;
   showToast: (message: string) => void;
 }
 
 const EMPTY_STATUS: SeriesGroupingStatus = { stale: [], misaligned: [] };
 
-const MISALIGNED_EXPLANATION =
-  "When a group's members never share a timestamp, its values are mostly single pods. Grouping assumes a source that aligns its samples.";
-
-/**
- * Every misaligned group in one dense line, however many there are: one group reads its own
- * message (ellipsized), several read a count. "Details" lists each group and the explanation once.
- */
-function MisalignedGroupsNotice({ lines }: { lines: { id: string; text: string }[] }) {
-  const [open, setOpen] = useState(false);
-  const detailsId = useId();
-  const summary =
-    lines.length === 1 ? `${lines[0]?.text}.` : `${lines.length} series groups have members that report at different timestamps.`;
-  return (
-    <Alert
-      severity="warning"
-      sx={{ py: 0, '& .MuiAlert-message': { width: '100%', minWidth: 0 }, '& .MuiAlert-action': { pt: 0.25 } }}
-      action={
-        <Button
-          size="small"
-          color="inherit"
-          aria-expanded={open}
-          aria-controls={open ? detailsId : undefined}
-          onClick={() => setOpen((o) => !o)}
-        >
-          {open ? 'Hide' : 'Details'}
-        </Button>
-      }
-    >
-      <Typography variant="body2" noWrap={!open} title={open ? undefined : summary}>
-        {summary}
-      </Typography>
-      <Collapse in={open} id={detailsId} unmountOnExit>
-        {lines.length > 1 && (
-          <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
-            {lines.map((l) => (
-              <Typography component="li" variant="body2" key={l.id}>
-                {l.text}
-              </Typography>
-            ))}
-          </Box>
-        )}
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          {MISALIGNED_EXPLANATION}
-        </Typography>
-      </Collapse>
-    </Alert>
-  );
-}
 
 /**
  * Series grouping, as the anomaly card sees it: a banner per panel where a built-in preset would
  * turn incomparable rows into comparisons, a notice when the run was analysed under different
- * rules than the ones now in force, and one compact warning for the groups whose members never share a timestamp.
+ * rules than the ones now in force. Misaligned groups are not a banner: they go up through
+ * `onMisalignedChange` and are marked on the rows they apply to.
  *
  * Fetched when the expanded card mounts (which is when `useAnomalyDetection` fetches too) and again
  * whenever `anomalyRows` is replaced. A failure to fetch shows nothing: these are hints beside the
@@ -116,6 +71,7 @@ export function SeriesGroupingNotices({
   testRun,
   anomalyRows,
   onShowRows,
+  onMisalignedChange,
   showToast,
 }: SeriesGroupingNoticesProps) {
   const [suggestions, setSuggestions] = useState<SeriesGroupingSuggestion[]>([]);
@@ -141,10 +97,9 @@ export function SeriesGroupingNotices({
     fetchStatus(testRunId)
       .then((rows) => {
         if (!cancelled) {
-          setStatus({
-            stale: Array.isArray(rows?.stale) ? rows.stale : [],
-            misaligned: Array.isArray(rows?.misaligned) ? rows.misaligned : [],
-          });
+          const misaligned = Array.isArray(rows?.misaligned) ? rows.misaligned : [];
+          setStatus({ stale: Array.isArray(rows?.stale) ? rows.stale : [], misaligned });
+          onMisalignedChange?.(misaligned);
         }
       })
       .catch((err: unknown) => {
@@ -153,6 +108,8 @@ export function SeriesGroupingNotices({
     return () => {
       cancelled = true;
     };
+    // onMisalignedChange is a setter from the parent; a new identity must not refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [testRunId, anomalyRows, fetchSeq]);
 
   // A requested recalculation is still pending until the card itself refetches; until then the
@@ -217,7 +174,7 @@ export function SeriesGroupingNotices({
   const titleOf = (dashboardId: string, panelId: number) =>
     panelTitles.get(`${dashboardId}\u0000${panelId}`) ?? `panel ${panelId}`;
 
-  if (shown.length === 0 && stalePanels === 0 && status.misaligned.length === 0) {
+  if (shown.length === 0 && stalePanels === 0) {
     return null;
   }
 
@@ -289,15 +246,6 @@ export function SeriesGroupingNotices({
                 stalePanels === 1 ? '' : 's'
               }).`}
         </Alert>
-      )}
-
-      {status.misaligned.length > 0 && (
-        <MisalignedGroupsNotice
-          lines={status.misaligned.map((m) => ({
-            id: `misaligned-${m.applicationDashboardId}-${m.panelId}-${m.group}`,
-            text: `"${m.group}" on ${titleOf(m.applicationDashboardId, m.panelId)}: its ${m.members} members report at different timestamps (on average ${m.avgMembers.toFixed(1)} per timestamp)`,
-          }))}
-        />
       )}
 
       {dialogFor && (

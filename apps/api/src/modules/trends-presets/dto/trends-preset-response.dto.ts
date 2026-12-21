@@ -79,6 +79,18 @@ export class TrendsPresetResponseDto {
   })
   series_config?: Record<string, unknown>[];
 
+  @ApiPropertyOptional({ description: "The card's time range unit, when one was saved", enum: ['days', 'months', 'custom'] })
+  time_range_unit?: 'days' | 'months' | 'custom' | null;
+
+  @ApiPropertyOptional({ description: 'Count of days or months for a relative range' })
+  time_range_value?: number | null;
+
+  @ApiPropertyOptional({ description: 'Start of a custom range (ISO 8601)' })
+  time_range_from?: string | null;
+
+  @ApiPropertyOptional({ description: 'End of a custom range (ISO 8601)' })
+  time_range_to?: string | null;
+
   @ApiProperty({
     description: 'Whether this preset is available to all users',
     example: false
@@ -90,6 +102,9 @@ export class TrendsPresetResponseDto {
     example: '123e4567-e89b-12d3-a456-426614174000'
   })
   created_by!: string;
+
+  @ApiProperty({ description: "'agent' when the AI agent or an API key saved it; the lists mark it AI", enum: ['user', 'agent'] })
+  author_kind!: 'user' | 'agent';
 
   @ApiProperty({
     description: 'Timestamp when the preset was created',

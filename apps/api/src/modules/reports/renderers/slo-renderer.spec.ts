@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { SloRenderer } from './slo-renderer';
+import { withReportLanguage } from './i18n';
 import { ReportUtilsService } from '../services/report-utils.service';
 import { ReportDataFetcherService } from '../services/report-data-fetcher.service';
 import { ReportSectionConfig, TestRun } from '@perfana/shared';
@@ -116,6 +117,20 @@ describe('SloRenderer', () => {
     expect(html).not.toContain('✓');
     expect(html).not.toContain('✗');
     expect(html).not.toContain('linear-gradient');
+  });
+
+  it('renders Dutch labels inside a Dutch render', async () => {
+    dataFetcher.getSloCheckResults.mockResolvedValue([
+      makeSloResult({ meets_requirement: true }),
+      makeSloResult({ meets_requirement: false, panel_average: 600 }),
+    ]);
+
+    const html = await withReportLanguage('nl', () => renderer.renderSloSection(makeSection(), makeTestRun()));
+
+    expect(html).toContain('1/2 geslaagd');
+    expect(html).toContain('GEFAALD');
+    expect(html).not.toContain('1/2 passed');
+    expect(html).not.toContain('Total Checks');
   });
 
   it('should render the shared section header with a left accent and kicker', async () => {

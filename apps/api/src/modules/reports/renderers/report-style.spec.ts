@@ -1,6 +1,7 @@
 import {
   statusFor,
   statusPill,
+  warningState,
   deltaArrow,
   deltaChip,
   deltaText,
@@ -22,6 +23,7 @@ import {
   TH_TEXT,
   TH_NUM,
 } from './report-style';
+import { withReportLanguage } from './i18n';
 
 describe('report-style', () => {
   describe('statusFor (rule 01)', () => {
@@ -309,5 +311,15 @@ describe('BAND_FOR_RANK', () => {
     expect(BAND_FOR_RANK[0]).toBe('ok');
     expect(BAND_FOR_RANK[1]).toBe('warning');
     expect(BAND_FOR_RANK[2]).toBe('regression');
+  });
+});
+
+describe('report-style in a Dutch render', () => {
+  it('translates the status pill label and the warning state', () => {
+    const html = withReportLanguage('nl', () => statusPill('regression') + warningState('x'));
+    expect(html).toContain('REGRESSIE');
+    expect(html).toContain('Sectie onvolledig.');
+    expect(html).not.toContain('>REGRESSION<');
+    expect(html).not.toContain('Section incomplete.');
   });
 });

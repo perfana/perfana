@@ -9,6 +9,7 @@ import {
   Query,
   HttpCode,
   HttpStatus,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -22,7 +23,7 @@ import { GraphPresetsService } from './graph-presets.service';
 import { CreateGraphPresetDto } from './dto/create-graph-preset.dto';
 import { UpdateGraphPresetDto } from './dto/update-graph-preset.dto';
 import { GraphPresetResponseDto } from './dto/graph-preset-response.dto';
-import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
+import { UserCtx, UserContext, authorKindOf } from '../../common/decorators/user-context.decorator';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { withOrgFilter } from '../../common/utils/with-org-filter';
 
@@ -67,7 +68,7 @@ export class GraphPresetsController {
     @UserCtx() ctx: UserContext
   ): Promise<GraphPresetResponseDto> {
     const orgIds = await this.resolveOrgScope(ctx.userId, ctx.roles);
-    return this.graphPresetsService.create(createGraphPresetDto, ctx.userId, orgIds);
+    return this.graphPresetsService.create(createGraphPresetDto, ctx.userId, orgIds, authorKindOf(ctx));
   }
 
   @Get()
@@ -176,6 +177,10 @@ export class GraphPresetsController {
     @Body() updateGraphPresetDto: UpdateGraphPresetDto,
     @UserCtx() ctx: UserContext
   ): Promise<GraphPresetResponseDto> {
+    // The agent saves run-only drafts; widening one is a person's decision.
+    if (ctx.viaAgent && updateGraphPresetDto.isGlobal === true) {
+      throw new ForbiddenException('The Perfana agent cannot make a preset global: a person widens it');
+    }
     const orgIds = await this.resolveOrgScope(ctx.userId, ctx.roles);
     return this.graphPresetsService.update(id, updateGraphPresetDto, ctx.userId, orgIds === null, orgIds);
   }

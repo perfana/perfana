@@ -57,6 +57,7 @@ describe('ComparisonsRenderer — control group baseline', () => {
             getControlGroupComparison: jest.fn().mockResolvedValue(null),
             getControlGroupForRun: jest.fn().mockResolvedValue(group),
             getDynatraceHostLabels: jest.fn().mockResolvedValue({}),
+            getRunEvents: jest.fn().mockResolvedValue([]),
             getPreviousTestRun: jest.fn(),
             previousRunSloMiss: jest.fn(),
             getMetricsTimeSeries: jest.fn().mockResolvedValue([]),

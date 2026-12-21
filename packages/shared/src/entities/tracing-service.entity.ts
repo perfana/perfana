@@ -14,6 +14,19 @@ import { TracingUI } from './tracing-ui.enum';
 
 export { TracingUI };
 
+/**
+ * Traces the distributed-tracing summary and comparison analyse per request. NULL on a row
+ * means DEFAULT. Mirrored by the bounds in migration 1861 (CHECK) and by the web form.
+ */
+export const TRACE_SAMPLE_SIZE = { DEFAULT: 20, MIN: 5, MAX: 100 } as const;
+
+/**
+ * Trace bodies fetched from Tempo in flight at once, per summary or comparison request. NULL on a
+ * row means DEFAULT. The ceiling keeps a single user from triggering Tempo's rate limit; mirrored
+ * by the bounds in migration 1862 (CHECK) and by the web form.
+ */
+export const TRACE_FETCH_CONCURRENCY = { DEFAULT: 5, MIN: 1, MAX: 20 } as const;
+
 @Entity('tracing_services')
 @Index(['systemUnderTestId', 'testEnvironment', 'workload', 'tracingInstanceId'], { unique: true })
 export class TracingService {
@@ -25,6 +38,8 @@ export class TracingService {
     'workload',
     'tracingInstanceId',
     'serviceNames',
+    'sampleSize',
+    'fetchConcurrency',
   ] as const;
 
   @PrimaryGeneratedColumn('uuid')
@@ -52,6 +67,12 @@ export class TracingService {
 
   @Column({ type: 'text', array: true, default: '{}', name: 'service_names' })
   serviceNames!: string[];
+
+  @Column({ type: 'integer', nullable: true, name: 'sample_size' })
+  sampleSize!: number | null;
+
+  @Column({ type: 'integer', nullable: true, name: 'fetch_concurrency' })
+  fetchConcurrency!: number | null;
 
   // Ownership tracking (RBAC Phase 2)
   @Column({ type: 'uuid', name: 'organization_id' })

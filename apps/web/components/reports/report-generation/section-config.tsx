@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  AccountTree as TracingIcon,
   ChatBubbleOutline as CommentIcon,
   CompareArrows as CompareIcon,
   Dns as DnsIcon,
@@ -128,6 +129,18 @@ export const SECTION_CONFIG: Record<ReportSectionType, { icon: React.ReactNode; 
     label: 'Loki Logs',
     description: 'Log error rate against the baseline, applications, top log patterns marked NEW and sampled error lines',
     color: '#00838f',
+  },
+  elasticsearch_logs: {
+    icon: <LogsIcon />,
+    label: 'Elasticsearch Logs',
+    description: 'Elasticsearch log error rate against the baseline, applications, top log patterns marked NEW and sampled error lines',
+    color: '#00695c',
+  },
+  distributed_tracing: {
+    icon: <TracingIcon />,
+    label: 'Distributed Tracing',
+    description: 'Trace summary for one service and transaction: duration percentiles, error rate and where the time goes, optionally compared with a baseline run',
+    color: '#6a1b9a',
   },
   index: {
     icon: <TocIcon />,

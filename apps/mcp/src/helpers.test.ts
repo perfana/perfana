@@ -9,6 +9,8 @@ import {
   pctChange,
   regression,
   buildAdaptSummary,
+  buildTrackedRegressionsPage,
+  trimTraceComparison,
 } from './helpers.js';
 import type { TransactionStats } from './helpers.js';
 
@@ -393,12 +395,139 @@ describe('buildAdaptSummary', () => {
     };
     const out = buildAdaptSummary(
       { test_run_id: 't', conclusion: 'REGRESSION', updated_at: 'now', regressions: [r], improvements: [], differences: [] },
-      { regressions: [], unresolvedCount: 0, totalTracked: 0 },
+      { unresolvedCount: 0, totalTracked: 0 },
     );
     assert.equal(out.classifiedRegressions[0]!.applicationDashboardId, 'ad-1');
     assert.equal(out.classifiedRegressions[0]!.panelId, 7);
     assert.deepEqual(out.byDashboard[0]!.topMetrics[0], {
       metric_name: 'order_confirmation_pdf_gen', change_pct: 2313, panel: 'Heap', applicationDashboardId: 'ad-1', panelId: 7,
     });
+    assert.equal(out.truncated, undefined);
+  });
+
+  it('lists increases and decreases as unclassified changes, largest first, and leaves partial ones out', () => {
+    const d = (metric_name: string, change_pct: number, conclusion: string) => ({
+      metric_name, dashboard: 'Spring', panel: 'Requests', unit: 'req/s', current: 2, baseline: 1, change_pct, absolute_change: 1, conclusion,
+    });
+    const out = buildAdaptSummary(
+      {
+        test_run_id: 't', conclusion: 'OK', updated_at: 'now', regressions: [], improvements: [],
+        differences: [d('GET /delay', 111, 'increase'), d('GET /db', -60, 'decrease'), d('GET /x', 500, 'partial increase'), d('p95', 300, 'partial regression')],
+      },
+      { unresolvedCount: 0, totalTracked: 0 },
+    );
+    assert.deepEqual(out.unclassifiedChanges.map(m => m.metric_name), ['GET /delay', 'GET /db']);
+    assert.equal(out.truncated, undefined);
+  });
+
+  it('lists only the largest changes, counts all of them, and narrows to one dashboard on request', () => {
+    const metric = (i: number, dashboard: string) => ({
+      metric_name: `pod-${i}`, dashboard, panel: 'CPU', unit: '%', current: 2, baseline: 1,
+      change_pct: i, absolute_change: 1, conclusion: 'regression',
+    });
+    const regressions = [
+      ...Array.from({ length: 300 }, (_, i) => metric(i + 1, 'Kubernetes')),
+      ...Array.from({ length: 40 }, (_, i) => metric(i + 1, 'JVM')),
+    ];
+    const run = { test_run_id: 't', conclusion: 'REGRESSION', updated_at: 'now', regressions, improvements: [], differences: [] };
+    const tracked = { unresolvedCount: 0, totalTracked: 0 };
+
+    const out = buildAdaptSummary(run, tracked);
+    assert.equal(out.totalRegressions, 340);
+    assert.equal(out.classifiedRegressions.length, 25);
+    assert.equal(out.classifiedRegressions[0]!.change_pct, 300);
+    assert.deepEqual(out.byDashboard.map(d => d.regressionCount), [300, 40]);
+    assert.match(out.truncated!, /25 of 340 regressions/);
+    assert.ok(out.hypotheses.length <= 20);
+
+    const jvm = buildAdaptSummary(run, tracked, { dashboard: 'jvm', limit: 1000 });
+    assert.equal(jvm.classifiedRegressions.length, 40);
+    assert.ok(jvm.classifiedRegressions.every(r => r.dashboard === 'JVM'));
+    assert.equal(jvm.truncated, undefined);
+  });
+
+  it('carries tracked regression counts only; the items are listed by get_tracked_regressions', () => {
+    const out = buildAdaptSummary(
+      { test_run_id: 't', conclusion: 'OK', updated_at: 'now', regressions: [], improvements: [], differences: [] },
+      { unresolvedCount: 2, totalTracked: 500 },
+    );
+    assert.deepEqual(out.trackedRegressions, { unresolved: 2, total: 500 });
+  });
+});
+
+// ─── buildTrackedRegressionsPage ─────────────────────────────────────────────
+
+describe('buildTrackedRegressionsPage', () => {
+  const item = (i: number, status: 'UNRESOLVED' | 'RESOLVED' | 'ACCEPTED') => ({
+    id: `tr-${i}`, metricName: `m-${i}`, status, severity: 'high', percentageChange: i, unit: 'ms',
+  });
+  const regressions = [
+    ...Array.from({ length: 30 }, (_, i) => item(i, 'UNRESOLVED')),
+    item(100, 'RESOLVED'),
+    item(101, 'ACCEPTED'),
+  ];
+  const tracked = { regressions, unresolvedCount: 30, totalTracked: 32 };
+
+  it('lists unresolved items by default, a page at a time, and names the next offset', () => {
+    const first = buildTrackedRegressionsPage('t', tracked);
+    assert.equal(first.status, 'UNRESOLVED');
+    assert.equal(first.returned, 20);
+    assert.equal(first.matching, 30);
+    assert.equal(first.unresolved, 30);
+    assert.equal(first.total, 32);
+    assert.match(first.truncated!, /Listed 20 of 30 unresolved tracked regressions\. Call again with offset 20/);
+
+    const second = buildTrackedRegressionsPage('t', tracked, { offset: 20 });
+    assert.equal(second.returned, 10);
+    assert.equal(second.truncated, undefined);
+    assert.equal(second.items[0]!.id, 'tr-20');
+  });
+
+  it('filters by status, and ALL lists everything', () => {
+    assert.deepEqual(buildTrackedRegressionsPage('t', tracked, { status: 'RESOLVED' }).items.map(i => i.id), ['tr-100']);
+    assert.equal(buildTrackedRegressionsPage('t', tracked, { status: 'ALL', limit: 100 }).matching, 32);
+  });
+
+  it('caps the page size', () => {
+    assert.equal(buildTrackedRegressionsPage('t', tracked, { status: 'ALL', limit: 5000 }).returned, 32);
+    assert.equal(buildTrackedRegressionsPage('t', tracked, { limit: 0 }).returned, 1);
+  });
+});
+
+describe('trimTraceComparison', () => {
+  type Comparison = Parameters<typeof trimTraceComparison>[0];
+  const root = (spanName: string, share: number) => ({
+    spanName, serviceName: 'svc', durationIncrease: 1, percentIncrease: 1, selfDurationIncrease: 1,
+    isLikelyRootCause: share >= 50, confidence: 'high' as const, explanation: '',
+    contributionToTotalIncrease: share, depth: 1,
+  });
+  const span = (spanName: string, durationChange: number) => ({
+    spanName, serviceName: 'svc', currentAvgDuration: 0, baselineAvgDuration: 0, durationChange,
+    durationChangePercent: 0, isNewSpan: false, isMissingSpan: false, depth: 1,
+  });
+
+  it('keeps the largest root causes by share of the extra time, and cuts every list to the limit', () => {
+    const result = {
+      summary: {},
+      rootCauses: [root('small', 5), root('big', 70), root('mid', 20)],
+      spanComparison: [span('faster', -4), span('slow', 9), span('slower', 30)],
+      spanComposition: { newSpans: ['a', 'b', 'c'], missingSpans: [], commonSpans: [] },
+      contentionAnalysis: [],
+      errorAnalysis: { current: {}, baseline: {}, comparison: [], newErrors: [], resolvedErrors: [] },
+    } as unknown as Comparison;
+
+    const out = trimTraceComparison(result, 2);
+
+    assert.deepEqual(out.rootCauses.map((r) => r.spanName), ['big', 'mid']);
+    assert.deepEqual(out.slowedSpans.map((s) => s.spanName), ['slower', 'slow']);
+    assert.deepEqual(out.spanComposition.newSpans, ['a', 'b']);
+  });
+
+  it('survives an error response that carries no lists', () => {
+    const out = trimTraceComparison({ error: 'Analysis failed' } as unknown as Comparison);
+
+    assert.deepEqual(out.rootCauses, []);
+    assert.deepEqual(out.errors.newErrors, []);
+    assert.equal(out.error, 'Analysis failed');
   });
 });

@@ -536,3 +536,27 @@ it('adds nothing, not the group, when a Graphs link names a group whose pods are
   await act(async () => { await Promise.resolve(); });
   expect(onAddSeries).not.toHaveBeenCalled();
 });
+
+it('a focus-only request selects the dashboard and panel of a preset and adds nothing', async () => {
+  // A compare preset adds its series itself, then asks the picker to show where they are. The walk
+  // must stop at the panel: sending the series again would only dedupe to a toast.
+  const request: CardLinkRequest = {
+    card: 'compare',
+    ref: { dashboardLabel: perf.dashboard_label, panelId: 101, metricName: 'T02' },
+    id: 9001,
+    focusOnly: true,
+  };
+  const onAddSeries = jest.fn();
+  render(
+    <CardLinkRequestContext.Provider value={{ request, consumed: new Set() }}>
+      {cascade(onAddSeries, { allDashboards: [perf] })}
+    </CardLinkRequestContext.Provider>,
+  );
+
+  await waitFor(() => expect(fetchPanelsForDashboards).toHaveBeenCalledWith([perf], testRun, expect.anything(), expect.anything()));
+  await waitFor(() => expect(fetchSeriesForPanels).toHaveBeenCalledWith([rtAvg], testRun));
+  // The series effect fires once the series rows are on screen: wait for the row, then check nothing was sent.
+  await waitFor(() => expect(screen.getAllByText('T02').length).toBeGreaterThan(0));
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  expect(onAddSeries).not.toHaveBeenCalled();
+});

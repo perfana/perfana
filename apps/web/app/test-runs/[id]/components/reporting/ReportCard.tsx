@@ -22,8 +22,11 @@
  * ```
  */
 
+import type { TestRunChangeSource } from '@/types/test-runs';
 import { buildSystemConfigUrl } from '@/lib/system-config-url';
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useTestRunChange } from '../../hooks/useTestRunChange';
+import { useState, useRef, useCallback, useEffect, useContext } from 'react';
+import { TabActiveContext } from '../../context/TabActiveContext';
 import { useRouter } from 'next/navigation';
 import {
   Box,
@@ -61,6 +64,8 @@ import {
   Visibility as ViewIcon,
   Share as ShareIcon,
   Settings as SettingsIcon,
+  Edit as EditIcon,
+  History as HistoryIcon,
 } from '@mui/icons-material';
 import {
   getReportSummary,
@@ -83,6 +88,8 @@ import { PublishToConfluenceDialog } from './PublishToConfluenceDialog';
 import { safeConfluenceHref } from '@/lib/confluence';
 import SoftBadge from '../shared/SoftBadge';
 import { HtmlReportViewerModal } from '@/components/reports/HtmlReportViewerModal';
+import { ReportVersionsDialog } from './ReportVersionsDialog';
+import { groupReportRows } from '@/lib/report-version-rows';
 
 // ==================== Types ====================
 
@@ -91,10 +98,13 @@ import { HtmlReportViewerModal } from '@/components/reports/HtmlReportViewerModa
  */
 type SnackbarSeverity = 'success' | 'error' | 'warning' | 'info';
 
+/** How often the Reporting tab re-reads a run's report summary while it is on screen. */
+const REPORT_POLL_MS = 5000;
+
 /**
  * Test run information needed by Report components
  */
-export interface ReportTestRunInfo {
+export interface ReportTestRunInfo extends TestRunChangeSource {
   /** Test run UUID */
   id: string;
   /** Test run ID string (e.g., "my-test-run") */
@@ -119,10 +129,16 @@ export interface ReportCardProps {
   onExpand: () => void;
   /** Callback when Generate Report button is clicked */
   onGenerateReport?: () => void;
-  /** Set when the run can no longer be reported on; disables Generate with this as its tooltip. */
-  generateDisabledReason?: string;
   /** Callback when View Report is clicked */
   _onViewReport?: (reportId: string) => void;
+  /** Callback when Edit is clicked: reopens the report's configuration in the builder */
+  onEditReport?: (
+    report: ReportListItem,
+    focusSectionIndex?: number,
+    options?: { returnToViewer?: boolean },
+  ) => void;
+  /** Asks the card to reopen the viewer on a report, after the builder it was left for closes. */
+  reopenViewerFor?: { reportId: string } | null;
   /** Callback for snackbar notifications */
   onSnackbar?: (message: string, severity?: SnackbarSeverity) => void;
   /** Custom class name */
@@ -141,8 +157,9 @@ export function ReportCard({
   expanded,
   onExpand,
   onGenerateReport,
-  generateDisabledReason,
   _onViewReport,
+  onEditReport,
+  reopenViewerFor,
   onSnackbar,
   className,
   refreshTrigger = 0,
@@ -169,6 +186,10 @@ export function ReportCard({
   // Which report's share menu is open, and what it is anchored to
   const [shareMenu, setShareMenu] = useState<{ anchor: HTMLElement; report: ReportListItem } | null>(null);
   const [confluenceReport, setConfluenceReport] = useState<ReportListItem | null>(null);
+  // Lineages whose earlier versions are shown under their newest row
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  // Report whose version history is open (from the list or from the viewer)
+  const [versionsOf, setVersionsOf] = useState<{ id: string; name: string } | null>(null);
 
   // Snackbar callback - defined early to avoid initialization errors
   const handleSnackbar = useCallback(
@@ -221,32 +242,93 @@ export function ReportCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expanded, testRun.id]);
 
+  // Re-read the summary, and the list when expanded, without the loading flag: the figures stay
+  // on screen until the reply lands. A reply for a run the card has since left is dropped.
+  const runIdRef = useRef(testRun.id);
+  runIdRef.current = testRun.id;
+  // `showErrors` is true only for the user-triggered refresh; a realtime refresh runs on every
+  // status move during analysis, so its failures are logged rather than shown as a snackbar each time.
+  const refreshSilently = useCallback(async (showErrors: boolean) => {
+    const runId = testRun.id;
+    try {
+      // Refresh summary
+      const summaryData = await getReportSummary(runId);
+      if (runIdRef.current !== runId) return;
+      setSummary(summaryData);
+
+      // Refresh reports list if expanded
+      if (expanded) {
+        const response = await listReports(runId, { limit: 50 });
+        if (runIdRef.current !== runId) return;
+        setReports(response.items);
+      }
+    } catch (err) {
+      const errorMessage = err && typeof err === 'object' && 'message' in err
+        ? (err as Error).message
+        : 'Failed to refresh reports';
+      if (showErrors) handleSnackbar(errorMessage, 'error');
+      else console.warn(errorMessage, err);
+    }
+  }, [testRun.id, expanded, handleSnackbar]);
+
   // Refresh reports when refreshTrigger changes
   useEffect(() => {
     if (refreshTrigger === 0) return; // Skip initial render
-
-    const refresh = async () => {
-      try {
-        // Refresh summary
-        const summaryData = await getReportSummary(testRun.id);
-        setSummary(summaryData);
-
-        // Refresh reports list if expanded
-        if (expanded) {
-          const response = await listReports(testRun.id, { limit: 50 });
-          setReports(response.items);
-        }
-      } catch (err) {
-        const errorMessage = err && typeof err === 'object' && 'message' in err
-          ? (err as Error).message
-          : 'Failed to refresh reports';
-        handleSnackbar(errorMessage, 'error');
-      }
-    };
-
-    refresh();
+    refreshSilently(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshTrigger, testRun.id, expanded, handleSnackbar]);
+
+  // A report can be created outside this card (the Ask Perfana agent, another browser) and never
+  // reaches it through refreshTrigger or a test-run change. While the Reporting tab is on screen the
+  // summary is re-read every few seconds; the list is re-read only when a count moves.
+  const tabActive = useContext(TabActiveContext);
+  const summaryRef = useRef<ReportSummary | null>(null);
+  summaryRef.current = summary;
+  useEffect(() => {
+    if (!tabActive) return;
+    const runId = testRun.id;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+    // Warn once per outage, not on every failed tick while the tab stays open.
+    let warned = false;
+    const tick = async () => {
+      try {
+        const next = await getReportSummary(runId);
+        warned = false;
+        if (cancelled || runIdRef.current !== runId) return;
+        const prev = summaryRef.current;
+        const countsMoved =
+          !prev ||
+          prev.total_reports !== next.total_reports ||
+          prev.pending_reports !== next.pending_reports ||
+          prev.completed_reports !== next.completed_reports ||
+          prev.failed_reports !== next.failed_reports;
+        if (JSON.stringify(prev) !== JSON.stringify(next)) setSummary(next);
+        if (countsMoved && expanded) {
+          const response = await listReports(runId, { limit: 50 });
+          if (!cancelled && runIdRef.current === runId) setReports(response.items);
+        }
+      } catch (err) {
+        if (!warned) console.warn('Report poll failed', err);
+        warned = true;
+      }
+      if (!cancelled) timer = setTimeout(tick, REPORT_POLL_MS);
+    };
+    // Refetch at once when the tab is shown: a timer re-armed on show would leave a report made
+    // while hidden on screen for up to REPORT_POLL_MS.
+    void tick();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [tabActive, testRun.id, expanded]);
+
+  // A realtime change (a re-evaluate or a finished analysis) refreshes the same way. The page
+  // passes the full run, which the narrower ReportTestRunInfo type does not show; the hook reads
+  // only status and completed from it.
+  useTestRunChange(testRun, () => {
+    refreshSilently(false);
+  });
 
   // Handle expand with auto-focus
   const handleExpand = useCallback(() => {
@@ -369,6 +451,23 @@ export function ReportCard({
       setViewerHtmlContent(undefined);
     }, 300);
   }, []);
+
+  // Reopen the viewer on a report once the builder it was left for has closed. Keyed on the request
+  // object, so a re-render with a new handleViewReport identity does not open the viewer again.
+  const handledReopen = useRef<object | null>(null);
+  useEffect(() => {
+    if (!reopenViewerFor || handledReopen.current === reopenViewerFor) return;
+    handledReopen.current = reopenViewerFor;
+    void handleViewReport(reopenViewerFor.reportId);
+  }, [reopenViewerFor, handleViewReport]);
+
+  // Edit the report being viewed: close the viewer and reopen its configuration in the builder.
+  // The builder offers to return here, so the viewer is reopened from there when it is left.
+  const handleEditFromViewer = useCallback((sectionIndex?: number) => {
+    const report = reports.find((r) => r.id === viewerReportId);
+    handleCloseViewerModal();
+    if (report && onEditReport) onEditReport(report, sectionIndex, { returnToViewer: true });
+  }, [reports, viewerReportId, handleCloseViewerModal, onEditReport]);
 
   // Handle copy share link
   const handleCopyShareLink = useCallback(async (report: ReportListItem) => {
@@ -501,7 +600,7 @@ export function ReportCard({
       {/* Primary KPI Display */}
       <Box sx={{ py: 1 }}>
         <KPIDisplay
-          value={loading ? '—' : error ? 'Error' : summary?.total_reports ?? 0}
+          value={loading ? '—' : error ? 'Error' : summary?.report_count ?? summary?.total_reports ?? 0}
           label="Reports"
           loading={loading}
           color={!summary?.total_reports ? 'neutral' : 'primary'}
@@ -521,6 +620,9 @@ export function ReportCard({
 
         {!loading && !error && summary && summary.total_reports > 0 && (
           <>
+            {summary.report_count !== undefined && summary.total_reports > summary.report_count && (
+              <SoftBadge count={summary.total_reports} label="versions" color="neutral" />
+            )}
             {summary.completed_reports > 0 && (
               <SoftBadge count={summary.completed_reports} label="ready" color="green" />
             )}
@@ -579,12 +681,11 @@ export function ReportCard({
           </Tooltip>
 
           {/* Generate Report Button */}
-          <Tooltip title={generateDisabledReason ?? 'Generate New Report'}>
+          <Tooltip title="Generate New Report">
             <span>
             <IconButton
               color="primary"
               onClick={onGenerateReport}
-              disabled={!!generateDisabledReason}
               sx={{
                 border: '1px solid',
                 borderColor: 'divider',
@@ -611,15 +712,50 @@ export function ReportCard({
               </TableRow>
             </TableHead>
             <TableBody>
-              {reports.map((report) => (
-                <TableRow key={report.id} hover>
-                  <TableCell>
-                    <Typography variant="body2" noWrap sx={{ maxWidth: 200 }}>
-                      {report.name}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {report.template_name}
-                    </Typography>
+              {groupReportRows(reports, openGroups).map(({ report, groupSize, isOlder, groupKey }) => {
+                const groupOpen = openGroups.has(groupKey);
+                const toggleGroup = () =>
+                  setOpenGroups((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(groupKey)) next.delete(groupKey);
+                    else next.add(groupKey);
+                    return next;
+                  });
+                const earlier = groupSize - 1;
+                return (
+                <TableRow
+                  key={report.id}
+                  hover
+                  sx={isOlder ? { bgcolor: 'action.hover' } : undefined}
+                >
+                  <TableCell sx={isOlder ? { pl: 5 } : undefined}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                      {!isOlder && groupSize > 1 && (
+                        <IconButton
+                          size="small"
+                          aria-expanded={groupOpen}
+                          aria-label={
+                            groupOpen
+                              ? `Hide earlier versions of ${report.name}`
+                              : `Show ${earlier} earlier version${earlier === 1 ? '' : 's'} of ${report.name}`
+                          }
+                          onClick={toggleGroup}
+                        >
+                          {groupOpen ? <ExpandLess fontSize="small" /> : <ExpandMore fontSize="small" />}
+                        </IconButton>
+                      )}
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="body2" noWrap sx={{ maxWidth: 200 }}>
+                          {report.name}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {report.template_name}
+                        </Typography>
+                      </Box>
+                      {((report.version_number ?? 1) > 1 || groupSize > 1) && (
+                        <Chip size="small" variant="outlined" label={`v${report.version_number ?? 1}`} />
+                      )}
+                    </Box>
                   </TableCell>
                   <TableCell>
                     <Chip
@@ -644,6 +780,36 @@ export function ReportCard({
                             disabled={!isCompletedStatus(report.status)}
                           >
                             <ViewIcon fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+
+                      {/* Edit: reopens this report's configuration in the builder to generate a new one */}
+                      {onEditReport && (
+                        <Tooltip title="Edit configuration and generate a new report">
+                          <span>
+                            <IconButton
+                              size="small"
+                              aria-label={`Edit ${report.name}`}
+                              onClick={() => onEditReport(report)}
+                              disabled={!isCompletedStatus(report.status)}
+                            >
+                              <EditIcon fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      )}
+
+                      {/* Versions: each regeneration from the builder adds one */}
+                      <Tooltip title="Versions and changes">
+                        <span>
+                          <IconButton
+                            size="small"
+                            aria-label={`Versions of ${report.name}`}
+                            onClick={() => setVersionsOf({ id: report.id, name: report.name })}
+                            disabled={!isCompletedStatus(report.status)}
+                          >
+                            <HistoryIcon fontSize="small" />
                           </IconButton>
                         </span>
                       </Tooltip>
@@ -677,7 +843,8 @@ export function ReportCard({
                     </Box>
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         </TableContainer>
@@ -958,7 +1125,19 @@ export function ReportCard({
         reportName={viewerReportName}
         htmlContent={viewerHtmlContent}
         onError={(error) => handleSnackbar(error, 'error')}
+        onEdit={onEditReport && viewerReportId ? () => handleEditFromViewer() : undefined}
+        onEditSection={onEditReport && viewerReportId ? handleEditFromViewer : undefined}
+        onShowVersions={viewerReportId ? () => setVersionsOf({ id: viewerReportId, name: viewerReportName }) : undefined}
       />
+
+      {versionsOf && (
+        <ReportVersionsDialog
+          open
+          onClose={() => setVersionsOf(null)}
+          reportId={versionsOf.id}
+          reportName={versionsOf.name}
+        />
+      )}
     </Box>
   );
 }

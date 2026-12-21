@@ -20,6 +20,8 @@ export interface Team {
   restrict_to_team_members: boolean;
   created_at: string;
   updated_at: string;
+  /** Members in the team, counted by the API on list reads */
+  member_count?: number;
 }
 
 /**

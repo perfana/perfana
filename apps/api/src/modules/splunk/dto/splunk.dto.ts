@@ -37,6 +37,15 @@ export class CreateSplunkConfigDto {
   @ApiPropertyOptional({ default: 2 }) @IsOptional() @IsInt() @Min(1) @Max(20)
   maxConcurrentSearches?: number;
 
+  // These reach SPL as field names, so only identifiers are allowed.
+  @ApiPropertyOptional({ default: 'service', description: 'Field that names the application in these logs' })
+  @IsOptional() @IsString() @Matches(/^[A-Za-z_][\w.]*$/) @MaxLength(100)
+  serviceField?: string;
+
+  @ApiPropertyOptional({ default: 'log_level', description: 'Field that carries the log level' })
+  @IsOptional() @IsString() @Matches(/^[A-Za-z_][\w.]*$/) @MaxLength(100)
+  levelField?: string;
+
   @ApiPropertyOptional() @IsOptional() @IsUUID()
   organizationId?: string;
 }
@@ -81,9 +90,32 @@ export class CreateSplunkEntityMappingDto {
   @IsOptional() @IsString() @MaxLength(500)
   hostPattern?: string | null;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Search terms that narrow the source to some of its events, e.g. objStore IN ("A", "B"). No pipes. Empty = every event.',
+  })
+  @IsOptional() @IsString() @MaxLength(2000)
+  eventFilter?: string | null;
+
   @ApiPropertyOptional({ type: [String] })
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(50, { each: true })
   labels?: string[];
+}
+
+/** The connection and the system stay; a source moves to another system by delete and re-add. */
+export class UpdateSplunkEntityMappingDto extends PartialType(
+  OmitType(CreateSplunkEntityMappingDto, ['splunkConfigId', 'systemUnderTestId'] as const),
+) {}
+
+/** A system's own Splunk log fields. `null` or `''` clears one, so the connection's applies again. */
+export class SplunkSystemLogFieldsDto {
+  @ApiPropertyOptional({ nullable: true, description: 'Field that carries the log level; empty = the connection\'s' })
+  @IsOptional() @IsString() @Matches(/^([A-Za-z_][\w.]*)?$/) @MaxLength(100)
+  levelField?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Field that names the application; empty = the connection\'s' })
+  @IsOptional() @IsString() @Matches(/^([A-Za-z_][\w.]*)?$/) @MaxLength(100)
+  serviceField?: string | null;
 }
 
 export class CopySplunkEntityMappingsDto {

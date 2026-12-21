@@ -27,7 +27,8 @@ function getEnvValue(
     | 'NEXT_PUBLIC_KEYCLOAK_CLIENT_ID'
     | 'NEXT_PUBLIC_USE_KEYCLOAK_AUTH'
     | 'NEXT_PUBLIC_LOG_VIEWER_ENABLED'
-    | 'NEXT_PUBLIC_SUT_TRANSFER_ENABLED',
+    | 'NEXT_PUBLIC_SUT_TRANSFER_ENABLED'
+    | 'NEXT_PUBLIC_JTL_UPLOAD_ENABLED',
   defaultValue: string
 ): string {
   // Use runtime config which checks window.__ENV__ first, then process.env
@@ -102,6 +103,9 @@ export const env = {
   get SUT_TRANSFER_ENABLED(): boolean {
     return getEnvValue('NEXT_PUBLIC_SUT_TRANSFER_ENABLED', 'false') === 'true';
   },
+  get JTL_UPLOAD_ENABLED(): boolean {
+    return getEnvValue('NEXT_PUBLIC_JTL_UPLOAD_ENABLED', 'false') === 'true';
+  },
 } as const;
 
 // Type-safe environment variables
@@ -113,4 +117,5 @@ export type Env = {
   USE_KEYCLOAK_AUTH: boolean;
   LOG_VIEWER_ENABLED: boolean;
   SUT_TRANSFER_ENABLED: boolean;
+  JTL_UPLOAD_ENABLED: boolean;
 };

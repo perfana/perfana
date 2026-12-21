@@ -170,6 +170,11 @@ export default function EventsCard({
         systemUnderTest={systemUnderTest}
         testEnvironment={testEnvironment}
         workload={workload}
+        runStart={testRun.start_time}
+        testRunId={testRun.id}
+        // end_time is written from creation on and trails a live run, so only a run that has
+        // stopped (completed or aborted) ends there; a live one ends at "now".
+        runEnd={testRun.completed || testRun.abort ? testRun.end_time : undefined}
         onCreated={refetch}
         showToast={showToast}
       />

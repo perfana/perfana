@@ -29,6 +29,7 @@ import {
   swatch,
   tickLabel,
 } from './chart-tokens';
+import { t, reportLocale } from './i18n';
 
 /**
  * What a band is telling the reader. `transaction` is unlabelled: the band is already inside a
@@ -80,7 +81,7 @@ export class TransactionResponseTimesRenderer {
     const config = section.config || {};
     const includeChart = config.includeChart !== false;
     const includeChildRequests = config.includeChildRequests === true;
-    const title = section.title || 'Transaction Response Times';
+    const title = section.title || t('Transaction Response Times');
     const text = getSectionText(section);
 
     const requested = this.requestedScenarios(config);
@@ -110,7 +111,7 @@ export class TransactionResponseTimesRenderer {
           ${sectionHeader(title)}
           ${sectionText(text)}
           <div class="placeholder-message">
-            Scenario "${this.utils.escapeHtml(scenarioNames.join(', ') || 'all')}" not found. Available scenarios will be listed here when transaction data is available.
+            ${t('Scenario "{names}" not found. Available scenarios will be listed here when transaction data is available.', { names: this.utils.escapeHtml(scenarioNames.join(', ') || 'all') })}
           </div>
         </section>
       `;
@@ -138,7 +139,7 @@ export class TransactionResponseTimesRenderer {
           // hover that can never fire. Same emptiness test the chart makes, hoisted so the
           // table can see the answer.
           const drew = includeChart && (data.timeSeries ?? []).length > 0;
-          const head = named ? groupHeader(data.scenario, [chip(`${formatInt(data.transactions.length)} transactions`, 'neutral')]) : '';
+          const head = named ? groupHeader(data.scenario, [chip(t('{count} transactions', { count: formatInt(data.transactions.length) }), 'neutral')]) : '';
           const chart = includeChart ? this.renderResponseTimesChart(data) : '';
           const table = this.renderTransactionsTable(data, drew);
           return `
@@ -210,7 +211,7 @@ export class TransactionResponseTimesRenderer {
    * Render response times chart with SVG line chart
    */
   renderResponseTimesChart(scenarioData: ScenarioData): string {
-    const chartTitle = `Response Times Over Time - ${scenarioData.scenario}`;
+    const chartTitle = t('Response Times Over Time - {scenario}', { scenario: scenarioData.scenario });
 
     // Chart dimensions
     const width = 1000;
@@ -259,7 +260,7 @@ export class TransactionResponseTimesRenderer {
         <div style="margin: 24px 0;">
           ${groupHeader(chartTitle)}
           ${chartCard(`<div style="padding: 40px; text-align: center; font-family: ${CHART_SANS}; font-size: 10pt; color: ${CHART_INK.faint};">
-            No time series data available for this scenario.
+            ${t('No time series data available for this scenario.')}
           </div>`)}
         </div>
       `;
@@ -301,11 +302,11 @@ export class TransactionResponseTimesRenderer {
 
     // Generate time labels
     const timeLabels = uniqueTimes.map((time) => {
-      return time.toLocaleTimeString('en-US', {
+      // No explicit hour12: each locale's own clock (12-hour en-US, 24-hour nl-NL).
+      return time.toLocaleTimeString(reportLocale(), {
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
-        hour12: true
       });
     });
 
@@ -470,13 +471,13 @@ export class TransactionResponseTimesRenderer {
           <table style="width: 100%; border-collapse: collapse;">
           <thead>
             <tr style="${THEAD_ROW}">
-              <th style="${TH_TEXT}">Transaction</th>
-            <th style="${TH_NUM}">Avg (ms)</th>
+              <th style="${TH_TEXT}">${t('Transaction')}</th>
+            <th style="${TH_NUM}">${t('Avg (ms)')}</th>
             <th style="${TH_NUM}">P95 (ms)</th>
             <th style="${TH_NUM}">P99 (ms)</th>
-            <th style="${TH_NUM}">Pass</th>
-            <th style="${TH_NUM}">Fail</th>
-            <th style="${TH_NUM}">Err %</th>
+            <th style="${TH_NUM}">${t('Pass')}</th>
+            <th style="${TH_NUM}">${t('Fail')}</th>
+            <th style="${TH_NUM}">${t('Err %')}</th>
           </tr>
         </thead>
         <tbody style="background: white;">
@@ -511,17 +512,17 @@ export class TransactionResponseTimesRenderer {
     return `
       <tr>
         <td colspan="7" style="padding: 0 16px 12px 32px; border-bottom: 1px solid ${REPORT_COLORS.rowBorder}; background: #fcfcfd;">
-          <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: ${REPORT_COLORS.faintInk}; padding: 8px 0 6px;">${formatInt(children.length)} requests</div>
+          <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: ${REPORT_COLORS.faintInk}; padding: 8px 0 6px;">${t('{count} requests', { count: formatInt(children.length) })}</div>
           <div class="table-scroll">
             <table style="width: 100%; border-collapse: collapse; background: #ffffff; border: 1px solid ${REPORT_COLORS.cardBorder}; border-radius: 6px;">
               <thead><tr style="${THEAD_ROW}">
-                <th style="${TH_TEXT}">Request</th>
-                <th style="${TH_NUM}">Avg (ms)</th>
+                <th style="${TH_TEXT}">${t('Request')}</th>
+                <th style="${TH_NUM}">${t('Avg (ms)')}</th>
                 <th style="${TH_NUM}">P95 (ms)</th>
                 <th style="${TH_NUM}">P99 (ms)</th>
-                <th style="${TH_NUM}">Pass</th>
-                <th style="${TH_NUM}">Fail</th>
-                <th style="${TH_NUM}">Err %</th>
+                <th style="${TH_NUM}">${t('Pass')}</th>
+                <th style="${TH_NUM}">${t('Fail')}</th>
+                <th style="${TH_NUM}">${t('Err %')}</th>
               </tr></thead>
               <tbody>${rows}</tbody>
             </table>
@@ -547,7 +548,7 @@ export class TransactionResponseTimesRenderer {
       <tr>
         <td colspan="7" style="padding: 8px 12px 4px ${indent}px; background: #fbfbfc; border-bottom: 1px solid ${REPORT_COLORS.rowBorder};">
           <span style="font-size: 11px; font-weight: 700; color: ${REPORT_COLORS.mutedInk};">${this.utils.escapeHtml(section.name)}</span>
-          ${label ? ` ${markerChip(label, 'neutral')}` : ''}
+          ${label ? ` ${markerChip(t(label), 'neutral')}` : ''}
         </td>
       </tr>
       ${section.children.map((child) => this.renderSampleSection(child, depth + 1, nextZebra)).join('')}`;

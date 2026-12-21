@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { TempoService } from '../../tempo/tempo.service';
+import { TRACE_SAMPLE_SIZE } from '@perfana/shared/entities';
+import { TempoService, TraceFetchResult } from '../../tempo/tempo.service';
 import {
   SearchTracesResponseDto,
   OTelTrace,
@@ -18,6 +19,16 @@ export interface TraceSearchQuery {
   startTime: string;
   endTime: string;
   limit?: number;
+  /**
+   * Traces fetched in full for analysis, from the tracing service's configured sample size.
+   * Omitted means TRACE_SAMPLE_SIZE.DEFAULT.
+   */
+  sampleSize?: number;
+  /**
+   * Trace bodies fetched from Tempo at once, from the tracing service's configured value.
+   * Omitted means TRACE_FETCH_CONCURRENCY.DEFAULT.
+   */
+  fetchConcurrency?: number;
 }
 
 /**
@@ -39,6 +50,79 @@ export interface ComparisonTraceSearchResult {
 }
 
 /**
+ * Pick `k` items spread evenly across a list already sorted by the value being
+ * sampled (here trace duration), always including the first and the last. Taking
+ * the slowest `k` would compare two tails and describe neither side's typical request.
+ */
+export function spreadSample<T>(sorted: T[], k: number): T[] {
+  if (sorted.length <= k || k <= 1) return sorted.slice(0, Math.max(k, 0));
+  const picked: T[] = [];
+  for (let i = 0; i < k; i++) {
+    // The index is always in range (0..length-1), so the element is never undefined
+    picked.push(sorted[Math.round((i * (sorted.length - 1)) / (k - 1))] as T);
+  }
+  return picked;
+}
+
+/**
+ * Split [startTime, endTime] into `n` contiguous slices. Neighbouring slices share a boundary
+ * instant, so a trace starting exactly on one can come back twice; the caller dedupes by id.
+ * A window that is empty or unreadable is returned whole.
+ */
+export function sliceWindow(
+  startTime: string,
+  endTime: string,
+  n: number,
+): { startTime: string; endTime: string }[] {
+  const start = Date.parse(startTime);
+  const end = Date.parse(endTime);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || n <= 1) {
+    return [{ startTime, endTime }];
+  }
+  const slices: { startTime: string; endTime: string }[] = [];
+  for (let i = 0; i < n; i++) {
+    slices.push({
+      startTime: new Date(start + ((end - start) * i) / n).toISOString(),
+      endTime: new Date(start + ((end - start) * (i + 1)) / n).toISOString(),
+    });
+  }
+  return slices;
+}
+
+/**
+ * What the comparison says about one side when fewer traces were analysed than
+ * were sampled. The denominator is the sample, not the search total: a full
+ * success at the default size reads "20 of 20", not "20 of 298".
+ */
+export function fetchShortfallWarning(
+  side: 'current' | 'baseline',
+  fetched: TraceFetchResult,
+  found: number,
+): string | null {
+  const missing = fetched.requested - fetched.traces.length;
+  if (missing <= 0) return null;
+  const reasons: string[] = [];
+  if (fetched.rateLimited > 0) {
+    reasons.push(`${fetched.rateLimited} rate-limited by Tempo (HTTP 429)`);
+  }
+  if (fetched.failed > 0) {
+    reasons.push(`${fetched.failed} failed`);
+  }
+  const why = reasons.length > 0 ? `: ${reasons.join(', ')}` : '';
+  return `Analyzed ${fetched.traces.length} of ${fetched.requested} sampled ${side} traces (${found} found)${why}`;
+}
+
+/**
+ * Traces to fetch in full for one side of a request. The DTO already bounds it; the clamp
+ * keeps a caller that skips validation from fetching an unbounded number of traces.
+ */
+export function sampleSizeOf(query: Pick<TraceSearchQuery, 'sampleSize'>): number {
+  const size = query.sampleSize ?? TRACE_SAMPLE_SIZE.DEFAULT;
+  if (!Number.isFinite(size)) return TRACE_SAMPLE_SIZE.DEFAULT;
+  return Math.min(TRACE_SAMPLE_SIZE.MAX, Math.max(TRACE_SAMPLE_SIZE.MIN, Math.round(size)));
+}
+
+/**
  * Service responsible for trace query operations.
  * Handles: searching for traces, fetching trace details, and managing query limits.
  */
@@ -52,9 +136,16 @@ export class TraceQueryService {
   private static readonly DEFAULT_SEARCH_LIMIT = 50;
 
   /**
-   * Maximum number of traces to fetch for detailed analysis
+   * Number of equal time slices a window is searched in. Tempo returns the first N matches it
+   * scans, so one search over the whole window only sees whichever traces it reaches first;
+   * one search per slice spreads the candidates across the window.
    */
-  private static readonly MAX_TRACES_TO_ANALYZE = 20;
+  private static readonly SEARCH_SLICES = 8;
+
+  /**
+   * Traces requested from each slice. Candidates per side are at most SEARCH_SLICES x this.
+   */
+  private static readonly SLICE_SEARCH_LIMIT = 50;
 
   constructor(
     private readonly tempoService: TempoService,
@@ -88,14 +179,42 @@ export class TraceQueryService {
   }
 
   /**
+   * Search every time slice of the query's window, each with its own limit, and combine the
+   * results. Traces are deduplicated by id, since a slice boundary can match a trace twice.
+   */
+  async searchTracesInSlices(query: TraceSearchQuery): Promise<SearchTracesResponseDto> {
+    const slices = sliceWindow(query.startTime, query.endTime, TraceQueryService.SEARCH_SLICES);
+    const perSlice = await Promise.all(
+      slices.map((slice) =>
+        this.searchTraces({
+          ...query,
+          startTime: slice.startTime,
+          endTime: slice.endTime,
+          limit: query.limit || TraceQueryService.SLICE_SEARCH_LIMIT,
+        }),
+      ),
+    );
+
+    const seen = new Set<string>();
+    const traces = perSlice.flatMap((result) => result.traces).filter((trace) => {
+      if (seen.has(trace.traceId)) return false;
+      seen.add(trace.traceId);
+      return true;
+    });
+
+    this.logger.log(`Searched ${slices.length} time slices, found ${traces.length} unique traces`);
+    return { ...perSlice[0], traces, totalCount: traces.length };
+  }
+
+  /**
    * Search for traces and fetch full trace details
    */
   async searchAndFetchTraces(query: TraceSearchQuery): Promise<TraceSearchResult> {
     const warnings: string[] = [];
 
     try {
-      // Search for traces
-      const searchResult = await this.searchTraces(query);
+      // Search every slice of the window, then sample across the duration distribution
+      const searchResult = await this.searchTracesInSlices(query);
 
       this.logger.log(`Found ${searchResult.totalCount} traces for query`);
 
@@ -107,21 +226,22 @@ export class TraceQueryService {
         };
       }
 
-      // Fetch full trace details (limit to first N traces for performance)
-      const traceIds = searchResult.traces
-        .slice(0, TraceQueryService.MAX_TRACES_TO_ANALYZE)
-        .map((t) => t.traceId);
+      // Spread the sample across the duration distribution so it describes the typical
+      // request as well as the slow tail (the search result carries each trace's duration)
+      const byDuration = [...searchResult.traces].sort((a, b) => a.durationMs - b.durationMs);
+      const traceIds = spreadSample(byDuration, sampleSizeOf(query)).map((t) => t.traceId);
 
       const traces = await this.tempoService.getMultipleTraces(
         query.tracingInstanceId,
         traceIds,
+        query.fetchConcurrency,
       );
 
       this.logger.log(`Fetched ${traces.length} traces`);
 
       if (traces.length < searchResult.totalCount) {
         warnings.push(
-          `Analyzed ${traces.length} of ${searchResult.totalCount} traces`,
+          `Analyzed a sample of ${traces.length} from the ${searchResult.totalCount} traces found across ${TraceQueryService.SEARCH_SLICES} time slices`,
         );
       }
 
@@ -163,8 +283,8 @@ export class TraceQueryService {
 
       // Search for traces in both test runs concurrently
       const [currentSearchResult, baselineSearchResult] = await Promise.all([
-        this.searchTraces(currentQuery),
-        this.searchTraces(baselineQuery),
+        this.searchTracesInSlices(currentQuery),
+        this.searchTracesInSlices(baselineQuery),
       ]);
 
       this.logger.log(
@@ -188,37 +308,46 @@ export class TraceQueryService {
         };
       }
 
-      // Fetch full trace details (limit to first N traces for performance)
-      const currentTraceIds = currentSearchResult.traces
-        .slice(0, TraceQueryService.MAX_TRACES_TO_ANALYZE)
-        .map((t) => t.traceId);
-      const baselineTraceIds = baselineSearchResult.traces
-        .slice(0, TraceQueryService.MAX_TRACES_TO_ANALYZE)
-        .map((t) => t.traceId);
+      // Sample each side across its duration distribution, so both sides describe the
+      // typical request and not just the slow tail (see spreadSample)
+      const sampleIds = (result: SearchTracesResponseDto, size: number): string[] =>
+        spreadSample(
+          [...result.traces].sort((a, b) => a.durationMs - b.durationMs),
+          size,
+        ).map((t) => t.traceId);
+      const currentTraceIds = sampleIds(currentSearchResult, sampleSizeOf(currentQuery));
+      const baselineTraceIds = sampleIds(baselineSearchResult, sampleSizeOf(baselineQuery));
 
-      const [currentTraces, baselineTraces] = await Promise.all([
-        this.tempoService.getMultipleTraces(currentQuery.tracingInstanceId, currentTraceIds),
-        this.tempoService.getMultipleTraces(baselineQuery.tracingInstanceId, baselineTraceIds),
-      ]);
-
-      this.logger.log(
-        `Fetched ${currentTraces.length} current traces, ${baselineTraces.length} baseline traces`,
+      // One side after the other: fetching both at once doubles the burst Tempo throttles.
+      const current = await this.tempoService.fetchTraces(
+        currentQuery.tracingInstanceId,
+        currentTraceIds,
+        currentQuery.fetchConcurrency,
+      );
+      const baseline = await this.tempoService.fetchTraces(
+        baselineQuery.tracingInstanceId,
+        baselineTraceIds,
+        baselineQuery.fetchConcurrency,
       );
 
-      if (currentTraces.length < currentSearchResult.totalCount) {
-        warnings.push(
-          `Analyzed ${currentTraces.length} of ${currentSearchResult.totalCount} current traces`,
-        );
-      }
-      if (baselineTraces.length < baselineSearchResult.totalCount) {
-        warnings.push(
-          `Analyzed ${baselineTraces.length} of ${baselineSearchResult.totalCount} baseline traces`,
-        );
+      // One line per comparison, not one per trace.
+      const describe = (side: string, r: TraceFetchResult) =>
+        `${side} ${r.traces.length} of ${r.requested} (${r.cached} cached, ${r.rateLimited} rate-limited, ${r.failed} failed)`;
+      const line = `Trace fetch: ${describe('current', current)}; ${describe('baseline', baseline)}`;
+      if (current.rateLimited + current.failed + baseline.rateLimited + baseline.failed > 0) {
+        this.logger.warn(line);
+      } else {
+        this.logger.log(line);
       }
 
+      const currentWarning = fetchShortfallWarning('current', current, currentSearchResult.totalCount);
+      const baselineWarning = fetchShortfallWarning('baseline', baseline, baselineSearchResult.totalCount);
+      if (currentWarning) warnings.push(currentWarning);
+      if (baselineWarning) warnings.push(baselineWarning);
+
       return {
-        currentTraces,
-        baselineTraces,
+        currentTraces: current.traces,
+        baselineTraces: baseline.traces,
         warnings,
       };
     } catch (error) {

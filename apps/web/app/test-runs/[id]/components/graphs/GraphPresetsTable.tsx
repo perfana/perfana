@@ -19,6 +19,7 @@ import {
   Delete
 } from '@mui/icons-material';
 import type { GraphPreset } from '@/lib/graph-presets';
+import { AiAuthorChip } from '../comments/CommentAuthor';
 
 interface GraphPresetsTableProps {
   presets: GraphPreset[];
@@ -234,7 +235,7 @@ export default function GraphPresetsTable({
             {/* Preset Name */}
             <Box>
               <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                {preset.name}
+                {preset.name}{preset.authorKind === 'agent' && <> <AiAuthorChip title="Saved by Ask Perfana for this test run" /></>}
               </Typography>
               {preset.isGlobal && (
                 <Typography variant="caption" color="primary" sx={{ fontSize: '0.7rem', mt: 0.25, display: 'block' }}>

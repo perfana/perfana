@@ -4,6 +4,370 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.184] - 2026-12-18
+
+### Added
+- **Distributed tracing report section.** A report can now include one request's traces for a run: trace counts, duration percentiles, error rate, the spans where time goes, and, given a baseline run, what slowed. The section form takes the tracing instance, the request (scenario, transaction and optional sampler) and the baseline, using the same baseline picker as the other sections.
+- **Response times with traces as points.** The section draws the request's average response time per minute (and the sampler's, when one is named) with the sampled traces plotted at their start time, so one slow request reads as a point above the line.
+- **Ask Perfana and MCP can add the section.** `generate_custom_report` accepts a `distributed_tracing` section with a `tracing` block.
+
+### Security
+- **The tracing section checks the caller's access.** The tracing instance and the baseline run must belong to the run's organization and be readable by the caller. A section that names another organization's instance is refused without reading any traces.
+
+## [0.2.97.183] - 2026-12-18
+
+### Added
+- **A trace point that opens Grafana Explore shows a pointer.** Hovering such a point on the trace summary or the Traces Diff chart changes the cursor to a pointer. A point with no link keeps the normal cursor.
+
+## [0.2.97.182] - 2026-12-18
+
+### Security
+- **Test-run data routes check that the caller can see the run.** The routes under `/test-runs/:id/` that read a run's tracing, Pyroscope, Dynatrace or dashboard data (connected sources, slow and error traces, trace detail, flamegraph, hotspots, dashboard snapshot, Dynatrace problems) used the SUT's stored credentials for any signed-in user who knew the run id. They now apply the run page's access check first and answer 404 to a caller who cannot see the run, the same answer as for a missing run.
+
+### Added
+- **Trace summary and run comparison in the API and MCP.** `GET /test-runs/:id/traces/summary` summarises one run's traces for one request, optionally for one window of the run. `GET /test-runs/:id/traces/compare` compares them against a baseline run. The MCP server gains `get_trace_summary` and `compare_traces`, which the Ask Perfana agent uses in its analysis.
+
+### Changed
+- **The trace summary checks its window.** `startTime` and `endTime` on `GET /test-runs/:id/traces/summary` must be ISO 8601 date-times with an offset, such as `2026-12-18T10:00:00Z`, and `startTime` must be before `endTime`. Anything else is a 400, instead of a window the caller did not ask for or a silently empty answer.
+- **The trace routes' input checks have controller tests.** Missing filters, a missing baseline, malformed or inverted windows and the empty-sampler case are covered.
+
+## [0.2.97.181] - 2026-12-18
+
+### Added
+- **Distributed-tracing comments keep the card's state.** A root comment posted on the Distributed tracing card records the card's filters, the open tab, the Summary slider window and, on Traces Diff, the compare mode with its baseline run or within-run windows and per-run ranges. Opening the comment restores that state. The Compare Traces result is not stored; it is recomputed on demand.
+
+## [0.2.97.180] - 2026-12-17
+
+### Added
+- **Clicking a traced point opens it in Grafana Explore.** A point on the trace summary or the Traces Diff chart opens that trace in Grafana Explore in a new tab, over its own time range padded by an hour each side. It needs the tracing instance's new **Tempo datasource UID** (for example `tempo`), set in the integration form; without one, points are not clickable. Stored in a new nullable `tempo_datasource_uid` column (migration 1863).
+- **The trace summary says which traces it is built from.** Durations come from every trace the search found; spans, errors and the chart's dots come from the traces analysed. The chart captions say so.
+
+### Changed
+- **Open in Tempo uses the range you picked.** The link (and the embedded view) follows the range slider on the trace summary instead of the whole run. It applies to Tempo, Jaeger and Elastic.
+- **The trace summary plots the traces it analysed.** It used to plot every trace the search found.
+- **The spans table drops the Total self column.** Avg self and Calls remain; the API still ranks spans by total self time.
+
+## [0.2.97.179] - 2026-12-16
+
+### Added
+- **Run-against-run trace comparison has response-time graphs.** Traces Diff in run mode draws each run's response times (avg, p90 and max) with its own range slider, so the baseline and the current run are each shown over their own time. The traces compared from each run are plotted in that run's colour.
+
+### Changed
+- **The trace comparison returns the traces it compared.** `POST /trace-analysis/compare` adds `currentSamples` and `baselineSamples`, the start and duration of each trace the comparison used, so the graphs can plot them. Older clients ignore the new fields.
+
+## [0.2.97.178] - 2026-12-16
+
+### Added
+- **Fetches at once per tracing service.** Each tracing service has a **Fetches at once** setting, from 1 to 20, blank for 5. It caps how many trace bodies Perfana requests from Tempo in parallel. The fetch used to run 10 at a time with no setting. Lower it if Tempo rate-limits the analysis. Stored in a new nullable `fetch_concurrency` column (migration 1862).
+- **Trace bodies are cached in Redis.** A summary and a comparison over the same sample fetch each trace from Tempo once. Entries are keyed by instance, Tempo URL and trace id, and expire after `TRACE_CACHE_TTL_SECONDS` (default 300, five minutes). The short lifetime bounds how long a trace fetched while its last spans were still arriving can be served. Set `TRACE_CACHE_ENABLED=false` to turn the cache off. A Redis outage falls back to fetching from Tempo.
+
+### Changed
+- **The trace summary runs when you ask.** Pressing **Summarise traces** starts the request, and a changed filter no longer sends one. The shown summary is marked out of date until you summarise again, so filter changes do not re-fetch and re-analyse traces.
+
+### Fixed
+- **Malformed trace ids are rejected before they reach Tempo.** An id containing anything but hex characters, such as a path segment, is refused before the cache is read or the request to Tempo is made. It counts as a failed fetch, so the rest of the sample still loads.
+
+## [0.2.97.177] - 2026-12-16
+
+### Added
+- **Trace sample size per tracing service.** Each tracing service has a **Traces to analyse** setting, from 5 to 100, blank for the default of 20. Trace summaries and Traces Diff analyse that many traces. Stored in a new nullable `sample_size` column (migration 1861), validated by the API on create, update and both analysis requests.
+
+### Changed
+- **Duration percentiles come from every trace found.** The summary's p50, p95 and max use all search candidates. Span and error figures still use the analysed sample, so a large search no longer narrows the percentiles.
+- **"Sampler" is now "Request"** in the request filter on the Distributed Tracing and Dynatrace cards and in the error drill-down. Stored data is unchanged.
+
+## [0.2.97.176] - 2026-12-16
+
+### Changed
+- **"Share of slowdown" in Trace Analysis adds up to 100%.** Each slowed span's share is now its part of the own-time growth across all slowed spans, not of the duration increase. Duration shares overlapped, because a parent's duration includes its children's, so they summed past 100%. Confidence still uses the duration share, so verdicts do not change. Trace analysis is computed on each comparison, so the next one shows the new shares.
+- **Trace summaries and Traces Diff sample across the whole window.** Tempo returns only the first matches it scans, so one search saw whichever traces it reached first. Each side's window is now searched in 8 time slices of up to 50 traces each, the results are deduplicated, and 20 traces are sampled across them by duration. Each summary makes 8 Tempo searches per side, and a comparison makes 16.
+
+### Fixed
+- **Traces Diff says when its result is stale.** A result that no longer matches the selection gets a "Compare again" banner and is dimmed, the current range is labelled, and the disabled tab explains what to select.
+- **Root-cause rows read more plainly.** Each says whether it is a likely cause and why, where its slowdown sits, and names its numbers per call. A negative change shows one minus sign (`-2.27ms`), not `+-2.27ms`.
+
+## [0.2.97.175] - 2026-12-16
+
+### Fixed
+- **Traces Diff works with a Tempo behind Grafana or an authenticating gateway.** Perfana called Tempo's API with no `Authorization` header, so a Backend API URL through Grafana's datasource proxy answered 401 to every trace search and Summarize/Compare failed with "Tempo search failed: 401". A tracing instance now takes an API key (sent as a Bearer token, e.g. a Grafana service account token) or a username and password (basic auth), stored encrypted (migration 1859). They are sent on trace search, trace fetch, the health check and the run page's slow- and error-trace searches. A 401/403 now names the instance and says whether it has no credentials or they were refused.
+- **Editing a tracing instance no longer switches its proxy off.** The API did not return `use_proxy`, so the edit dialog loaded it as off and saved it that way.
+
+### Security
+- The tracing instance's API key, username and password are never loaded unless asked for: `GET /tracing-services` returns tracing services with their instance attached, and plain columns would have sent the decrypted secrets to the browser.
+- Moving the Backend API URL to another host while a secret is stored is refused unless the secrets are entered again, so an editor cannot redirect the stored key to a server of their choosing.
+- A trace id must be hexadecimal before it reaches Tempo, so a crafted id with `../` cannot walk a request carrying the stored key to another path on the Grafana host.
+- The run page's slow- and error-trace searches now apply the same URL check and **Use proxy** setting as the rest of the Tempo calls.
+- The edit dialog can remove a stored password, so moving the API URL to another host never forces one to be kept.
+
+## [0.2.97.174] - 2026-12-15
+
+### Fixed
+- **The "Grouping rules changed" notice no longer sticks after a recalculation.** A panel with no data gets a placeholder `default` statistics row from the SLO check, and a dashboard-wide grouping rule then counted that panel as one the run had not been grouped for. The worker groups from the raw data, where the panel has none, so recalculating could never clear the notice. The placeholder row is no longer counted.
+- **A pod that stops early no longer reads as "reporting at different timestamps".** The alignment check averaged the pods per timestamp over the whole run, so a pod lost to a restart, scale-down or rollout looked like a misaligned source. It is now judged only where two or more pods were running at the same time, and only once there are at least 10 such timestamps; a sparse panel below that is not judged. Each pod's span comes from a second grouping set in the same scan of the raw rows, and the pods alive per timestamp from a running sum, so the check adds no read of `ds_metrics` and no join that grows with pods x timestamps. Existing runs keep their stored result until their statistics are recalculated.
+
+### Changed
+- **The misaligned-group warning sits on the anomaly rows it applies to.** It was a banner above the table that named groups and panels; it is now a warning icon beside each affected series' name, whose tooltip says what goes wrong: its pods are rarely measured at the same moment, so the total shows one pod instead of all of them, the pod count reads 1, and the value is unreliable. The series grouping dialog uses the same explanation.
+
+## [0.2.97.173] - 2026-12-15
+
+### Fixed
+- **A Loki panel whose dashboard was deleted says so instead of "No data for this run."** The worker skips a Loki panel with no `application_dashboards` row and only logs it, so the card showed an empty panel that read like a quiet application. It now says the panel was not collected because its dashboard was deleted, and how to restore it.
+- **Saving a Loki panel recreates its dashboard when it is missing.** The collector's error says to re-save the panel in the Loki tab, but saving an existing panel never recreated the row. It does now, under the same id, so data collected before the delete is found again. A run already analysed needs a force re-fetch re-evaluate afterwards.
+
+## [0.2.97.172] - 2026-12-15
+
+### Changed
+- **The web, worker, grafana-sync and report images are about 200 MB smaller.** The Claude Code CLI that the in-app agent's claude-code provider runs (about 430 MB unpacked) was copied into the shared `/app` every image is built from. It is now copied into the api image only, the one image that runs it.
+
+## [0.2.97.171] - 2026-12-15
+
+### Fixed
+- **A Grafana 401 is reported as a 401.** When Grafana refused a whole request (bad credentials, 403, a proxy error), every panel was logged as "No result found for query A", the same words as a panel with no data. Each panel now carries `Grafana answered HTTP 401: Unauthorized`, and the worker logs one error line naming the instance and whether the stored API key or the username/password was refused.
+- **A stored Grafana API key can be removed in the edit dialog.** A blank API Key field keeps the stored key, and a stored key is always used instead of username/password, so an instance could not be moved to basic auth without SQL. The edit dialog now offers "Remove the stored API key and connect with username/password".
+
+### Changed
+- **The Grafana dialog asks for username and password before the API key**, and says a key takes precedence. With the key field first, a browser password manager could fill the login password into it, and that key then replaced the working username/password.
+
+## [0.2.97.170] - 2026-12-14
+
+### Fixed
+- **Loading a Compare preset now shows its dashboard, panel and metric in the picker.** The series were added, but the Dashboards, Panels and Series columns showed nothing selected. The picker now walks to the preset's first series and ticks it, without adding anything again.
+- **Unticking a dashboard or panel in the Compare picker removes its series from the Compare section**, as unticking a metric already did. The Clear buttons on those two columns do the same. Graphs and Trends use the same picker and get the same behaviour.
+
+## [0.2.97.169] - 2026-12-14
+
+### Fixed
+- **Comparisons band chips hide a panel with no matching row, heading included.** Ticking regressions, warnings or within range in a report's Comparisons section hid the metric rows, but a panel left with none kept its heading and empty column header. The panel block now goes with its rows.
+
+## [0.2.97.168] - 2026-12-13
+
+### Changed
+- **Text blocks edit in one view.** The report builder's text block editor shows the markdown source by default. **Preview** replaces the source instead of showing a second copy below it. The editor is 12 rows tall, and Font size and Alignment sit in its header.
+
+### Fixed
+- **Clearing the text block's font size no longer snaps back to 11.** The box keeps what is typed until a number is entered, and shows the stored size again on blur.
+- **The text block preview no longer renders on every keystroke** while the editor is in Edit view, and it is the same height as the editor, so toggling does not move the sections below.
+
+## [0.2.97.167] - 2026-12-13
+
+### Security
+- **Compare presets in a report are read only from the report's organization.** A background report render has no caller, so the preset lookup had no organization filter, and the baseline run a preset named was read without a check. A section could draw another organization's series. A preset of another organization is now dropped, and so is a baseline run of another organization, which leaves the preset with no baseline.
+
+### Added
+- **Chart types in reports.** A graph or compare preset in a report's Custom Graphs section is drawn with its saved chart type: line, step, area, bars, points or run mean. A run mean in a report is one bar per series over the whole test, and a compare preset's run mean puts the baseline's bar beside the current run's.
+- **Chart type on the Compare card is saved with its preset**, and the MCP `save_comparison` tool accepts `chartType`.
+- **Bars in reports show a tooltip on hover** with the series, time and value (or the mean and point count for a run mean), and highlight their legend row.
+- **Compare presets can be added to a report's Custom Graphs section**, through `comparePresetIds` in the report builder and the MCP tool.
+
+
+### Added
+- **Chart types on the Graphs and Compare charts.** Line, step, area, bars, points, and a new **run mean** view. Run mean draws the whole-test mean of each series as one bar: on Graphs, grouped by transaction with one bar per panel (for example the percentiles); on Compare, a baseline bar beside the current run's bar. The Graphs choice is saved in presets and the agent can set it with `save_graph`. The Compare choice is shared by every row and is not saved in presets.
+
+## [0.2.97.165] - 2026-12-13
+
+### Security
+- **Critical undici advisories closed.** `@perfana/shared` now resolves undici 6.29.2 (SNYK-JS-UNDICI-23775807, SNYK-JS-UNDICI-23775839, both critical, plus SNYK-JS-UNDICI-23775829 and SNYK-JS-UNDICI-23775836).
+- **Patch and minor bumps for Snyk findings:** axios 1.22.0 (SSRF, prototype pollution, confused deputy), ws 8.23.2, multer 2.5.0, msgpackr 2.1.4 (via bullmq), engine.io 6.6.13 (via socket.io), tar-fs 3.1.4 and tar-fs 2.1.6 under dockerode.
+
+## [0.2.97.164] - 2026-12-13
+
+### Added
+- **Ask Perfana drawer docks beside the run page.** The drawer no longer covers the page content; the content narrows to make room on wide windows, and the chat width can be dragged between 320 px and 80 % of the window.
+- **Charts in chat.** The agent can draw a line or a bar chart in its answer. Bar charts are used for comparisons of named things (spans, transactions, runs); lines are for a series over time.
+- **Graphs state reaches the agent.** The Graphs card publishes its current series and settings, so the agent answers about what is on screen.
+- **Links from the chat open in the same tab** by default. Links to other sites still open in a new tab.
+
+### Changed
+- **Tool calls collapse to one line per message** ("Used 3 tools ▾") instead of a chip per call.
+- **The agent stays quiet about unconfigured sources.** A source a run does not have is not mentioned; only a connected source that fails is reported.
+
+### Fixed
+- **The Reports card updates when the agent creates a report.** The Reporting tab re-reads the report summary every 5 seconds while it is shown, and reloads the list when a count changes. Reports created from another browser appear the same way.
+
+## [0.2.97.163] - 2026-12-13
+
+### Fixed
+- **Back to viewer keeps the edits.** Leaving the report builder with **Back to viewer** after changing a section now generates the report's next version, and the viewer opens on it. An untouched report just returns to the viewer. The template-changes prompt no longer says changes are lost.
+- **The report viewer always fills the window.** The smaller dialog and its Fullscreen toggle are gone.
+- **The report no longer reloads when you scroll.** The viewer refetched the report whenever its parent re-rendered with new callbacks, and the reload blanked the iframe.
+
+## [0.2.97.162] - 2026-12-13
+
+### Added
+- **Report versions.** Editing a generated report and generating again now saves a new **version** of that report, not a separate report. Every version of one report is listed together under its newest row, which has an expand control for the older ones. **Versions** opens the history of a report: who generated each version and when, and the content changes from the version before it, as `-`/`+` lines in git diff style with a little context. Styling is not compared. Reports generated before this version have no earlier versions to diff against.
+- **Edit a section from the report viewer.** Each section of a report shows an edit icon in the viewer. Clicking it closes the viewer and opens the report editor on that section. The icons are added in the viewer only, so downloads and printed copies do not carry them. A report generated before this version has no icons until it is generated again.
+- **Report templates can be edited from the viewer.** The viewer's **Edit report** button opens the report in the editor, as the card's edit action does.
+- **`report_count` on the Reports card summary.** The collapsed card's number counts distinct reports, and a **versions** badge shows the total when a report has more than one version.
+
+### Changed
+- **Report HTML marks each section's position.** Section markers (`data-section-index`) carry the section's place in the sorted order, so the viewer and the editor agree on which section is which.
+
+## [0.2.97.161] - 2026-12-12
+
+### Added
+- **Distributed Tracing summary for the current test run.** The first tab, renamed from **Visualise** to **Summary**, shows what this run's traces say for the selected scenario, transaction and sampler: trace count, duration p50, p95 and max, error spans with their rate, the spans where the time goes (ranked by self time) and the most frequent error spans. It does not compare runs; **Traces Diff** still does that, unchanged. The trace viewer stays below the summary. Tempo only, as Traces Diff is.
+- **`POST /trace-analysis/summary`.** The single-run counterpart of `compare`, with the same tracing-instance access check. Its numbers come from the same fetch and span analysis, so they match Traces Diff for the same window.
+
+## [0.2.97.160] - 2026-12-12
+
+### Security
+- **Ask Perfana no longer shows a chat user the address a model endpoint resolved to.** When a chat could not start, or failed mid-stream, the API returned the raw error, and a refused or unreachable `openai-compatible` base URL names the address its host resolved to (or the port that refused the connection, or the hosts on a TLS certificate). An organization admin could use the base URL setting to probe the API's internal network that way. A chat now shows only an error the model provider answered with an HTTP status (an invalid API key, an overloaded model), looked up through retries; everything else reads "The agent could not reach the model, or the model endpoint is not allowed", and the full error is still in the API log.
+
+## [0.2.97.159] - 2026-12-12
+
+### Added
+- **`get_tracked_regressions` MCP tool.** Lists a run's tracked regressions (metrics ADAPT has flagged across runs) with their status, unresolved first by default. Paged with `limit` (default 20, max 100) and `offset`, and `status` can be `RESOLVED`, `ACCEPTED` or `ALL`.
+
+### Changed
+- **`get_adapt_results` carries tracked regression counts only.** It returns `trackedRegressions: { unresolved, total }`; the items moved to `get_tracked_regressions`. The list was the largest and unbounded part of the answer, and on the claude-code agent runtime an answer past the MCP output limit is written to a file the agent has no tool to read. The Ask Perfana skill points the agent at the new tool when unresolved items exist.
+
+## [0.2.97.158] - 2026-12-12
+
+### Changed
+- **An investigation step reads in the bar alone.** Each step used to open the card's comments drawer on its own, so the step's text showed up twice beside the bar, and the card's other comments competed with it. The drawer now stays closed until **Open thread** is pressed. The bar's **Open thread** and the comment links still open the thread.
+
+## [0.2.97.157] - 2026-12-11
+
+### Fixed
+- **`NEXT_PUBLIC_GRAFANA_HTTP_HOSTS` entries written as a URL or `host:port` now match.** The allowlist compared each entry with the iframe URL's hostname, which never carries a port or a scheme, so `http://grafana.internal:3000` or `grafana.internal:3000` silently never allowed the dashboard. Each entry now reduces to its hostname; the bare-hostname form is unchanged.
+
+## [0.2.97.156] - 2026-12-11
+
+### Changed
+- **JTL upload is off unless switched on.** The **Upload JTL** button and dialog on the Test Runs list appear only when `NEXT_PUBLIC_JTL_UPLOAD_ENABLED=true` (read at container start like the other runtime keys), and `POST /api/test-runs/jtl-upload` answers 403 unless the API's `JTL_UPLOAD_ENABLED=true`. The API check is a route guard that runs before the upload interceptor, so a refused upload is never buffered. A deploy that uploads JTL files must set both. Documented in the operator configuration page.
+
+## [0.2.97.155] - 2026-12-11
+
+### Added
+- **Ask Perfana: an AI performance engineer on the test run page.** A chat panel (Vercel AI SDK v7) that analyses the run through the Perfana MCP server with the user's own token, so it can do exactly what the user can. It writes findings back as comments and an investigation draft, labelled as AI-written and never announced to chat channels, and it cannot delete, mark read or publish. The model is set per organization (Anthropic, OpenAI, Google, an OpenAI-compatible endpoint, or a Claude Code login), with the `AGENT_*` variables as the deployment default (migration 1856). The **Ask Perfana** button appears only when an agent is configured for the run. A conversation is kept per run in the browser until **New conversation**.
+- **The agent can create things to look at.** New MCP tools `save_graph`, `save_comparison` and `save_trends` save a Graphs, Compare or Trends preset for the run, marked as AI-made and scoped to that run only (migration 1857 adds `author_kind` to the three preset tables and report templates). Its links open the card with the preset loaded (`?card=…&preset=…`). `generate_custom_report` builds a report from text, graph, comparison and built-in sections, and `get_log_analysis` reads the Loki, Splunk and Elasticsearch log cards.
+- **A comment on Anomaly detection records the table's filters.** "Show in context" and the investigation reader reopen the card with them, so a comment about the run's regressions shows those rows. Agents anchor such a comment with the new `adapt-filter` anchor.
+- **Report text sections render Markdown pipe tables**, in the report, the PDF and the editor preview.
+
+### Changed
+- **`get_adapt_results` lists ADAPT's unclassified changes**: significant increases and decreases on panels with no direction set, which the agent now judges itself, collapsing closely linked ones (p90/p95/p99 of one series). It also explains that `controlGroupId` names the baseline built for the run, not a flag that the run is a baseline.
+- **A comment can no longer be anchored on the bare Graphs, Compare or Trends card** through the MCP tool, which linked to an empty chart.
+
+### Fixed
+- **The in-app agent gets an API key's limits on investigations and comments.** It writes with the user's own token, so the checks that keyed on an API key missed it: it could publish its own draft investigation and edit the user's own comments and investigations. It now can neither publish nor unpublish, and edits only what it wrote.
+- **Creating a Trends preset checks the run's organization, creating a report template checks the system's, and generating a report from a template refuses another organization's template.**
+
+## [0.2.97.154] - 2026-12-11
+
+### Added
+- **A Grafana instance on plain `http://` can be opened by the dashboards card.** The iframe check refused any `http:` URL outside a development build, so a trusted internal Grafana without TLS showed "does not meet security requirements" with no way out short of TLS. `NEXT_PUBLIC_GRAFANA_HTTP_HOSTS` (comma-separated hostnames, exact match, read at container start like the other runtime keys) lists the hosts allowed over `http://` in production. Other protocols and other hosts are still refused. The browser's frame policy still has to allow the address: add it to `NEXT_PUBLIC_CSP_FRAME_SRC`. Documented in the operator configuration page.
+
+## [0.2.97.153] - 2026-12-10
+
+### Added
+- **A Splunk source can carry an event filter.** An index that holds many applications' events can now be narrowed per source with search terms, such as `objStore IN ("store-a", "store-b")` (the **Event filter** field in a source's dialog). The filter is AND-ed inside that source's own `$entities` clause, so every panel and the card's latest log lines, top patterns and applications table follow it, and nothing can read outside the mapped index. It is refused with a 400 when it holds a pipe, a subsearch, a macro, a time modifier, `$entities` or unbalanced parentheses, since a stray `)` would close the source's clause. Migration 1855 adds the nullable `splunk_entity_mappings.event_filter`; an empty filter reads every event, as before.
+
+## [0.2.97.152] - 2026-12-09
+
+### Fixed
+- **Deleting a system, test run or application dashboard that was deleted once before works again.** A SUT import keeps ids, so an entity deleted earlier and imported again had its delete silently dropped: the queue still held the old finished job under the same job id, BullMQ ignores an add for an id it holds, and the row stayed `queued` with nothing logged. All three deletion queues now remove a finished (completed or failed) job of that id before queueing; a job still waiting or running is left alone, so a double click is still one delete.
+- **A Splunk force re-fetch re-takes the card's snapshot.** The per-application table, sampled lines and patterns kept what the run's first analysis stored, so a changed level or application field never reached them. The Loki and Elasticsearch re-fetches already did this.
+- **A Splunk force re-fetch removes the series it no longer produces.** Splunk series are upserted, so a series renamed by a changed search, split field or level field kept its old rows beside the new ones and was counted twice. After a clean re-fetch, a row is deleted only where the re-fetch rewrote its panel at its timestamp under other names; buckets Splunk no longer holds keep their stored rows.
+
+### Changed
+- **Splunk panels read the level from the event text when the level field is missing.** An error rate panel, a panel split by the level field, and its OTHER series now use the same rules as the per-application totals: the level field, else a `level=` / `lvl=` / `severity=` pair, else a standalone level word such as `ERROR`. Logs whose level is only a word in the line no longer count every event as `(none)` in those panels. Analysed runs need a force re-fetch to pick it up.
+
+## [0.2.97.151] - 2026-12-09
+
+### Changed
+- **Reports work on a run past data retention.** Generating, previewing and retrying a report no longer answers 409 for a run whose raw samples or metric series were removed. Transaction response times, Apdex, run-wide scalars and the run-wide baseline comparison read the stored transaction statistics (approximate percentiles) for a samples-purged run, and their charts read the 1-minute aggregates until `AGGREGATE_RETENTION_DAYS` passes. Error Analysis is replaced by a note, and the sections that lost something end with one. Peak throughput reads "—" rather than 0 once the aggregates are gone too. The **Generate New Report** button is no longer disabled on such a run.
+
+## [0.2.97.150] - 2026-12-09
+
+### Fixed
+- **The User guide coverage check passes again.** The Elasticsearch card, configuration tab and integration (#841) had a user-guide page but no entries in `docs-user/coverage.yml`, so the check failed on every pull request that touched `docs-user/`. They are now mapped to `integrations/connect-elasticsearch.md`, the same way as Splunk and Loki.
+
+## [0.2.97.149] - 2026-12-09
+
+### Added
+- **Splunk log fields per system.** A system's Splunk tab has a **Log fields** section for the field that holds the log level and the one that names the application (migration 1854, `systems_under_test.splunk_level_field` / `splunk_service_field`). One Splunk instance serves systems with different log formats, so the connection's fields are now the default for systems that set none. A run's sources are searched together, so the fields are per system, not per source. Set through `GET`/`PUT /api/splunk/systems/:id/log-fields`; collection, the per-application snapshot and the Splunk card all read them.
+- **The connection's default fields can be edited.** The Splunk connection dialog has inputs for the default level and application fields, which the API accepted but no screen could set.
+- **A Splunk source can be edited in place.** A pencil icon on each source opens the source dialog filled in; `PATCH /api/splunk/entities/mappings/:id` changes its level and scope, index, sourcetype, host and labels. The connection and the system stay fixed.
+- **The Splunk card hides panels with no data for the run.** A **Show panels without data (N)** switch, off by default, lists them again.
+
+### Changed
+- **An event without the level field takes its level from its text in the per-application totals.** The totals search now applies the same two rules the sampled lines already used (a `level=` / `lvl=` / `severity=` pair, else a standalone upper-case level word such as `ERROR`), so logs whose level is only a word in the raw line get an error rate and per-application error counts. Panels that split by the level field still need a real Splunk field.
+
+### Fixed
+- **A missing Splunk level field no longer reads as a 0% error rate.** With no panel split by the level field and every line at level `(none)`, the card showed 0% beside sampled error lines. It now shows the "no level field" warning and no rate, and the warning points at the system's Log fields. A level panel that reads only `(none)` no longer hides the rate when the snapshot knows the levels.
+
+## [0.2.97.148] - 2026-12-09
+
+### Added
+- **Copy buttons on configuration values.** Each baseline and current value in the Environment Configuration comparison has a copy button, so a value can go to the clipboard in one click.
+- **Commit links for GitHub and Bitbucket tagged values.** On an item tagged `github` or `bitbucket`, the SHA opens that commit in a new tab: `/commit/<sha>` on GitHub, `/commits/<sha>` on Bitbucket Data Center. Keys that are not http(s) get no links.
+
+### Changed
+- **The configuration status filter shows one view at a time.** The multi-select is replaced by Needs attention (the default), All, Changed, New, Removed and Unchanged, each with a count that follows the key and tag filters. Removed items are now visible by default, where they were hidden before.
+- **Ignored changes have their own switch.** *Include ignored changes* shows each ignored row in its own view. *Reset view* returns to the default, and a summary line states what is shown and what is hidden.
+
+## [0.2.97.147] - 2026-12-09
+
+### Added
+- **A manual test run can record a start and end time.** The *Create test run* dialog takes an optional start and end (a test that already ran). With neither, the run starts now, as before. With both, the planned duration is taken from the window. The API refuses a window that ends in the future, ends before it starts, or lasts longer than a week, before it reserves a run id.
+- **A manual test run is analysed after auto-config has seen it.** Stale detection held every run until its quiet period passed, so analysis could start before grafana-sync had created the dashboards and SLOs for its tags. A manual run now waits for grafana-sync's next auto-config pass (`test_runs.auto_config_pending`, migration 1853). If that pass never comes, the run is closed and analysed after 10 minutes.
+
+### Fixed
+- **A run created with a backdated end is recorded with that end.** The create path always wrote the end as now, so a run given an end time in the past was stored as ending now. The CLI's first create goes through the same path, but it sends an end of now, so its behaviour is unchanged.
+- **Auto-config picks up runs whose end is in the past.** The grafana-sync finder selected runs by end time only, so a backdated run was never configured. It now also selects runs created in the last five minutes.
+
+## [0.2.97.146] - 2026-12-08
+
+### Fixed
+- **Organization and team cards show their real member and team counts.** The Settings organization card always read *0 members, 0 teams* and the team card *0 members*, because neither page passed the counts down. The list endpoints now return `member_count` (one grouped count per list, `OrganizationsService.findAll`, `TeamsService.findAll` / `findByOrganization`), and the organization card's team count comes from the teams the list already returns.
+- **API keys show their creation and expiry dates.** The list and single-key reads returned the camelCase entity (`validUntil`, `createdAt`, `lastUsed`) while the client reads snake_case, so *Create* and *Expires* both showed *N/A*. Every key read and the create response now go through one mapper (`toApiKeyResponse`, `api-keys.controller.ts`).
+- **API key list no longer returns the bcrypt hash of each key.** `GET /api-keys` and `GET /api-keys/:id` serialized the whole entity, including `apiKey`, to any caller with `ApiKeyRead` in the organization. The hash is no longer in any response. The Swagger `ApiKeyDto` now documents the wire field names.
+
+## [0.2.97.145] - 2026-12-08
+
+### Fixed
+- **The analysis progress names the log collection stages.** *Splunk collection*, *Loki collection* and *Elasticsearch collection* showed as raw ids (`loki-collection`) in the run's progress indicator, because `PIPELINE_STAGES` (`packages/shared/src/types/job-progress.types.ts`) had no entry for them.
+
+### Documentation
+- **User guide: reporting rewritten against the UI.** *Generate and share a report* sent readers to a "Report card" with a "Generate Report" button; it now walks the real flow (expand the **Reports** card, **+**), the report builder, report options, the viewer, the share menu, every section type, pipelines and troubleshooting. *Manage reporting templates* lost a false "Reporting integration" prerequisite and gained real create/edit/copy/default steps and section settings.
+- **User guide: *How a test run is analysed* covers Splunk, Loki and Elasticsearch.** Their analysis stages are in the stage table: a whole-run re-read for late-indexed events, the Loki/Elasticsearch pattern and error-line snapshot, the 24-hour rule and that a failing log source does not stop the analysis.
+- **User guide: *Understand ADAPT verdicts* shows the collapsed Anomaly Detection card,** which is what its text describes.
+- **User guide: ADAPT and log metrics.** *Understand ADAPT verdicts* says Splunk, Loki and Elasticsearch log metrics are compared like any other metric, which starter panels can fail a run out of the box, and that other log panels need a **Direction** first. *Concepts* lists the three log sources under metrics sources.
+
+## [0.2.97.144] - 2026-12-08
+
+### Added
+- **Reports in Dutch.** A report can be generated in English or Dutch (Nederlands). An organization sets its **Default report language** on its Settings tab, and the generate dialog's **Report language** field overrides it per report (its section previews follow the choice). Pipelines pass `"language": "en" | "nl"` to `POST /api/reports/generate`, `/generate/ad-hoc` and `/preview-section`; without it the organization's default applies, and a retry keeps the language the report was generated in. Everything Perfana writes is translated: headings, table headers, status pills, empty states, captions, the cover, the footer, the table filter and dates. What users and systems wrote stays as it is (template titles and text, metric, transaction and dashboard names, comments), numbers keep the English format, and section anchors stay English so prose links work in either language. Migration 1851 adds `organizations.report_language` (default `en`) and `generated_reports.language` (NULL = the organization's default). Renderers call `t('English text')` (`apps/api/src/modules/reports/renderers/i18n/`), with the Dutch in `i18n/nl/*.ts`; a string without an entry falls back to English.
+
+## [0.2.97.143] - 2026-12-08
+
+### Added
+- **Elasticsearch logs, the same way as Loki.** A new **Elasticsearch** integration reads log documents through a Grafana Elasticsearch datasource (no direct connection to the cluster, so the Grafana service account's Viewer role is enough). Map a system's environments and workloads to the services that write its logs, pick the starter panels (log volume, errors, error rate, top messages), and Perfana collects them per run, live and at analysis, into series that ADAPT, SLOs, Graphs, Trends and Compare treat like any other. The test run page gets an Elasticsearch logs card and reports get an **Elasticsearch logs** section. Profiles can provision the connection and its panels. Migration 1850 adds six tables (the connection, its mappings and panel queries, and three per-run insight tables), with row-level security and foreign-key indexes. Operator guide: `docs-user/docs/integrations/connect-elasticsearch.md`.
+
+### Security
+- **A panel query cannot leave its service filter.** Each panel query is sent as `(<mapping filter>) AND (<panel query>)` in Lucene `query_string` syntax, and the API refuses a query that could close that bracket early: an unbalanced quote, regex, range or parenthesis, a quote or `$testRunId` inside a range, `$entities` or `$testRunId` inside a `/regex/`, a backslash in a regex other than `\/`, and a backslash before `$`. Every `/` starts a regex, as it does in Lucene. Mapping values are escaped before they reach the query.
+
+## [0.2.97.142] - 2026-12-08
+
+### Changed
+- **Hovering a legend row in a report chart tints the row.** The row under the pointer takes the same tint as a hovered row in the Graphs card's series table, alongside the existing dimming of the other lines. It works in the series table, the transactions table that keys Response times over time, and the inline legend. Reports generated earlier keep their stored HTML; regenerate one to get it.
+
+## [0.2.97.141] - 2026-12-08
+
+### Added
+- **Set an event's time with a slider.** Once a run has started, **Add Event** on the Events card shows the run's throughput, average response time and errors per second, as the analysis time range dialog does, with a slider below them that sets the timestamp to the second. An amber line marks the chosen moment, and the caption says how far into the run it is, or that a typed timestamp is outside it. A live run's slider ends at the moment the dialog was opened.
+- **Show or hide events on the Graphs and Compare cards.** An **events** button above the chart toggles the run's event lines. On Compare it covers every row's graph, which now draws the current run's events too (only those within its samples).
+- **Events in report graphs.** The Graphs and Comparisons report sections draw the run's events as labelled vertical lines, with **Show events** and **Show events on the row graphs** switches, both on by default. Labels that would overlap step down up to three rows; past that the line keeps its title on hover.
+
+## [0.2.97.140] - 2026-12-07
+
+### Changed
+- **Only an organization admin can delete a test run.** Deleting runs now needs `test-run:delete`, which only organization admins (and Perfana administrators) hold, the same bar as deleting a whole system. Organization members can still edit, re-evaluate and annotate runs. API keys are unaffected. The **Delete** item in a run's actions menu and the **Delete** button in the test runs list's batch toolbar are greyed out for anyone else; in the batch toolbar you must be an admin of every selected run's organization.
+- **A refused delete answers 403 and changes nothing.** `DELETE /api/test-runs/:id` and `POST /api/test-runs/bulk-delete` used to queue the deletion with a 202 before any permission check, so a refused run read **queued**, then **failed**. They now check first: 403 without `test-run:delete`, 404 for a run that does not exist or that you cannot see, and in either case `deletion_status` is left alone and nothing is queued. A bulk delete is all-or-nothing: one refused run refuses the request. A missing run now answers 404 on both routes, where it was a 400.
+
+### Security
+- **A test run could be deleted by id from another organization.** Neither delete route checked anything beyond sign-in: the only permission check sat in a service method no route called, and the queued job reads the run outside any request, so row-level security never applies to it either. Any signed-in user, an org viewer included, could delete any run whose UUID they knew. Both routes now authorize every run before queuing it.
+
 ## [0.2.97.139] - 2026-12-07
 
 Fixes from the review of 0.2.97.138, which was merged before they were pushed.

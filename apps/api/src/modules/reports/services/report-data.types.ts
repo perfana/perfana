@@ -1,5 +1,6 @@
 import { ControllerRef } from '../renderers/controller-sections';
 import { AggregatedSeriesSpec } from './url-perf-panels';
+import type { TrendPresetWindow } from './trend-window';
 /**
  * Shapes the report renderers consume.
  *
@@ -146,8 +147,9 @@ export interface ScenarioData {
 export interface ApdexScenarioData {
   scenario: string;
   summary: {
-    peakTxnsPerSec: number;
-    peakReqsPerSec: number;
+    /** null when the run's samples and aggregates are both gone: unknown, not zero. */
+    peakTxnsPerSec: number | null;
+    peakReqsPerSec: number | null;
     peakVu: number;
     avgVu?: number;
     errors: number;
@@ -161,8 +163,9 @@ export interface ApdexScenarioData {
 
 /** Overall Apdex metrics */
 export interface ApdexOverallData {
-  peakTxnsPerSec: number;
-  peakReqsPerSec: number;
+  /** null when the run's samples and aggregates are both gone: unknown, not zero. */
+  peakTxnsPerSec: number | null;
+  peakReqsPerSec: number | null;
   peakActiveUsers: number;
   avgActiveUsers: number;
   errorRate: number;
@@ -453,6 +456,22 @@ export interface GraphPresetPanels {
   id: string;
   name: string;
   panels: MetricsPanelSelector[];
+  /** `chart_options.chartType` as stored (untrusted jsonb); the renderer normalises it. */
+  chartType?: unknown;
+}
+
+/**
+ * A compare preset (Compare card) resolved to the series it compares. `baselineTestRunId` is
+ * the run it was saved against; null when that is a control group or no run at all, since a
+ * report draws a baseline line only from a run.
+ */
+export interface ComparePresetSeries {
+  id: string;
+  name: string;
+  baselineTestRunId: string | null;
+  panels: MetricsPanelSelector[];
+  /** `display_config.chartType` as stored (untrusted jsonb); the renderer normalises it. */
+  chartType?: unknown;
 }
 
 /** The statistic a trend plots per run. `avg`/`p95`/`p99` are what the URL and aggregate paths can answer. */
@@ -471,6 +490,11 @@ export interface TrendsPresetSeries {
    * preset's evaluate type.
    */
   aggregates: TrendsPresetAggregate[];
+  /**
+   * The card's saved time range (migration 1860). Null on a preset saved before ranges were
+   * stored, which keeps the report's run-count window.
+   */
+  window?: TrendPresetWindow;
 }
 
 export interface TrendsPresetAggregate {

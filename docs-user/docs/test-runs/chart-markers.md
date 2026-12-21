@@ -13,9 +13,9 @@ A marker is a numbered pin at one moment of a chart, with a thread attached. Use
 
 1. On the **Graphs** card, build the chart you want to discuss.
 2. Click **+ add marker** above the chart. It appears once the chart shows data.
-   The label changes to **placing marker…** and the cursor becomes a crosshair.
+    The label changes to **placing marker…** and the cursor becomes a crosshair.
 3. Click the point on the chart where something happens.
-   The pin snaps to the nearest data point, and the Graphs comments panel opens with **New marker at** and the time, as clock time and time since the start of the run, for example `14:32:05 (+12:34)`.
+    The pin snaps to the nearest data point, and the Graphs comments panel opens with **New marker at** and the time, as clock time and time since the start of the run, for example `14:32:05 (+12:34)`.
 4. To move the pin, click the chart again. If it is one step off, use the arrow buttons next to the time to move it one data point earlier or later. You can do this without a mouse.
 5. Describe what happens there and click **Place marker**. Press <kbd>Esc</kbd> or click **Cancel** to drop the pin instead.
 
@@ -37,7 +37,7 @@ When you start a thread on the **Graphs**, **Trends** or **Compare** card, Perfa
 An expanded thread with a recorded view shows one line describing it, for example *Placed on 3 series · …*, and a **Restore view** button.
 
 1. Click **Restore view**.
-   The card replaces what it is showing with the recorded view, and a message confirms it, for example *Showing marker 2's view*.
+    The card replaces what it is showing with the recorded view, and a message confirms it, for example *Showing marker 2's view*.
 2. To go back to what you had before, click **Undo** in that message.
 
 A few things to know:

@@ -14,6 +14,7 @@ import {
   buildChartConfig,
   zoomRangeFromRelayout,
 } from './utils';
+import { GRAPH_CHART_TYPES, chartTypeOf, traceStyle, runMean, formatBarValue } from '@/lib/charts';
 import { ChartLoadingState, ChartEmptyState } from './components';
 import { mergeEventShapesIntoIndexedLayout, nearestBucketIndex } from '../shared/event-lines';
 import type { RunComment } from '@/lib/test-run-comments';
@@ -61,6 +62,8 @@ export default function GraphsChart({
   cascade,
   axisMode = 'overlay',
   onAxisModeChange,
+  chartType = 'line',
+  onChartTypeChange,
   onRemoveSeries,
   onUpdateSeriesUnit,
   onToggleSeriesVisibility,
@@ -80,6 +83,8 @@ export default function GraphsChart({
   const [cascadeOpen, setCascadeOpen] = useState(false);
   // Draw the analysis time range only, the way the report's Custom graphs section does.
   const [rangeOnly, setRangeOnly] = useState(false);
+  const [showEvents, setShowEvents] = useState(true);
+  const hasEvents = (events?.length ?? 0) > 0;
   const hasWindow = Boolean(testRun?.analysis_start_offset || testRun?.analysis_end_offset);
   const [cursorIndex, setCursorIndex] = useState<number | null>(null);
   // Built once, not per render. The card keeps this panel MOUNTED while the picker is
@@ -93,6 +98,9 @@ export default function GraphsChart({
   const [graphEl, setGraphEl] = useState<PlotlyGraphDiv | null>(null);
 
   const visible = useMemo(() => seriesConfig.filter((s) => !s.hidden), [seriesConfig]);
+  // One bar per series over the whole test. It has no time axis, so the time-only pieces
+  // (window shading, events, markers, cursor, zoom, the range toggle) are switched off.
+  const isSummary = chartType === 'summary';
 
   const rowName = (series: SeriesConfig) => seriesRowName(series.panelTitle, series.metricName);
 
@@ -127,8 +135,10 @@ export default function GraphsChart({
     // A line is drawn outside the window too, so an axis sized to the window would clip the
     // ramp-up. Zero-pinning is dropped in the narrowed views (`zeroBase` below).
     const axisSeries = visible.map((series) => {
-      const data = (seriesData.get(series.id) ?? []).filter((d) => inClip(d.time));
-      const values = data.map((d) => d.value).filter((v) => Number.isFinite(v));
+      // A summary's axis fits its bars: the whole-test means, not the points drawn.
+      const values = isSummary
+        ? [runMean(seriesData.get(series.id) ?? [])].filter((v): v is number => v !== null)
+        : (seriesData.get(series.id) ?? []).filter((d) => inClip(d.time)).map((d) => d.value).filter((v) => Number.isFinite(v));
       return {
         id: series.id,
         unit: series.yAxisFormat,
@@ -147,7 +157,45 @@ export default function GraphsChart({
     const traces: PlotTrace[] = [];
     const traceIndexOf = new Map<string, number>();
 
+    // A summary is grouped by transaction (the series name): one group per name, one bar per
+    // panel inside it, so the percentiles of a transaction sit side by side. Colour is per panel
+    // here, not per table row, so each percentile keeps its colour across transactions.
+    const summaryTicks: string[] = [];
+    if (isSummary) {
+      const categories = new Map<string, number>();
+      const panels = new Map<string, { name: string; axis: string; values: (number | null)[] }>();
+      visible.forEach((series) => {
+        const group = groupOf.get(series.id);
+        const mean = runMean(seriesData.get(series.id) ?? []);
+        if (!group || mean === null) return;
+        if (!categories.has(series.metricName)) categories.set(series.metricName, categories.size);
+        // A series with the same dashboard, panel and name is the same series, so a repeat overwrites.
+        const key = `${series.dashboardLabel}|${series.panelTitle}|${group.axis}`;
+        let panel = panels.get(key);
+        if (!panel) {
+          panel = { name: series.panelTitle, axis: group.axis, values: [] };
+          panels.set(key, panel);
+        }
+        panel.values[categories.get(series.metricName)!] = toDisplay(mean, series.yAxisFormat, group.display);
+      });
+      summaryTicks.push(...categories.keys());
+      [...panels.values()].forEach((panel, i) => {
+        const values = Array.from({ length: summaryTicks.length }, (_, c) => panel.values[c] ?? null);
+        traces.push({
+          x: values.map((_, c) => c),
+          y: values,
+          type: 'bar',
+          marker: { color: catColor(i, mode) },
+          text: values.map((v) => (v === null ? '' : formatBarValue(v))),
+          textposition: 'outside',
+          name: panel.name,
+          yaxis: panel.axis,
+          hoverinfo: 'none',
+        });
+      });
+    }
     visible.forEach((series) => {
+      if (isSummary) return;
       const data = seriesData.get(series.id);
       const group = groupOf.get(series.id);
       if (!data || data.length === 0 || !group) return;
@@ -161,32 +209,34 @@ export default function GraphsChart({
       traces.push({
         x: sorted.map((d) => timestampToIndex.get(d.time) as number),
         y: sorted.map((d) => toDisplay(d.value, series.yAxisFormat, group.display)),
-        type: 'scatter',
-        // A one-point series is a zero-length segment, which Plotly draws as nothing at all:
-        // the axes scale to the value and the plot stays empty, so it reads as "no data" rather
-        // than as a point. The scenario-level perf-test panels (Error Count, Avg/Max Active
-        // Threads) hold exactly one point per run by construction, so this is their normal
-        // shape, not an edge case.
-        mode: sorted.length === 1 ? 'lines+markers' : 'lines',
-        ...(sorted.length === 1 ? { marker: { color, size: SIZE.line * 4 } } : {}),
+        // Shape per chart type. A one-point line has no segment and becomes a marker there.
+        ...traceStyle(chartType, color, sorted.length),
         // The SAME name the series table shows. ChartActions turns the legend back on for
         // an exported PNG, so a second spelling here means the copied chart's legend
         // disagrees with the table beside it — including the double-titled
         // "All aggregated" case `rowName` exists to avoid.
         name: rowName(series),
-        line: { color, width: SIZE.line, shape: 'linear' },
         yaxis: group.axis,
         connectgaps: true,
         hoverinfo: 'none',
       });
     });
 
-    const overlay = analysisWindowShapes(startIndex, endIndex, sortedTimestamps.length, theme);
+    const overlay = isSummary ? undefined : analysisWindowShapes(startIndex, endIndex, sortedTimestamps.length, theme);
+    // Bars and markers are centred on their index, so the outermost ones need half a sample of
+    // room or the plot edge cuts them in half. Lines and areas end exactly on their first and last sample.
+    const edgePad = chartType === 'bars' || chartType === 'points' ? 0.5 : 0;
+    const summaryAxis = {
+      tickvals: summaryTicks.map((_, i) => i),
+      ticktext: summaryTicks,
+      range: [-0.5, Math.max(summaryTicks.length - 0.5, 0.5)] as [number, number],
+      tickangle: -30,
+    };
 
     let layout = buildPlotLayout(axisLayoutMode, {
       theme,
       groups,
-      x: {
+      x: isSummary ? summaryAxis : {
         tickvals: tickValues.map((i) => i + tickOffset),
         ticktext: tickLabels,
         // `clip.lo + 1`, never a bare `clip.hi`: a window on a one-sample run clips to a
@@ -194,15 +244,24 @@ export default function GraphsChart({
         // exists to avoid. The pad is on the AXIS only — widening the clip itself would pull
         // a neighbouring sample back into the view on a two-sample run.
         range: clip
-          ? [clip.lo, Math.max(clip.hi, clip.lo + 1)]
-          : [0, Math.max(sortedTimestamps.length - 1, 1)],
+          ? [clip.lo - edgePad, Math.max(clip.hi, clip.lo + 1) + edgePad]
+          : [-edgePad, Math.max(sortedTimestamps.length - 1, 1) + edgePad],
       },
       overlay,
       // A narrowed view scales y to what is on screen; the whole run stays pinned to zero.
       zeroBase: !(zoomed || clip !== null),
     });
 
-    if (events && events.length > 0) {
+    if (isSummary) {
+      // The panels inside each group are the only key a reader has, so the legend names them.
+      layout = {
+        ...layout,
+        showlegend: true,
+        legend: { orientation: 'h', x: 0, y: 1.14, font: { family: MONO, size: SIZE.tickFont, color: theme.muted } },
+        margin: { ...((layout.margin as Record<string, number> | undefined) ?? {}), t: 40 },
+      };
+    }
+    if (!isSummary && showEvents && events && events.length > 0) {
       layout = mergeEventShapesIntoIndexedLayout(layout, events, sortedTimestamps, theme);
     }
 
@@ -224,7 +283,7 @@ export default function GraphsChart({
       visibleRange: clip ? ([clip.lo, clip.hi] as const) : ([0, sortedTimestamps.length - 1] as const),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, seriesConfig, seriesData, testRun, mode, axisMode, chartName, events, rangeOnly, hasWindow, zoomed]);
+  }, [visible, seriesConfig, seriesData, testRun, mode, axisMode, chartType, isSummary, chartName, events, showEvents, rangeOnly, hasWindow, zoomed]);
 
   /**
    * One row per configured series — hidden ones included, or a hidden series could never
@@ -276,11 +335,11 @@ export default function GraphsChart({
    */
   const onRelayout = useCallback(
     (e: Readonly<Record<string, unknown>>) => {
-      if (!onZoomRange || !plot) return;
+      if (!onZoomRange || !plot || isSummary) return;
       const range = zoomRangeFromRelayout(e, plot.sortedTimestamps, zoomed);
       if (range !== undefined) onZoomRange(range);
     },
-    [onZoomRange, plot, zoomed],
+    [onZoomRange, plot, zoomed, isSummary],
   );
 
   const traceIds = useMemo(() => {
@@ -300,6 +359,8 @@ export default function GraphsChart({
   // Kept out of `plot`'s memo, so a new marker or a moving draft re-lays-out the shapes only.
   const layout = useMemo(() => {
     if (!plot) return null;
+    // Markers pin a moment on the time axis, which a summary does not have.
+    if (isSummary) return plot.layout;
     const overlay = markerOverlay({
       markers: markers ?? [],
       sortedTimestamps: plot.sortedTimestamps,
@@ -320,7 +381,7 @@ export default function GraphsChart({
       shapes: [...((plot.layout.shapes as unknown[]) ?? []), ...overlay.shapes],
       annotations: [...((plot.layout.annotations as unknown[]) ?? []), ...overlay.annotations],
     };
-  }, [plot, markers, selectedMarkerId, markerDraftTime, previewIndex, primary, primaryText, theme.plotBg]);
+  }, [plot, markers, selectedMarkerId, markerDraftTime, previewIndex, primary, primaryText, theme.plotBg, isSummary]);
 
   const note = plot ? lanesNote(plot.groups, plot.axisLayoutMode) : undefined;
 
@@ -349,7 +410,7 @@ export default function GraphsChart({
       }}
       // The plot unmounts when the chart empties, and a purged div exports a blank image.
       onPurge={() => setGraphEl(null)}
-      onHover={(e) => setCursorIndex(Number(e.points?.[0]?.x ?? NaN))}
+      onHover={(e) => setCursorIndex(isSummary ? null : Number(e.points?.[0]?.x ?? NaN))}
       onUnhover={() => setCursorIndex(null)}
       onRelayout={onRelayout}
       // Marker mode: a click snaps the pending pin to the clicked bucket (design R14).
@@ -377,8 +438,22 @@ export default function GraphsChart({
       cursorSeries={chartFocusId ? rows.find((r) => r.id === chartFocusId) : undefined}
       axisMode={onAxisModeChange ? axisMode : undefined}
       onAxisModeChange={onAxisModeChange}
+      chartTypes={
+        onChartTypeChange
+          ? {
+              value: chartType,
+              options: GRAPH_CHART_TYPES,
+              onChange: (next) => {
+                const type = chartTypeOf(next);
+                // The run mean is over the complete test, so a zoomed window must not feed it.
+                if (type === 'summary' && zoomed && onZoomRange) onZoomRange(null);
+                onChartTypeChange(type);
+              },
+            }
+          : undefined
+      }
       viewToggle={
-        hasWindow
+        hasWindow && !isSummary
           ? {
               label: 'analysis range only',
               active: rangeOnly,
@@ -392,7 +467,18 @@ export default function GraphsChart({
       actions={
         <>
           {actions}
-          {onStartMarker && plot && (
+          {hasEvents && plot && !isSummary && (
+            <PillButton
+              theme={theme}
+              active={showEvents}
+              onClick={() => setShowEvents((on) => !on)}
+              title="Show or hide this run's events on the chart"
+              standalone
+            >
+              events
+            </PillButton>
+          )}
+          {onStartMarker && plot && !isSummary && (
             <PillButton
               theme={theme}
               onClick={() => {

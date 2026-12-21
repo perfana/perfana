@@ -30,7 +30,7 @@ export class IndexRenderer {
     // to link to yet (e.g. an index added before any linkable section exists).
     if (entries.length === 0 && !(text ?? '').trim()) return '';
 
-    const title = section.title || this.utils.getSectionTitle('index');
+    const title = section.title || this.utils.displaySectionTitle('index');
 
     const items = entries.length > 0
       ? `

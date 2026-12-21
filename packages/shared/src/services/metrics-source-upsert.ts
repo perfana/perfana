@@ -83,5 +83,6 @@ export function inferSourceTypeFromDashboardUid(dashboardUid: string | null | un
   if (dashboardUid.startsWith('splunk-')) return 'splunk';
   // perfana-loki-, never bare loki-: the Loki mixin's real Grafana dashboards (loki-reads, ...) use it.
   if (dashboardUid.startsWith('perfana-loki-')) return 'loki';
+  if (dashboardUid.startsWith('perfana-elasticsearch-')) return 'elasticsearch';
   return 'grafana';
 }

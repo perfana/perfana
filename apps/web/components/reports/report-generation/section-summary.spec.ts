@@ -168,6 +168,11 @@ describe('sectionSummary', () => {
     ).toBe('error rate, applications · 3 apps');
   });
 
+  it('summarizes an elasticsearch_logs section like a loki_logs one', () => {
+    expect(sectionSummary(section({ type: 'elasticsearch_logs', config: { includeSamples: true, services: ['afterburner-be'] } })))
+      .toBe('error rate, applications, patterns, error lines · afterburner-be');
+  });
+
   it('summarizes a comments section in the stories layout as such, whatever its card filter', () => {
     expect(sectionSummary(section({ type: 'comments', config: { layout: 'stories', cards: ['graphs'] } }))).toBe('Investigations');
     expect(sectionSummary(section({ type: 'comments', config: { layout: 'by-card' } }))).toBe('All cards');

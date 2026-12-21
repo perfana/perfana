@@ -14,7 +14,7 @@ export interface SeriesConfig {
   /** Optional series name filter/search text */
   metricName?: string;
   /** Data source type */
-  source?: 'grafana' | 'dynatrace' | 'performance-metrics' | 'splunk' | 'loki';
+  source?: 'grafana' | 'dynatrace' | 'performance-metrics' | 'splunk' | 'loki' | 'elasticsearch';
   /** Dashboard label for display purposes */
   dashboardLabel?: string;
   /** Y-axis format */
@@ -31,10 +31,15 @@ export interface SeriesConfig {
   hidden?: boolean;
 }
 
+/** How a graph draws its series. See `GRAPH_CHART_TYPES` in the Graphs card. */
+export type GraphChartType = 'line' | 'step' | 'area' | 'bars' | 'points' | 'summary';
+
 /** Chart-level options stored alongside the series. */
 export interface GraphChartOptions {
   /** One axis per unit family overlaid, or one lane each. Defaults to `overlay`. */
   axisMode?: 'overlay' | 'split';
+  /** How the series are drawn. Absent or unknown reads as `line`. */
+  chartType?: GraphChartType;
   /** The chart's title when saved. Absent on older presets, which fall back to their name. */
   title?: string;
 }
@@ -50,6 +55,8 @@ export interface GraphPreset {
   chartOptions?: GraphChartOptions;
   testRunId?: string;
   isGlobal: boolean;
+  /** 'agent' when Ask Perfana saved it; the list marks it AI. */
+  authorKind?: 'user' | 'agent';
   userId: string;
   createdAt: string;
   updatedAt: string;

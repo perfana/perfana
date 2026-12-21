@@ -44,6 +44,8 @@ export const getIntegrationTypeLabel = (type: IntegrationType): string => {
       return 'Splunk';
     case 'loki':
       return 'Loki';
+    case 'elasticsearch':
+      return 'Elasticsearch';
     case 'confluence':
       return 'Confluence';
   }

@@ -241,6 +241,8 @@ export interface LokiRunPanel {
   series: Array<{ name: string; mean: number | null; peak: number | null; total: number | null }>;
   /** This panel's query in Grafana Explore over the run, or null when it cannot be built. */
   link: string | null;
+  /** The panel's dashboard row is gone, so the worker skipped it: nothing was collected. Absent on an older API. */
+  dashboardMissing?: boolean;
 }
 
 export interface LokiRunPattern {

@@ -534,7 +534,7 @@ export default function PerformanceAnalysisCard({
           {/* Collapsed state content */}
           {!expanded && (
             <PerformanceAnalysisCollapsedView
-              loading={loading}
+              loading={loading && transactions.length === 0}
               error={error}
               transactions={transactions}
               throughputStats={throughputStats}
