@@ -9,6 +9,7 @@ import EventsCollapsedView from '../EventsCollapsedView';
 import { toDateTimeLocalValue } from '../CreateEventDialog';
 import { getAlertLink } from '../EventsList';
 import type { PerfanaEvent } from '@/lib/events';
+import type { TestRun } from '@/types/test-runs';
 
 const ev = (over: Partial<PerfanaEvent>): PerfanaEvent => ({
   id: over.id ?? 'e',
@@ -66,6 +67,69 @@ describe('getAlertLink', () => {
   it('keeps legacy Grafana alerts linking to the panel, then the rule', () => {
     expect(getAlertLink(ev({ source: 'grafana', alertMetadata: { ruleUrl: 'https://g/alerting/1' } })))
       .toBe('https://g/alerting/1');
+  });
+
+  it('opens the dashboard on the series that fired, from the alert labels', () => {
+    const link = getAlertLink(ev({
+      source: 'alertmanager',
+      tags: [
+        'alertname=High HTTP connection pool usage',
+        'grafana_folder=Perfana demo alerts',
+        'system_under_test=PerfanaWebshop',
+        'test_environment=acc',
+        'service=afterburner-fe',
+        'httpclient=afterburner-http-client',
+        'severity=warning',
+      ],
+      alertMetadata: {
+        panelUrl: 'http://localhost:3000/d/spring-boot-kubernetes-httpconpool-mimir?from=1&orgId=1&to=2&viewPanel=106',
+      },
+    }));
+    const url = new URL(link!);
+    expect(url.pathname).toBe('/d/spring-boot-kubernetes-httpconpool-mimir');
+    expect(url.searchParams.get('viewPanel')).toBe('106');
+    expect(url.searchParams.get('from')).toBe('1');
+    expect(url.searchParams.get('var-system_under_test')).toBe('PerfanaWebshop');
+    expect(url.searchParams.get('var-test_environment')).toBe('acc');
+    expect(url.searchParams.get('var-service')).toBe('afterburner-fe');
+    expect(url.searchParams.has('var-alertname')).toBe(false);
+    expect(url.searchParams.has('var-grafana_folder')).toBe(false);
+  });
+
+  it('keeps a variable the URL already sets and leaves a rule page alone', () => {
+    const link = getAlertLink(ev({
+      source: 'alertmanager',
+      tags: ['service=afterburner-fe', 'value=with=equals'],
+      alertMetadata: { panelUrl: 'https://g/d/x?var-service=afterburner-be&viewPanel=2' },
+    }));
+    const url = new URL(link!);
+    expect(url.searchParams.getAll('var-service')).toEqual(['afterburner-be']);
+    expect(url.searchParams.get('var-value')).toBe('with=equals');
+    expect(getAlertLink(ev({ source: 'grafana', tags: ['service=fe'], alertMetadata: { ruleUrl: 'https://g/alerting/1' } })))
+      .toBe('https://g/alerting/1');
+  });
+
+  it("opens on the run's time range: start to end, or to now while it runs", () => {
+    const event = ev({
+      source: 'alertmanager',
+      alertMetadata: { panelUrl: 'http://localhost:3000/d/x?from=1797962650000&orgId=1&to=1797966250006&viewPanel=106' },
+    });
+    const finished = new URL(getAlertLink(event, {
+      start_time: '2026-12-22T19:03:00Z', end_time: '2026-12-22T19:13:00Z', completed: true,
+    } as unknown as TestRun)!);
+    expect(finished.searchParams.get('from')).toBe(String(Date.parse('2026-12-22T19:03:00Z')));
+    expect(finished.searchParams.get('to')).toBe(String(Date.parse('2026-12-22T19:13:00Z')));
+    expect(finished.searchParams.get('viewPanel')).toBe('106');
+
+    const running = new URL(getAlertLink(event, {
+      start_time: '2026-12-22T19:03:00Z', end_time: '2026-12-22T19:06:30Z', completed: false,
+    } as unknown as TestRun)!);
+    expect(running.searchParams.get('to')).toBe('now');
+
+    // Without a run, or with one not yet started, Grafana's own range stays.
+    expect(new URL(getAlertLink(event)!).searchParams.get('from')).toBe('1797962650000');
+    expect(new URL(getAlertLink(event, { start_time: null } as unknown as TestRun)!).searchParams.get('to'))
+      .toBe('1797966250006');
   });
 
   it('refuses a non-http URL and manual events', () => {
