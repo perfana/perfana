@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.187] - 2026-12-22
+
+### Fixed
+- **An alert event's link opens the series that fired.** The eye icon on a Grafana alert event opened the alert's dashboard with its variables empty or on their defaults. It now passes the alert's labels as dashboard variables and opens on the test run's time range, to now while the run is going. Events stored earlier get the new link too.
+
 ## [0.2.97.186] - 2026-12-22
 
 ### Added
