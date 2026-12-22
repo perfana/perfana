@@ -27,6 +27,8 @@ import {
   Visibility as ViewIcon,
 } from '@mui/icons-material';
 import { PerfanaEvent, EventSource, deleteEvent } from '@/lib/events';
+import type { TestRun } from '@/types/test-runs';
+import { calculateEndTime } from '../../dashboards/utils/grafana-url-utils';
 
 const SOURCE_CONFIG: Record<EventSource, { label: string; color: 'default' | 'warning' | 'error'; variant: 'outlined' | 'filled' }> = {
   manual: { label: 'Manual', color: 'default', variant: 'outlined' },
@@ -36,6 +38,8 @@ const SOURCE_CONFIG: Record<EventSource, { label: string; color: 'default' | 'wa
 
 interface EventsListProps {
   events: PerfanaEvent[];
+  /** The run the card belongs to: an alert's dashboard link opens on its time range. */
+  testRun?: TestRun;
   onRefetch: () => void;
   showToast: (message: string) => void;
 }
@@ -53,8 +57,12 @@ interface EventsListProps {
  * that fired. A Perfana dashboard's variables are named after the labels its query keeps
  * (`system_under_test`, `test_environment`, `service`), and Grafana ignores a `var-` that
  * names no variable, so every label can be passed. A `var-` already in the URL wins.
+ *
+ * Given the run, the link also opens on the run's time range, as the Dashboards card's links do
+ * (`from` = start, `to` = end, or `now` while it runs), instead of Grafana's hour ending at the
+ * moment the rule was evaluated.
  */
-export function getAlertLink(event: PerfanaEvent): string | null {
+export function getAlertLink(event: PerfanaEvent, testRun?: TestRun): string | null {
   const meta = event.alertMetadata;
   if (!meta) return null;
   const pick = (...urls: Array<string | undefined>) =>
@@ -62,7 +70,23 @@ export function getAlertLink(event: PerfanaEvent): string | null {
   let link: string | null = null;
   if (event.source === 'grafana') link = pick(meta.panelUrl, meta.ruleUrl);
   if (event.source === 'alertmanager') link = pick(meta.panelUrl, meta.dashboardUrl);
-  return link ? withAlertLabelVariables(link, event.tags) : null;
+  return link ? withRunTimeRange(withAlertLabelVariables(link, event.tags), testRun) : null;
+}
+
+function withRunTimeRange(link: string, testRun: TestRun | undefined): string {
+  if (!testRun?.start_time) return link;
+  const start = new Date(testRun.start_time).getTime();
+  if (Number.isNaN(start)) return link;
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return link;
+  }
+  if (!/\/d\//.test(url.pathname)) return link;
+  url.searchParams.set('from', String(start));
+  url.searchParams.set('to', String(calculateEndTime(testRun)));
+  return url.toString();
 }
 
 /** Labels Grafana or Perfana add to every alert, never a dashboard variable. */
@@ -90,7 +114,7 @@ function withAlertLabelVariables(link: string, tags: string[] | undefined): stri
   return url.toString();
 }
 
-export default function EventsList({ events, onRefetch, showToast }: EventsListProps) {
+export default function EventsList({ events, testRun, onRefetch, showToast }: EventsListProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [eventToDelete, setEventToDelete] = useState<PerfanaEvent | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -146,7 +170,7 @@ export default function EventsList({ events, onRefetch, showToast }: EventsListP
             {events.map((event) => {
               const source = (event.source || 'manual') as EventSource;
               const config = SOURCE_CONFIG[source] || SOURCE_CONFIG.manual;
-              const alertLink = getAlertLink(event);
+              const alertLink = getAlertLink(event, testRun);
 
               return (
                 <TableRow key={event.id} hover>
