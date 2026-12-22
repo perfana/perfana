@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.188] - 2026-12-22
+
+### Changed
+- **Alert filters moved to the system under test.** They are on the **Alerts** tab of a system's configuration, and the Alert Filters page under Settings is gone. Existing filters keep working. A filter for all systems is listed on every system of its organization, and can be added and deleted there.
+
+### Fixed
+- **An alert filter keeps its workload.** The form sent the workload under a name the API does not read, so the filter applied to all workloads. Filters stored that way still do: delete and add them again to limit them to one workload.
+- **Deleting a system deletes its alert filters.** The delete used to clear their system, which turned an abort filter for one system into one for every system in the organization.
+
 ## [0.2.97.186] - 2026-12-22
 
 ### Added
