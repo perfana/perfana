@@ -40,6 +40,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### Fixed
 
+- **An alert event's link opens the series that fired.** The eye icon on a Grafana alert event used to open the alert's dashboard with its variables empty or on their defaults. It now passes the alert's labels, such as `system_under_test`, `test_environment` and `service`, as dashboard variables.
 - **Alerts from Grafana and Alertmanager appear as events again.** Since v0.2.97.39 the alert webhook matched an alert to its running test but could not save the event, so the Events card showed nothing and the API logged `Failed to create alert event ... System under test not found`. Alert events are still recorded as created by `system:alerts`, so only an admin can edit or delete them.
 - **Alert filters apply only within their own organization.** An omit or abort filter that named no system also applied to alerts of other organizations, so it could abort their test runs.
 - **An API key's alerts reach only its own organization**, also when the key has an admin role. If one Alertmanager or Grafana serves several organizations, give each its own API key and receiver.

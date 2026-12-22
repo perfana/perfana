@@ -46,15 +46,48 @@ interface EventsListProps {
  * source `alertmanager` and carry `panelUrl` / `dashboardUrl`. A plain Prometheus
  * Alertmanager alert carries only `generatorUrl` (a Prometheus expression page), which is not
  * a Grafana link and is not offered.
+ *
+ * A dashboard link gets the alert's labels as `var-<label>` parameters. Grafana builds
+ * `panelURL` from the rule's dashboard and panel alone, so without them the dashboard opens on
+ * its variables' defaults: whichever system, environment and service sort first, not the ones
+ * that fired. A Perfana dashboard's variables are named after the labels its query keeps
+ * (`system_under_test`, `test_environment`, `service`), and Grafana ignores a `var-` that
+ * names no variable, so every label can be passed. A `var-` already in the URL wins.
  */
 export function getAlertLink(event: PerfanaEvent): string | null {
   const meta = event.alertMetadata;
   if (!meta) return null;
   const pick = (...urls: Array<string | undefined>) =>
     urls.find((u) => typeof u === 'string' && /^https?:\/\//i.test(u)) ?? null;
-  if (event.source === 'grafana') return pick(meta.panelUrl, meta.ruleUrl);
-  if (event.source === 'alertmanager') return pick(meta.panelUrl, meta.dashboardUrl);
-  return null;
+  let link: string | null = null;
+  if (event.source === 'grafana') link = pick(meta.panelUrl, meta.ruleUrl);
+  if (event.source === 'alertmanager') link = pick(meta.panelUrl, meta.dashboardUrl);
+  return link ? withAlertLabelVariables(link, event.tags) : null;
+}
+
+/** Labels Grafana or Perfana add to every alert, never a dashboard variable. */
+const NON_VARIABLE_LABELS = new Set(['alertname', 'grafana_folder']);
+
+function withAlertLabelVariables(link: string, tags: string[] | undefined): string {
+  if (!tags?.length) return link;
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return link;
+  }
+  // Only a dashboard page takes variables; a rule or alerting page is left as it is.
+  if (!/\/d\//.test(url.pathname)) return link;
+  for (const tag of tags) {
+    const at = tag.indexOf('=');
+    if (at <= 0) continue;
+    const key = tag.slice(0, at);
+    const value = tag.slice(at + 1);
+    if (!value || key.startsWith('__') || NON_VARIABLE_LABELS.has(key)) continue;
+    if (url.searchParams.has(`var-${key}`)) continue;
+    url.searchParams.set(`var-${key}`, value);
+  }
+  return url.toString();
 }
 
 export default function EventsList({ events, onRefetch, showToast }: EventsListProps) {

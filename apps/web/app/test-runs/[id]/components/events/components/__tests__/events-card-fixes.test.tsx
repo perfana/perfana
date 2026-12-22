@@ -68,6 +68,46 @@ describe('getAlertLink', () => {
       .toBe('https://g/alerting/1');
   });
 
+  it('opens the dashboard on the series that fired, from the alert labels', () => {
+    const link = getAlertLink(ev({
+      source: 'alertmanager',
+      tags: [
+        'alertname=High HTTP connection pool usage',
+        'grafana_folder=Perfana demo alerts',
+        'system_under_test=PerfanaWebshop',
+        'test_environment=acc',
+        'service=afterburner-fe',
+        'httpclient=afterburner-http-client',
+        'severity=warning',
+      ],
+      alertMetadata: {
+        panelUrl: 'http://localhost:3000/d/spring-boot-kubernetes-httpconpool-mimir?from=1&orgId=1&to=2&viewPanel=106',
+      },
+    }));
+    const url = new URL(link!);
+    expect(url.pathname).toBe('/d/spring-boot-kubernetes-httpconpool-mimir');
+    expect(url.searchParams.get('viewPanel')).toBe('106');
+    expect(url.searchParams.get('from')).toBe('1');
+    expect(url.searchParams.get('var-system_under_test')).toBe('PerfanaWebshop');
+    expect(url.searchParams.get('var-test_environment')).toBe('acc');
+    expect(url.searchParams.get('var-service')).toBe('afterburner-fe');
+    expect(url.searchParams.has('var-alertname')).toBe(false);
+    expect(url.searchParams.has('var-grafana_folder')).toBe(false);
+  });
+
+  it('keeps a variable the URL already sets and leaves a rule page alone', () => {
+    const link = getAlertLink(ev({
+      source: 'alertmanager',
+      tags: ['service=afterburner-fe', 'value=with=equals'],
+      alertMetadata: { panelUrl: 'https://g/d/x?var-service=afterburner-be&viewPanel=2' },
+    }));
+    const url = new URL(link!);
+    expect(url.searchParams.getAll('var-service')).toEqual(['afterburner-be']);
+    expect(url.searchParams.get('var-value')).toBe('with=equals');
+    expect(getAlertLink(ev({ source: 'grafana', tags: ['service=fe'], alertMetadata: { ruleUrl: 'https://g/alerting/1' } })))
+      .toBe('https://g/alerting/1');
+  });
+
   it('refuses a non-http URL and manual events', () => {
     expect(getAlertLink(ev({ source: 'grafana', alertMetadata: { panelUrl: 'javascript:alert(1)' } }))).toBeNull();
     expect(getAlertLink(ev({ source: 'manual', alertMetadata: { panelUrl: 'https://g' } }))).toBeNull();
