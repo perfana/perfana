@@ -12,7 +12,7 @@ import { fetchLokiConfigs } from '@/lib/loki';
 import { fetchEsConfigs } from '@/lib/elasticsearch';
 import { fetchConfluenceConfigs } from '@/lib/confluence';
 
-const TAB_IDS = ['grafana', 'slo', 'deep-links', 'dynatrace', 'tracing', 'pyroscope', 'splunk', 'loki', 'elasticsearch', 'confluence', 'notifications', 'templates', 'adapt-settings'] as const;
+const TAB_IDS = ['grafana', 'slo', 'deep-links', 'dynatrace', 'tracing', 'pyroscope', 'splunk', 'loki', 'elasticsearch', 'confluence', 'notifications', 'alerts', 'templates', 'adapt-settings'] as const;
 export type TabId = (typeof TAB_IDS)[number];
 
 interface UseSystemDataProps {
@@ -66,6 +66,7 @@ const TAB_NAME_MAPPING: { [key: string]: TabId } = {
   'Elasticsearch': 'elasticsearch',
   'Confluence': 'confluence',
   'Notifications': 'notifications',
+  'Alerts': 'alerts',
   'Reporting Templates': 'templates',
 };
 

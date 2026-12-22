@@ -6,7 +6,7 @@ export class Organization {
   // Phase 5a audit logging — Organization itself has no `organization_id`
   // column (it IS the organization), so the audit row's organization scope
   // is set via `organizationIdOverride` at the call site.
-  static auditableFields = ['name', 'description', 'report_language', 'agent_provider', 'agent_model', 'agent_base_url', 'alert_system_labels', 'alert_environment_labels'] as const;
+  static auditableFields = ['name', 'description', 'report_language', 'agent_provider', 'agent_model', 'agent_base_url'] as const;
 
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -35,17 +35,6 @@ export class Organization {
   /** Provider key or Claude OAuth token, encrypted with ENCRYPTION_KEY. Never selected by default. */
   @Column({ type: 'text', nullable: true, select: false })
   agent_api_key?: string | null;
-
-  /**
-   * Alert labels naming the system under test, in order: the first one an alert carries wins.
-   * NULL uses the defaults (`alert-labels.ts` in the API's alerts module). Migration 1864.
-   */
-  @Column('text', { array: true, nullable: true })
-  alert_system_labels?: string[] | null;
-
-  /** The same for the test environment. */
-  @Column('text', { array: true, nullable: true })
-  alert_environment_labels?: string[] | null;
 
   @CreateDateColumn()
   created_at!: Date;

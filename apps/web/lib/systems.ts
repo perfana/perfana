@@ -32,6 +32,9 @@ export interface UpdateSystemUnderTestDto {
   tracing_service?: string;
   /** Confluence connection id -> page path ("Performance / MyApp"); replaces the whole map. */
   confluence_parent_pages?: Record<string, string>;
+  /** Alert labels, beside the defaults, that may name the system under test / test environment. */
+  alert_system_labels?: string[] | null;
+  alert_environment_labels?: string[] | null;
 }
 
 /**

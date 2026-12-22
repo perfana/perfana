@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsUUID, IsString, IsOptional, IsObject } from 'class-validator';
+import { IsUUID, IsString, IsOptional, IsObject, IsArray, ArrayMaxSize, Matches } from 'class-validator';
 
 /**
  * DTO for updating general System Under Test properties
@@ -54,4 +54,32 @@ export class UpdateSystemUnderTestDto {
   @IsOptional()
   @IsObject()
   confluence_parent_pages?: Record<string, string>;
+
+  @ApiPropertyOptional({
+    description:
+      'Alert labels, beside system_under_test, that may name the system under test: of this system\'s test runs, ' +
+      'or of an additionalSutMonitoring entry on them. Replaces the list; null or [] clears it.',
+    type: [String],
+    nullable: true,
+    example: ['job'],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @Matches(/^\S{1,255}$/, { each: true, message: 'An alert label name is 1 to 255 characters without spaces' })
+  alert_system_labels?: string[] | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Alert labels, beside test_environment, that may name the test environment: of this system\'s test runs, ' +
+      'or of an additionalSutMonitoring entry on them. Replaces the list; null or [] clears it.',
+    type: [String],
+    nullable: true,
+    example: ['namespace'],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @Matches(/^\S{1,255}$/, { each: true, message: 'An alert label name is 1 to 255 characters without spaces' })
+  alert_environment_labels?: string[] | null;
 }

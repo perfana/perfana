@@ -33,6 +33,8 @@ export interface SystemSummary {
   pyroscope_instance_id?: string;
   pyroscope_configurations?: Array<{ application: string; profiler: string }>;
   confluence_parent_pages?: Record<string, string>;
+  alert_system_labels?: string[] | null;
+  alert_environment_labels?: string[] | null;
   created_at: string;
 }
 
@@ -49,6 +51,8 @@ export interface UpdateSystemUnderTestDto {
   team_id?: string | null;
   tracing_service?: string;
   confluence_parent_pages?: Record<string, string>;
+  alert_system_labels?: string[] | null;
+  alert_environment_labels?: string[] | null;
 }
 
 /**
@@ -393,6 +397,8 @@ export class SystemsUnderTestService {
         pyroscope_instance_id: system.pyroscope_instance_id,
         pyroscope_configurations: system.pyroscope_configurations,
         confluence_parent_pages: system.confluence_parent_pages ?? {},
+        alert_system_labels: system.alert_system_labels ?? [],
+        alert_environment_labels: system.alert_environment_labels ?? [],
         created_at: system.created_at.toISOString(),
       };
     } catch (error) {
@@ -566,7 +572,7 @@ export class SystemsUnderTestService {
       const systemBefore = Object.assign(new SystemUnderTestEntity(), system);
 
       // Build update object, handling null values explicitly for TypeORM
-      const updateData: Record<string, string | null | undefined | Record<string, string>> = {};
+      const updateData: Record<string, string | null | undefined | Record<string, string> | string[]> = {};
       if (updateDto.name !== undefined) updateData.name = updateDto.name;
       if (updateDto.description !== undefined) updateData.description = updateDto.description;
       if (updateDto.tracing_service !== undefined) updateData.tracing_service = updateDto.tracing_service;
@@ -578,6 +584,9 @@ export class SystemsUnderTestService {
       if (updateDto.confluence_parent_pages !== undefined) {
         updateData.confluence_parent_pages = normalizeConfluenceParentPages(updateDto.confluence_parent_pages ?? {}); // null clears the map
       }
+
+      if (updateDto.alert_system_labels !== undefined) updateData.alert_system_labels = updateDto.alert_system_labels;
+      if (updateDto.alert_environment_labels !== undefined) updateData.alert_environment_labels = updateDto.alert_environment_labels;
 
       // Always update the updated_by field
       updateData.updated_by = userId;

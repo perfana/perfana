@@ -31,9 +31,6 @@ export interface Organization {
   description?: string;
   /** Default language of generated reports */
   report_language?: ReportLanguage;
-  /** Alert labels naming the system under test / environment, in order; null uses the defaults */
-  alert_system_labels?: string[] | null;
-  alert_environment_labels?: string[] | null;
   created_at: string;
   updated_at: string;
   teams?: TeamSummary[];
@@ -56,9 +53,6 @@ export interface UpdateOrganizationDto {
   name?: string;
   description?: string;
   report_language?: ReportLanguage;
-  /** Alert labels naming the system under test / environment, in order; null uses the defaults */
-  alert_system_labels?: string[] | null;
-  alert_environment_labels?: string[] | null;
 }
 
 // ==================== API Functions ====================

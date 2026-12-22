@@ -10,31 +10,21 @@ const shopRun = {
 function queryBuilder(result: unknown) {
   const qb: Record<string, jest.Mock> = {};
   for (const m of ['where', 'andWhere', 'innerJoinAndSelect']) qb[m] = jest.fn(() => qb);
-  qb.getOne = jest.fn(async () => result);
   qb.getMany = jest.fn(async () => result);
   return qb;
 }
 
 /** `filters` is answered by the `where` it is asked with, as the database would. */
-function build(opts: { sut?: unknown; own?: unknown[]; monitoring?: unknown[]; filters?: Record<string, unknown>[] }) {
+function build(opts: { runs: unknown[]; filters?: Record<string, unknown>[] }) {
   const update = jest.fn();
   const create = jest.fn(async () => ({ id: 'event-1' }));
   const find = jest.fn(async ({ where }: { where: Record<string, unknown> }) =>
     (opts.filters ?? []).filter((f) => Object.entries(where).every(([k, v]) => f[k] === v)));
-  // The query for monitoring runs is the one that joins the owning system.
-  const createRunQuery = jest.fn(() => {
-    const qb = queryBuilder(opts.own ?? []);
-    const joined = queryBuilder(opts.monitoring ?? []);
-    qb.innerJoinAndSelect = jest.fn(() => joined);
-    return qb;
-  });
   const service = new AlertsService(
-    { createQueryBuilder: createRunQuery, update } as never,
-    { createQueryBuilder: jest.fn(() => queryBuilder(opts.sut ?? null)) } as never,
+    { createQueryBuilder: jest.fn(() => queryBuilder(opts.runs)), update } as never,
     { find } as never,
     { create } as never,
     { isGlobalAdmin: () => false, getAccessibleOrganizations: async () => ['org-1'] } as never,
-    { find: jest.fn(async () => []) } as never,
   );
   return { service, update, create };
 }
@@ -45,14 +35,14 @@ describe('AlertsService: alert filters stay within their organization', () => {
     ({ filterType, alertSource: 'alertmanager', tagKey: 'severity', tagValue: 'critical', organizationId });
 
   it("aborts on the organization's own filter", async () => {
-    const { service, update } = build({ sut: shop, own: [shopRun], filters: [filter('abort', 'org-1')] });
+    const { service, update } = build({ runs: [shopRun], filters: [filter('abort', 'org-1')] });
     await service.processAlertmanagerPayload(firing(labels), 'key', []);
     expect(update).toHaveBeenCalledWith('run-1', expect.objectContaining({ abort: true }));
   });
 
   it("ignores another organization's abort and omit filters", async () => {
     const { service, update, create } = build({
-      sut: shop, own: [shopRun], filters: [filter('abort', 'org-2'), filter('omit', 'org-2')],
+      runs: [shopRun], filters: [filter('abort', 'org-2'), filter('omit', 'org-2')],
     });
     await service.processAlertmanagerPayload(firing(labels), 'key', []);
     expect(update).not.toHaveBeenCalled();
@@ -65,10 +55,14 @@ describe('AlertsService: alert filters stay within their organization', () => {
 describe('AlertsService: runs that monitor the alerting system', () => {
   const labels = { system_under_test: 'payment-db', test_environment: 'acc', severity: 'critical' };
   const abortAny = { filterType: 'abort', alertSource: 'alertmanager', tagKey: 'severity', organizationId: 'org-1' };
+  const additionalSutMonitoring = [
+    { systemUnderTest: 'kafka', testEnvironment: 'shared' },
+    { systemUnderTest: 'payment-db', testEnvironment: 'acc' },
+  ];
 
   it("records the event on the run's own system, for a system Perfana does not know, without aborting", async () => {
-    const run = { ...shopRun, testEnvironment: 'perf' };
-    const { service, update, create } = build({ monitoring: [run], filters: [abortAny] });
+    const run = { ...shopRun, testEnvironment: 'perf', additionalSutMonitoring };
+    const { service, update, create } = build({ runs: [run], filters: [abortAny] });
     await expect(service.processAlertmanagerPayload(firing(labels), 'key', []))
       .resolves.toEqual({ processed: 1, matched: 1 });
     expect(create).toHaveBeenCalledTimes(1);
@@ -81,18 +75,31 @@ describe('AlertsService: runs that monitor the alerting system', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('records one event per monitoring system, beside the alerting system\'s own run', async () => {
+  it("records one event per monitoring system, beside the alerting system's own run", async () => {
     const db = { id: 'sut-db', name: 'payment-db', organization_id: 'org-1' };
-    const dbRun = { ...shopRun, id: 'run-db', systemUnderTestId: 'sut-db', systemUnderTest: db };
+    const dbRun = { ...shopRun, id: 'run-db', systemUnderTestId: 'sut-db', systemUnderTest: db, additionalSutMonitoring };
     const crm = { id: 'sut-crm', name: 'crm', organization_id: 'org-1' };
-    const crmRun = { ...shopRun, id: 'run-crm', systemUnderTestId: 'sut-crm', systemUnderTest: crm };
+    const crmRun = { ...shopRun, id: 'run-crm', systemUnderTestId: 'sut-crm', systemUnderTest: crm, additionalSutMonitoring };
+    const other = { ...shopRun, id: 'run-other', additionalSutMonitoring: null };
     const { service, update, create } = build({
-      sut: db, own: [dbRun], monitoring: [dbRun, shopRun, crmRun], filters: [abortAny],
+      runs: [dbRun, { ...shopRun, additionalSutMonitoring }, crmRun, other], filters: [abortAny],
     });
     await expect(service.processAlertmanagerPayload(firing(labels), 'key', []))
       .resolves.toEqual({ processed: 1, matched: 3 });
     expect(create.mock.calls.map((c: unknown[]) => (c[0] as { systemUnderTest: string }).systemUnderTest))
       .toEqual(['sut-db', 'sut-shop', 'sut-crm']);
     expect(update.mock.calls.map((c) => c[0])).toEqual(['run-db']);
+  });
+
+  it("uses the labels of the run's system for its own environment and for each monitored one", async () => {
+    const mapped = { ...shop, alert_system_labels: ['job', 'app'], alert_environment_labels: ['namespace'] };
+    const runs = [{ ...shopRun, systemUnderTest: mapped, additionalSutMonitoring }];
+    const matched = async (tags: Record<string, string>, on: unknown[] = runs) =>
+      (await build({ runs: on }).service.processAlertmanagerPayload(firing(tags), 'key', [])).matched;
+    expect(await matched({ job: 'shop', namespace: 'acc' })).toBe(1);
+    expect(await matched({ app: 'kafka', job: 'kafka-exporter', namespace: 'shared' })).toBe(1);
+    expect(await matched({ job: 'kafka', namespace: 'acc' })).toBe(0);
+    expect(await matched(labels)).toBe(1);
+    expect(await matched({ job: 'shop', namespace: 'acc' }, [shopRun])).toBe(0);
   });
 });

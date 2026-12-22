@@ -21,16 +21,7 @@ Create and manage organizations, their members, and their teams. An organization
 4. On the **Settings** tab, edit the organization's details.
     **Default report language** sets the language of reports generated for this organization's
     systems (English or Nederlands). Someone generating a report can still choose another one.
-
-    **Alert labels for system under test** and **Alert labels for test environment** choose which
-    labels of an incoming alert name the system and the environment, for example `job` and
-    `namespace`. Enter one or more label names, separated by commas: the first one an alert carries
-    is used. Your list replaces the default, so keep `system_under_test` and `test_environment` in it
-    if some alerts still use them. The label's value must equal the system's name and the run's
-    environment exactly. Leave a field empty for the default.
-
     Your changes are saved to the organization.
-
 5. On the **Members** tab, add or remove members and set each member's role.
     Members gain access to the organization at the role you assign (org-admin, org-member, or org-viewer).
 6. On the **Teams** tab, review the teams within this organization.

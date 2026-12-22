@@ -1,13 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
-import { TestRun, SystemUnderTest, AlertTagFilter, Organization } from '../../entities';
+import { Repository } from 'typeorm';
+import { TestRun, SystemUnderTest, AlertTagFilter } from '../../entities';
 import { withRequestEm } from '../../common/db/request-em';
 import { EventsService } from '../events/events.service';
 import { GrafanaAlertDto, AlertmanagerPayloadDto, AlertmanagerAlert } from './dto/alert-webhook.dto';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { withOrgFilter } from '../../common/utils/with-org-filter';
-import { AlertLabelNames, alertLabelNames, readAlertTarget } from './alert-labels';
+import { alertNames } from './alert-labels';
 
 interface ParsedAlert {
   title: string;
@@ -16,14 +16,10 @@ interface ParsedAlert {
   metadata: Record<string, unknown>;
 }
 
-/** The system and environment an alert names, and the organizations whose labels read it so. */
-interface AlertTarget {
-  systemUnderTest: string;
-  testEnvironment: string;
-  orgIds: string[];
-}
-
-type OrgLabels = Map<string, AlertLabelNames>;
+/** The run's `additionalSutMonitoring` pairs (jsonb, so checked). */
+const monitoredPairs = (run: TestRun): { systemUnderTest: string; testEnvironment: string }[] =>
+  (Array.isArray(run.additionalSutMonitoring) ? run.additionalSutMonitoring : [])
+    .filter((e) => !!e?.systemUnderTest && !!e.testEnvironment);
 
 @Injectable()
 export class AlertsService {
@@ -32,14 +28,10 @@ export class AlertsService {
   constructor(
     @InjectRepository(TestRun)
     private readonly testRunRepo: Repository<TestRun>,
-    @InjectRepository(SystemUnderTest)
-    private readonly sutRepo: Repository<SystemUnderTest>,
     @InjectRepository(AlertTagFilter)
     private readonly filterRepo: Repository<AlertTagFilter>,
     private readonly eventsService: EventsService,
     private readonly authzService: AuthorizationService,
-    @InjectRepository(Organization)
-    private readonly orgRepo: Repository<Organization>,
   ) {}
 
   /**
@@ -51,8 +43,8 @@ export class AlertsService {
     roles: string[] = [],
   ): Promise<{ processed: number; matched: number }> {
     const parsed = this.parseGrafanaLegacy(dto);
-    const labels = await this.loadOrgLabels(userId, roles);
-    const matched = await this.processAlert(parsed, 'grafana', labels, userId, roles);
+    const running = await this.loadRunning(userId, roles);
+    const matched = await this.processAlert(parsed, 'grafana', running, userId, roles);
     return { processed: 1, matched };
   }
 
@@ -65,13 +57,13 @@ export class AlertsService {
     roles: string[] = [],
   ): Promise<{ processed: number; matched: number }> {
     let totalMatched = 0;
-    const labels = await this.loadOrgLabels(userId, roles);
+    const running = await this.loadRunning(userId, roles);
 
     for (const alert of dto.alerts) {
       if (alert.status !== 'firing') continue;
 
       const parsed = this.parseAlertmanagerAlert(alert);
-      const matched = await this.processAlert(parsed, 'alertmanager', labels, userId, roles);
+      const matched = await this.processAlert(parsed, 'alertmanager', running, userId, roles);
       totalMatched += matched;
     }
 
@@ -120,152 +112,84 @@ export class AlertsService {
   }
 
   /**
-   * The alert labels of each of the caller's organizations. An organization the query does not
-   * return keeps the defaults.
+   * The test runs that are going in the caller's organizations, with their system: not completed,
+   * end time ahead or at most 30 s ago. An alert is matched against these, because which of its
+   * labels name a system is that system's setting.
    *
-   * A caller with no user (a system call) and a global admin get every organization. Otherwise the
-   * explicit system-call arm matters: `withOrgFilter` does not short-circuit on an empty userId, it
-   * asks for the memberships of `''` and gets none. See `resolveSystemIdByName` in
+   * This is the sharpest of the organization scopes: a matched run can be ABORTED. The webhook is
+   * API-key authenticated, and `getAccessibleOrganizations` carries the api-key carve-out (a key's
+   * organization lives on `api_keys`, and keys frequently have no `organization_members` row), so
+   * this is exactly the key's own tenant. System names are unique per organization only, so
+   * unscoped, one tenant's Grafana or Alertmanager could abort another tenant's run by naming its
+   * system. RLS is no backstop: `DB_ENABLE_RLS_ROLE` defaults to 'false' and is set in none of the
+   * shipped compose files.
+   *
+   * Explicit system-call arm: `withOrgFilter` does not short-circuit on an empty userId, it asks
+   * for the memberships of `''` and gets none. See `resolveSystemIdByName` in
    * test-runs-config.service.ts.
    */
-  private async loadOrgLabels(userId?: string, roles: string[] = []): Promise<OrgLabels> {
+  private async loadRunning(userId?: string, roles: string[] = []): Promise<TestRun[]> {
     const orgIds = userId ? await withOrgFilter(userId, roles, this.authzService) : null;
-    if (orgIds !== null && orgIds.length === 0) return new Map();
-    const orgs = await withRequestEm(this.orgRepo).find({
-      select: ['id', 'alert_system_labels', 'alert_environment_labels'],
-      ...(orgIds !== null ? { where: { id: In(orgIds) } } : {}),
-    });
-    const labels: OrgLabels = new Map((orgIds ?? []).map((id) => [id, alertLabelNames()]));
-    for (const org of orgs) labels.set(org.id, alertLabelNames(org));
-    return labels;
-  }
+    if (orgIds !== null && orgIds.length === 0) {
+      this.logger.warn('Alerts dropped: caller has no organization memberships');
+      return [];
+    }
 
-  /** What the alert names under each organization's labels, organizations that agree grouped. */
-  static alertTargets(tags: Record<string, string>, labels: OrgLabels): AlertTarget[] {
-    const targets = new Map<string, AlertTarget>();
-    for (const [orgId, names] of labels) {
-      const read = readAlertTarget(tags, names);
-      if (!read) continue;
-      const key = JSON.stringify([read.systemUnderTest, read.testEnvironment]);
-      const known = targets.get(key);
-      if (known) known.orgIds.push(orgId);
-      else targets.set(key, { ...read, orgIds: [orgId] });
-    }
-    return [...targets.values()];
-  }
-
-  private async processAlert(
-    parsed: ParsedAlert,
-    source: string,
-    labels: OrgLabels,
-    userId?: string,
-    roles: string[] = [],
-  ): Promise<number> {
-    if (labels.size === 0) {
-      this.logger.warn(`Alert "${parsed.title}" dropped: caller has no organization memberships`);
-      return 0;
-    }
-    const targets = AlertsService.alertTargets(parsed.tags, labels);
-    if (targets.length === 0) {
-      const names = [...labels.values()];
-      const list = (key: keyof AlertLabelNames) => [...new Set(names.flatMap((n) => n[key]))].join(', ');
-      this.logger.warn(
-        `Alert "${parsed.title}" skipped: it needs a system label (${list('system')}) ` +
-          `and an environment label (${list('environment')})`,
-      );
-      return 0;
-    }
-    let matched = 0;
-    for (const target of targets) {
-      matched += await this.processTarget(parsed, target, source, userId, roles);
-    }
-    return matched;
+    const runQuery = withRequestEm(this.testRunRepo)
+      .createQueryBuilder('tr')
+      .innerJoinAndSelect('tr.systemUnderTest', 'sut')
+      .where('tr.completed = false')
+      .andWhere('(tr.end_time IS NULL OR tr.end_time >= :grace)', { grace: new Date(Date.now() - 30_000) });
+    if (orgIds !== null) runQuery.andWhere('sut.organization_id IN (:...orgIds)', { orgIds });
+    return runQuery.getMany();
   }
 
   /**
    * Core alert processing. The alert reaches the running test runs OF the system and environment it
    * names, and those that monitor that pair through `additionalSutMonitoring` (migration 1837).
    *
+   * The alert labels that may hold those names are a setting of the system the run tests, for its
+   * own system and environment and for the ones it monitors.
+   *
    * A monitored system need not exist in Perfana, so its event is recorded on the run's own system
    * and environment, which is where the run's Events card looks. It never aborts the run: an abort
    * filter without a system would otherwise start stopping tests on a shared dependency's alert.
    */
-  private async processTarget(
+  private async processAlert(
     parsed: ParsedAlert,
-    target: AlertTarget,
     source: string,
+    running: TestRun[],
     userId?: string,
     roles: string[] = [],
   ): Promise<number> {
-    // Resolve the system within the organizations whose labels gave this target.
-    //
-    // This is the sharpest of the name-resolution sites: the matched runs reach
-    // `checkAbortConditions` below, which can ABORT a running test. The webhook is
-    // API-key authenticated, and `getAccessibleOrganizations` carries the api-key
-    // carve-out (a key's organization lives on `api_keys`, and keys frequently have no
-    // `organization_members` row), so this resolves to exactly the key's own tenant.
-    //
-    // `uq_system_under_test_name_org` scopes the name per organization, so unscoped,
-    // one tenant's Grafana or Alertmanager could abort another tenant's run by naming
-    // its system. On an RLS-enabled deploy the lookup was already scoped — but
-    // `DB_ENABLE_RLS_ROLE` defaults to 'false' and is set in none of the shipped
-    // compose files, so that was never the control.
-    const sut = await withRequestEm(this.sutRepo)
-      .createQueryBuilder('sut')
-      .where('sut.name = :name', { name: target.systemUnderTest })
-      .andWhere('sut.organization_id IN (:...orgIds)', { orgIds: target.orgIds })
-      .getOne();
-
-    const ownRuns = sut
-      ? await this.runningTestRuns()
-          .andWhere('tr.system_under_test_id = :sutId', { sutId: sut.id })
-          .andWhere('tr.test_environment = :env', { env: target.testEnvironment })
-          .getMany()
-      : [];
-    const monitoringRuns = await this.runningTestRuns()
-      .innerJoinAndSelect('tr.systemUnderTest', 'sut')
-      .andWhere('sut.organization_id IN (:...orgIds)', { orgIds: target.orgIds })
-      .andWhere('tr.additional_sut_monitoring @> CAST(:pair AS jsonb)', {
-        pair: JSON.stringify([
-          { systemUnderTest: target.systemUnderTest, testEnvironment: target.testEnvironment },
-        ]),
-      })
-      .getMany();
-
-    if (sut && ownRuns.length > 0) {
-      await this.recordEvents(parsed, source, sut, target.testEnvironment, ownRuns, userId, roles);
-      await this.checkAbortConditions(parsed, target.testEnvironment, source, sut, ownRuns);
+    // One group per system and environment of the runs, own and monitoring runs apart.
+    const groups = new Map<string, { own: boolean; sut: SystemUnderTest; env: string; testRuns: TestRun[] }>();
+    for (const run of running) {
+      const sut = run.systemUnderTest;
+      if (!sut) continue;
+      const own = alertNames(parsed.tags, sut, sut.name, run.testEnvironment);
+      const matches = own || monitoredPairs(run).some((pair) =>
+        alertNames(parsed.tags, sut, pair.systemUnderTest, pair.testEnvironment));
+      if (!matches) continue;
+      const key = JSON.stringify([own, sut.id, run.testEnvironment]);
+      const group = groups.get(key) ?? { own, sut, env: run.testEnvironment, testRuns: [] };
+      group.testRuns.push(run);
+      groups.set(key, group);
     }
 
-    // One group per owning system and environment. A run that lists its own pair is an own run.
-    const groups = new Map<string, TestRun[]>();
-    for (const run of monitoringRuns) {
-      if (ownRuns.some((own) => own.id === run.id)) continue;
-      const key = JSON.stringify([run.systemUnderTestId, run.testEnvironment]);
-      groups.set(key, [...(groups.get(key) ?? []), run]);
-    }
-    let matched = ownRuns.length;
-    for (const runs of groups.values()) {
-      const [first] = runs;
-      if (!first?.systemUnderTest) continue;
-      await this.recordEvents(parsed, source, first.systemUnderTest, first.testEnvironment, runs, userId, roles);
-      matched += runs.length;
+    if (groups.size === 0 && running.length > 0) {
+      this.logger.log(
+        `Alert "${parsed.title}" names the system and environment of none of the ${running.length} running test run(s)`,
+      );
     }
 
-    if (matched === 0) {
-      const message = `No running test runs for ${target.systemUnderTest}/${target.testEnvironment}`;
-      if (sut) this.logger.debug(message);
-      else this.logger.warn(`${message}, and no such system in the caller's organizations`);
+    let matched = 0;
+    for (const { own, sut, env, testRuns } of groups.values()) {
+      await this.recordEvents(parsed, source, sut, env, testRuns, userId, roles);
+      if (own) await this.checkAbortConditions(parsed, env, source, sut, testRuns);
+      matched += testRuns.length;
     }
     return matched;
-  }
-
-  /** Test runs that are going: not completed, end time ahead or at most 30 s ago. */
-  private runningTestRuns() {
-    return withRequestEm(this.testRunRepo)
-      .createQueryBuilder('tr')
-      .where('tr.completed = false')
-      .andWhere('(tr.end_time IS NULL OR tr.end_time >= :grace)', { grace: new Date(Date.now() - 30_000) });
   }
 
   /** Records the alert on a system and environment, for the workloads of its given running runs. */
@@ -314,7 +238,7 @@ export class AlertsService {
           // the system within the authorizing user's organizations (v0.2.97.39), and
           // 'system:alerts' belongs to none, so when it was passed as the user every alert
           // event was refused as "System under test not found", logged at ERROR, while the
-          // webhook still answered 200. The caller is the API key that resolved `sut` above,
+          // webhook still answered 200. The caller is the API key whose scope found `sut`,
           // so the same scope finds it again.
           userId ?? '',
           roles,

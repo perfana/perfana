@@ -57,8 +57,22 @@ The tabs, in order:
 | **Dynatrace** | See [Map Dynatrace hosts and queries](dynatrace-mapping.md) | Once a Dynatrace connection exists |
 | **Distributed Tracing**, **Pyroscope**, **Splunk**, **Loki**, **Elasticsearch**, **Confluence** | The matching integration for this system | Once a connection of that kind exists |
 | **Notifications** | See [Send notifications](notifications.md) | Always |
+| **Alerts** | The [alert labels](#set-the-alert-labels) that name the system and environment | Always |
 | **Reporting Templates** | See [Manage reporting templates](reporting-templates.md) | Always |
 | **ADAPT Settings** | See [Configure ADAPT](adapt-settings.md) | Always |
+
+## Set the alert labels
+
+A Grafana or Alertmanager alert is added to a running test when its labels name the run's system under test and test environment, or those of one of its [`additionalSutMonitoring`](create-profile.md) entries. Perfana always looks in the labels `system_under_test` and `test_environment`. If your alerts hold these values in other labels:
+
+1. Open the **Alerts** tab.
+2. In **Labels for system under test**, enter the labels that may hold the system's name, for example `job, app`.
+3. In **Labels for test environment**, enter the labels that may hold the environment, for example `namespace`.
+4. Select **Save**. The next alert uses the new labels.
+
+- The lists apply to the system's own runs and to every system those runs monitor. When monitored applications use different labels, enter all of them: one matching label for the system and one for the environment is enough.
+- The values must match exactly. An alert with `namespace=shop-acc` does not match the environment `acc`.
+- The labels apply to all environments and workloads, whatever **Configuration Scope** says.
 
 ## Delete a system
 

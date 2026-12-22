@@ -7,13 +7,11 @@ import { EventsService } from '../events/events.service';
 // refused as "System under test not found" and swallowed by the per-target catch.
 describe('AlertsService: alert events pass the organization check in EventsService.create', () => {
   const sut = { id: 'sut-1', name: 'PerfanaWebshop', organization_id: 'org-1' };
-  const run = { id: 'run-1', testRunId: 'PerfanaWebshop-acc-loadTest-00042', workload: 'loadTest', organizationId: 'org-1' };
+  const run = { id: 'run-1', testRunId: 'PerfanaWebshop-acc-loadTest-00042', workload: 'loadTest', organizationId: 'org-1', testEnvironment: 'acc', systemUnderTest: sut };
 
   function queryBuilder(result: unknown, many = false) {
     const qb: Record<string, jest.Mock> = {};
-    for (const m of ['where', 'andWhere']) qb[m] = jest.fn(() => qb);
-    // Only the query for runs that monitor the system joins; this run monitors none.
-    qb.innerJoinAndSelect = jest.fn(() => queryBuilder([], true));
+    for (const m of ['where', 'andWhere', 'innerJoinAndSelect']) qb[m] = jest.fn(() => qb);
     qb[many ? 'getMany' : 'getOne'] = jest.fn(async () => result);
     return qb;
   }
@@ -43,11 +41,9 @@ describe('AlertsService: alert events pass the organization check in EventsServi
       .mockResolvedValue(undefined);
     const alerts = new AlertsService(
       { createQueryBuilder: jest.fn(() => queryBuilder([run], true)), update: jest.fn() } as never,
-      sutRepo as never,
       { find: jest.fn(async () => []) } as never,
       events,
       authz as never,
-      { find: jest.fn(async () => []) } as never,
     );
     return { alerts, saved };
   }

@@ -19,6 +19,7 @@ import {
   Memory as MemoryIcon,
   Article as ArticleIcon,
   Notifications as NotificationsIcon,
+  Campaign as CampaignIcon,
   Description as DescriptionIcon,
   TuneRounded as TuneIcon,
   MenuBook as MenuBookIcon,
@@ -43,6 +44,7 @@ import PyroscopeSection from './components/PyroscopeSection';
 import SplunkSection from './components/SplunkSection';
 import LokiSection from './components/LokiSection';
 import ElasticsearchSection from './components/ElasticsearchSection';
+import AlertLabelsSection from './components/AlertLabelsSection';
 import ConfluenceSection from './components/ConfluenceSection';
 import NotificationsSection from './components/NotificationsSection';
 import ReportingTemplatesSection from './components/ReportingTemplatesSection';
@@ -231,6 +233,7 @@ export default function SystemConfigurationPage() {
             {systemData.hasElasticsearch && <Tab value="elasticsearch" icon={<ArticleIcon />} label="Elasticsearch" />}
             {systemData.hasConfluence && <Tab value="confluence" icon={<MenuBookIcon />} label="Confluence" />}
             <Tab value="notifications" icon={<NotificationsIcon />} label="Notifications" />
+            <Tab value="alerts" icon={<CampaignIcon />} label="Alerts" />
             <Tab value="templates" icon={<DescriptionIcon />} label="Reporting Templates" />
             <Tab value="adapt-settings" icon={<TuneIcon />} label="ADAPT Settings" />
           </Tabs>
@@ -358,6 +361,9 @@ export default function SystemConfigurationPage() {
           )}
           {activeTab === 'notifications' && (
             <NotificationsSection systemId={systemId} systemName={system.name} />
+          )}
+          {activeTab === 'alerts' && (
+            <AlertLabelsSection systemUnderTest={system} onUpdate={systemData.setSystem} />
           )}
           {activeTab === 'templates' && (
             <ReportingTemplatesSection

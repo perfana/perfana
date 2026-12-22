@@ -2,6 +2,7 @@
 // Shared types for entities and domain logic
 
 // Import and re-export test-run types
+export * from './alert-labels.types';
 export * from './test-run.types';
 
 // Import and re-export job progress types

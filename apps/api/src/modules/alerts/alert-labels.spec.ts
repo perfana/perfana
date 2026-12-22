@@ -1,47 +1,31 @@
-import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
-import { alertLabelNames, readAlertTarget } from './alert-labels';
-import { AlertsService } from './alerts.service';
-import { UpdateOrganizationDto } from '../organizations/dto/organization.dto';
+import { validate } from 'class-validator';
+import { UpdateSystemUnderTestDto } from '../systems-under-test/dto';
+import { alertNames } from './alert-labels';
 
-const mapped = alertLabelNames({ alert_system_labels: ['job', 'app'], alert_environment_labels: ['namespace'] });
+describe('alertNames', () => {
+  const mapped = { alert_system_labels: ['job', 'app'], alert_environment_labels: ['namespace'] };
 
-describe('alert labels', () => {
-  it('reads the default labels when an organization configures none', () => {
-    for (const org of [undefined, null, {}, { alert_system_labels: null, alert_environment_labels: [] }]) {
-      expect(readAlertTarget({ system_under_test: 'shop', testEnvironment: 'acc' }, alertLabelNames(org)))
-        .toEqual({ systemUnderTest: 'shop', testEnvironment: 'acc' });
+  it('reads the default labels, also when a system adds its own', () => {
+    for (const labels of [{}, { alert_system_labels: null, alert_environment_labels: [] }, mapped]) {
+      expect(alertNames({ system_under_test: 'shop', testEnvironment: 'acc' }, labels, 'shop', 'acc')).toBe(true);
     }
+    expect(alertNames({ job: 'shop', namespace: 'acc' }, {}, 'shop', 'acc')).toBe(false);
   });
 
-  it('uses the first configured label the alert carries', () => {
-    expect(readAlertTarget({ app: 'b', job: 'a', namespace: 'acc' }, mapped))
-      .toEqual({ systemUnderTest: 'a', testEnvironment: 'acc' });
-    expect(readAlertTarget({ app: 'b', job: '', namespace: 'acc' }, mapped))
-      .toEqual({ systemUnderTest: 'b', testEnvironment: 'acc' });
+  it('takes the name from any of the possible labels', () => {
+    expect(alertNames({ job: 'shop', namespace: 'acc' }, mapped, 'shop', 'acc')).toBe(true);
+    expect(alertNames({ job: 'exporter', app: 'shop', test_environment: 'acc' }, mapped, 'shop', 'acc')).toBe(true);
   });
 
-  it('replaces the defaults, and needs both a system and an environment', () => {
-    expect(readAlertTarget({ system_under_test: 'shop', test_environment: 'acc' }, mapped)).toBeNull();
-    expect(readAlertTarget({ job: 'shop' }, mapped)).toBeNull();
+  it('needs both the system and the environment', () => {
+    expect(alertNames({ job: 'shop' }, mapped, 'shop', 'acc')).toBe(false);
+    expect(alertNames({ job: 'shop', namespace: 'prod' }, mapped, 'shop', 'acc')).toBe(false);
   });
+});
 
-  it("reads one alert by each organization's own labels", () => {
-    const labels = new Map([['org-1', alertLabelNames()], ['org-2', mapped], ['org-3', mapped]]);
-    expect(AlertsService.alertTargets(
-      { system_under_test: 'shop', test_environment: 'acc', job: 'shop-api', namespace: 'shop-acc' }, labels,
-    )).toEqual([
-      { systemUnderTest: 'shop', testEnvironment: 'acc', orgIds: ['org-1'] },
-      { systemUnderTest: 'shop-api', testEnvironment: 'shop-acc', orgIds: ['org-2', 'org-3'] },
-    ]);
-  });
-
-  it('accepts null and lists, and refuses blank label names', async () => {
-    const errors = (v: unknown) => validate(plainToInstance(UpdateOrganizationDto, { alert_system_labels: v }));
-    expect(await errors(null)).toHaveLength(0);
-    expect(await errors([])).toHaveLength(0);
-    expect(await errors(['job'])).toHaveLength(0);
-    expect(await errors(['a b'])).toHaveLength(1);
-    expect(await errors([''])).toHaveLength(1);
+describe('UpdateSystemUnderTestDto alert labels', () => {
+  it.each([[null, 0], [[], 0], [['job'], 0], [['a b'], 1], [[''], 1], ['job', 1]])('%j gives %i errors', async (value, count) => {
+    expect(await validate(plainToInstance(UpdateSystemUnderTestDto, { alert_system_labels: value }))).toHaveLength(count);
   });
 });

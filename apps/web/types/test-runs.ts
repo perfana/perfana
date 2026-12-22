@@ -98,6 +98,9 @@ export interface SystemUnderTest {
   pyroscopeInstance?: PyroscopeInstance;
   /** Confluence connection id -> page path this system's reports are published under. */
   confluence_parent_pages?: Record<string, string>;
+  /** Alert labels, beside the defaults, that may name the system under test / test environment. */
+  alert_system_labels?: string[] | null;
+  alert_environment_labels?: string[] | null;
   team?: {
     id: string;
     name: string;

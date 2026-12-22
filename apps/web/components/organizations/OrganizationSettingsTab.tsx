@@ -24,13 +24,6 @@ import {
   useDeleteOrganization,
 } from '@/lib/hooks/use-organizations';
 
-const DEFAULT_SYSTEM_LABELS = 'system_under_test, systemUnderTest';
-const DEFAULT_ENVIRONMENT_LABELS = 'test_environment, testEnvironment';
-
-const parseLabels = (value: string): string[] =>
-  [...new Set(value.split(/[\s,]+/).filter(Boolean))];
-const formatLabels = (labels?: string[] | null): string => (labels ?? []).join(', ');
-
 interface OrganizationSettingsTabProps {
   organization: Organization;
   onDeleted?: () => void;
@@ -43,8 +36,6 @@ export function OrganizationSettingsTab({
   const [name, setName] = useState(organization.name);
   const [description, setDescription] = useState(organization.description || '');
   const [reportLanguage, setReportLanguage] = useState<ReportLanguage>(organization.report_language ?? 'en');
-  const [systemLabels, setSystemLabels] = useState(formatLabels(organization.alert_system_labels));
-  const [environmentLabels, setEnvironmentLabels] = useState(formatLabels(organization.alert_environment_labels));
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -57,8 +48,6 @@ export function OrganizationSettingsTab({
     setName(organization.name);
     setDescription(organization.description || '');
     setReportLanguage(organization.report_language ?? 'en');
-    setSystemLabels(formatLabels(organization.alert_system_labels));
-    setEnvironmentLabels(formatLabels(organization.alert_environment_labels));
   }, [organization]);
 
   const handleSave = async () => {
@@ -77,8 +66,6 @@ export function OrganizationSettingsTab({
           name: name.trim(),
           description: description.trim() || undefined,
           report_language: reportLanguage,
-          alert_system_labels: parseLabels(systemLabels),
-          alert_environment_labels: parseLabels(environmentLabels),
         },
       });
       setSuccess('Organization updated successfully');
@@ -109,9 +96,7 @@ export function OrganizationSettingsTab({
   const hasChanges =
     name !== organization.name ||
     description !== (organization.description || '') ||
-    reportLanguage !== (organization.report_language ?? 'en') ||
-    formatLabels(parseLabels(systemLabels)) !== formatLabels(organization.alert_system_labels) ||
-    formatLabels(parseLabels(environmentLabels)) !== formatLabels(organization.alert_environment_labels);
+    reportLanguage !== (organization.report_language ?? 'en');
 
   return (
     <Box>
@@ -167,24 +152,6 @@ export function OrganizationSettingsTab({
             </MenuItem>
           ))}
         </TextField>
-        <TextField
-          label="Alert labels for system under test"
-          value={systemLabels}
-          onChange={(e) => setSystemLabels(e.target.value)}
-          placeholder={DEFAULT_SYSTEM_LABELS}
-          helperText={`Comma-separated. The first label an alert carries is used. Leave empty for ${DEFAULT_SYSTEM_LABELS}.`}
-          slotProps={{ inputLabel: { shrink: true } }}
-          fullWidth
-        />
-        <TextField
-          label="Alert labels for test environment"
-          value={environmentLabels}
-          onChange={(e) => setEnvironmentLabels(e.target.value)}
-          placeholder={DEFAULT_ENVIRONMENT_LABELS}
-          helperText={`Comma-separated. The first label an alert carries is used. Leave empty for ${DEFAULT_ENVIRONMENT_LABELS}.`}
-          slotProps={{ inputLabel: { shrink: true } }}
-          fullWidth
-        />
         <Box>
           <Button
             variant="contained"
