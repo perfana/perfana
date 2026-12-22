@@ -14,7 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **Alerts from Grafana and Alertmanager are saved as events again.** Since v0.2.97.39 every alert event was refused with "System under test not found" while the webhook answered 200, so the Events card stayed empty.
 
 ### Security
-- **Alert filters apply only within their own organization.** An omit or abort filter that named no system also applied to other organizations' alerts, so it could abort their test runs.
+- **Alert filters apply only within their own organization.** An omit or abort filter that named no system also applied to other organizations' alerts, so it could abort their test runs. A filter on a system now belongs to that system's organization, and creating one in an organization you are not a member of answers 404.
+- **An API key's alerts reach only its own organization**, also when the key has an admin role. One Alertmanager that serves several organizations needs a key, and a receiver, for each.
 
 ## [0.2.97.185] - 2026-12-21
 

@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { TestRun, AlertTagFilter } from '../../entities';
+import { TestRun, SystemUnderTest, AlertTagFilter } from '../../entities';
 import { AlertsWebhookController } from './alerts-webhook.controller';
 import { AlertTagFiltersController } from './alert-tag-filters.controller';
 import { AlertsService } from './alerts.service';
@@ -10,7 +10,7 @@ import { EventsModule } from '../events/events.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([TestRun, AlertTagFilter]),
+    TypeOrmModule.forFeature([TestRun, SystemUnderTest, AlertTagFilter]),
     CommonModule,
     EventsModule,
   ],

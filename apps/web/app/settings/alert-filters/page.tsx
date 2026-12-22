@@ -49,6 +49,7 @@ import {
   SystemSummary,
 } from '@/lib/systems';
 import { SystemUnderTest } from '@/types/test-runs';
+import { useOrganizationContext } from '@/lib/contexts/organization-context';
 
 const ALERT_SOURCES = [
   { value: 'grafana', label: 'Grafana' },
@@ -83,6 +84,7 @@ function EmptyState({ type }: { type: 'omit' | 'abort' }) {
 }
 
 export default function AlertFiltersPage() {
+  const { currentOrganizationId } = useOrganizationContext();
   const [filters, setFilters] = useState<AlertTagFilter[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState(0);
@@ -187,6 +189,8 @@ export default function AlertFiltersPage() {
         tagKey: formTagKey.trim(),
         tagValue: formTagValue.trim() || undefined,
         systemUnderTestId: formSutId || undefined,
+        // For a filter on all systems; one on a system takes that system's organization.
+        organizationId: currentOrganizationId || undefined,
         testEnvironment: formEnv || undefined,
         testType: formTestType || undefined,
       };

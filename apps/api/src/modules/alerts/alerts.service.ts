@@ -119,7 +119,9 @@ export class AlertsService {
    * This is the sharpest of the organization scopes: a matched run can be ABORTED. The webhook is
    * API-key authenticated, and `getAccessibleOrganizations` carries the api-key carve-out (a key's
    * organization lives on `api_keys`, and keys frequently have no `organization_members` row), so
-   * this is exactly the key's own tenant. System names are unique per organization only, so
+   * this is exactly the key's own tenant. That holds for a key with a global admin role too, which
+   * `withOrgFilter` would let through to every organization: its alert would then reach, and could
+   * abort, each tenant's run of a system with that name. System names are unique per organization only, so
    * unscoped, one tenant's Grafana or Alertmanager could abort another tenant's run by naming its
    * system. RLS is no backstop: `DB_ENABLE_RLS_ROLE` defaults to 'false' and is set in none of the
    * shipped compose files.
@@ -129,7 +131,9 @@ export class AlertsService {
    * test-runs-config.service.ts.
    */
   private async loadRunning(userId?: string, roles: string[] = []): Promise<TestRun[]> {
-    const orgIds = userId ? await withOrgFilter(userId, roles, this.authzService) : null;
+    let orgIds: string[] | null = null;
+    if (userId?.startsWith('api-key:')) orgIds = await this.authzService.getAccessibleOrganizations(userId);
+    else if (userId) orgIds = await withOrgFilter(userId, roles, this.authzService);
     if (orgIds !== null && orgIds.length === 0) {
       this.logger.warn('Alerts dropped: caller has no organization memberships');
       return [];

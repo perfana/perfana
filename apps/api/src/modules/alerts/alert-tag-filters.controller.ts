@@ -55,9 +55,10 @@ export class AlertTagFiltersController {
   @ApiOperation({ summary: 'Create a new alert tag filter' })
   @ApiResponse({ status: 201, description: 'The filter has been created' })
   @ApiResponse({ status: 400, description: 'Invalid input data' })
+  @ApiResponse({ status: 404, description: 'System under test or organization not found' })
   async create(@Body() dto: CreateAlertTagFilterDto, @UserCtx() ctx: UserContext) {
     try {
-      return await this.filtersService.create(dto, ctx.userId);
+      return await this.filtersService.create(dto, ctx.userId, ctx.roles);
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error('Failed to create alert tag filter:', error);

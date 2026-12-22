@@ -103,3 +103,26 @@ describe('AlertsService: runs that monitor the alerting system', () => {
     expect(await matched({ job: 'shop', namespace: 'acc' }, [shopRun])).toBe(0);
   });
 });
+
+describe('AlertsService: whose running tests an alert can reach', () => {
+  // An admin role lifts the organization filter everywhere else; an alert can abort a run, so not here.
+  it.each([
+    ['an API key with an admin role', 'api-key:k1', ['perfana-admin'], ['org-1']],
+    ['an ordinary API key', 'api-key:k1', [], ['org-1']],
+    ['a signed-in global admin', 'user-1', ['perfana-admin'], null],
+  ])('%s', async (_name, userId, roles, orgIds) => {
+    const qb = queryBuilder([]);
+    const service = new AlertsService(
+      { createQueryBuilder: () => qb } as never,
+      {} as never,
+      {} as never,
+      {
+        isGlobalAdmin: (r: string[]) => r.includes('perfana-admin'),
+        getAccessibleOrganizations: async () => ['org-1'],
+      } as never,
+    );
+    await service.processAlertmanagerPayload(firing({}), userId, roles);
+    const scoped = qb.andWhere!.mock.calls.filter(([sql]) => String(sql).includes('organization_id'));
+    expect(scoped).toEqual(orgIds ? [['sut.organization_id IN (:...orgIds)', { orgIds }]] : []);
+  });
+});

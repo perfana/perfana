@@ -40,7 +40,9 @@ export class CreateAlertTagFilterDto {
   @MaxLength(255)
   workload?: string;
 
-  @ApiPropertyOptional({ description: 'Organization ID' })
+  @ApiPropertyOptional({
+    description: 'Organization ID. Ignored when systemUnderTestId is set: the filter then belongs to that system\'s organization',
+  })
   @IsOptional()
   @IsUUID('loose')
   organizationId?: string;
