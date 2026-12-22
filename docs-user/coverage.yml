@@ -21,7 +21,6 @@ routes:
   /integrations: integrations/index.md
   /reports/share/[shareId]: test-runs/generate-report.md
   /settings: administration/api-keys.md
-  /settings/alert-filters: configuration/alert-filters.md
   /settings/organizations: administration/organizations.md
   /settings/organizations/[id]: administration/organizations.md
   /settings/profiles: configuration/create-profile.md
@@ -66,6 +65,7 @@ cards:
 # *Section.tsx under apps/web/app/systems/[id]/config/components
 config_sections:
   AdaptSettingsSection: configuration/adapt-settings.md
+  AlertFiltersSection: configuration/alert-filters.md
   AlertLabelsSection: configuration/create-system-under-test.md#set-the-alert-labels
   ConfluenceSection: integrations/connect-confluence.md#publish-a-systems-reports-under-its-own-page
   DashboardSection: configuration/grafana-dashboards.md

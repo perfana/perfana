@@ -1,42 +1,47 @@
 # Set up alert filters
 
-Alert filters control which incoming alerts Perfana ignores and which can abort a test run. Set them up to silence known-noisy alerts, or to stop a run automatically when a critical alert fires.
+An alert filter acts on the Grafana and Alertmanager alerts of a system under test that carry a certain tag. It can do one of two things:
+
+- **Omit tag** removes the tag from the alert before Perfana saves it. The alert still shows on the run's [Events](../test-runs/results-cards.md#events) card.
+- **Abort run** aborts the running tests the alert belongs to.
 
 **Before you start**
 
-- Select your active organization in the sidebar.
-- Know the alert source and the scope (system, environment, workload) the filter should apply to.
+- Alerts must reach Perfana and match a running test. See [Set the alert labels](create-system-under-test.md#set-the-alert-labels).
 
 **Steps**
 
-1. Open the **Settings** hub (`/settings`), then go to **Alert Filters** (`/settings/alert-filters`).
-    You see a table of existing filters, subtitled "Configure how alerts from Grafana and Alertmanager are processed". Columns are Alert Source, System, Environment, Test Type, Tag Key, and Tag Value.
-    ![The Alert Filters page with the Add Filter button](../assets/alert-filters.png)
-    *Figure: the Alert Filters page.*
+1. [Open the system's configuration](create-system-under-test.md#find-a-system-and-open-its-configuration) and select the **Alerts** tab.
+    The **Alert filters** table lists every filter that acts on this system.
+    ![The Alert filters table on the Alerts tab, with the Add filter button](../assets/alert-filters.png)
+    *Figure: the alert filters of a system.*
 
-2. Click **Add Filter** and choose the **Alert Source** the filter applies to.
-    The **Create Omit Tag Filter** dialog opens and the scope fields become available.
+2. Select **Add filter** and choose the **Action**.
 
-3. Set the scope: choose the **system**, **environment**, and **workload** the filter should match. Narrow it further with a **tag key** and **tag value** if you only want to match alerts carrying a specific tag.
-    The filter targets only alerts matching every field you set.
-    ![The Create Omit Tag Filter dialog with alert source, system, environment, workload, and tag fields](../assets/alert-filter-dialog.png)
+3. Choose the **Alert source**. Take **Alertmanager** for alerts from Prometheus Alertmanager and from Grafana's unified alerting, which sends in the same format. Take **Grafana** only for Grafana's legacy alerts.
+
+4. Enter the **Tag key**, for example `severity`. Enter a **Tag value**, for example `critical`, or leave it empty to match any value.
+    ![The Add alert filter dialog](../assets/alert-filter-dialog.png)
     *Figure: the alert filter form.*
 
-4. Save the filter.
-    It appears in the table and applies to matching alerts on future runs.
+5. Choose what the filter **applies to**: this system, or all systems in the organization. For this system you can limit it to one **Environment** and one **Workload**.
 
-**Understanding the scope fields**
+6. Select **Add**. The filter works from the next alert on.
 
-- **Alert Source** — which integration the alert comes from.
-- **System / Environment / Test Type** — which system, environment, and workload the filter applies to. Leave a field broad to match more runs, or set it to narrow the match.
-- **Tag Key / Tag Value** — match only alerts carrying this tag, for fine-grained control.
+**Filters for all systems**
+
+A filter for all systems in the organization is listed on the Alerts tab of each of them, with **All systems** under **Applies to**. Deleting it on one system deletes it for all.
 
 **Delete a filter**
-On the filter's row, choose **Delete**. The filter is removed and no longer affects runs.
 
-**Result**
-Matching alerts are either omitted from results or used to abort a run, depending on the filter. Your runs stay focused on alerts that matter.
+Select the delete icon on the filter's row and confirm. Deleting a system also deletes the filters that apply to that system only.
+
+**Good to know**
+
+- An alert of a system that a run monitors through [`additionalSutMonitoring`](create-profile.md) never aborts that run.
+- The table shows the filters of all environments and workloads, whatever **Configuration Scope** says.
 
 **Related**
 
-- [Concepts](../concepts.md)
+- [Create a system under test](create-system-under-test.md)
+- [Events card](../test-runs/results-cards.md#events)

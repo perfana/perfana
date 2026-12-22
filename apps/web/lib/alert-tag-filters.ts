@@ -8,7 +8,7 @@ export interface AlertTagFilter {
   tagValue?: string;
   systemUnderTestId?: string;
   testEnvironment?: string;
-  testType?: string;
+  workload?: string;
   organizationId?: string;
   createdBy?: string;
   updatedBy?: string;
@@ -23,7 +23,7 @@ export interface CreateAlertTagFilterInput {
   tagValue?: string;
   systemUnderTestId?: string;
   testEnvironment?: string;
-  testType?: string;
+  workload?: string;
   organizationId?: string;
 }
 
@@ -34,7 +34,7 @@ export interface UpdateAlertTagFilterInput {
   tagValue?: string;
   systemUnderTestId?: string;
   testEnvironment?: string;
-  testType?: string;
+  workload?: string;
 }
 
 export async function fetchAlertTagFilters(): Promise<AlertTagFilter[]> {

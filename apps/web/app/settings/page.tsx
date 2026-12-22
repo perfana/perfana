@@ -10,7 +10,6 @@ import {
 import {
   Settings,
   Notifications as NotificationsIcon,
-  NotificationsActive as AlertFiltersIcon,
   Router as ProxyIcon,
 } from '@mui/icons-material';
 
@@ -85,15 +84,6 @@ export default function SettingsPage() {
           onDeleteClick={apiKeys.openDeleteDialog}
           onClearCreatedToken={apiKeys.clearCreatedToken}
           onCopyToClipboard={apiKeys.copyToClipboard}
-        />
-
-        {/* Alert Filters Section */}
-        <SettingsSectionCard
-          title="Alert Filters"
-          icon={<AlertFiltersIcon />}
-          color={SECTION_COLORS['alert-filters']}
-          href="/settings/alert-filters"
-          description="Configure which alerts to omit or use to abort test runs"
         />
 
         {/* Proxy Section */}

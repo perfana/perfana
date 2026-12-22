@@ -447,6 +447,9 @@ export class DeleteSystemUnderTestHandler {
       'workload_transaction_apdex_thresholds',
       'system_under_test_test_environments',
       'scaling_sessions',
+      // Delete, never clear the reference: a filter without a system applies to every system in
+      // the organization, so an abort filter of this one would start aborting the others' runs.
+      'alert_tag_filters',
       // metrics_sources FK is NO ACTION and must go last — DS tables, benchmarks,
       // application_dashboards, filter presets, and dynatrace_queries (all deleted
       // above) reference it.
@@ -461,13 +464,6 @@ export class DeleteSystemUnderTestHandler {
         [sutId],
       );
     }
-
-    // alert_tag_filters uses SET NULL, but clear reference for clean delete
-    await manager.query(
-      `UPDATE alert_tag_filters SET system_under_test_id = NULL WHERE system_under_test_id = $1`,
-      [sutId],
-    );
-    this.logger.log(`Cleared alert_tag_filters references for SUT ${sutId}`);
   }
 
   private async deleteWithLog(

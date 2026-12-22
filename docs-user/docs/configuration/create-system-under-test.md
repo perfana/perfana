@@ -57,7 +57,7 @@ The tabs, in order:
 | **Dynatrace** | See [Map Dynatrace hosts and queries](dynatrace-mapping.md) | Once a Dynatrace connection exists |
 | **Distributed Tracing**, **Pyroscope**, **Splunk**, **Loki**, **Elasticsearch**, **Confluence** | The matching integration for this system | Once a connection of that kind exists |
 | **Notifications** | See [Send notifications](notifications.md) | Always |
-| **Alerts** | The [alert labels](#set-the-alert-labels) that name the system and environment | Always |
+| **Alerts** | The [alert labels](#set-the-alert-labels) that name the system and environment, and the [alert filters](alert-filters.md) | Always |
 | **Reporting Templates** | See [Manage reporting templates](reporting-templates.md) | Always |
 | **ADAPT Settings** | See [Configure ADAPT](adapt-settings.md) | Always |
 
