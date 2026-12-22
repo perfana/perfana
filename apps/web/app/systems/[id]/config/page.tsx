@@ -44,6 +44,7 @@ import PyroscopeSection from './components/PyroscopeSection';
 import SplunkSection from './components/SplunkSection';
 import LokiSection from './components/LokiSection';
 import ElasticsearchSection from './components/ElasticsearchSection';
+import AlertFiltersSection from './components/AlertFiltersSection';
 import AlertLabelsSection from './components/AlertLabelsSection';
 import ConfluenceSection from './components/ConfluenceSection';
 import NotificationsSection from './components/NotificationsSection';
@@ -363,7 +364,10 @@ export default function SystemConfigurationPage() {
             <NotificationsSection systemId={systemId} systemName={system.name} />
           )}
           {activeTab === 'alerts' && (
-            <AlertLabelsSection systemUnderTest={system} onUpdate={systemData.setSystem} />
+            <>
+              <AlertLabelsSection systemUnderTest={system} onUpdate={systemData.setSystem} />
+              <AlertFiltersSection systemUnderTest={system} />
+            </>
           )}
           {activeTab === 'templates' && (
             <ReportingTemplatesSection

@@ -102,6 +102,20 @@ describe('DeleteSystemUnderTestHandler', () => {
       }
     });
 
+    // Clearing the system of an alert filter makes it act on every system in the organization.
+    it("deletes the system's alert filters instead of clearing their system", async () => {
+      dataSource.query.mockResolvedValue([
+        { id: 'sut-1', name: 'payment-service', organization_id: 'org-1', team_id: null },
+      ]);
+      const query = jest.fn().mockResolvedValue([[], 0]);
+      dataSource.transaction.mockImplementation((fn: (m: unknown) => Promise<void>) => fn({ query }));
+
+      await handler.execute('sut-1');
+
+      const onFilters = query.mock.calls.filter(([sql]) => /alert_tag_filters/.test(sql));
+      expect(onFilters).toEqual([['DELETE FROM alert_tag_filters WHERE system_under_test_id = $1', ['sut-1']]]);
+    });
+
     // Series grouping (migration 1819). Both tables are deleted explicitly, like every other
     // table here, so the cascade logs a real count instead of leaving it to an FK.
     describe('series grouping tables', () => {

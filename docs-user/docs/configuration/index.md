@@ -88,7 +88,7 @@
 
     ---
 
-    Omit noisy alerts or abort runs on critical ones.
+    Remove tags from a system's alerts, or abort its runs on critical ones.
 
     [:octicons-arrow-right-24: Alert filters](alert-filters.md)
 
