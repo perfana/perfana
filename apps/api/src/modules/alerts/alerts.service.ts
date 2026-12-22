@@ -236,7 +236,7 @@ export class AlertsService {
 
     // Load omit filters scoped to this SUT/env and strip matching tags
     const omitFilters = await withRequestEm(this.filterRepo).find({
-      where: { filterType: 'omit', alertSource: source },
+      where: { filterType: 'omit', alertSource: source, organizationId: sut.organization_id },
     });
 
     const filteredTags = this.applyOmitFilters(
@@ -348,8 +348,10 @@ export class AlertsService {
     sut: SystemUnderTest,
     testRuns: TestRun[],
   ): Promise<void> {
+    // Only the filters of the system's own organization: a filter that names no system applies to
+    // all of them, so unscoped, one tenant's broad filter aborts another tenant's run.
     const abortFilters = await withRequestEm(this.filterRepo).find({
-      where: { filterType: 'abort', alertSource: source },
+      where: { filterType: 'abort', alertSource: source, organizationId: sut.organization_id },
     });
 
     if (abortFilters.length === 0) return;
