@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AlertTagFilter } from '../../entities';
+import { AlertTagFilter, SystemUnderTest } from '../../entities';
 import { withRequestEm } from '../../common/db/request-em';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { withOrgFilter } from '../../common/utils/with-org-filter';
@@ -13,6 +13,8 @@ export class AlertTagFiltersService {
   constructor(
     @InjectRepository(AlertTagFilter)
     private readonly filterRepo: Repository<AlertTagFilter>,
+    @InjectRepository(SystemUnderTest)
+    private readonly sutRepo: Repository<SystemUnderTest>,
     private readonly authzService: AuthorizationService,
   ) {}
 
@@ -53,18 +55,51 @@ export class AlertTagFiltersService {
     return filter;
   }
 
-  async create(dto: CreateAlertTagFilterDto, userId: string): Promise<AlertTagFilter> {
-    // AlertTagFilter.organization_id is NOT NULL. Use the DTO value if supplied,
-    // otherwise default to the caller's first accessible org.
-    let organizationId = dto.organizationId;
-    if (!organizationId) {
-      const orgs = await this.authzService.getAccessibleOrganizations(userId);
-      const first = orgs?.[0];
-      if (!first) {
-        throw new ForbiddenException('No accessible organization found for user');
+  /**
+   * The organization a filter belongs to, which decides whose alerts it acts on: the webhook applies
+   * only the filters of the alerting system's own organization. So a filter on a system takes that
+   * system's organization, whatever the body names; otherwise the named one, else the caller's first.
+   *
+   * Membership is checked here because RLS does not refuse a caller-named organization on create
+   * (apps/api/CLAUDE.md). Unknown and not accessible are the same 404 on purpose.
+   */
+  private async resolveOrganizationId(
+    systemUnderTestId: string | undefined,
+    named: string | undefined,
+    userId: string,
+    roles: string[],
+  ): Promise<string> {
+    const orgIds = await withOrgFilter(userId, roles, this.authzService);
+
+    if (systemUnderTestId) {
+      const sut = await withRequestEm(this.sutRepo).findOne({
+        where: { id: systemUnderTestId },
+        select: ['id', 'organization_id'],
+      });
+      if (!sut || (orgIds !== null && !orgIds.includes(sut.organization_id))) {
+        throw new NotFoundException(`System under test ${systemUnderTestId} not found`);
       }
-      organizationId = first;
+      return sut.organization_id;
     }
+
+    if (named) {
+      if (orgIds !== null && !orgIds.includes(named)) {
+        throw new NotFoundException(`Organization ${named} not found`);
+      }
+      return named;
+    }
+
+    const first = (orgIds ?? (await this.authzService.getAccessibleOrganizations(userId)))[0];
+    if (!first) {
+      throw new ForbiddenException('No accessible organization found for user');
+    }
+    return first;
+  }
+
+  async create(dto: CreateAlertTagFilterDto, userId: string, roles: string[]): Promise<AlertTagFilter> {
+    const organizationId = await this.resolveOrganizationId(
+      dto.systemUnderTestId, dto.organizationId, userId, roles,
+    );
 
     const filter = this.filterRepo.create({
       filterType: dto.filterType,
@@ -89,7 +124,12 @@ export class AlertTagFiltersService {
     if (dto.alertSource !== undefined) filter.alertSource = dto.alertSource;
     if (dto.tagKey !== undefined) filter.tagKey = dto.tagKey;
     if (dto.tagValue !== undefined) filter.tagValue = dto.tagValue;
-    if (dto.systemUnderTestId !== undefined) filter.systemUnderTestId = dto.systemUnderTestId;
+    if (dto.systemUnderTestId !== undefined) {
+      filter.systemUnderTestId = dto.systemUnderTestId;
+      filter.organizationId = await this.resolveOrganizationId(
+        dto.systemUnderTestId, filter.organizationId, userId, roles,
+      );
+    }
     if (dto.testEnvironment !== undefined) filter.testEnvironment = dto.testEnvironment;
     if (dto.workload !== undefined) filter.workload = dto.workload;
     filter.updatedBy = userId;

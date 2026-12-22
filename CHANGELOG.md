@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.186] - 2026-12-22
+
+### Added
+- **Alert labels per system under test.** A system's new **Alerts** tab, or `PATCH /systems-under-test/:id`, lists other alert labels that may name the system and the test environment, such as `job` and `namespace`. The lists apply to the system's own runs and to their `additionalSutMonitoring` entries. `system_under_test` and `test_environment` always count too. Stored in new nullable `alert_system_labels` and `alert_environment_labels` columns (migration 1864). Run the migration before starting the services, or every system read fails.
+- **Alerts of monitored systems show on the run.** An alert that names an `additionalSutMonitoring` entry's system and environment is recorded as an event on the run that monitors it. It never aborts that run.
+
+### Fixed
+- **Alerts from Grafana and Alertmanager are saved as events again.** Since v0.2.97.39 every alert event was refused with "System under test not found" while the webhook answered 200, so the Events card stayed empty.
+
+### Security
+- **Alert filters apply only within their own organization.** An omit or abort filter that named no system also applied to other organizations' alerts, so it could abort their test runs. A filter on a system now belongs to that system's organization, and creating one in an organization you are not a member of answers 404.
+- **An API key's alerts reach only its own organization**, also when the key has an admin role. One Alertmanager that serves several organizations needs a key, and a receiver, for each.
+
 ## [0.2.97.185] - 2026-12-21
 
 ### Added

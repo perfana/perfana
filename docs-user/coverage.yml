@@ -66,6 +66,7 @@ cards:
 # *Section.tsx under apps/web/app/systems/[id]/config/components
 config_sections:
   AdaptSettingsSection: configuration/adapt-settings.md
+  AlertLabelsSection: configuration/create-system-under-test.md#set-the-alert-labels
   ConfluenceSection: integrations/connect-confluence.md#publish-a-systems-reports-under-its-own-page
   DashboardSection: configuration/grafana-dashboards.md
   DeepLinksSection: configuration/deep-links.md

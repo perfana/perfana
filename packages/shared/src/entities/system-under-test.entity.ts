@@ -72,6 +72,17 @@ export class SystemUnderTest {
   @Column({ type: 'varchar', length: 100, nullable: true })
   splunk_service_field?: string | null;
 
+  /**
+   * Alert labels, beside the defaults, that may name the system under test: this one, or one its
+   * runs list under `additionalSutMonitoring`. Migration 1864.
+   */
+  @Column('text', { array: true, nullable: true })
+  alert_system_labels?: string[] | null;
+
+  /** The same for the test environment. */
+  @Column('text', { array: true, nullable: true })
+  alert_environment_labels?: string[] | null;
+
   @CreateDateColumn()
   created_at!: Date;
 
