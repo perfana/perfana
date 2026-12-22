@@ -30,6 +30,7 @@ Create and manage organizations, their members, and their teams. An organization
     environment exactly. Leave a field empty for the default.
 
     Your changes are saved to the organization.
+
 5. On the **Members** tab, add or remove members and set each member's role.
     Members gain access to the organization at the role you assign (org-admin, org-member, or org-viewer).
 6. On the **Teams** tab, review the teams within this organization.
