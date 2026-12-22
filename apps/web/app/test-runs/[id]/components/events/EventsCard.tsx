@@ -157,7 +157,7 @@ export default function EventsCard({
             {/* Expanded content */}
             <Collapse in={expanded}>
               <Divider sx={{ my: 2 }} />
-              <EventsList events={events} onRefetch={refetch} showToast={showToast} />
+              <EventsList events={events} testRun={testRun} onRefetch={refetch} showToast={showToast} />
             </Collapse>
           </CardContent>
         </Card>
