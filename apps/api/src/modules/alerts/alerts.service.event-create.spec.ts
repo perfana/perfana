@@ -45,6 +45,7 @@ describe('AlertsService: alert events pass the organization check in EventsServi
       { find: jest.fn(async () => []) } as never,
       events,
       authz as never,
+      { find: jest.fn(async () => []) } as never,
     );
     return { alerts, saved };
   }

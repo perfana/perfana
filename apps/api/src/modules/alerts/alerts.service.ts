@@ -1,21 +1,29 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { TestRun, SystemUnderTest, AlertTagFilter } from '../../entities';
+import { In, Repository } from 'typeorm';
+import { TestRun, SystemUnderTest, AlertTagFilter, Organization } from '../../entities';
 import { withRequestEm } from '../../common/db/request-em';
 import { EventsService } from '../events/events.service';
 import { GrafanaAlertDto, AlertmanagerPayloadDto, AlertmanagerAlert } from './dto/alert-webhook.dto';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { withOrgFilter } from '../../common/utils/with-org-filter';
+import { AlertLabelNames, alertLabelNames, readAlertTarget } from './alert-labels';
 
 interface ParsedAlert {
-  systemUnderTest: string;
-  testEnvironment: string;
   title: string;
   description: string;
   tags: Record<string, string>;
   metadata: Record<string, unknown>;
 }
+
+/** The system and environment an alert names, and the organizations whose labels read it so. */
+interface AlertTarget {
+  systemUnderTest: string;
+  testEnvironment: string;
+  orgIds: string[];
+}
+
+type OrgLabels = Map<string, AlertLabelNames>;
 
 @Injectable()
 export class AlertsService {
@@ -30,6 +38,8 @@ export class AlertsService {
     private readonly filterRepo: Repository<AlertTagFilter>,
     private readonly eventsService: EventsService,
     private readonly authzService: AuthorizationService,
+    @InjectRepository(Organization)
+    private readonly orgRepo: Repository<Organization>,
   ) {}
 
   /**
@@ -41,12 +51,8 @@ export class AlertsService {
     roles: string[] = [],
   ): Promise<{ processed: number; matched: number }> {
     const parsed = this.parseGrafanaLegacy(dto);
-    if (!parsed) {
-      this.logger.warn('Grafana alert missing system_under_test or test_environment tags, skipping');
-      return { processed: 1, matched: 0 };
-    }
-
-    const matched = await this.processAlert(parsed, 'grafana', userId, roles);
+    const labels = await this.loadOrgLabels(userId, roles);
+    const matched = await this.processAlert(parsed, 'grafana', labels, userId, roles);
     return { processed: 1, matched };
   }
 
@@ -59,36 +65,25 @@ export class AlertsService {
     roles: string[] = [],
   ): Promise<{ processed: number; matched: number }> {
     let totalMatched = 0;
+    const labels = await this.loadOrgLabels(userId, roles);
 
     for (const alert of dto.alerts) {
       if (alert.status !== 'firing') continue;
 
       const parsed = this.parseAlertmanagerAlert(alert);
-      if (!parsed) {
-        this.logger.warn('Alertmanager alert missing system_under_test or test_environment labels, skipping');
-        continue;
-      }
-
-      const matched = await this.processAlert(parsed, 'alertmanager', userId, roles);
+      const matched = await this.processAlert(parsed, 'alertmanager', labels, userId, roles);
       totalMatched += matched;
     }
 
     return { processed: dto.alerts.length, matched: totalMatched };
   }
 
-  private parseGrafanaLegacy(dto: GrafanaAlertDto): ParsedAlert | null {
+  private parseGrafanaLegacy(dto: GrafanaAlertDto): ParsedAlert {
     const tags = dto.tags || {};
-    const sut = tags.system_under_test || tags.systemUnderTest;
-    const env = tags.test_environment || tags.testEnvironment;
-
-    if (!sut || !env) return null;
-
     const title = dto.ruleName || dto.title || 'Grafana Alert';
     const description = dto.message || '';
 
     return {
-      systemUnderTest: sut,
-      testEnvironment: env,
       title,
       description,
       tags,
@@ -103,20 +98,13 @@ export class AlertsService {
     };
   }
 
-  private parseAlertmanagerAlert(alert: AlertmanagerAlert): ParsedAlert | null {
+  private parseAlertmanagerAlert(alert: AlertmanagerAlert): ParsedAlert {
     const labels = alert.labels || {};
-    const sut = labels.system_under_test || labels.systemUnderTest;
-    const env = labels.test_environment || labels.testEnvironment;
-
-    if (!sut || !env) return null;
-
     const annotations = alert.annotations || {};
     const title = labels.alertname || annotations.summary || 'Alert';
     const description = annotations.description || annotations.message || '';
 
     return {
-      systemUnderTest: sut,
-      testEnvironment: env,
       title,
       description,
       tags: labels,
@@ -132,15 +120,79 @@ export class AlertsService {
   }
 
   /**
-   * Core alert processing: find running test runs, apply filters, create events, check abort.
+   * The alert labels of each of the caller's organizations. An organization the query does not
+   * return keeps the defaults.
+   *
+   * A caller with no user (a system call) and a global admin get every organization. Otherwise the
+   * explicit system-call arm matters: `withOrgFilter` does not short-circuit on an empty userId, it
+   * asks for the memberships of `''` and gets none. See `resolveSystemIdByName` in
+   * test-runs-config.service.ts.
    */
+  private async loadOrgLabels(userId?: string, roles: string[] = []): Promise<OrgLabels> {
+    const orgIds = userId ? await withOrgFilter(userId, roles, this.authzService) : null;
+    if (orgIds !== null && orgIds.length === 0) return new Map();
+    const orgs = await withRequestEm(this.orgRepo).find({
+      select: ['id', 'alert_system_labels', 'alert_environment_labels'],
+      ...(orgIds !== null ? { where: { id: In(orgIds) } } : {}),
+    });
+    const labels: OrgLabels = new Map((orgIds ?? []).map((id) => [id, alertLabelNames()]));
+    for (const org of orgs) labels.set(org.id, alertLabelNames(org));
+    return labels;
+  }
+
+  /** What the alert names under each organization's labels, organizations that agree grouped. */
+  static alertTargets(tags: Record<string, string>, labels: OrgLabels): AlertTarget[] {
+    const targets = new Map<string, AlertTarget>();
+    for (const [orgId, names] of labels) {
+      const read = readAlertTarget(tags, names);
+      if (!read) continue;
+      const key = JSON.stringify([read.systemUnderTest, read.testEnvironment]);
+      const known = targets.get(key);
+      if (known) known.orgIds.push(orgId);
+      else targets.set(key, { ...read, orgIds: [orgId] });
+    }
+    return [...targets.values()];
+  }
+
   private async processAlert(
     parsed: ParsedAlert,
+    source: string,
+    labels: OrgLabels,
+    userId?: string,
+    roles: string[] = [],
+  ): Promise<number> {
+    if (labels.size === 0) {
+      this.logger.warn(`Alert "${parsed.title}" dropped: caller has no organization memberships`);
+      return 0;
+    }
+    const targets = AlertsService.alertTargets(parsed.tags, labels);
+    if (targets.length === 0) {
+      const names = [...labels.values()];
+      const list = (key: keyof AlertLabelNames) => [...new Set(names.flatMap((n) => n[key]))].join(', ');
+      this.logger.warn(
+        `Alert "${parsed.title}" skipped: it needs a system label (${list('system')}) ` +
+          `and an environment label (${list('environment')})`,
+      );
+      return 0;
+    }
+    let matched = 0;
+    for (const target of targets) {
+      matched += await this.processTarget(parsed, target, source, userId, roles);
+    }
+    return matched;
+  }
+
+  /**
+   * Core alert processing: find running test runs, apply filters, create events, check abort.
+   */
+  private async processTarget(
+    parsed: ParsedAlert,
+    target: AlertTarget,
     source: string,
     userId?: string,
     roles: string[] = [],
   ): Promise<number> {
-    // 1. Resolve system under test, within the caller's organizations.
+    // Resolve the system within the organizations whose labels gave this target.
     //
     // This is the sharpest of the name-resolution sites: the matched runs reach
     // `checkAbortConditions` below, which can ABORT a running test. The webhook is
@@ -153,58 +205,45 @@ export class AlertsService {
     // its system. On an RLS-enabled deploy the lookup was already scoped — but
     // `DB_ENABLE_RLS_ROLE` defaults to 'false' and is set in none of the shipped
     // compose files, so that was never the control.
-    // Explicit system-call arm: `withOrgFilter` does not short-circuit on an empty
-    // userId, it asks for the memberships of `''` and gets none. See
-    // `resolveSystemIdByName` in test-runs-config.service.ts.
-    const orgIds = userId ? await withOrgFilter(userId, roles, this.authzService) : null;
-    if (orgIds !== null && orgIds.length === 0) {
-      this.logger.warn(
-        `Alert for "${parsed.systemUnderTest}" dropped: caller has no organization memberships`,
-      );
-      return 0;
-    }
-
-    const sutQuery = withRequestEm(this.sutRepo)
+    const sut = await withRequestEm(this.sutRepo)
       .createQueryBuilder('sut')
-      .where('sut.name = :name', { name: parsed.systemUnderTest });
-    if (orgIds !== null) {
-      sutQuery.andWhere('sut.organization_id IN (:...orgIds)', { orgIds });
-    }
-    const sut = await sutQuery.getOne();
+      .where('sut.name = :name', { name: target.systemUnderTest })
+      .andWhere('sut.organization_id IN (:...orgIds)', { orgIds: target.orgIds })
+      .getOne();
     if (!sut) {
       this.logger.warn(
-        `No system under test found for name "${parsed.systemUnderTest}"${orgIds !== null ? ' in the caller\'s organizations' : ''}`,
+        `No system under test found for name "${target.systemUnderTest}" in the caller's organizations`,
       );
       return 0;
     }
 
-    // 2. Find running test runs (completed = false, endTime still in the future or within 30s grace)
+    // Find running test runs (completed = false, endTime still in the future or within 30s grace)
     const now = new Date();
     const graceWindow = new Date(now.getTime() - 30_000);
 
     const testRuns = await withRequestEm(this.testRunRepo)
       .createQueryBuilder('tr')
       .where('tr.system_under_test_id = :sutId', { sutId: sut.id })
-      .andWhere('tr.test_environment = :env', { env: parsed.testEnvironment })
+      .andWhere('tr.test_environment = :env', { env: target.testEnvironment })
       .andWhere('tr.completed = false')
       .andWhere('(tr.end_time IS NULL OR tr.end_time >= :grace)', { grace: graceWindow })
       .getMany();
 
     if (testRuns.length === 0) {
-      this.logger.debug(`No running test runs for ${parsed.systemUnderTest}/${parsed.testEnvironment}`);
+      this.logger.debug(`No running test runs for ${target.systemUnderTest}/${target.testEnvironment}`);
       return 0;
     }
 
-    // 3. Load omit filters scoped to this SUT/env and strip matching tags
+    // Load omit filters scoped to this SUT/env and strip matching tags
     const omitFilters = await withRequestEm(this.filterRepo).find({
       where: { filterType: 'omit', alertSource: source },
     });
 
     const filteredTags = this.applyOmitFilters(
-      parsed.tags, omitFilters, sut, parsed.testEnvironment, testRuns,
+      parsed.tags, omitFilters, sut, target.testEnvironment, testRuns,
     );
 
-    // 4. Create ONE event per workload among the running runs. This used to create one event
+    // Create ONE event per workload among the running runs. This used to create one event
     // per running run, so two runs of one workload, or any concurrent workloads, each listed
     // every copy: `GET /events/by-test-run` matches on system, environment and window, and
     // every copy matched. Each event now carries its workload, and that endpoint shows a
@@ -212,20 +251,20 @@ export class AlertsService {
     const eventTags = Object.entries(filteredTags).map(([k, v]) => `${k}=${v}`);
     const timestamp = new Date().toISOString();
 
-    for (const target of AlertsService.eventTargets(testRuns, sut.organization_id)) {
+    for (const { workload, organizationId } of AlertsService.eventTargets(testRuns, sut.organization_id)) {
       try {
         await this.eventsService.create(
           {
             title: parsed.title,
             description: parsed.description,
             systemUnderTest: sut.id,
-            testEnvironment: parsed.testEnvironment,
-            workload: target.workload,
+            testEnvironment: target.testEnvironment,
+            workload,
             timestamp,
             source,
             tags: eventTags,
             alertMetadata: parsed.metadata,
-            organizationId: target.organizationId,
+            organizationId,
           },
           // Authorize as the caller, record as 'system:alerts'. `EventsService.create` resolves
           // the system within the authorizing user's organizations (v0.2.97.39), and
@@ -239,14 +278,14 @@ export class AlertsService {
         );
       } catch (err) {
         this.logger.error(
-          `Failed to create alert event for ${parsed.systemUnderTest}/${parsed.testEnvironment}`
-            + `${target.workload ? `/${target.workload}` : ''}: ${err}`,
+          `Failed to create alert event for ${target.systemUnderTest}/${target.testEnvironment}`
+            + `${workload ? `/${workload}` : ''}: ${err}`,
         );
       }
     }
 
-    // 5. Check abort conditions
-    await this.checkAbortConditions(parsed, source, sut, testRuns);
+    // Check abort conditions
+    await this.checkAbortConditions(parsed, target.testEnvironment, source, sut, testRuns);
 
     return testRuns.length;
   }
@@ -304,6 +343,7 @@ export class AlertsService {
 
   private async checkAbortConditions(
     parsed: ParsedAlert,
+    testEnvironment: string,
     source: string,
     sut: SystemUnderTest,
     testRuns: TestRun[],
@@ -317,7 +357,7 @@ export class AlertsService {
     for (const filter of abortFilters) {
       // Check if filter applies to this system/environment
       if (filter.systemUnderTestId && filter.systemUnderTestId !== sut.id) continue;
-      if (filter.testEnvironment && filter.testEnvironment !== parsed.testEnvironment) continue;
+      if (filter.testEnvironment && filter.testEnvironment !== testEnvironment) continue;
 
       // Check if tag matches
       const tagValue = parsed.tags[filter.tagKey];
