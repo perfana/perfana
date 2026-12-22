@@ -183,7 +183,12 @@ export class AlertsService {
   }
 
   /**
-   * Core alert processing: find running test runs, apply filters, create events, check abort.
+   * Core alert processing. The alert reaches the running test runs OF the system and environment it
+   * names, and those that monitor that pair through `additionalSutMonitoring` (migration 1837).
+   *
+   * A monitored system need not exist in Perfana, so its event is recorded on the run's own system
+   * and environment, which is where the run's Events card looks. It never aborts the run: an abort
+   * filter without a system would otherwise start stopping tests on a shared dependency's alert.
    */
   private async processTarget(
     parsed: ParsedAlert,
@@ -210,37 +215,76 @@ export class AlertsService {
       .where('sut.name = :name', { name: target.systemUnderTest })
       .andWhere('sut.organization_id IN (:...orgIds)', { orgIds: target.orgIds })
       .getOne();
-    if (!sut) {
-      this.logger.warn(
-        `No system under test found for name "${target.systemUnderTest}" in the caller's organizations`,
-      );
-      return 0;
-    }
 
-    // Find running test runs (completed = false, endTime still in the future or within 30s grace)
-    const now = new Date();
-    const graceWindow = new Date(now.getTime() - 30_000);
-
-    const testRuns = await withRequestEm(this.testRunRepo)
-      .createQueryBuilder('tr')
-      .where('tr.system_under_test_id = :sutId', { sutId: sut.id })
-      .andWhere('tr.test_environment = :env', { env: target.testEnvironment })
-      .andWhere('tr.completed = false')
-      .andWhere('(tr.end_time IS NULL OR tr.end_time >= :grace)', { grace: graceWindow })
+    const ownRuns = sut
+      ? await this.runningTestRuns()
+          .andWhere('tr.system_under_test_id = :sutId', { sutId: sut.id })
+          .andWhere('tr.test_environment = :env', { env: target.testEnvironment })
+          .getMany()
+      : [];
+    const monitoringRuns = await this.runningTestRuns()
+      .innerJoinAndSelect('tr.systemUnderTest', 'sut')
+      .andWhere('sut.organization_id IN (:...orgIds)', { orgIds: target.orgIds })
+      .andWhere('tr.additional_sut_monitoring @> CAST(:pair AS jsonb)', {
+        pair: JSON.stringify([
+          { systemUnderTest: target.systemUnderTest, testEnvironment: target.testEnvironment },
+        ]),
+      })
       .getMany();
 
-    if (testRuns.length === 0) {
-      this.logger.debug(`No running test runs for ${target.systemUnderTest}/${target.testEnvironment}`);
-      return 0;
+    if (sut && ownRuns.length > 0) {
+      await this.recordEvents(parsed, source, sut, target.testEnvironment, ownRuns, userId, roles);
+      await this.checkAbortConditions(parsed, target.testEnvironment, source, sut, ownRuns);
     }
 
+    // One group per owning system and environment. A run that lists its own pair is an own run.
+    const groups = new Map<string, TestRun[]>();
+    for (const run of monitoringRuns) {
+      if (ownRuns.some((own) => own.id === run.id)) continue;
+      const key = JSON.stringify([run.systemUnderTestId, run.testEnvironment]);
+      groups.set(key, [...(groups.get(key) ?? []), run]);
+    }
+    let matched = ownRuns.length;
+    for (const runs of groups.values()) {
+      const [first] = runs;
+      if (!first?.systemUnderTest) continue;
+      await this.recordEvents(parsed, source, first.systemUnderTest, first.testEnvironment, runs, userId, roles);
+      matched += runs.length;
+    }
+
+    if (matched === 0) {
+      const message = `No running test runs for ${target.systemUnderTest}/${target.testEnvironment}`;
+      if (sut) this.logger.debug(message);
+      else this.logger.warn(`${message}, and no such system in the caller's organizations`);
+    }
+    return matched;
+  }
+
+  /** Test runs that are going: not completed, end time ahead or at most 30 s ago. */
+  private runningTestRuns() {
+    return withRequestEm(this.testRunRepo)
+      .createQueryBuilder('tr')
+      .where('tr.completed = false')
+      .andWhere('(tr.end_time IS NULL OR tr.end_time >= :grace)', { grace: new Date(Date.now() - 30_000) });
+  }
+
+  /** Records the alert on a system and environment, for the workloads of its given running runs. */
+  private async recordEvents(
+    parsed: ParsedAlert,
+    source: string,
+    sut: SystemUnderTest,
+    testEnvironment: string,
+    testRuns: TestRun[],
+    userId?: string,
+    roles: string[] = [],
+  ): Promise<void> {
     // Load omit filters scoped to this SUT/env and strip matching tags
     const omitFilters = await withRequestEm(this.filterRepo).find({
       where: { filterType: 'omit', alertSource: source, organizationId: sut.organization_id },
     });
 
     const filteredTags = this.applyOmitFilters(
-      parsed.tags, omitFilters, sut, target.testEnvironment, testRuns,
+      parsed.tags, omitFilters, sut, testEnvironment, testRuns,
     );
 
     // Create ONE event per workload among the running runs. This used to create one event
@@ -258,7 +302,7 @@ export class AlertsService {
             title: parsed.title,
             description: parsed.description,
             systemUnderTest: sut.id,
-            testEnvironment: target.testEnvironment,
+            testEnvironment,
             workload,
             timestamp,
             source,
@@ -278,16 +322,11 @@ export class AlertsService {
         );
       } catch (err) {
         this.logger.error(
-          `Failed to create alert event for ${target.systemUnderTest}/${target.testEnvironment}`
+          `Failed to create alert event for ${sut.name}/${testEnvironment}`
             + `${workload ? `/${workload}` : ''}: ${err}`,
         );
       }
     }
-
-    // Check abort conditions
-    await this.checkAbortConditions(parsed, target.testEnvironment, source, sut, testRuns);
-
-    return testRuns.length;
   }
 
   /**

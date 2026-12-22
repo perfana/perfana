@@ -12,6 +12,8 @@ describe('AlertsService: alert events pass the organization check in EventsServi
   function queryBuilder(result: unknown, many = false) {
     const qb: Record<string, jest.Mock> = {};
     for (const m of ['where', 'andWhere']) qb[m] = jest.fn(() => qb);
+    // Only the query for runs that monitor the system joins; this run monitors none.
+    qb.innerJoinAndSelect = jest.fn(() => queryBuilder([], true));
     qb[many ? 'getMany' : 'getOne'] = jest.fn(async () => result);
     return qb;
   }
