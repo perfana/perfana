@@ -7,12 +7,14 @@ import { AlertsService } from './alerts.service';
 import { AlertTagFiltersService } from './alert-tag-filters.service';
 import { CommonModule } from '../../common/common.module';
 import { EventsModule } from '../events/events.module';
+import { TestRunsModule } from '../test-runs/test-runs.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([TestRun, SystemUnderTest, AlertTagFilter]),
     CommonModule,
     EventsModule,
+    TestRunsModule,
   ],
   controllers: [AlertsWebhookController, AlertTagFiltersController],
   providers: [AlertsService, AlertTagFiltersService],

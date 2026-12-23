@@ -40,10 +40,11 @@ describe('AlertsService: alert events pass the organization check in EventsServi
     jest.spyOn(events as unknown as { syncGrafanaAnnotations: () => Promise<void> }, 'syncGrafanaAnnotations')
       .mockResolvedValue(undefined);
     const alerts = new AlertsService(
-      { createQueryBuilder: jest.fn(() => queryBuilder([run], true)), update: jest.fn() } as never,
+      { createQueryBuilder: jest.fn(() => queryBuilder([run], true)) } as never,
       { find: jest.fn(async () => []) } as never,
       events,
       authz as never,
+      {} as never,
     );
     return { alerts, saved };
   }
