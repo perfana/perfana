@@ -39,6 +39,8 @@ You've found the runs you need, optionally shared the view, and run any batch ac
 **Troubleshooting**
 
 - *The list is empty* — check that the correct organization is active and that your filters aren't too narrow. Click **Clear All** to start fresh.
+- *A run shows a gray dash as its result* — nothing judged it. The run has no SLOs, and anomaly detection is in Baseline mode or has no earlier run to compare with. [Add an SLO](../configuration/define-slos.md) or switch the workload to [Regression mode](../configuration/adapt-settings.md#set-the-adapt-mode).
+- *A completed run shows an orange exclamation mark* — its data is invalid, or its analysis failed or has not finished. Hover it for the reason.
 - *A run shows progress but no results yet* — collection or analysis is still running. The live progress banner at the top of the page shows active jobs.
 
 **Related**

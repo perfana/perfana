@@ -43,7 +43,7 @@ export interface ConsolidatedResult {
   /**
    * Overall result - true when BOTH meetsRequirement AND adaptTestRunOK are true
    */
-  overall?: boolean;
+  overall?: boolean | null;
 }
 
 /**

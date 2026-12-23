@@ -882,6 +882,29 @@ describe('ChecksPipeline', () => {
       });
     });
 
+    it.each([
+      ['clears an old SLO verdict when the run has no SLOs', undefined, 1],
+      ['keeps the verdict when only the filtered metric has no SLO', { panelId: 1 }, 0],
+    ])('%s', async (_name, metricFilter, clears) => {
+      mockBenchmarkMatcher.findMatchingBenchmarks.mockResolvedValue([]);
+
+      await (pipeline as any).processSingleTestRun(
+        { test_run_id: 'test-run-1' },
+        mockBenchmarkMatcher,
+        mockDataAggregator,
+        mockRequirementChecker,
+        mockApdexCalculator,
+        mockAggregatedEvaluator,
+        mockManager,
+        undefined,
+        undefined,
+        metricFilter
+      );
+
+      const cleared = mockManager.query.mock.calls.filter(([sql]: [string]) => sql.includes('consolidated_result = NULL'));
+      expect(cleared).toHaveLength(clears);
+    });
+
     it('should handle BenchmarkNotFoundError', async () => {
       // Arrange
       const testRun = {

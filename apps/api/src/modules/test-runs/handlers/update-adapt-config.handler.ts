@@ -76,7 +76,10 @@ export class UpdateAdaptConfigHandler {
       };
 
       if (differencesAccepted === 'ACCEPTED') {
-        const meetsRequirement = testRun.consolidatedResult?.meetsRequirement ?? true;
+        // Without SLOs, a Baseline mode run has no verdict: nothing could have failed it.
+        const meetsRequirement =
+          testRun.consolidatedResult?.meetsRequirement ??
+          (updatedAdaptConfig.mode === 'BASELINE' ? null : true);
         updateData.consolidatedResult = {
           ...(testRun.consolidatedResult || {}),
           adaptTestRunOK: true,

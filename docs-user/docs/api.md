@@ -202,7 +202,7 @@ Always pass `system`, `environment` and `workload` when reading a run by its tes
 |---|---|
 | `status.evaluatingChecks` | `IN_PROGRESS`, then `COMPLETED`, `NOT_CONFIGURED` (no SLOs apply) or `ERROR` |
 | `status.evaluatingAdapt` | `IN_PROGRESS`, then `COMPLETED`, `NO_BASELINES_FOUND` (nothing to compare with yet) or `FAILED` |
-| `consolidated_result.overall` | **The gate:** `false` when an SLO failed or ADAPT found a regression in Regression mode. Missing when the run has no SLOs and no baseline. |
+| `consolidated_result.overall` | **The gate:** `false` when an SLO failed or ADAPT found a regression in Regression mode. Missing or `null` when nothing judged the run: it has no SLOs, and ADAPT is in Baseline mode or has nothing to compare with. |
 | `consolidated_result.meetsRequirement` | All SLOs met. An SLO that could not be judged, such as **Too few** samples, counts as met. |
 | `consolidated_result.adaptTestRunOK` | ADAPT found no regression, or the workload is in Baseline mode; set once ADAPT has run |
 | `consolidated_result.error` | Present when some SLOs could not be processed; `overall` is then `false` |

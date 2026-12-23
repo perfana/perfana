@@ -84,9 +84,11 @@ export interface ConsolidatedResult {
   requirementsOK?: boolean;
 
   /**
-   * Overall result - true when BOTH meetsRequirement AND adaptTestRunOK are true
+   * Overall result - true when BOTH meetsRequirement AND adaptTestRunOK are true.
+   * Null when nothing judged the run: it has no SLOs, and ADAPT is in Baseline mode or
+   * had nothing to compare with.
    */
-  overall?: boolean;
+  overall?: boolean | null;
 }
 
 /**

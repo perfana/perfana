@@ -32,6 +32,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### Changed
 
+- **A gray dash for runs that nothing judged.** A run without SLOs shows a gray dash instead of a pass, a fail or a warning when ADAPT is in Baseline mode or has nothing to compare with. In Regression mode ADAPT still passes or fails it. If a pipeline reads `consolidated_result.overall`, it is `null` or missing for such a run. See [Configure ADAPT](configuration/adapt-settings.md#a-new-workload-starts-in-baseline-mode) (v0.2.97.192).
 - **Duration percentiles cover every trace found.** The summary's p50, p95 and max come from all the traces the search found, not only the traces analysed for spans and errors. The summary says so when the two counts differ. See [The Distributed Tracing card](test-runs/tracing-card.md).
 - **Sampler is now Request.** The request filter on the Distributed Tracing and Dynatrace cards, and the error drill-down, use **Request** where they said **Sampler**. Stored data is unchanged.
 - **Root-cause shares add up to 100%.** In a Traces Diff's **Root Cause Analysis**, **Share of slowdown** is each slowed span's part of the growth in its own time, so the shares of all slowed spans add up to 100%. They used to overlap, because a parent's duration includes its children's, and could total more than 100%. Whether a span is a likely cause is unchanged (v0.2.97.176). See [The Distributed Tracing card](test-runs/tracing-card.md#traces-diff).

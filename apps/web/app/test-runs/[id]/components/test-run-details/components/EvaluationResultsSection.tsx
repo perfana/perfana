@@ -6,6 +6,7 @@ import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import SyncIcon from '@mui/icons-material/Sync';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
+import { hasNoVerdict, hasVerdict, NO_VERDICT_REASON, NOT_ANALYSED_REASON } from '@/lib/test-run-verdict';
 import { TestRun } from '@/types/test-runs';
 import { authenticatedFetch } from '@/lib/api';
 import { createSparseMetricExclusion } from '@/lib/api/sparse-metric-exclusions';
@@ -152,7 +153,14 @@ function OverallResultSubsection({ testRun }: { testRun: TestRun }) {
         Overall
       </Typography>
 
-      {testRun.consolidated_result ? (
+      {hasNoVerdict(testRun) ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+          <Chip label="— No result" size="small" sx={{ height: '26px', color: 'text.secondary', fontWeight: 600, fontSize: '0.8125rem' }} />
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+            {NO_VERDICT_REASON}
+          </Typography>
+        </Box>
+      ) : testRun.consolidated_result && (hasVerdict(testRun) || hasError) ? (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <Typography
             variant="caption"
@@ -173,7 +181,7 @@ function OverallResultSubsection({ testRun }: { testRun: TestRun }) {
         </Box>
       ) : (
         <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
-          No result available
+          {testRun.completed ? `No result: ${NOT_ANALYSED_REASON}` : 'No result available'}
         </Typography>
       )}
     </Box>

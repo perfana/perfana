@@ -271,6 +271,18 @@ describe('TestRunDetailsCard', () => {
       expect(failChips.length).toBeGreaterThan(0);
     });
 
+    it('should show no result, not "Fail", when nothing judged the run', () => {
+      const testRun = {
+        ...mockTestRun,
+        consolidated_result: { overall: null, adaptTestRunOK: true } as any,
+        status: { ...mockTestRun.status!, evaluatingChecks: 'NOT_CONFIGURED' as const, evaluatingAdapt: 'COMPLETED' as const },
+      };
+      render(<TestRunDetailsCard {...defaultProps} testRun={testRun} />);
+      // Once as the header badge, once under Evaluation Results
+      expect(screen.getAllByText('— No result')).toHaveLength(2);
+      expect(screen.queryByText('Fail')).not.toBeInTheDocument();
+    });
+
     it('should show "Invalid" chip when evaluation has ERROR status', () => {
       const errorTestRun = {
         ...mockTestRun,

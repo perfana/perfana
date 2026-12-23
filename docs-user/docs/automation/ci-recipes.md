@@ -170,10 +170,10 @@ fi
 if jq -e '.valid == false' <<< "$run" > /dev/null; then
   echo "Run is invalid"; exit 1
 fi
-case "$(jq -r '.consolidated_result.overall // "none"' <<< "$run")" in
+case "$(jq -r '.consolidated_result.overall | tostring' <<< "$run")" in
   true)  echo "Passed"; exit 0 ;;
   false) echo "Failed"; exit 1 ;;
-  *)     echo "No verdict: no SLOs, and no baseline to compare with yet"; exit 2 ;;
+  *)     echo "No verdict: no SLOs, and ADAPT is in Baseline mode or has no baseline yet"; exit 2 ;;
 esac
 ```
 
@@ -188,7 +188,7 @@ Pass the same `RUN_ID`, system and environment to the listener; see [The identif
 What the script relies on:
 
 - **Status values.** `status.evaluatingChecks` ends as `COMPLETED`, `NOT_CONFIGURED` (no SLOs apply to the run) or `ERROR`. `status.evaluatingAdapt` ends as `COMPLETED`, `NO_BASELINES_FOUND` (nothing to compare with yet, such as on a workload's first run) or `FAILED`. Waiting for `COMPLETED` alone hangs on a run without SLOs.
-- **The verdict.** `consolidated_result.overall` is `false` when an SLO failed or ADAPT found a regression in Regression mode. It is missing when there are no SLOs and no baseline yet.
+- **The verdict.** `consolidated_result.overall` is `false` when an SLO failed or ADAPT found a regression in Regression mode. It is missing or `null` when the run has no SLOs and ADAPT could not judge it, because the workload is in Baseline mode or has no baseline yet.
 - **Validity.** `valid` turns `false` when the run had too little data to be judged, with the reasons in `reasons_not_valid`. It is set last, after ADAPT, which is why the script waits one more poll.
 - **The query.** Always add `system`, `environment` and `workload` to `GET /api/test-runs/{testRunId}`. A test run id is only unique within a workload, and without them Perfana may return a different run with the same id.
 - **Polling.** Poll every 15–30 seconds. The API allows 100 requests a minute per client address, and CI runners behind one NAT address share that.

@@ -17,7 +17,7 @@ A workload's first test run has nothing to compare with. Perfana therefore:
 - sets the run's mode to **Baseline**, accepted as variability;
 - sets the **workload's** ADAPT mode to **Baseline** too.
 
-So every later run of the workload is also in Baseline mode, and **ADAPT does not fail any of them**, until you switch the workload to Regression. ADAPT still analyses those runs and shows per-metric results. The run just cannot turn red on ADAPT. SLOs are checked as usual.
+So every later run of the workload is also in Baseline mode, and **ADAPT does not fail any of them**, until you switch the workload to Regression. ADAPT still analyses those runs and shows per-metric results. The run just cannot turn red on ADAPT. SLOs are checked as usual. A run without SLOs gets no overall result while the workload is in Baseline mode: the run list shows a gray dash.
 
 When you have a few good runs, switch the workload to **Regression**.
 

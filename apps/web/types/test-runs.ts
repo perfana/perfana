@@ -17,7 +17,8 @@ export interface TestRunChangeSource {
 export interface ConsolidatedResult {
   passed: boolean;
   score?: number;
-  overall?: boolean;
+  /** Null when the run has no SLOs and ADAPT could not judge it. */
+  overall?: boolean | null;
   meetsRequirement?: boolean;
   adaptTestRunOK?: boolean;
   benchmarkBaselineTestRunOK?: boolean;

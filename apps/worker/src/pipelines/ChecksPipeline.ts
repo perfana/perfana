@@ -346,6 +346,10 @@ export class ChecksPipeline extends BasePipelineTypeORM {
           evaluatingChecks: 'NOT_CONFIGURED',
           lastUpdate: new Date().toISOString()
         });
+        // A filtered call only says that this metric has no SLO, not that the run has none.
+        if (!metricFilter) {
+          await this.clearSloVerdict(manager, testRun.test_run_id);
+        }
 
         return results;
       }
@@ -631,6 +635,22 @@ export class ChecksPipeline extends BasePipelineTypeORM {
     `;
 
     await manager.query(updateQuery, values);
+  }
+
+  /**
+   * Drop a verdict that came from SLOs the run no longer has, so a re-evaluate after deleting
+   * them does not keep reporting it. A result without `meetsRequirement` is ADAPT's own and stays.
+   */
+  private async clearSloVerdict(manager: EntityManager, testRunId: string): Promise<void> {
+    await manager.query(
+      `
+      UPDATE test_runs
+      SET consolidated_result = NULL, updated_at = NOW()
+      WHERE test_run_id = $1
+        AND consolidated_result -> 'meetsRequirement' IS NOT NULL
+    `,
+      [testRunId]
+    );
   }
 
   /**
