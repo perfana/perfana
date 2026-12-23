@@ -336,7 +336,7 @@ export class TestRunsController {
     summary: "Correct a completed test run's start and/or end time",
     description:
       'Rewrites start_time, end_time and duration, then queues a force re-fetch re-evaluation so ' +
-      'metrics, statistics, SLO checks and ADAPT are rebuilt for the new window. Omit a field to keep it.',
+      'metrics, statistics, SLO checks and anomaly detection are rebuilt for the new window. Omit a field to keep it.',
   })
   @ApiBody({
     schema: {

@@ -87,6 +87,18 @@ describe('CreateTestRunHandler — first-run baseline', () => {
     });
   });
 
+  it('stores on the run that anomaly detection must not fail it', async () => {
+    mockTestRunRepo.count.mockResolvedValueOnce(1).mockResolvedValueOnce(2);
+
+    await handler.execute(new CreateTestRunCommand({ ...baseData, adaptFailTestRun: false }, { skipEvents: true }));
+
+    expect(mockTestRunRepo.save.mock.calls[0][0].adaptConfig).toEqual({
+      mode: 'DEFAULT',
+      differencesAccepted: 'TBD',
+      failTestRun: false,
+    });
+  });
+
   it('persists BASELINE to the workload config on the first run so future runs inherit it', async () => {
     mockTestRunRepo.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
 

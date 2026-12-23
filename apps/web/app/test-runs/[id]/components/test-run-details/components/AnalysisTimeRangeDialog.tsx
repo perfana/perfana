@@ -376,7 +376,7 @@ export function AnalysisTimeRangeDialog({ open, testRun, timeseriesData, onClose
               <Typography variant="caption" color="text.secondary" display="block">
                 <strong>{scope.applicable}</strong> of {scope.total} run
                 {scope.total === 1 ? '' : 's'} in {testRun.test_environment} / {testRun.workload} will
-                get these offsets and be re-evaluated. ADAPT compares a run against a baseline of
+                get these offsets and be re-evaluated. Anomaly detection compares a run against a baseline of
                 other runs, so they only stay comparable while they share the same analysis window.
               </Typography>
               {scope.skipped.length > 0 && (
@@ -419,7 +419,7 @@ export function AnalysisTimeRangeDialog({ open, testRun, timeseriesData, onClose
             This rewrites the analysis window on{' '}
             <strong>{scope ? scope.applicable : 'every eligible'}</strong> run
             {scope && scope.applicable === 1 ? '' : 's'} and re-evaluates {scope && scope.applicable === 1 ? 'it' : 'them'}.
-            Previous ADAPT verdicts for those runs are recomputed. Press Save again to confirm.
+            Previous anomaly detection verdicts for those runs are recomputed. Press Save again to confirm.
           </Alert>
         </Box>
       )}

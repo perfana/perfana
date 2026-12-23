@@ -1,6 +1,6 @@
 # Add Grafana dashboards to a system
 
-The Grafana dashboards of a system decide which server-side metrics Perfana collects for its test runs: CPU, memory, JVM, database or anything else your Grafana shows. Perfana collects every panel of each dashboard for the run's time window, analyses the series with ADAPT, and makes them available to SLOs, Graphs, Trends, Compare and reports.
+The Grafana dashboards of a system decide which server-side metrics Perfana collects for its test runs: CPU, memory, JVM, database or anything else your Grafana shows. Perfana collects every panel of each dashboard for the run's time window, analyses the series with anomaly detection, and makes them available to SLOs, Graphs, Trends, Compare and reports.
 
 Dashboards are set per **system and environment**. All workloads of that environment use the same dashboards.
 
@@ -22,7 +22,7 @@ Dashboards Perfana creates itself, for Dynatrace hosts, performance-test metrics
 3. In **Select Grafana Dashboard**, pick the dashboard. The list holds the dashboards of every Grafana connection in your organization; each shows its folder path and data source type.
     If the list is empty, the dialog says why: the organization has no Grafana connection yet, a connection did not answer (it is named), or the connections hold no dashboards Perfana has synchronised.
 4. Check the **Dashboard Label**. It defaults to `<dashboard name> - <environment>`.
-    The label is how the dashboard is named everywhere in Perfana: on charts, in SLOs, in ADAPT results and in reports. Choose it with care: renaming later does not rename the series already collected.
+    The label is how the dashboard is named everywhere in Perfana: on charts, in SLOs, in anomaly detection results and in reports. Choose it with care: renaming later does not rename the series already collected.
 5. Under **Configure Variables**, set a value for each of the dashboard's template variables.
     - Perfana fills in `system_under_test` with the system name and `test_environment` with the environment, and picks a variable's value when it has only one.
     - Pick a value from the list, or type one. Values are looked up in Grafana for custom, constant and interval variables, and for query variables on InfluxDB and Prometheus data sources. For other variables, type the value.
@@ -65,7 +65,7 @@ Select **Copy all to...**, or select rows and choose **Copy selected to another 
 In the dashboard's row, select **Delete Configuration**.
 
 !!! danger "Deleting removes its results from every run"
-    Deleting a dashboard from the system also deletes, for **all existing test runs** of that environment, the dashboard's statistics, ADAPT results and change points, and every **SLO** defined on it. This cannot be undone. Its panels no longer appear on any run.
+    Deleting a dashboard from the system also deletes, for **all existing test runs** of that environment, the dashboard's statistics, anomaly detection results and change points, and every **SLO** defined on it. This cannot be undone. Its panels no longer appear on any run.
 
 The dialog offers **Also delete <dashboard> from Grafana** only when no other configuration uses the same Grafana dashboard: no other environment of this system and no other system, in any organization. Dashboards deleted together count as unused by each other, so deleting a dashboard from every environment at once still offers it. Otherwise the dashboard stays in Grafana.
 

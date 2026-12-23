@@ -320,7 +320,7 @@ export class ProvisioningService implements OnApplicationBootstrap {
           this.logger.error(
             `Profile "${item.name}" not provisioned: a profile of that name already exists in organization ${existing.organizationId}, ` +
               `not ${organizationId}. Profile names are unique across the install, so rename one of them. ` +
-              `Its dashboards, SLOs and ADAPT templates from the provisioning files are skipped this boot.`,
+              `Its dashboards, SLOs and anomaly detection templates from the provisioning files are skipped this boot.`,
           );
           refusedProfiles.add(item.name);
           result.errors++;

@@ -203,7 +203,7 @@ tool(
 
 tool(
   'get_adapt_results',
-  'Get pre-analysed Adapt regression results for a test run. Returns: overall verdict, totals, regressions grouped by dashboard/data-source (byDashboard counts every regression), detected causal chains across sources, hypotheses, tracked regression counts (unresolved and total; list them with get_tracked_regressions), and the classified regressions and improvements with the largest change (25 and 10 by default), and unclassifiedChanges: significant increases and decreases ADAPT could not call good or bad because the panel has no direction set (25 by default; check them, they can be a regression nobody labelled). `truncated` says when a list was cut. This is the primary pass/fail signal. To see more of one area, call again with `dashboard` (a name from byDashboard) and/or a larger `limit`.',
+  'Get pre-analysed anomaly detection results for a test run. Returns: overall verdict, totals, regressions grouped by dashboard/data-source (byDashboard counts every regression), detected causal chains across sources, hypotheses, tracked regression counts (unresolved and total; list them with get_tracked_regressions), and the classified regressions and improvements with the largest change (25 and 10 by default), and unclassifiedChanges: significant increases and decreases anomaly detection could not call good or bad because the panel has no direction set (25 by default; check them, they can be a regression nobody labelled). `truncated` says when a list was cut. This is the primary pass/fail signal. To see more of one area, call again with `dashboard` (a name from byDashboard) and/or a larger `limit`.',
   {
     testRunId: z.string().describe('The test run ID'),
     dashboard: z.string().optional().describe('Only list regressions and improvements from this dashboard (a name from byDashboard)'),
@@ -232,7 +232,7 @@ tool(
 
 tool(
   'get_tracked_regressions',
-  `List the tracked regressions for a test run: metrics ADAPT has flagged across runs, each with its status (UNRESOLVED, RESOLVED, ACCEPTED) and the run it came from. Unresolved first by default. Paged: \`limit\` (default ${TRACKED_DEFAULT_LIMIT}, max ${TRACKED_MAX_LIMIT}) and \`offset\`; \`truncated\` names the next offset. The counts from get_adapt_results cover the whole list.`,
+  `List the tracked regressions for a test run: metrics anomaly detection has flagged across runs, each with its status (UNRESOLVED, RESOLVED, ACCEPTED) and the run it came from. Unresolved first by default. Paged: \`limit\` (default ${TRACKED_DEFAULT_LIMIT}, max ${TRACKED_MAX_LIMIT}) and \`offset\`; \`truncated\` names the next offset. The counts from get_adapt_results cover the whole list.`,
   {
     testRunId: z.string().describe('The test run ID'),
     status: z.enum(['UNRESOLVED', 'RESOLVED', 'ACCEPTED', 'ALL']).optional().describe('Which status to list (default UNRESOLVED)'),
@@ -589,7 +589,7 @@ tool(
 tool(
   'add_test_run_comment',
   'Leave a finding on a test run as a comment, so the team sees it on the run. It is marked as written by an AI agent and is never announced to chat channels. ' +
-    'Pin it to what it is about with `anchor` (a transaction, a configuration item, a dashboard, an SLO result, a numbered marker on a graph series, an Adapt row, a tracing service, a Pyroscope application in single or diff view, or a card); the server checks the thing exists and answers with a correctable error if not. ' +
+    'Pin it to what it is about with `anchor` (a transaction, a configuration item, a dashboard, an SLO result, a numbered marker on a graph series, an anomaly detection row, a tracing service, a Pyroscope application in single or diff view, or a card); the server checks the thing exists and answers with a correctable error if not. ' +
     'Tag it with its role in the analysis. A retry of the same call returns the first comment rather than a duplicate. Needs an API key with the comments:write role.',
   {
     testRunId: z.string().describe('The test run ID'),

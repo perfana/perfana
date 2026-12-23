@@ -60,4 +60,25 @@ describe('ResultStatusIcon', () => {
     render(<ResultStatusIcon testRun={testRun} />);
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
+
+  it('shows a gray dash when no SLOs apply and ADAPT could not judge the run', () => {
+    const testRun = {
+      ...baseTestRun,
+      status: { evaluatingChecks: 'NOT_CONFIGURED', evaluatingAdapt: 'COMPLETED' },
+      consolidated_result: { overall: null, adaptTestRunOK: true },
+    } as unknown as TestRun;
+
+    render(<ResultStatusIcon testRun={testRun} />);
+    expect(screen.getByText('—')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['invalid', { valid: false, status: { evaluatingChecks: 'NOT_CONFIGURED', evaluatingAdapt: 'NO_BASELINES_FOUND' } }],
+    ['not analysed', { status: undefined }],
+    ['failed to analyse', { status: { evaluatingChecks: 'NOT_CONFIGURED', evaluatingAdapt: 'FAILED' } }],
+  ])('shows a warning, not the dash, for a run that is %s', (_name, over) => {
+    render(<ResultStatusIcon testRun={{ ...baseTestRun, ...over } as unknown as TestRun} />);
+    expect(screen.getByText('!')).toBeInTheDocument();
+    expect(screen.queryByText('—')).not.toBeInTheDocument();
+  });
 });

@@ -174,7 +174,7 @@ export default function ProfileDetailsPage() {
             <Tab label="Dashboards" id="profile-tab-0" aria-controls="profile-tabpanel-0" />
             <Tab label="Service Level Objectives" id="profile-tab-1" aria-controls="profile-tabpanel-1" />
             <Tab label="Deep Links" id="profile-tab-2" aria-controls="profile-tabpanel-2" />
-            <Tab label="ADAPT templates" id="profile-tab-3" aria-controls="profile-tabpanel-3" />
+            <Tab label="Anomaly detection templates" id="profile-tab-3" aria-controls="profile-tabpanel-3" />
           </Tabs>
         </Box>
         <CardContent>
@@ -208,7 +208,7 @@ export default function ProfileDetailsPage() {
           <TabPanel value={activeTab} index={ADAPT_TEMPLATES_TAB}>
             <Box mb={1}><ScopeBadge kind="profile" /></Box>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1, maxWidth: 900 }}>
-              Templates here set ADAPT&rsquo;s comparison settings for matching panels on runs whose tags match this profile
+              Templates here set anomaly detection&rsquo;s comparison settings for matching panels on runs whose tags match this profile
               {profile.tags?.length ? ` (${profile.tags.join(', ')})` : ''}, in the profile&rsquo;s organization. They come before the
               organization&rsquo;s and the install-wide templates for the same dashboard match. {TEMPLATE_REACH}
             </Typography>

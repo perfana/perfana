@@ -148,7 +148,7 @@ See [Database: worker tuning](database.md) for when to change these.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ADAPT_MIN_SAMPLE_COUNT` | `2` | Fewest data points a metric needs, on the run and per baseline run, before ADAPT compares it. Below it the result is *incomparable*. |
+| `ADAPT_MIN_SAMPLE_COUNT` | `2` | Fewest data points a metric needs, on the run and per baseline run, before anomaly detection compares it. Below it the result is *incomparable*. |
 | `SANITY_CHECK_MIN_COVERAGE` | `80` | Percentage of the run's metric collection that must succeed; below it the run shows **Data Issues**. See [Why a run shows Data Issues](../test-runs/data-issues.md). |
 | `SANITY_CHECK_MIN_DATA_POINTS` | `5` | Fewer points than this marks a metric as sparse. |
 | `PERF_TEST_STATS_MIN_GROWTH` | `0.3` | While a test is running, how much longer it must get (as a fraction) before its live statistics are recalculated. `0` recalculates every minute, which costs a lot of database time on long tests. |

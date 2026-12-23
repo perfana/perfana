@@ -84,9 +84,11 @@ export interface ConsolidatedResult {
   requirementsOK?: boolean;
 
   /**
-   * Overall result - true when BOTH meetsRequirement AND adaptTestRunOK are true
+   * Overall result - true when BOTH meetsRequirement AND adaptTestRunOK are true.
+   * Null when nothing judged the run: it has no SLOs, and ADAPT is in Baseline mode or
+   * had nothing to compare with.
    */
-  overall?: boolean;
+  overall?: boolean | null;
 }
 
 /**
@@ -108,6 +110,12 @@ export interface AdaptConfig {
    * - DENIED: Performance differences rejected
    */
   differencesAccepted?: 'TBD' | 'ACCEPTED' | 'DENIED';
+
+  /**
+   * False when anomaly detection reports regressions without failing the run. Copied from the
+   * workload when the run starts; absent means true.
+   */
+  failTestRun?: boolean;
 }
 
 /**

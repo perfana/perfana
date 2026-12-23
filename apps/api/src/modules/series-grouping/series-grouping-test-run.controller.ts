@@ -27,7 +27,7 @@ export class SeriesGroupingTestRunController {
   @ApiOperation({
     summary: 'Panels where a series grouping preset would turn incomparable results into comparisons',
     description:
-      'Panels with at least two non-ignored `incomparable` ADAPT results, no enabled rule covering them, and a ' +
+      'Panels with at least two non-ignored `incomparable` anomaly detection results, no enabled rule covering them, and a ' +
       'built-in preset that makes the run\'s names line up with its baseline. Computed on request from small ' +
       'tables; every served suggestion is logged so the thresholds can be tuned.',
   })

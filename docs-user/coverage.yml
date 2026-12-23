@@ -25,7 +25,7 @@ routes:
   /settings/organizations/[id]: administration/organizations.md
   /settings/profiles: configuration/create-profile.md
   /settings/profiles/[id]: configuration/create-profile.md
-  /settings/profiles/adapt-templates: configuration/tune-adapt.md#adapt-templates
+  /settings/profiles/adapt-templates: configuration/tune-adapt.md#anomaly-detection-templates
   /settings/proxy: operate/proxy-settings.md
   /settings/teams: administration/teams.md
   /settings/teams/[id]: administration/teams.md

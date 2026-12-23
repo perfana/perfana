@@ -59,6 +59,8 @@ export interface CreateTestRunData {
   updatedBy?: string;
   /** ADAPT mode: DEFAULT (regression) or BASELINE (always accepted) */
   adaptMode?: string;
+  /** False when anomaly detection must not fail the run (default true) */
+  adaptFailTestRun?: boolean;
 }
 
 /**
@@ -104,6 +106,7 @@ export class CreateTestRunCommand implements ICommand {
     createdBy?: string;
     updatedBy?: string;
     adaptMode?: string;
+    adaptFailTestRun?: boolean;
   }, options?: MutationOptions): CreateTestRunCommand {
     return new CreateTestRunCommand(
       {
@@ -130,6 +133,7 @@ export class CreateTestRunCommand implements ICommand {
         createdBy: params.createdBy,
         updatedBy: params.updatedBy,
         adaptMode: params.adaptMode,
+        adaptFailTestRun: params.adaptFailTestRun,
       },
       options,
     );

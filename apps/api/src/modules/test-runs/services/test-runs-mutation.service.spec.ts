@@ -1430,4 +1430,48 @@ describe('TestRunsMutationService', () => {
     });
   });
 
+  describe('workload settings access', () => {
+    const update = jest.fn();
+    const read = jest.fn();
+    const save = (userId = mockUserId) =>
+      service.updateWorkloadConfig('sys-1', 'acc', 'load', 'DEFAULT', userId, mockRoles, false);
+
+    beforeEach(() => {
+      update.mockReset();
+      read.mockReset().mockResolvedValue({});
+      Object.assign(lookupService, {
+        getSystemOwnership: jest.fn().mockResolvedValue({ id: 'sys-1', organization_id: 'org-b' }),
+        updateWorkloadConfig: update,
+        getWorkloadConfig: read,
+      });
+      authzService.canAccessResource.mockResolvedValue({ allowed: true, reason: '' });
+      authzService.getCapabilities.mockResolvedValue([Capability.SutManage]);
+    });
+
+    it("answers not-found for another organization's system, on read and write", async () => {
+      authzService.canAccessResource.mockResolvedValue({ allowed: false, reason: 'other org' });
+
+      await expect(save()).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.getWorkloadConfig('sys-1', 'acc', 'load', mockUserId, mockRoles)).rejects.toBeInstanceOf(NotFoundException);
+      expect(update).not.toHaveBeenCalled();
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it('lets a viewer read but not write', async () => {
+      authzService.getCapabilities.mockResolvedValue([Capability.TestRunRead]);
+
+      await expect(save()).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.getWorkloadConfig('sys-1', 'acc', 'load', mockUserId, mockRoles)).resolves.toEqual({});
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('saves for a member who may manage the system, and for an API key of its organization', async () => {
+      await save();
+      authzService.getCapabilities.mockResolvedValue([]);
+      await save('api-key:abc');
+      expect(update).toHaveBeenCalledTimes(2);
+      expect(update).toHaveBeenLastCalledWith('sys-1', 'acc', 'load', { adaptMode: 'DEFAULT', adaptFailTestRun: false });
+    });
+  });
+
 });

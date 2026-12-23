@@ -1,6 +1,7 @@
 'use client';
 
 import { Box, Typography, CircularProgress, Tooltip } from '@mui/material';
+import { hasNoVerdict, NO_VERDICT_REASON, NOT_ANALYSED_REASON } from '@/lib/test-run-verdict';
 import { TestRun } from '@/types/test-runs';
 
 interface ResultStatusIconProps {
@@ -66,15 +67,14 @@ export function ResultStatusIcon({ testRun }: ResultStatusIconProps): JSX.Elemen
     );
   }
 
-  // No consolidated result on a completed test run means no SLOs/checks configured
-  if (!testRun.consolidated_result) {
+  if (hasNoVerdict(testRun)) {
     return (
       <Tooltip
-        title="No checks configured"
+        title={`No result: ${NO_VERDICT_REASON}`}
         arrow
         placement="top"
       >
-        <Box sx={{
+        <Box aria-label="No result" role="img" sx={{
           width: 20,
           height: 20,
           borderRadius: '50%',
@@ -101,7 +101,9 @@ export function ResultStatusIcon({ testRun }: ResultStatusIconProps): JSX.Elemen
   const sloResult = testRun.consolidated_result?.meetsRequirement;
   const anomalyResult = testRun.consolidated_result?.adaptTestRunOK;
 
-  const tooltipContent = (
+  const tooltipContent = !isInvalid && !isSuccess && !isFailed ? (
+    `No result: ${NOT_ANALYSED_REASON}`
+  ) : (
     <Box sx={{ p: 1 }}>
       <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'white', mb: 1 }}>
         {isInvalid ? 'Test Run Status' : 'Detailed Results'}

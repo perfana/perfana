@@ -1,13 +1,13 @@
 # Re-evaluate or re-fetch a test run
 
-Analyse a finished run again: after you change an SLO or ADAPT setting, or when its data was incomplete. The run's actions menu offers two actions, and they repair different things.
+Analyse a finished run again: after you change an SLO or anomaly detection setting, or when its data was incomplete. The run's actions menu offers two actions, and they repair different things.
 
 ## Which one do I need?
 
 | You changed or noticed… | Use |
 |---|---|
 | An SLO: added, edited, enabled or disabled | **Re-evaluate** |
-| An ADAPT setting, or a baseline run's status | **Re-evaluate** (marking or removing a changepoint re-evaluates the affected runs by itself) |
+| An anomaly detection setting, or a baseline run's status | **Re-evaluate** (marking or removing a changepoint re-evaluates the affected runs by itself) |
 | A data source had an outage or a gap during the run | **Re-fetch** (gaps only) |
 | The run's **Data Quality Issues** report failed collection ranges or low coverage | **Re-fetch** (gaps only) |
 | A dashboard or query was fixed after the run, or panels are empty after an upgrade | **Re-fetch** with **Force re-fetch all data** |
@@ -17,13 +17,13 @@ Analyse a finished run again: after you change an SLO or ADAPT setting, or when 
 ## What each action does
 
 **Re-evaluate**
-: Checks the run's SLOs again and repeats the ADAPT comparison, using the data and statistics already stored. It collects nothing and does not recalculate statistics, so it is quick. It takes no options.
+: Checks the run's SLOs again and repeats the anomaly detection comparison, using the data and statistics already stored. It collects nothing and does not recalculate statistics, so it is quick. It takes no options.
 
 **Re-fetch**
-: Opens **Re-fetch Missing Data**. Choose the sources to check: **Grafana metrics**, **Dynatrace metrics**, **Splunk log metrics**, **Loki log metrics**, **Elasticsearch log metrics** (each shown only when it is set up), and **Performance test metrics**. Perfana collects only the time ranges that are missing. When it collected anything new, it recalculates the run's statistics; it then checks SLOs and ADAPT again.
+: Opens **Re-fetch Missing Data**. Choose the sources to check: **Grafana metrics**, **Dynatrace metrics**, **Splunk log metrics**, **Loki log metrics**, **Elasticsearch log metrics** (each shown only when it is set up), and **Performance test metrics**. Perfana collects only the time ranges that are missing. When it collected anything new, it recalculates the run's statistics; it then checks SLOs and anomaly detection again.
 
 **Force re-fetch all data**
-: A switch in the same dialog. Perfana collects *everything* for the run again from the selected sources and replaces what it stored, then recalculates statistics, SLOs and ADAPT. Use it when the stored data is wrong rather than missing. A run whose collection was recorded as complete has no gaps, so a plain re-fetch does nothing for it.
+: A switch in the same dialog. Perfana collects *everything* for the run again from the selected sources and replaces what it stored, then recalculates statistics, SLOs and anomaly detection. Use it when the stored data is wrong rather than missing. A run whose collection was recorded as complete has no gaps, so a plain re-fetch does nothing for it.
 
 A re-fetch can only collect what the source still holds for the run's time window. If Grafana's datasource or Dynatrace has already dropped that period, the data cannot come back.
 
@@ -34,7 +34,7 @@ A re-fetch can only collect what the source still holds for the run's time windo
 3. A progress indicator shows the stages, for example *Re-evaluating Test Run* and *Stage 2 of 5*. **Queued** means the job is waiting for a free worker or for another run's analysis to finish a heavy step; it starts on its own.
 
 **Result**
-The run's SLO results, ADAPT verdicts and **Data Quality** section are replaced with the new outcome. Results shown as outdated after an SLO change are current again.
+The run's SLO results, anomaly detection verdicts and **Data Quality** section are replaced with the new outcome. Results shown as outdated after an SLO change are current again.
 
 ## Several runs at once
 

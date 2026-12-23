@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.192] - 2026-12-23
+
+### Added
+- **Anomaly detection can report regressions without failing the run.** A workload's **Anomaly detection** tab has a switch **Fail the test run on a regression**, on by default. When it is off, SLOs alone decide the result, and a run without SLOs shows a gray dash. A regression that someone confirms still fails the run. The setting is copied onto new runs. perfana-cli up to v0.11.0 reads the conclusion itself, so it still fails the build on a regression.
+
+### Changed
+- **ADAPT is now called Anomaly detection** in the app, reports, API descriptions and the user guide. API fields and paths, environment variables and page addresses keep their names. Stored reports keep the old name until they are regenerated.
+- **A run that nothing judged shows a gray dash.** A run without SLOs has no overall result when anomaly detection is in Baseline mode, has no baseline, or found nothing it could compare. The run list and the run page show that as a gray dash. It could show as passed, failed or as a warning. In Regression mode anomaly detection still passes or fails a run without SLOs. A run that is invalid, or whose analysis failed or did not finish, shows a warning and never the dash. `consolidated_result.overall` is `null` or missing for a run without a result. Runs stored as passed by earlier versions keep that until they are re-evaluated.
+
+### Fixed
+- **Deleting a workload's SLOs clears their verdict on re-evaluate.** The run kept the pass or fail of SLOs it no longer had.
+- **The CI example no longer reports a failed run as "No verdict".** The `jq` expression in the docs treated `false` as missing. Pipelines that copied it still stop on a failed run, but with exit code 2 instead of 1.
+
 ## [0.2.97.191] - 2026-12-23
 
 ### Added

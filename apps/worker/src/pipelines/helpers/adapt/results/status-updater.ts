@@ -23,7 +23,8 @@ export class AdaptStatusUpdater {
    * Updates:
    * - evaluatingAdapt status to 'COMPLETED'
    * - adaptTestRunOK based on conclusion (true if not REGRESSION, always true for BASELINE mode)
-   * - overall result (true only when both meetsRequirement AND adaptTestRunOK are true)
+   * - overall result (true only when both meetsRequirement AND adaptTestRunOK are true;
+   *   null when the run has no SLOs and ADAPT could not judge it)
    *
    * @param manager - TypeORM entity manager for transactional operations
    * @param testRunIds - Test run IDs to update status for
@@ -60,10 +61,39 @@ export class AdaptStatusUpdater {
                   END
               ),
               '{overall}',
-              -- Only preserve overall when user explicitly accepted (ACCEPTED).
-              -- For TBD (pending) and DENIED (confirmed regression), always recalculate
-              -- so that adaptTestRunOK=false is reflected in overall.
               CASE
+                  -- No SLO verdict: ADAPT decides alone, and only if it could have failed the
+                  -- run. JSON null means nothing judged it, which the UI shows as a gray dash.
+                  WHEN consolidated_result->>'meetsRequirement' IS NULL THEN
+                      CASE
+                          -- BASELINE mode never fails a run, so it does not pass one either
+                          WHEN COALESCE((adapt_config->>'mode'), 'COMPARISON') = 'BASELINE' THEN 'null'::jsonb
+                          -- Nor does ADAPT when the workload says it must not fail runs, unless
+                          -- the user confirmed the regression
+                          WHEN adapt_config->>'failTestRun' = 'false'
+                              AND COALESCE((adapt_config->>'differencesAccepted'), 'TBD') != 'DENIED' THEN 'null'::jsonb
+                          -- The user accepted the differences
+                          WHEN COALESCE((adapt_config->>'differencesAccepted'), 'TBD') = 'ACCEPTED'
+                              AND status->>'evaluatingChecks' = 'NOT_CONFIGURED' THEN 'true'::jsonb
+                          ELSE COALESCE((
+                              SELECT CASE
+                                  WHEN dac.conclusion = 'REGRESSION' THEN 'false'::jsonb
+                                  -- PASSED also covers a run whose every metric was incomparable
+                                  -- and says nothing about SLOs that failed to evaluate
+                                  WHEN dac.conclusion = 'PASSED'
+                                      AND status->>'evaluatingChecks' = 'NOT_CONFIGURED'
+                                      AND COALESCE((dac.details->>'totalResults')::int, 0)
+                                        > COALESCE((dac.details->>'incomparableCount')::int, 0)
+                                  THEN 'true'::jsonb
+                              END
+                              FROM ds_adapt_conclusion dac
+                              WHERE dac.test_run_id = test_runs.test_run_id
+                              LIMIT 1
+                          ), 'null'::jsonb)
+                      END
+                  -- Only preserve overall when user explicitly accepted (ACCEPTED).
+                  -- For TBD (pending) and DENIED (confirmed regression), always recalculate
+                  -- so that adaptTestRunOK=false is reflected in overall.
                   WHEN COALESCE((adapt_config->>'differencesAccepted'), 'TBD') = 'ACCEPTED' THEN
                       -- User explicitly accepted differences: lock overall as-is
                       COALESCE(consolidated_result->'overall', 'null'::jsonb)
@@ -76,6 +106,9 @@ export class AdaptStatusUpdater {
                           CASE
                               -- For BASELINE mode: Always true per specification
                               WHEN COALESCE((adapt_config->>'mode'), 'COMPARISON') = 'BASELINE' THEN true
+                              -- Reported, but not counted, unless the user confirmed the regression
+                              WHEN adapt_config->>'failTestRun' = 'false'
+                                  AND COALESCE((adapt_config->>'differencesAccepted'), 'TBD') != 'DENIED' THEN true
                               -- Otherwise: true if conclusion != 'REGRESSION'
                               ELSE NOT EXISTS (
                                   SELECT 1 FROM ds_adapt_conclusion dac

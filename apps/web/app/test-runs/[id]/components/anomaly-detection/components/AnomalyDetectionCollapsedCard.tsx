@@ -356,6 +356,14 @@ export default function AnomalyDetectionCollapsedCard({
               />
             )}
 
+            {/* Says why a run with regressions can still pass */}
+            {testRun?.adapt_config?.failTestRun === false && testRun.adapt_config.mode !== 'BASELINE' && feedbackState !== 'denied' && (
+              <SoftBadge
+                label="Does not fail the run"
+                color="blue"
+              />
+            )}
+
             {/* Changepoint Badge */}
             {testRun?.is_changepoint && (
               <SoftBadge

@@ -1,6 +1,6 @@
 # Connect Splunk
 
-Connect Splunk so Perfana can turn your log events into metrics per test run: error and warning counts, exceptions by type, or any value your logs carry. These log metrics take part in ADAPT regression detection, SLOs, graphs and reports like any other metric. Perfana stores counts per time bucket, not raw log lines.
+Connect Splunk so Perfana can turn your log events into metrics per test run: error and warning counts, exceptions by type, or any value your logs carry. These log metrics take part in anomaly detection, SLOs, graphs and reports like any other metric. Perfana stores counts per time bucket, not raw log lines.
 
 Setting Splunk up has two parts: connect it once for the organization, then choose which log sources and panels each system uses.
 
@@ -83,7 +83,7 @@ New test runs of that workload collect the Splunk panels while the test runs and
 - the **latest error and warning lines**;
 - each **panel** that returned data for the run, with its series totals, an **Open in Splunk** link for the run's time window, and a **⋮** menu on each panel with data that opens all of its series in Graphs, Compare or Trends. Panels without data for the run are hidden; turn on **Show panels without data** above the panels to list them too.
 
-The patterns and lines are stored with the run when it is analysed, so the card keeps them after Splunk's retention has dropped the events. The series are available in Graphs, Trends and Compare, and can be used in SLOs (for example `ERROR count < 10`). ADAPT compares them with the baseline, but it fails a run on a panel only once that panel is classified on the Anomaly Detection card or by an ADAPT template. Until then it reports the panel's changes and never fails the run on them.
+The patterns and lines are stored with the run when it is analysed, so the card keeps them after Splunk's retention has dropped the events. The series are available in Graphs, Trends and Compare, and can be used in SLOs (for example `ERROR count < 10`). Anomaly detection compares them with the baseline, but it fails a run on a panel only once that panel is classified on the Anomaly Detection card or by an anomaly detection template. Until then it reports the panel's changes and never fails the run on them.
 
 A profile can add an SLO on a Splunk panel to every workload through **Splunk — all panels**.
 

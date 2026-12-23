@@ -61,12 +61,12 @@ export const anchorSchema = z
       applicationDashboardId: z.string().describe('applicationDashboardId of the regression, from get_adapt_results'),
       panelId: z.number().describe('panelId of the regression, from get_adapt_results'),
       metricName: z.string().describe('metric_name of the regression, from get_adapt_results'),
-    }).describe('One row of Anomaly detection (Adapt): opens the card scrolled to that row. One comment per regression.'),
+    }).describe('One row of Anomaly detection: opens the card scrolled to that row. One comment per regression.'),
     z.object({
       type: z.literal('adapt-filter'),
       conclusion: z.string().optional().describe('Conclusion to filter on, e.g. "regression", "increase", "decrease"'),
       dashboard: z.string().optional().describe('Dashboard to filter on, as get_adapt_results names it'),
-    }).describe('Anomaly detection (Adapt) with its table filtered, e.g. to every regression: for a comment about a set of rows, such as the Adapt verdict.'),
+    }).describe('Anomaly detection with its table filtered, e.g. to every regression: for a comment about a set of rows, such as the anomaly detection verdict.'),
     z.object({
       type: z.literal('tracing'),
       serviceName: z.string().describe('A traced service name, as get_slow_traces / get_error_traces take it (list_connected_sources shows tracing is connected)'),

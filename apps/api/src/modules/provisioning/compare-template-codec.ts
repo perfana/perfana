@@ -150,7 +150,7 @@ const NEAR_MISSES: Record<string, string> = { absoluteThreshold: 'absThreshold',
  */
 const RETIRED: Record<string, string> = {
   ignoreMeanDiffSmallerThan:
-    'is no longer supported (ADAPT never read it); use absThreshold, the absolute threshold ADAPT applies, to ignore a small difference',
+    'is no longer supported (anomaly detection never read it); use absThreshold, the absolute threshold anomaly detection applies, to ignore a small difference',
 };
 /**
  * Misspellings of `profile`, two of them the API response's own field names. Unlike a misspelt

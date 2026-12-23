@@ -25,7 +25,7 @@ The chart has one point per run of the same system, environment and workload tha
 
 - Runs are spaced evenly in date order, not on a time scale. The date is on the axis, with the time when two runs share a day.
 - A run whose SLOs failed has a **red cross**.
-- A changepoint is drawn as a dotted vertical line. See [Configure ADAPT](../configuration/adapt-settings.md#mark-a-changepoint).
+- A changepoint is drawn as a dotted vertical line. See [Configure anomaly detection](../configuration/adapt-settings.md#mark-a-changepoint).
 - Hovering shows the run's id, version and annotations.
 - **Click a point to open that run** in a new tab.
 - The run you are viewing is marked with a ringed point and a thin vertical line.

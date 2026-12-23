@@ -46,7 +46,7 @@ describe('Recalculate baseline statistics action (#552)', () => {
 
   it('offers the action when the baseline aggregation failed, naming the control run count', async () => {
     mockConclusion({
-      message: 'ADAPT could not build a baseline.',
+      message: 'Anomaly detection could not build a baseline.',
       cause: 'baseline-aggregation-failed',
       controlRuns: ['run-00001', 'run-00002'],
     });
@@ -59,7 +59,7 @@ describe('Recalculate baseline statistics action (#552)', () => {
   it('posts a recalculation for each control run, not for the run being viewed', async () => {
     const showToast = jest.fn();
     mockConclusion({
-      message: 'ADAPT could not build a baseline.',
+      message: 'Anomaly detection could not build a baseline.',
       cause: 'baseline-aggregation-failed',
       controlRuns: ['run-00001'],
     });
@@ -103,7 +103,7 @@ describe('Recalculate baseline statistics action (#552)', () => {
   it('reports failure and re-enables the button when every recalculation is refused', async () => {
     const showToast = jest.fn();
     mockConclusion(
-      { message: 'ADAPT could not build a baseline.', cause: 'baseline-aggregation-failed', controlRuns: ['run-00001'] },
+      { message: 'Anomaly detection could not build a baseline.', cause: 'baseline-aggregation-failed', controlRuns: ['run-00001'] },
       false,
     );
 
@@ -122,7 +122,7 @@ describe('Recalculate baseline statistics action (#552)', () => {
     const showToast = jest.fn();
     mockConclusion(
       {
-        message: 'ADAPT could not build a baseline.',
+        message: 'Anomaly detection could not build a baseline.',
         cause: 'baseline-aggregation-failed',
         controlRuns: ['run-00001', 'run-00002'],
       },

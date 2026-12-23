@@ -1,6 +1,6 @@
 # Orchestrate runs with perfana-cli
 
-[perfana-cli](https://github.com/perfana/perfana-cli) runs a test from start to verdict. It announces the run to Perfana, starts your load test, keeps the run alive while it executes, and marks it completed. It then waits for the SLO checks and ADAPT and **exits non-zero when the run failed**. Most pipelines use it as their performance gate.
+[perfana-cli](https://github.com/perfana/perfana-cli) runs a test from start to verdict. It announces the run to Perfana, starts your load test, keeps the run alive while it executes, and marks it completed. It then waits for the SLO checks and anomaly detection and **exits non-zero when the run failed**. Most pipelines use it as their performance gate.
 
 perfana-cli talks only to the Perfana API. The load-test results themselves are written by the [JMeter listener](jmeter-listener.md) or the [k6 extension](k6-extension.md) straight into Perfana's database.
 
@@ -121,13 +121,13 @@ perfana-cli run start --config perfana.yaml
 When the load test ends, perfana-cli marks the run completed and waits for the result. It:
 
 1. waits up to a minute for Perfana to confirm the run completed;
-2. waits up to about five minutes for the SLO checks and ADAPT to finish;
-3. prints the SLO results, the ADAPT conclusion and a link to the run.
+2. waits up to about five minutes for the SLO checks and anomaly detection to finish;
+3. prints the SLO results, the anomaly detection conclusion and a link to the run.
 
 It exits with **1** when:
 
 - an SLO check failed;
-- ADAPT concluded **REGRESSION** and the workload is in Regression mode (a workload in Baseline mode never fails the build);
+- anomaly detection concluded **REGRESSION** and the workload is in Regression mode. A workload in Baseline mode never fails the build. v0.11.0 does not know the setting **Fail the test run on a regression**, so it fails the build even when that is off;
 - the configuration is invalid, or Perfana refused to start the run;
 - a start event failed while `failOnError` is on;
 - the run was aborted.

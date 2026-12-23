@@ -444,18 +444,18 @@ export class AdaptValidator {
         cause = 'changepoint';
         message =
           'This test run is a changepoint — a new baseline was established. ' +
-          'ADAPT comparison starts fresh from this run.';
+          'Anomaly detection starts fresh from this run.';
       } else if (isTooShort) {
         cause = 'run-too-short';
         if (info?.ramp_up !== null && info?.ramp_up !== undefined && info?.duration !== null && info?.duration !== undefined) {
           message =
             `This test run is too short to analyze — the analysis start offset (${info.ramp_up}s ramp-up) ` +
             `exceeds the test duration (${info.duration}s). No steady-state data was available for comparison. ` +
-            'Run a full-duration test to generate ADAPT results.';
+            'Run a full-duration test to generate anomaly detection results.';
         } else {
           message =
             'This test run is too short to analyze — the analysis start offset exceeds the test duration. ' +
-            'No steady-state data was available for comparison. Run a full-duration test to generate ADAPT results.';
+            'No steady-state data was available for comparison. Run a full-duration test to generate anomaly detection results.';
         }
       } else {
         const controlRuns = controlRunMap.get(testRunId) ?? [];
@@ -470,7 +470,7 @@ export class AdaptValidator {
           // Baseline has data, but none of it matched this run's metrics source.
           cause = 'metrics-source-mismatch';
           message =
-            `ADAPT found no comparable metrics: this run and its baseline (${runsClause}) resolved to ` +
+            `Anomaly detection found no comparable metrics: this run and its baseline (${runsClause}) resolved to ` +
             'different metrics sources — usually different scenario/workload naming between ingestion paths ' +
             '(e.g. JTL upload vs the jmeter-timescale listener). Verify both runs use the same ' +
             'system-under-test / environment / workload.';
@@ -483,13 +483,13 @@ export class AdaptValidator {
           cause = 'baseline-aggregation-failed';
           controlRunsForRemedy = controlRuns;
           message =
-            `ADAPT could not build a baseline. The ${runsClause} do have metric statistics, but aggregating ` +
+            `Anomaly detection could not build a baseline. The ${runsClause} do have metric statistics, but aggregating ` +
             'them into control-group statistics failed — most often a query timeout on an older baseline. ' +
             'Recalculate the statistics for the control run(s), then re-evaluate this run.';
         } else {
           cause = 'baseline-insufficient-data';
           message =
-            `ADAPT requires valid baseline data. The ${runsClause} contained insufficient metrics — ` +
+            `Anomaly detection requires valid baseline data. The ${runsClause} contained insufficient metrics — ` +
             'they may have been too short or aborted. Run at least one full-duration test to establish a baseline.';
         }
       }

@@ -25,9 +25,9 @@ Browse all your test runs, narrow the list to the ones you care about, share tha
 
 The toolbar shows how many runs are selected, and its actions are icons; hover one for its name.
 
-- **Re-evaluate** — checks the SLOs and ADAPT again against the data already stored. It does not collect data or recalculate statistics.
+- **Re-evaluate** — checks the SLOs and anomaly detection again against the data already stored. It does not collect data or recalculate statistics.
 - **Fetch missing data and re-evaluate** — opens the **Re-fetch Missing Data** dialog for the selected runs: fill gaps in the sources you tick, or switch on **Force re-fetch all data** to collect everything again. See [Re-evaluate or re-fetch a test run](reevaluate-and-refetch.md).
-- **Mark as changepoint** / **Remove changepoint** — only when exactly one run is selected. Marks the run as a permanent performance shift that resets the ADAPT baseline, or removes that mark. The affected runs are re-evaluated.
+- **Mark as changepoint** / **Remove changepoint** — only when exactly one run is selected. Marks the run as a permanent performance shift that resets the anomaly detection baseline, or removes that mark. The affected runs are re-evaluated.
 - **Delete** — permanently removes the selected runs. You're asked to confirm first. Deletion runs in the background, and a run disappears from the list once it is queued. If a deletion fails, the run comes back with a **Deletion failed** status; select it and delete it again to retry. Only an organization admin can delete test runs, and you must be one for every selected run; otherwise the button is greyed out and nothing is deleted.
 - **Clear selection**.
 
@@ -39,9 +39,11 @@ You've found the runs you need, optionally shared the view, and run any batch ac
 **Troubleshooting**
 
 - *The list is empty* — check that the correct organization is active and that your filters aren't too narrow. Click **Clear All** to start fresh.
+- *A run shows a gray dash as its result* — nothing judged it. The run has no SLOs, and anomaly detection is in Baseline mode, is set not to fail runs, or has no earlier run to compare with. [Add an SLO](../configuration/define-slos.md) or switch the workload to [Regression mode](../configuration/adapt-settings.md#set-the-anomaly-detection-mode).
+- *A completed run shows an orange exclamation mark* — its data is invalid, or its analysis failed or has not finished. Hover it for the reason.
 - *A run shows progress but no results yet* — collection or analysis is still running. The live progress banner at the top of the page shows active jobs.
 
 **Related**
 
 - [Read a test run](read-a-run.md)
-- [Understand ADAPT verdicts](understand-adapt.md)
+- [Understand anomaly detection verdicts](understand-adapt.md)

@@ -302,7 +302,7 @@ export class DataSanityCheckPipeline extends BasePipelineTypeORM {
         const baselineCount = parseInt(adaptResult[0]?.baseline_count ?? '0', 10);
         const isChangepoint = parseInt(adaptResult[0]?.is_changepoint ?? '0', 10) > 0;
         if (adaptCount === 0 && baselineCount > 0 && !isChangepoint) {
-          reasons.push('ADAPT analysis completed but no results found');
+          reasons.push('Anomaly detection completed but no results found');
         }
       }
 

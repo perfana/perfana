@@ -304,7 +304,7 @@ export const PIPELINE_STAGES = [
   { id: 'checks-evaluation', name: 'Checks evaluation' },
   { id: 'control-groups-creation', name: 'Control groups creation' },
   { id: 'control-group-statistics', name: 'Control group statistics' },
-  { id: 'adapt-analysis', name: 'ADAPT analysis' },
+  { id: 'adapt-analysis', name: 'Anomaly detection' },
   { id: 'data-sanity-check', name: 'Data sanity check' },
 ] as const;
 

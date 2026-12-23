@@ -271,6 +271,18 @@ describe('TestRunDetailsCard', () => {
       expect(failChips.length).toBeGreaterThan(0);
     });
 
+    it('should show no result, not "Fail", when nothing judged the run', () => {
+      const testRun = {
+        ...mockTestRun,
+        consolidated_result: { overall: null, adaptTestRunOK: true } as any,
+        status: { ...mockTestRun.status!, evaluatingChecks: 'NOT_CONFIGURED' as const, evaluatingAdapt: 'COMPLETED' as const },
+      };
+      render(<TestRunDetailsCard {...defaultProps} testRun={testRun} />);
+      // Once as the header badge, once under Evaluation Results
+      expect(screen.getAllByText('— No result')).toHaveLength(2);
+      expect(screen.queryByText('Fail')).not.toBeInTheDocument();
+    });
+
     it('should show "Invalid" chip when evaluation has ERROR status', () => {
       const errorTestRun = {
         ...mockTestRun,
@@ -658,7 +670,7 @@ describe('TestRunDetailsCard', () => {
     it('should show dsAdaptConclusion details.message for NO_BASELINES_FOUND when conclusion exists', async () => {
       (authenticatedFetch as jest.Mock).mockResolvedValue({
         ok: true,
-        text: async () => JSON.stringify({ conclusion: 'INSUFFICIENT_DATA', details: { message: 'Insufficient data to run ADAPT analysis' } }),
+        text: async () => JSON.stringify({ conclusion: 'INSUFFICIENT_DATA', details: { message: 'Insufficient data to run anomaly detection' } }),
       });
       const noBaselinesTestRun = {
         ...mockTestRun,
@@ -666,7 +678,7 @@ describe('TestRunDetailsCard', () => {
       };
       render(<TestRunDetailsCard {...defaultProps} testRun={noBaselinesTestRun} expanded={true} />);
       await waitFor(() => {
-        expect(screen.getByText('Insufficient data to run ADAPT analysis')).toBeInTheDocument();
+        expect(screen.getByText('Insufficient data to run anomaly detection')).toBeInTheDocument();
       });
     });
   });

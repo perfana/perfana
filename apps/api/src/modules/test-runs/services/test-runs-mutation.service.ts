@@ -430,6 +430,7 @@ export class TestRunsMutationService {
       updatedBy: userId,
       // ADAPT mode: DTO override > workload config > DEFAULT
       adaptMode: (d.adaptMode as string | undefined) || (workloadConfig?.adaptMode as string | undefined),
+      adaptFailTestRun: workloadConfig?.adaptFailTestRun !== false,
     };
 
     // Create context for handlers to use in event emission
@@ -1089,12 +1090,36 @@ export class TestRunsMutationService {
     });
   }
 
-  async getWorkloadConfig(systemUnderTestId: string, testEnvironment: string, workload: string): Promise<Record<string, unknown> | null> {
+  /**
+   * Refuse a workload-settings call on a system the caller cannot see (404, so existence stays
+   * unlearnable) or, for a write, may not manage (403). RLS is off on a default deploy. API keys
+   * skip the capability step, as in `assertHasWriteCapability`.
+   */
+  private async assertSystemAccess(systemUnderTestId: string, userId: string, roles: string[], write: boolean): Promise<void> {
+    const system = await this.lookupService.getSystemOwnership(systemUnderTestId);
+    const access = system && (await this.authzService.canAccessResource(userId, roles, system as unknown as OwnedResource));
+    if (!system || !access?.allowed) {
+      throw new NotFoundException('System under test not found');
+    }
+    if (!write || userId.startsWith('api-key:')) return;
+
+    const caps = await this.authzService.getCapabilities(userId, roles, system.organization_id, system.team_id ?? null);
+    if (!caps.includes(Capability.SutManage)) {
+      throw new ForbiddenException('You do not have permission to change this system');
+    }
+  }
+
+  async getWorkloadConfig(systemUnderTestId: string, testEnvironment: string, workload: string, userId: string, roles: string[]): Promise<Record<string, unknown> | null> {
+    await this.assertSystemAccess(systemUnderTestId, userId, roles, false);
     return this.lookupService.getWorkloadConfig(systemUnderTestId, testEnvironment, workload);
   }
 
-  async updateWorkloadConfig(systemUnderTestId: string, testEnvironment: string, workload: string, adaptMode: string): Promise<void> {
-    const configUpdate: Record<string, unknown> = { adaptMode };
+  async updateWorkloadConfig(systemUnderTestId: string, testEnvironment: string, workload: string, adaptMode: string, userId: string, roles: string[], failTestRun?: boolean): Promise<void> {
+    await this.assertSystemAccess(systemUnderTestId, userId, roles, true);
+    const configUpdate: Record<string, unknown> = {
+      adaptMode,
+      ...(failTestRun !== undefined ? { adaptFailTestRun: failTestRun } : {}),
+    };
     return this.lookupService.updateWorkloadConfig(systemUnderTestId, testEnvironment, workload, configUpdate);
   }
 

@@ -1,6 +1,6 @@
 # Manage a system under test
 
-A system under test (SUT) is the application you load-test. It holds the test runs, dashboards, SLOs and ADAPT settings for that application. Inside a system, test runs are grouped by **environment** (where the test ran, for example `acceptance`) and **workload** (which test ran, for example `load-test`). Most configuration applies to one environment and workload.
+A system under test (SUT) is the application you load-test. It holds the test runs, dashboards, SLOs and anomaly detection settings for that application. Inside a system, test runs are grouped by **environment** (where the test ran, for example `acceptance`) and **workload** (which test ran, for example `load-test`). Most configuration applies to one environment and workload.
 
 ## How systems, environments and workloads are created
 
@@ -12,7 +12,7 @@ You don't create them in the web app. Perfana creates them from the test runs yo
 See [Send your first test run](../test-runs/send-first-run.md).
 
 !!! note "An environment or workload appears once it has a test run"
-    The web app lists environments and workloads from the test runs that exist. Until a run has been sent for a combination, you cannot select it, and so cannot configure SLOs, deep links or ADAPT for it. Delete every test run of a workload and it disappears from the lists; its configuration is kept and returns with the next run.
+    The web app lists environments and workloads from the test runs that exist. Until a run has been sent for a combination, you cannot select it, and so cannot configure SLOs, deep links or anomaly detection for it. Delete every test run of a workload and it disappears from the lists; its configuration is kept and returns with the next run.
 
 ### Create a system from a pipeline
 
@@ -59,7 +59,7 @@ The tabs, in order:
 | **Notifications** | See [Send notifications](notifications.md) | Always |
 | **Alerts** | The [alert labels](#set-the-alert-labels) that name the system and environment, the [tags to omit](alert-filters.md#omit-tags-from-alerts), and the alerts that [abort a run](alert-filters.md#abort-test-runs-on-alerts) | Always |
 | **Reporting Templates** | See [Manage reporting templates](reporting-templates.md) | Always |
-| **ADAPT Settings** | See [Configure ADAPT](adapt-settings.md) | Always |
+| **Anomaly detection** | See [Configure anomaly detection](adapt-settings.md) | Always |
 
 ## Set the alert labels
 
@@ -92,5 +92,5 @@ To delete single test runs instead, use **Delete** in the run's menu or select r
 
 - [Send your first test run](../test-runs/send-first-run.md)
 - [Define SLOs](define-slos.md)
-- [Configure ADAPT](adapt-settings.md)
+- [Configure anomaly detection](adapt-settings.md)
 - [Concepts](../concepts.md)

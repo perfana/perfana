@@ -352,6 +352,38 @@ describe('UpdateAdaptConfigHandler — audit (Phase 5a, PR8)', () => {
 
   afterEach(() => jest.clearAllMocks());
 
+  it.each([
+    ['BASELINE' as const, null],
+    ['DEFAULT' as const, true],
+  ])('accepting a run without SLOs in %s mode stores overall %s', async (mode, overall) => {
+    const run = mockTestRun({ adaptConfig: { mode, differencesAccepted: 'TBD' } });
+    testRunRepo.findOne.mockResolvedValue(run);
+    testRunRepo.update.mockResolvedValue({} as never);
+
+    await handler.execute({ testRunId: run.testRunId, differencesAccepted: 'ACCEPTED' });
+
+    expect(testRunRepo.update).toHaveBeenCalledWith(
+      { id: run.id },
+      expect.objectContaining({ consolidatedResult: { adaptTestRunOK: true, overall } }),
+    );
+  });
+
+  it('accepting a run without SLOs that anomaly detection must not fail stores no verdict, and keeps the setting', async () => {
+    const run = mockTestRun({ adaptConfig: { mode: 'DEFAULT', differencesAccepted: 'TBD', failTestRun: false } });
+    testRunRepo.findOne.mockResolvedValue(run);
+    testRunRepo.update.mockResolvedValue({} as never);
+
+    await handler.execute({ testRunId: run.testRunId, differencesAccepted: 'ACCEPTED' });
+
+    expect(testRunRepo.update).toHaveBeenCalledWith(
+      { id: run.id },
+      {
+        adaptConfig: { mode: 'DEFAULT', differencesAccepted: 'ACCEPTED', failTestRun: false },
+        consolidatedResult: { adaptTestRunOK: true, overall: null },
+      },
+    );
+  });
+
   it('logs UPDATE on adaptConfig change with before snapshot and override', async () => {
     const before = mockTestRun({
       adaptConfig: { mode: 'DEFAULT', differencesAccepted: 'TBD' },

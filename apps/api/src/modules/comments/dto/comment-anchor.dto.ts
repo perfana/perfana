@@ -103,10 +103,10 @@ export class MarkerAnchorDto {
 
 export class AdaptAnchorDto {
   @IsIn(['adapt']) type!: 'adapt';
-  @ApiProperty({ description: 'application_dashboard_id of the Adapt result (get_adapt_results)' })
+  @ApiProperty({ description: 'application_dashboard_id of the anomaly detection result (get_adapt_results)' })
   @IsUUID() applicationDashboardId!: string;
   @IsInt() @Min(0) panelId!: number;
-  @ApiProperty({ description: 'Series name, as the Adapt result names it' })
+  @ApiProperty({ description: 'Series name, as the anomaly detection result names it' })
   @IsString() @Length(1, 500) metricName!: string;
 }
 

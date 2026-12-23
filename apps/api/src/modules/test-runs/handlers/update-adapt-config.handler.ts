@@ -76,7 +76,11 @@ export class UpdateAdaptConfigHandler {
       };
 
       if (differencesAccepted === 'ACCEPTED') {
-        const meetsRequirement = testRun.consolidatedResult?.meetsRequirement ?? true;
+        // Without SLOs, a run that anomaly detection cannot fail has no verdict.
+        const cannotFail = updatedAdaptConfig.mode === 'BASELINE' || updatedAdaptConfig.failTestRun === false;
+        const meetsRequirement =
+          testRun.consolidatedResult?.meetsRequirement ??
+          (cannotFail ? null : true);
         updateData.consolidatedResult = {
           ...(testRun.consolidatedResult || {}),
           adaptTestRunOK: true,

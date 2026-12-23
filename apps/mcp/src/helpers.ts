@@ -508,7 +508,7 @@ export function buildAdaptSummary(
     // The id is named after the run the baseline was built FOR, so it usually equals the run's own
     // id; an agent read that as "this run is marked as a control group".
     ...(conclusion.control_group_id
-      ? { controlGroupNote: 'controlGroupId names the baseline ADAPT built for this run (it is named after that run). The baseline itself is a set of earlier runs; it does not mean this run is a baseline. Explain the verdict against that baseline, not against one run you picked.' }
+      ? { controlGroupNote: 'controlGroupId names the baseline anomaly detection built for this run (it is named after that run). The baseline itself is a set of earlier runs; it does not mean this run is a baseline. Explain the verdict against that baseline, not against one run you picked.' }
       : {}),
     updatedAt: conclusion.updated_at,
     totalRegressions: regressions.length,

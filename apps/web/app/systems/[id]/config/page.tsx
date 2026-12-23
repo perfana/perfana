@@ -236,7 +236,7 @@ export default function SystemConfigurationPage() {
             <Tab value="notifications" icon={<NotificationsIcon />} label="Notifications" />
             <Tab value="alerts" icon={<CampaignIcon />} label="Alerts" />
             <Tab value="templates" icon={<DescriptionIcon />} label="Reporting Templates" />
-            <Tab value="adapt-settings" icon={<TuneIcon />} label="ADAPT Settings" />
+            <Tab value="adapt-settings" icon={<TuneIcon />} label="Anomaly detection" />
           </Tabs>
         </Box>
 

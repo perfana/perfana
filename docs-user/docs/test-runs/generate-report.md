@@ -166,7 +166,7 @@ Changing sharing needs edit rights on the run; a viewer can read reports but not
 | **SLO Summary** | The run's SLO results and compliance. |
 | **Apdex Scores** | Apdex per transaction and scenario, with P95, P99, throughput and virtual users. |
 | **Response Times** | Transaction response times and percentiles, with a chart over time. |
-| **Anomaly Detection** | ADAPT's findings against the control group of previous runs. |
+| **Anomaly Detection** | Anomaly detection's findings against the control group of previous runs. |
 | **Error Analysis** | Failed requests by response code, transaction and time. |
 | **Top 10 Lists** | Slowest, highest throughput, highest impact and highest error rate, for transactions, requests or URLs. |
 | **Test Comparisons** | This run side by side with a baseline run or the control group, optionally with a graph per changed row. |

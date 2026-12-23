@@ -86,7 +86,7 @@ describe('ProfileDetailsPage: ADAPT templates', () => {
 
     await act(async () => resolveFresh({ ...profile, adaptTemplateCount: 4 }));
 
-    expect(await within(dialog).findByText(/It also deletes its 4 ADAPT templates/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/It also deletes its 4 anomaly detection templates/)).toBeInTheDocument();
     expect(confirm).toBeEnabled();
     expect(mockFetchProfile).toHaveBeenCalledWith(PROFILE);
   });
@@ -104,7 +104,7 @@ describe('ProfileDetailsPage: ADAPT templates', () => {
     fireEvent.click(screen.getByRole('button', { name: /delete profile/i }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText(/It also deletes the profile's ADAPT templates, if it has any/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/It also deletes the profile's anomaly detection templates, if it has any/)).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeEnabled();
   });
 
@@ -118,7 +118,7 @@ describe('ProfileDetailsPage: ADAPT templates', () => {
     mockSearch = new URL(templatesPageHref({ kind: 'profile', profileId: PROFILE }), 'http://localhost').searchParams;
     render(<ProfileDetailsPage />);
 
-    expect(screen.getByRole('tab', { name: 'ADAPT templates' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Anomaly detection templates' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('adapt-panel')).toHaveTextContent(`profile:${PROFILE}`);
   });
 });

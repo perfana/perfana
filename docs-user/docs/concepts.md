@@ -29,16 +29,16 @@ just what each word means.
   Perfana evaluates each run against its SLOs and produces pass/fail **check results**.
   ("Benchmark" means the same thing in some older screens.)
 
-**ADAPT**
+**Anomaly detection**
 : Perfana's automated regression detection. Instead of you setting every threshold by
-  hand, ADAPT statistically compares a run's metrics against a baseline of similar past
+  hand, anomaly detection statistically compares a run's metrics against a baseline of similar past
   runs and labels each metric, for example **regression**, **improvement**,
   **no difference** or **incomparable**, then gives the run an overall verdict. See
-  [Understand ADAPT verdicts](test-runs/understand-adapt.md).
+  [Understand anomaly detection verdicts](test-runs/understand-adapt.md).
 
 **Baseline / control group**
 : The set of similar historical runs (same SUT + environment + workload) that defines
-  "normal". ADAPT and run comparison measure against this baseline.
+  "normal". Anomaly detection and run comparison measure against this baseline.
 
 **Change point**
 : A moment when performance shifts permanently — for example after an infrastructure
@@ -56,7 +56,7 @@ just what each word means.
   Prometheus), **Dynatrace**, **Splunk**, **Loki** and **Elasticsearch** (log metrics),
   **Pyroscope** (profiling), and **Tempo / Jaeger / Elastic** (distributed traces) — plus
   the raw results from your load-test tool. Metrics and log metrics are all checked by
-  SLOs and compared by ADAPT.
+  SLOs and compared by anomaly detection.
 
 **Profile**
 : A reusable bundle of "what to monitor" — a named set of Grafana dashboards plus SLOs.

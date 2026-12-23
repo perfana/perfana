@@ -44,7 +44,7 @@ const PatternChip = () => (
 export function CompareTemplatesTable({ templates, canWrite, canCopy, onEdit, onView, onCopy, onDelete }: CompareTemplatesTableProps) {
   return (
     <TableContainer component={Paper} variant="outlined">
-      <Table size="small" aria-label="ADAPT templates">
+      <Table size="small" aria-label="Anomaly detection templates">
         <TableHead>
           <TableRow>
             {header('Dashboard')}

@@ -245,7 +245,7 @@ describe('Agent comments against a real database', () => {
     expect(c).toMatchObject({ cardKey: 'anomaly', itemKey: `${dashA}|3|used`, itemLabel: `JVM ${suffix} · Heap · used` });
     await expect(
       service.create(runUuid, { body: 'x', anchor: { type: 'adapt', applicationDashboardId: dashA, panelId: 3, metricName: 'free' } } as never, agent),
-    ).rejects.toThrow(/No Adapt result for series "free".*that panel has: used/);
+    ).rejects.toThrow(/No anomaly detection result for series "free".*that panel has: used/);
   });
 
   it('resolves a tracing anchor through the environment-level tracing service, and refuses an unconfigured service', async () => {

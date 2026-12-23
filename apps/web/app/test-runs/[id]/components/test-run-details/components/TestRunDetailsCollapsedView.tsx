@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Box, IconButton, LinearProgress, Tooltip, Typography, useTheme } from '@mui/material';
 import { ContentCopy, Check } from '@mui/icons-material';
+import { hasNoVerdict, hasVerdict, NO_VERDICT_REASON } from '@/lib/test-run-verdict';
 import { TestRun } from '@/types/test-runs';
 import KPIDisplay from '../../shared/KPIDisplay';
 import SoftBadge from '../../shared/SoftBadge';
@@ -68,7 +69,12 @@ export function TestRunDetailsCollapsedView({ testRun }: TestRunDetailsCollapsed
         justifyContent: 'center'
       }}>
         {/* Overall Result Badge */}
-        {testRun.consolidated_result && (
+        {hasNoVerdict(testRun) && (
+          <Tooltip title={NO_VERDICT_REASON}>
+            <span><SoftBadge label="— No result" color="neutral" /></span>
+          </Tooltip>
+        )}
+        {testRun.consolidated_result && (hasVerdict(testRun) || hasEvaluationError(testRun)) && (
           (() => {
             const hasError = hasEvaluationError(testRun);
             const label = hasError ? 'Invalid' : (testRun.consolidated_result.passed || testRun.consolidated_result.overall ? 'Pass' : 'Fail');

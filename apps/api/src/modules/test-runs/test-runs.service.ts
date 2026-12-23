@@ -541,12 +541,12 @@ export class TestRunsService {
     return this.mutationService.updateAdaptConfig(testRunId, differencesAccepted, userId, roles, systemUnderTestId, environment, workload, mode);
   }
 
-  async getWorkloadAdaptSettings(systemUnderTestId: string, testEnvironment: string, workload: string): Promise<Record<string, unknown> | null> {
-    return this.mutationService.getWorkloadConfig(systemUnderTestId, testEnvironment, workload);
+  async getWorkloadAdaptSettings(systemUnderTestId: string, testEnvironment: string, workload: string, userId: string, roles: string[]): Promise<Record<string, unknown> | null> {
+    return this.mutationService.getWorkloadConfig(systemUnderTestId, testEnvironment, workload, userId, roles);
   }
 
-  async updateWorkloadAdaptSettings(systemUnderTestId: string, testEnvironment: string, workload: string, adaptMode: string): Promise<void> {
-    return this.mutationService.updateWorkloadConfig(systemUnderTestId, testEnvironment, workload, adaptMode);
+  async updateWorkloadAdaptSettings(systemUnderTestId: string, testEnvironment: string, workload: string, adaptMode: string, userId: string, roles: string[], failTestRun?: boolean): Promise<void> {
+    return this.mutationService.updateWorkloadConfig(systemUnderTestId, testEnvironment, workload, adaptMode, userId, roles, failTestRun);
   }
 
   // ========== Config Methods (delegated to ConfigService) ==========

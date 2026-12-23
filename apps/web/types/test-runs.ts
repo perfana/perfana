@@ -17,7 +17,8 @@ export interface TestRunChangeSource {
 export interface ConsolidatedResult {
   passed: boolean;
   score?: number;
-  overall?: boolean;
+  /** Null when the run has no SLOs and ADAPT could not judge it. */
+  overall?: boolean | null;
   meetsRequirement?: boolean;
   adaptTestRunOK?: boolean;
   benchmarkBaselineTestRunOK?: boolean;
@@ -42,6 +43,8 @@ export interface AdaptConfig {
   enabled: boolean;
   mode?: 'DEFAULT' | 'BASELINE';
   differencesAccepted?: 'TBD' | 'ACCEPTED' | 'DENIED';
+  /** False when anomaly detection reports regressions without failing the run. */
+  failTestRun?: boolean;
   baselineTestRunId?: string;
   benchmarkOperator?: 'lt' | 'lte' | 'gt' | 'gte';
   tolerancePercentage?: number;

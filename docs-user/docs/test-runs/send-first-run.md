@@ -40,8 +40,8 @@ A test run reaches Perfana in two parts. The **run itself** (system, environment
     ![The Test Runs list showing runs with System, Environment, and Workload columns](../assets/test-runs-list.png)
     *Figure: your run appears in the Test Runs list.*
 
-4. **Let the test finish.** When your tool signals completion (call `POST /api/test` again with the same fields and `"completed": true`; fields you leave out, such as an annotation, are cleared), Perfana runs analysis automatically, including ADAPT regression detection.
-    The run reads **Completed**, Perfana analyses it, and its checks and ADAPT verdicts appear on the run detail page. See [How a test run is analysed](how-a-run-is-analysed.md).
+4. **Let the test finish.** When your tool signals completion (call `POST /api/test` again with the same fields and `"completed": true`; fields you leave out, such as an annotation, are cleared), Perfana runs analysis automatically, including anomaly detection.
+    The run reads **Completed**, Perfana analyses it, and its checks and anomaly detection verdicts appear on the run detail page. See [How a test run is analysed](how-a-run-is-analysed.md).
 
 **Result**
 Your load-test tool now creates a Perfana run on every execution, with metrics collected and analysis run on completion. The first run also creates the system under test, which you can then configure — see [Create a system under test](../configuration/create-system-under-test.md). This call is the building block for a CI performance gate: your pipeline can fail the build when Perfana reports a regression. See [Run Perfana from a CI pipeline](../automation/ci-recipes.md).

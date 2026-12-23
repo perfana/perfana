@@ -211,7 +211,7 @@ export default function MetricConfigForm({
     // call any series a regression, so an empty field would silently make the metric unable to fail.
     const parsedPct = percentageThreshold.trim() === '' ? NaN : Number(percentageThreshold);
     if (!Number.isFinite(parsedPct) || parsedPct < 0) {
-      setError('Enter a percentage threshold of 0 or more. ADAPT needs it to report a regression; the default is 15.');
+      setError('Enter a percentage threshold of 0 or more. Anomaly detection needs it to report a regression; the default is 15.');
       return null;
     }
     const trimmedMin = minSampleCount.trim();
@@ -548,7 +548,7 @@ export default function MetricConfigForm({
             disabled={saving || reverting || !revertScope}
             sx={onTemplateSaved ? undefined : { mr: 'auto' }}
             title={revertScope
-              ? 'Delete the setting saved at this scope, so a template or the ADAPT defaults apply again'
+              ? 'Delete the setting saved at this scope, so a template or the anomaly detection defaults apply again'
               : 'Pick Single Metric or Entire Panel to revert'}
           >
             Revert to template / defaults
@@ -588,8 +588,8 @@ export default function MetricConfigForm({
           <DialogContent>
             <DialogContentText>
               {revertScope === 'panel'
-                ? `This deletes the setting saved for the whole panel "${configData.panelTitle}". Every series on it without a setting of its own goes back to a panel template, if one matches, or to the ADAPT defaults.`
-                : `This deletes the setting saved for ${configData.metricName ?? 'this series'}. It goes back to the panel's setting, a template, or the ADAPT defaults.`}
+                ? `This deletes the setting saved for the whole panel "${configData.panelTitle}". Every series on it without a setting of its own goes back to a panel template, if one matches, or to the anomaly detection defaults.`
+                : `This deletes the setting saved for ${configData.metricName ?? 'this series'}. It goes back to the panel's setting, a template, or the anomaly detection defaults.`}
               {' '}A template is applied again when the next test run of this workload completes. Results already
               computed with the deleted setting are marked outdated until you re-evaluate.
             </DialogContentText>
@@ -619,7 +619,7 @@ export default function MetricConfigForm({
           onClose={() => setPromoting(null)}
           onSaved={(label) => {
             setPromoting(null);
-            onTemplateSaved(`Saved as an ADAPT template in ${label}. It applies from the next completed run.`);
+            onTemplateSaved(`Saved as an anomaly detection template in ${label}. It applies from the next completed run.`);
           }}
         />
       )}

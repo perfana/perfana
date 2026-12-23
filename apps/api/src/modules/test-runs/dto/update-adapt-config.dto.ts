@@ -12,7 +12,7 @@ export class UpdateAdaptConfigDto {
   differencesAccepted!: 'ACCEPTED' | 'DENIED' | 'TBD';
 
   @ApiPropertyOptional({
-    description: 'ADAPT mode to set (DEFAULT or BASELINE)',
+    description: 'Anomaly detection mode to set (DEFAULT or BASELINE)',
     enum: ['DEFAULT', 'BASELINE'],
     example: 'DEFAULT'
   })

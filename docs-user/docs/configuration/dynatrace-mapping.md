@@ -5,7 +5,7 @@ Once a [Dynatrace connection](../integrations/connect-dynatrace.md) exists, tell
 - **Entities**: hosts, services and other Dynatrace entities that belong to the system. A mapped **host** also gets a standard set of metric queries automatically.
 - **Queries**: metrics Perfana collects from Dynatrace for every test run, like a Grafana panel.
 
-Collected metrics are treated like any other: ADAPT can compare them, SLOs can be set on them, and they can be drawn in Graphs, Compare and Trends.
+Collected metrics are treated like any other: anomaly detection can compare them, SLOs can be set on them, and they can be drawn in Graphs, Compare and Trends.
 
 **Before you start**
 
@@ -30,7 +30,7 @@ The test run's Dynatrace card shows mapped **hosts** and **services**. Other ent
 
 ### What mapping a host adds
 
-For each host, Perfana creates a dashboard named *Dynatrace host metrics &lt;host&gt;* with these queries, and ADAPT settings for each:
+For each host, Perfana creates a dashboard named *Dynatrace host metrics &lt;host&gt;* with these queries, and anomaly detection settings for each:
 
 | Panel | Dynatrace metric | Across disks or network cards |
 |---|---|---|
@@ -67,17 +67,17 @@ All queries that share a **Dashboard Label** in this system, environment and wor
 
 Each query's row has **Edit**, an **Enabled**/**Disabled** switch and **Delete**; select several rows to enable, disable or delete them together. A disabled query is not collected at all, and does not count against the run's data coverage.
 
-Renaming a query's dashboard label or panel title moves its SLOs and ADAPT settings along with it.
+Renaming a query's dashboard label or panel title moves its SLOs and anomaly detection settings along with it.
 
-!!! note "ADAPT settings for your own queries"
-    Host queries come with ADAPT settings. Queries you add yourself use ADAPT's defaults until you set them on a test run's anomaly-detection card or with a template. See [Tune ADAPT per metric](tune-adapt.md).
+!!! note "Anomaly detection settings for your own queries"
+    Host queries come with anomaly detection settings. Queries you add yourself use anomaly detection's defaults until you set them on a test run's anomaly-detection card or with a template. See [Tune anomaly detection per metric](tune-adapt.md).
 
 ## Copy to another workload, environment or system
 
 **Copy to...** on either sub-tab copies all items, or the selected ones, to **Another workload**, **Another environment** or **Another system** of the same organization:
 
 - **Queries** keep their dashboard label, panel title and connection. A query with the same dashboard label and panel title in the target is skipped, or replaced when **Overwrite existing items** is on.
-- **Entities** keep their scope and labels. A copied host gets its metric queries too, with ADAPT settings, which copying its queries alone does not give. An entity already mapped in the target is always skipped.
+- **Entities** keep their scope and labels. A copied host gets its metric queries too, with anomaly detection settings, which copying its queries alone does not give. An entity already mapped in the target is always skipped.
 
 Copying to a system of another organization is refused.
 

@@ -8,8 +8,8 @@ Several pages have their own troubleshooting sections for setup problems. This p
 
 Many fixes below ask you to analyse a run again. The run's actions menu has two ways to do it, and they are not interchangeable:
 
-- **Re-evaluate** checks the run's SLOs and ADAPT verdicts again against the data and statistics already stored. It collects nothing new.
-- **Re-fetch** opens the **Re-fetch Missing Data** dialog. By default it fills only the gaps in the sources you select. Turn on **Force re-fetch all data** (the button then reads **Force Re-fetch All Data**) to collect everything for the run again and replace what was stored. Statistics, SLOs and ADAPT are recalculated afterwards.
+- **Re-evaluate** checks the run's SLOs and anomaly detection verdicts again against the data and statistics already stored. It collects nothing new.
+- **Re-fetch** opens the **Re-fetch Missing Data** dialog. By default it fills only the gaps in the sources you select. Turn on **Force re-fetch all data** (the button then reads **Force Re-fetch All Data**) to collect everything for the run again and replace what was stored. Statistics, SLOs and anomaly detection are recalculated afterwards.
 
 A run whose collection was recorded as complete has no gaps to fill, so a plain **Re-fetch** does nothing for it. When an entry says *force re-fetch*, turn the switch on. A force re-fetch can only collect what the source (Grafana, Dynatrace, Zabbix, Loki, Elasticsearch) still holds for the run's time window.
 
@@ -45,7 +45,7 @@ A run that has only performance-test metrics (no Grafana, Dynatrace, Splunk, Lok
 
 1. On the run's details card, under Timing Information, click **Change analysis time range**.
 2. Leave the values as they are and click **Save & Re-analyse**. This rebuilds the run's analysis-window figures.
-3. If ADAPT still reports insufficient data, **Re-evaluate** the run.
+3. If anomaly detection still reports insufficient data, **Re-evaluate** the run.
 
 To stop it happening on later runs, send shorter offsets when you start the tests. See [Set the analysis window](test-runs/analysis-window.md).
 
@@ -86,7 +86,7 @@ Two things are expected and are not a fault:
 
 ### A run's graphs and Error Analysis are empty, and Re-fetch and Generate New Report are disabled
 
-**Cause:** The run is older than the data retention period, and its raw samples or metric series were removed. Its statistics, SLO results and ADAPT verdicts are kept. A banner at the top of the run says what was removed and when.
+**Cause:** The run is older than the data retention period, and its raw samples or metric series were removed. Its statistics, SLO results and anomaly detection verdicts are kept. A banner at the top of the run says what was removed and when.
 
 **What to do:** Nothing can bring the raw data back. **Re-evaluate** still works against the stored statistics, and reports generated earlier stay available. Through the API the same actions answer `409 Conflict`. See [Set up data retention](administration/data-retention.md).
 
@@ -96,7 +96,7 @@ Two things are expected and are not a fault:
 
 **What to do:** When you save a grouping rule from a run, keep **Recalculate this run and its baseline runs now** ticked. For a run already analysed, use the recalculate notice on its Anomaly Detection card. If grouped charts stay empty on a current version, the operator should look in the API log for `Series grouping unavailable`. See [Group series](configuration/series-grouping.md).
 
-## SLOs and ADAPT
+## SLOs and anomaly detection
 
 ### Anomaly Detection says it could not build a baseline, although the baseline runs look fine
 
@@ -107,19 +107,19 @@ Two things are expected and are not a fault:
 1. On the run's Anomaly Detection section, click **Recalculate baseline statistics (N runs)**.
 2. When those runs have finished recalculating, **Re-evaluate** this run.
 
-For the other messages shown when ADAPT has no baseline, see [Configure ADAPT](configuration/adapt-settings.md#when-adapt-has-no-baseline).
+For the other messages shown when anomaly detection has no baseline, see [Configure anomaly detection](configuration/adapt-settings.md#when-anomaly-detection-has-no-baseline).
 
 ### A series reads incomparable in Anomaly Detection
 
-**Cause:** ADAPT compares a series only when it has at least 2 data points on this run and, on average, on each baseline run. Below that, a verdict would be based on noise. It also reads incomparable when no baseline run has the series, for example after its name changed.
+**Cause:** Anomaly detection compares a series only when it has at least 2 data points on this run and, on average, on each baseline run. Below that, a verdict would be based on noise. It also reads incomparable when no baseline run has the series, for example after its name changed.
 
-**What to do:** If the series really has few points by nature, lower **Minimum samples** in the metric's [ADAPT settings](configuration/tune-adapt.md) or in an [ADAPT template](configuration/tune-adapt.md#adapt-templates) for the panel. For a series that is new or was renamed, enter a value under **Compare against** in its [ADAPT settings](configuration/tune-adapt.md), or wait until enough new runs have it. Operators can change the default for the installation with `ADAPT_MIN_SAMPLE_COUNT`.
+**What to do:** If the series really has few points by nature, lower **Minimum samples** in the metric's [anomaly detection settings](configuration/tune-adapt.md) or in an [anomaly detection template](configuration/tune-adapt.md#anomaly-detection-templates) for the panel. For a series that is new or was renamed, enter a value under **Compare against** in its [anomaly detection settings](configuration/tune-adapt.md), or wait until enough new runs have it. Operators can change the default for the installation with `ADAPT_MIN_SAMPLE_COUNT`.
 
 ### A change to a compare template does not reach a panel
 
 **Cause:** Perfana never overwrites a panel's compare settings that someone saved by hand. Settings created before version 0.2.97.54 are left alone too, because they may contain a hand edit.
 
-**What to do:** If the panel should follow the template again, open its [ADAPT settings](configuration/tune-adapt.md) with the **Entire Panel** scope (or **Single Metric** for settings saved for one series) and select **Revert to template / defaults**; the template applies on the next completed run. A mapped Dynatrace host's own settings cannot be reverted this way. Operators can see why a panel was left alone in the API log line that starts `Golden-path applied for SUT`.
+**What to do:** If the panel should follow the template again, open its [anomaly detection settings](configuration/tune-adapt.md) with the **Entire Panel** scope (or **Single Metric** for settings saved for one series) and select **Revert to template / defaults**; the template applies on the next completed run. A mapped Dynatrace host's own settings cannot be reverted this way. Operators can see why a panel was left alone in the API log line that starts `Golden-path applied for SUT`.
 
 ### A workload Apdex SLO shows a transaction as "Too few"
 

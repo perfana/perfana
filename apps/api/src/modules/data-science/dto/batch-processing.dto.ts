@@ -45,7 +45,7 @@ export class BatchRefreshDto {
   testRunIds!: string[];
 
   @ApiProperty({
-    description: 'Whether to include ADAPT analysis',
+    description: 'Whether to include anomaly detection',
     required: false,
     default: true
   })
@@ -91,7 +91,7 @@ export class BatchReevaluateDto {
   checks?: boolean;
 
   @ApiProperty({
-    description: 'Whether to include ADAPT analysis in re-evaluation',
+    description: 'Whether to include anomaly detection in re-evaluation',
     required: false,
     default: true
   })

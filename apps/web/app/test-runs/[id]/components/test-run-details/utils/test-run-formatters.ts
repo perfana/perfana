@@ -6,6 +6,7 @@ import {
   RemoveCircle,
 } from '@mui/icons-material';
 import { SvgIconComponent } from '@mui/icons-material';
+import { hasNoVerdict } from '@/lib/test-run-verdict';
 import { TestRun } from '@/types/test-runs';
 
 export { formatDurationClock as formatDuration } from '@/lib/format-units';
@@ -80,6 +81,7 @@ export function getAccentColor(testRun: TestRun): string {
 
   if (isInvalid || isFailed) return '#f44336'; // Red for invalid or failed
   if (isSuccess) return '#4caf50'; // Green for success
+  if (hasNoVerdict(testRun)) return '#9e9e9e'; // Gray when nothing judged the run
   if (isWarning) return '#ff9800'; // Orange for warning
   return '#1976d2'; // Default blue
 }

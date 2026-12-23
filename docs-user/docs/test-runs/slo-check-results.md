@@ -35,5 +35,5 @@ You know which targets the run met or missed, its Apdex score, and how each meas
 
 - [Define SLOs](../configuration/define-slos.md)
 - [SLO types reference](../configuration/slo-types.md)
-- [Understand ADAPT verdicts](understand-adapt.md)
+- [Understand anomaly detection verdicts](understand-adapt.md)
 - [Concepts](../concepts.md)

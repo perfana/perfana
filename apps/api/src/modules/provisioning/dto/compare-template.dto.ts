@@ -114,7 +114,7 @@ export class CompareTemplateDefinitionDto {
   @Min(1)
   minSampleCount?: number;
 
-  @ApiPropertyOptional({ description: 'Stored, but ADAPT does not read it yet.' })
+  @ApiPropertyOptional({ description: 'Stored, but anomaly detection does not read it yet.' })
   @IsOptional()
   @IsNumber()
   defaultValueIfControlGroupMissing?: number;

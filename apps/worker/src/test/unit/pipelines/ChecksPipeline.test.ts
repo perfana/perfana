@@ -882,6 +882,50 @@ describe('ChecksPipeline', () => {
       });
     });
 
+    it.each([
+      ['clears an old SLO verdict when the run has no SLOs', undefined, 1],
+      ['keeps the verdict when only the filtered metric has no SLO', { panelId: 1 }, 0],
+    ])('%s', async (_name, metricFilter, clears) => {
+      mockBenchmarkMatcher.findMatchingBenchmarks.mockResolvedValue([]);
+
+      await (pipeline as any).processSingleTestRun(
+        { test_run_id: 'test-run-1' },
+        mockBenchmarkMatcher,
+        mockDataAggregator,
+        mockRequirementChecker,
+        mockApdexCalculator,
+        mockAggregatedEvaluator,
+        mockManager,
+        undefined,
+        undefined,
+        metricFilter
+      );
+
+      const cleared = mockManager.query.mock.calls.filter(([sql]: [string]) => sql.includes('consolidated_result = NULL'));
+      expect(cleared).toHaveLength(clears);
+    });
+
+    it('rebuilds the anomaly detection verdict it clears with the SLO verdict', async () => {
+      mockBenchmarkMatcher.findMatchingBenchmarks.mockResolvedValue([]);
+      mockManager.query.mockImplementation(async (sql: string) => (sql.includes('JOIN ds_adapt_conclusion') ? [{}] : []));
+
+      await (pipeline as any).processSingleTestRun(
+        { test_run_id: 'test-run-1' },
+        mockBenchmarkMatcher,
+        mockDataAggregator,
+        mockRequirementChecker,
+        mockApdexCalculator,
+        mockAggregatedEvaluator,
+        mockManager
+      );
+
+      const sqls = mockManager.query.mock.calls.map(([sql]: [string]) => sql);
+      const cleared = sqls.findIndex((sql: string) => sql.includes('consolidated_result = NULL'));
+      const rebuilt = sqls.findIndex((sql: string) => sql.includes("'{adaptTestRunOK}'"));
+      expect(cleared).toBeGreaterThanOrEqual(0);
+      expect(rebuilt).toBeGreaterThan(cleared);
+    });
+
     it('should handle BenchmarkNotFoundError', async () => {
       // Arrange
       const testRun = {
@@ -960,6 +1004,12 @@ describe('ChecksPipeline', () => {
       expect(mockRequirementChecker.saveCheckResult).not.toHaveBeenCalled();
       expect(mockLogger.warn).toHaveBeenCalledWith(
         expect.stringContaining('No check result created')
+      );
+      // An SLO that judges nothing counts as no SLO, so anomaly detection can still pass the run.
+      expect((pipeline as any).updateTestRunStatus).toHaveBeenCalledWith(
+        expect.anything(),
+        'test-run-1',
+        expect.objectContaining({ evaluatingChecks: 'NOT_CONFIGURED' })
       );
     });
 

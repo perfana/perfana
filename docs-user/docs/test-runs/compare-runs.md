@@ -1,18 +1,18 @@
 # Compare test runs
 
-The **Compare** card on a test run's **Reporting** tab sets the run's figures next to those of another run of the same workload, or of its ADAPT control group, series by series. Use it to see exactly what changed.
+The **Compare** card on a test run's **Reporting** tab sets the run's figures next to those of another run of the same workload, or of its anomaly detection control group, series by series. Use it to see exactly what changed.
 
 To follow a metric across many runs, use [Trends](trends.md) instead.
 
 **Before you start**
 
-- Have at least two runs of the same system, environment and workload, or one run with an ADAPT control group.
+- Have at least two runs of the same system, environment and workload, or one run with an anomaly detection control group.
 
 ## Compare with another run
 
 1. Open the run, go to the **Reporting** tab and expand **Compare**.
 2. In **Select Test Run for Comparison**, choose the baseline:
-    - **Control group**, under *Anomaly detection baseline*: the pooled figures of the runs ADAPT compared this run with. These are the control values on the Anomaly Detection card. They vary less than a single run. Offered once ADAPT has analysed the run and found a control group.
+    - **Control group**, under *Anomaly detection baseline*: the pooled figures of the runs anomaly detection compared this run with. These are the control values on the Anomaly Detection card. They vary less than a single run. Offered once anomaly detection has analysed the run and found a control group.
     - A run under *Test runs*: one of the 50 most recently created runs of the workload. The list can include newer runs and runs still going.
 
     The caption under the field names the baseline: its run id, date, release and annotations, or the runs in the control group.
@@ -39,7 +39,7 @@ The default bands:
 
 How the colours are chosen:
 
-- Where the metric has a direction in its ADAPT settings (lower is better for response times and errors, higher is better for throughput and Apdex), a change in the good direction is green however large, and only a change in the bad direction turns amber or red. A drop in throughput is a regression, not an improvement.
+- Where the metric has a direction in its anomaly detection settings (lower is better for response times and errors, higher is better for throughput and Apdex), a change in the good direction is green however large, and only a change in the bad direction turns amber or red. A drop in throughput is a regression, not an improvement.
 - Where the metric has no direction, the colour shows the size of the change only, in either direction. The panel counts these as **large changes** and **notable changes** rather than regressions and warnings.
 - Set a metric's direction in the Anomaly Detection card's settings for that panel.
 
@@ -50,7 +50,7 @@ To narrow the table:
 - **Search Series** filters by name. **.\*** switches to a regular expression.
 - On a panel header, click **N regressions**, **N warnings** or **N within range**.
 
-These bands belong to this card only. They do not change ADAPT's verdict; see [Tune ADAPT per metric](../configuration/tune-adapt.md).
+These bands belong to this card only. They do not change anomaly detection's verdict; see [Tune anomaly detection per metric](../configuration/tune-adapt.md).
 
 Series with no control-group figures show the current value only. These are:
 
@@ -96,11 +96,11 @@ A comment on the card records the series and the baseline. See [Mark a chart](ch
 | Symptom | Cause and fix |
 |---|---|
 | *No related test runs found for comparison* | No other run has the same system, environment and workload. Runs that differ in any of these three are never comparable. |
-| **Control group** is not offered | ADAPT has not analysed the run yet, or the run is the first of its workload or a changepoint. |
+| **Control group** is not offered | Anomaly detection has not analysed the run yet, or the run is the first of its workload or a changepoint. |
 | A cell shows only the current value | The series has no baseline figure. See the list above. |
 
 **Related**
 
 - [Graphs](graphs.md)
 - [Trends](trends.md)
-- [Understand ADAPT verdicts](understand-adapt.md)
+- [Understand anomaly detection verdicts](understand-adapt.md)
