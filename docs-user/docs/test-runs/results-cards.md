@@ -73,7 +73,7 @@ Links use the Grafana connection's browser-facing URL and its **Organization ID*
 
 ## Events
 
-An event is a moment worth knowing about during a run: a deployment, a failover, an alert. The card is always on the Results tab. Collapsed, it shows how many events and alerts the run has and the most recent one. Expanded, it lists each event's **Source**, **Title**, **Description**, **Timestamp** and **Tags**.
+An event is a moment worth knowing about during a run: a deployment, a failover, an alert. The card is always on the Results tab. Collapsed, it shows how many events and alerts the run has and the most recent one. Expanded, it lists each event's **Source**, **Title**, **Description**, **Timestamp** and **Tags**. The description is cut to one line in the list; click the row to read it in full.
 
 Events reach a run in three ways:
 

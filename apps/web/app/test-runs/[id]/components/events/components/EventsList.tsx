@@ -23,6 +23,8 @@ import {
 import {
   Delete as DeleteIcon,
   Edit as EditIcon,
+  KeyboardArrowDown,
+  KeyboardArrowUp,
   NotificationsActive as AlertIcon,
   Visibility as ViewIcon,
 } from '@mui/icons-material';
@@ -118,6 +120,15 @@ export default function EventsList({ events, testRun, onRefetch, showToast }: Ev
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [eventToDelete, setEventToDelete] = useState<PerfanaEvent | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+
+  const toggleExpanded = (id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  };
 
   const handleDeleteClick = (event: PerfanaEvent) => {
     setEventToDelete(event);
@@ -158,6 +169,7 @@ export default function EventsList({ events, testRun, onRefetch, showToast }: Ev
         <Table size="small">
           <TableHead>
             <TableRow>
+              <TableCell sx={{ width: 40, pr: 0 }} />
               <TableCell sx={{ fontWeight: 600, width: 110 }}>Source</TableCell>
               <TableCell sx={{ fontWeight: 600 }}>Title</TableCell>
               <TableCell sx={{ fontWeight: 600 }}>Description</TableCell>
@@ -171,67 +183,102 @@ export default function EventsList({ events, testRun, onRefetch, showToast }: Ev
               const source = (event.source || 'manual') as EventSource;
               const config = SOURCE_CONFIG[source] || SOURCE_CONFIG.manual;
               const alertLink = getAlertLink(event, testRun);
+              const expandable = Boolean(event.description?.trim());
+              const isExpanded = expandable && expandedIds.has(event.id);
+              const detailId = `event-description-${event.id}`;
 
               return (
-                <TableRow key={event.id} hover>
-                  <TableCell>
-                    <Chip
-                      icon={source === 'manual' ? <EditIcon sx={{ fontSize: 14 }} /> : <AlertIcon sx={{ fontSize: 14 }} />}
-                      label={config.label}
-                      size="small"
-                      color={config.color}
-                      variant={config.variant}
-                      sx={{ fontSize: '0.7rem', height: 24 }}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      {event.title}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {event.description || '-'}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>
-                      {new Date(event.timestamp).toLocaleString()}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                      {event.tags?.map((tag) => (
-                        <Chip key={tag} label={tag} size="small" variant="outlined" sx={{ fontSize: '0.7rem', height: 22 }} />
-                      ))}
-                    </Box>
-                  </TableCell>
-                  <TableCell align="center">
-                    <Box sx={{ display: 'flex', gap: 0.25, justifyContent: 'center' }}>
-                      {alertLink && (
-                        <Tooltip title="View in Grafana">
-                          <IconButton
-                            size="small"
-                            component="a"
-                            href={alertLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            sx={{ color: 'info.main' }}
-                          >
-                            <ViewIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
+                <React.Fragment key={event.id}>
+                  <TableRow
+                    hover
+                    onClick={expandable ? () => toggleExpanded(event.id) : undefined}
+                    sx={{
+                      cursor: expandable ? 'pointer' : 'default',
+                      ...(isExpanded && { '& > td': { borderBottom: 'none' } }),
+                    }}
+                  >
+                    <TableCell sx={{ pr: 0 }}>
+                      {expandable && (
+                        <IconButton
+                          size="small"
+                          aria-label={`${isExpanded ? 'Hide' : 'Show'} full description of ${event.title}`}
+                          aria-expanded={isExpanded}
+                          aria-controls={isExpanded ? detailId : undefined}
+                          onClick={(e) => { e.stopPropagation(); toggleExpanded(event.id); }}
+                        >
+                          {isExpanded ? <KeyboardArrowUp fontSize="small" /> : <KeyboardArrowDown fontSize="small" />}
+                        </IconButton>
                       )}
-                      <IconButton
+                    </TableCell>
+                    <TableCell>
+                      <Chip
+                        icon={source === 'manual' ? <EditIcon sx={{ fontSize: 14 }} /> : <AlertIcon sx={{ fontSize: 14 }} />}
+                        label={config.label}
                         size="small"
-                        onClick={() => handleDeleteClick(event)}
-                        sx={{ color: 'error.main', '&:hover': { backgroundColor: 'error.light', color: 'error.contrastText' } }}
-                      >
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </Box>
-                  </TableCell>
-                </TableRow>
+                        color={config.color}
+                        variant={config.variant}
+                        sx={{ fontSize: '0.7rem', height: 24 }}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                        {event.title}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {event.description || '-'}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>
+                        {new Date(event.timestamp).toLocaleString()}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
+                        {event.tags?.map((tag) => (
+                          <Chip key={tag} label={tag} size="small" variant="outlined" sx={{ fontSize: '0.7rem', height: 22 }} />
+                        ))}
+                      </Box>
+                    </TableCell>
+                    <TableCell align="center" onClick={(e) => e.stopPropagation()}>
+                      <Box sx={{ display: 'flex', gap: 0.25, justifyContent: 'center' }}>
+                        {alertLink && (
+                          <Tooltip title="View in Grafana">
+                            <IconButton
+                              size="small"
+                              component="a"
+                              href={alertLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              sx={{ color: 'info.main' }}
+                            >
+                              <ViewIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                        <IconButton
+                          size="small"
+                          onClick={() => handleDeleteClick(event)}
+                          sx={{ color: 'error.main', '&:hover': { backgroundColor: 'error.light', color: 'error.contrastText' } }}
+                        >
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
+                      </Box>
+                    </TableCell>
+                  </TableRow>
+                  {isExpanded && (
+                    <TableRow id={detailId}>
+                      <TableCell />
+                      <TableCell colSpan={6} sx={{ pt: 0, pb: 2 }}>
+                        <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                          {event.description}
+                        </Typography>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </React.Fragment>
               );
             })}
           </TableBody>
