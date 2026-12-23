@@ -27,7 +27,7 @@ An omit rule removes one tag from an alert before Perfana saves it. The alert it
 
 ## Abort test runs on alerts
 
-An abort rule aborts the running tests an alert belongs to when the alert carries a certain tag.
+An abort rule aborts the running tests an alert belongs to when the alert carries a certain tag. Perfana ends such a run at that moment and analyses it. perfana-cli stops the load test on its next keep-alive.
 
 1. Under **Abort test runs on alerts**, select **Add abort rule**.
 2. Choose the [alert source](#alert-source).

@@ -1311,6 +1311,19 @@ describe('TestRunsMutationService', () => {
       expect(bullmqClientService.analyzeTest).toHaveBeenCalledWith(entity.testRunId, { adapt: true, benchmarksOnly: false });
     });
 
+    it('completes and analyses a run that an alert aborts', async () => {
+      const entity = createMockTestRunEntity({ completed: false, abort: false });
+      bullmqClientService.analyzeTest.mockResolvedValue({ jobId: 'job-abort-123' });
+
+      await service.abortTestRunOnAlert(entity, 'Alert abort: High CPU');
+
+      expect(testRunRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ abort: true, completed: true, abortMessage: 'Alert abort: High CPU', updatedBy: 'system:alerts', endTime: expect.any(Date) }),
+      );
+      expect(testRunsGateway.emitTestRunUpdated).toHaveBeenCalledTimes(1);
+      expect(bullmqClientService.analyzeTest).toHaveBeenCalledWith(entity.testRunId, { adapt: true, benchmarksOnly: false });
+    });
+
     it('should still abort successfully if analysis job fails to enqueue', async () => {
       const entity = createMockTestRunEntity({ completed: false, abort: false });
       testRunRepo.findOne.mockResolvedValue(entity);

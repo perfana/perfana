@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.190] - 2026-12-23
+
+### Fixed
+- **A run aborted by an alert is completed and analysed.** An abort rule only marked the run as aborted. perfana-cli then stopped the load test without reporting completion, and stale detection skips aborted runs, so the run stayed under Running and was never analysed. It now closes the same way as with the Abort button. Runs left open by earlier versions stay as they are.
+
 ## [0.2.97.189] - 2026-12-23
 
 ### Changed
