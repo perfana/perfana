@@ -68,6 +68,10 @@ export class AdaptStatusUpdater {
                       CASE
                           -- BASELINE mode never fails a run, so it does not pass one either
                           WHEN COALESCE((adapt_config->>'mode'), 'COMPARISON') = 'BASELINE' THEN 'null'::jsonb
+                          -- Nor does ADAPT when the workload says it must not fail runs, unless
+                          -- the user confirmed the regression
+                          WHEN adapt_config->>'failTestRun' = 'false'
+                              AND COALESCE((adapt_config->>'differencesAccepted'), 'TBD') != 'DENIED' THEN 'null'::jsonb
                           -- The user accepted the differences
                           WHEN COALESCE((adapt_config->>'differencesAccepted'), 'TBD') = 'ACCEPTED'
                               AND status->>'evaluatingChecks' = 'NOT_CONFIGURED' THEN 'true'::jsonb
@@ -102,6 +106,9 @@ export class AdaptStatusUpdater {
                           CASE
                               -- For BASELINE mode: Always true per specification
                               WHEN COALESCE((adapt_config->>'mode'), 'COMPARISON') = 'BASELINE' THEN true
+                              -- Reported, but not counted, unless the user confirmed the regression
+                              WHEN adapt_config->>'failTestRun' = 'false'
+                                  AND COALESCE((adapt_config->>'differencesAccepted'), 'TBD') != 'DENIED' THEN true
                               -- Otherwise: true if conclusion != 'REGRESSION'
                               ELSE NOT EXISTS (
                                   SELECT 1 FROM ds_adapt_conclusion dac

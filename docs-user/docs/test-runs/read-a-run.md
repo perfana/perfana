@@ -18,7 +18,7 @@ Open a single test run and find your way around its tabs to understand how the t
 3. Open the **Results** tab to review what happened. It groups several sections:
     - **Environment Configuration**: what changed in the recorded configuration versus another run.
     - **Grafana Dashboards**: links to the system's Grafana dashboards for the run's time window.
-    - **Anomaly Detection** — the ADAPT regression verdicts.
+    - **Anomaly Detection** — the anomaly detection regression verdicts.
     - **Performance Analysis** — per-transaction statistics, including Apdex; drill into tracing or Dynatrace from here. See [The Performance Analysis card](performance-analysis.md).
     - **Service Level Objectives** — the pass/fail checks and metric series.
     - **Deep Links**: shortcuts out to related external tools, when the workload has any.
@@ -46,7 +46,7 @@ You can read a run's metadata, move between the Results, Root Cause Analysis, an
 - **Re-fetch Missing Data** (the default) collects only the time ranges that are missing for the sources you tick. A finished run's performance-test metrics are never reported as missing, so this does not rebuild them.
 - **Force re-fetch all data** collects every ticked source again for the whole run and rebuilds its performance-test panels from the stored samples. Use it when performance-test panels are empty or wrong on a run analysed by an older Perfana version, or after a fix that changes how data is collected.
 
-Statistics are recalculated when the re-fetch collected new data; SLO checks and ADAPT are re-evaluated afterwards either way. Re-fetch is disabled on a run past [data retention](../administration/data-retention.md), because the raw data it would rebuild from is gone.
+Statistics are recalculated when the re-fetch collected new data; SLO checks and anomaly detection are re-evaluated afterwards either way. Re-fetch is disabled on a run past [data retention](../administration/data-retention.md), because the raw data it would rebuild from is gone.
 
 **While the test is still running**
 Expand **Performance Analysis** to see its live controls, in a row under the card title with the **LIVE** badge:
@@ -64,6 +64,6 @@ When the test finishes, the card fetches its final figures once and the live con
 - [Comment on a test run](comments.md)
 - [Environment configuration, dashboards, events and deep links](results-cards.md)
 - [Check SLO results](slo-check-results.md)
-- [Understand ADAPT verdicts](understand-adapt.md)
+- [Understand anomaly detection verdicts](understand-adapt.md)
 - [How a test run is analysed](how-a-run-is-analysed.md)
 - [Concepts](../concepts.md)

@@ -251,10 +251,10 @@ describe('Adapt, tracing and Pyroscope anchors', () => {
   it('adapt: no result for the series lists what the panel has; no result for the panel says so', async () => {
     const em = emWith([['SELECT DISTINCT metric_name FROM ds_adapt_results', [{ metric_name: 'a' }, { metric_name: 'b' }]]]);
     await expect(resolve(em, { type: 'adapt', applicationDashboardId: DASH, panelId: 7, metricName: 'ghost' })).rejects.toThrow(
-      /No Adapt result for series "ghost" on panel 7 .* that panel has: a, b/,
+      /No anomaly detection result for series "ghost" on panel 7 .* that panel has: a, b/,
     );
     await expect(resolve(emWith([]), { type: 'adapt', applicationDashboardId: DASH, panelId: 7, metricName: 'ghost' })).rejects.toThrow(
-      new RegExp(`No Adapt result for panel 7 of application dashboard ${DASH} in this test run`),
+      new RegExp(`No anomaly detection result for panel 7 of application dashboard ${DASH} in this test run`),
     );
   });
 

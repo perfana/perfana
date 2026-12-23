@@ -73,7 +73,7 @@ export const SECTION_CONFIG: Record<ReportSectionType, { icon: React.ReactNode; 
   regressions: {
     icon: <WarningIcon />,
     label: 'Anomaly Detection',
-    description: 'ADAPT anomalies against the control group of previous runs',
+    description: 'Anomalies against the control group of previous runs',
     color: '#e53935',
   },
   awr: {

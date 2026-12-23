@@ -48,7 +48,7 @@ export class CreateDsCompareConfigDto {
   metricName?: string;
 
   @ApiProperty({
-    description: 'Configuration data stored as JSON. An optional numeric `defaultValueIfControlGroupMissing` makes ADAPT judge a series with no baseline row against that value instead of reporting it incomparable; omit it to leave that off.',
+    description: 'Configuration data stored as JSON. An optional numeric `defaultValueIfControlGroupMissing` makes anomaly detection judge a series with no baseline row against that value instead of reporting it incomparable; omit it to leave that off.',
     example: {
       metricClassification: {
         classification: 'RED_duration',
@@ -68,7 +68,7 @@ export class CreateDsCompareConfigDto {
 
 export class UpdateDsCompareConfigDto {
   @ApiProperty({
-    description: 'Configuration data stored as JSON. An optional numeric `defaultValueIfControlGroupMissing` makes ADAPT judge a series with no baseline row against that value instead of reporting it incomparable; omit it to leave that off.',
+    description: 'Configuration data stored as JSON. An optional numeric `defaultValueIfControlGroupMissing` makes anomaly detection judge a series with no baseline row against that value instead of reporting it incomparable; omit it to leave that off.',
     example: {
       metricClassification: {
         classification: 'RED_duration',

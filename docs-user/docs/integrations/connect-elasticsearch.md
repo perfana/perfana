@@ -1,6 +1,6 @@
 # Connect Elasticsearch
 
-Connect Elasticsearch so Perfana can turn your logs into metrics per test run: lines by log level, error lines per service, log volume, or any number your log documents carry. These log metrics take part in ADAPT regression detection, SLOs, graphs and reports like any other metric. For each run Perfana also keeps the top log patterns, which ones are new since the baseline, and the latest error lines.
+Connect Elasticsearch so Perfana can turn your logs into metrics per test run: lines by log level, error lines per service, log volume, or any number your log documents carry. These log metrics take part in anomaly detection, SLOs, graphs and reports like any other metric. For each run Perfana also keeps the top log patterns, which ones are new since the baseline, and the latest error lines.
 
 Perfana reaches Elasticsearch **through Grafana**: an Elasticsearch connection is an Elasticsearch datasource on a Grafana instance you have already connected. No Elasticsearch address, API key or index name is needed: Grafana's datasource decides which indices are read, and Grafana's own data source permissions apply.
 
@@ -62,7 +62,7 @@ New test runs of that workload collect the Elasticsearch panels while the test r
 - the **latest error and warning lines**, each expandable to show its fields;
 - each **panel** with its series totals, an **Open in Grafana Explore** link and a **⋮** menu that opens its series in Graphs, Compare or Trends.
 
-The patterns and lines are stored with the run when it is analysed, so the card keeps them after the index has been deleted by your retention policy. The series are available in Graphs, Trends and Compare, can be used in SLOs, and are compared against the baseline by ADAPT. Out of the box, ADAPT treats more error lines on **Error lines by service**, and a higher error rate on **Error rate by service**, than in the baseline as a regression (lower is better), per application. The other panels are unclassified until you classify them on the Anomaly Detection card or with an ADAPT template. A profile can add an SLO on an Elasticsearch panel to every workload through **Elasticsearch — all panels**. A report can include an **Elasticsearch Logs** section.
+The patterns and lines are stored with the run when it is analysed, so the card keeps them after the index has been deleted by your retention policy. The series are available in Graphs, Trends and Compare, can be used in SLOs, and are compared against the baseline by anomaly detection. Out of the box, anomaly detection treats more error lines on **Error lines by service**, and a higher error rate on **Error rate by service**, than in the baseline as a regression (lower is better), per application. The other panels are unclassified until you classify them on the Anomaly Detection card or with an anomaly detection template. A profile can add an SLO on an Elasticsearch panel to every workload through **Elasticsearch — all panels**. A report can include an **Elasticsearch Logs** section.
 
 Runs that finished before you set this up are not collected automatically. Re-evaluate such a run with **force refetch** to collect its Elasticsearch data and patterns, as long as the index still holds the documents for that window.
 

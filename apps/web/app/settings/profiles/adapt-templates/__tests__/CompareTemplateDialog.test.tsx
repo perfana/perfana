@@ -83,7 +83,7 @@ describe('CompareTemplateDialog', () => {
 
   it('shows a provisioned template read-only, with no way to save it', () => {
     renderDialog({ readOnly: true });
-    expect(screen.getByText('Provisioned ADAPT template')).toBeInTheDocument();
+    expect(screen.getByText('Provisioned anomaly detection template')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save template' })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Dashboard UID' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: 'Absolute threshold' })).toBeDisabled();

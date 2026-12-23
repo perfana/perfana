@@ -16,7 +16,7 @@ Either way, the load test writes its results through the [JMeter listener](jmete
 - **A `perfana.yaml`** in the repository that starts your load test ([Configure perfana.yaml](perfana-cli.md#configure-perfanayaml)).
 
 !!! tip "Use Baseline mode for the first runs"
-    A new workload starts in Baseline mode, in which ADAPT reports differences but never fails a run. Let the pipeline run a few times, check the results, and only then switch the workload to Regression mode ([Configure ADAPT](../configuration/adapt-settings.md)). Until then, only SLOs can fail the build.
+    A new workload starts in Baseline mode, in which anomaly detection reports differences but never fails a run. Let the pipeline run a few times, check the results, and only then switch the workload to Regression mode ([Configure anomaly detection](../configuration/adapt-settings.md)). Until then, only SLOs can fail the build.
 
 ## GitHub Actions
 
@@ -91,7 +91,7 @@ Install perfana-cli and the load tool on the agent. A non-zero exit from `run st
 
 ## What fails the build
 
-perfana-cli exits with 1 when an SLO failed, or when ADAPT reports a regression on a workload in Regression mode. It also fails on configuration and start-up errors, and when the run was aborted. See [The verdict and the exit code](perfana-cli.md#the-verdict-and-the-exit-code).
+perfana-cli exits with 1 when an SLO failed, or when anomaly detection reports a regression on a workload in Regression mode. It also fails on configuration and start-up errors, and when the run was aborted. See [The verdict and the exit code](perfana-cli.md#the-verdict-and-the-exit-code).
 
 It **passes** the build when it cannot get a verdict in time: perfana-cli waits about six minutes in total. When Perfana is busy analysing other runs, analysis can take longer than that. If a missing verdict must fail the build, run the check below after perfana-cli.
 
@@ -145,7 +145,7 @@ wait "$load_pid"; load_status=$?
 api -X POST "$PERFANA_URL/api/test" -d "$(run_body true)" > /dev/null || exit 2
 [ "$load_status" -eq 0 ] || { echo "Load test failed ($load_status)"; exit 1; }
 
-# 4. Wait for the SLO checks and ADAPT, for at most 30 minutes.
+# 4. Wait for the SLO checks and anomaly detection, for at most 30 minutes.
 q="system=$SUT&environment=$ENVIRONMENT&workload=$WORKLOAD"
 deadline=$((SECONDS + 1800))
 while :; do
@@ -159,7 +159,7 @@ while :; do
   [ "$SECONDS" -lt "$deadline" ] || { echo "No verdict within 30 minutes"; exit 2; }
   sleep 20
 done
-sleep 20   # the data sanity check finishes just after ADAPT
+sleep 20   # the data sanity check finishes just after anomaly detection
 run=$(api "$PERFANA_URL/api/test-runs/$RUN_ID?$q")
 
 # 5. Decide.
@@ -173,7 +173,7 @@ fi
 case "$(jq -r '.consolidated_result.overall | tostring' <<< "$run")" in
   true)  echo "Passed"; exit 0 ;;
   false) echo "Failed"; exit 1 ;;
-  *)     echo "No verdict: no SLOs, and ADAPT is in Baseline mode or has no baseline yet"; exit 2 ;;
+  *)     echo "No verdict: no SLOs, and anomaly detection cannot fail this run or has no baseline yet"; exit 2 ;;
 esac
 ```
 
@@ -188,8 +188,8 @@ Pass the same `RUN_ID`, system and environment to the listener; see [The identif
 What the script relies on:
 
 - **Status values.** `status.evaluatingChecks` ends as `COMPLETED`, `NOT_CONFIGURED` (no SLOs apply to the run) or `ERROR`. `status.evaluatingAdapt` ends as `COMPLETED`, `NO_BASELINES_FOUND` (nothing to compare with yet, such as on a workload's first run) or `FAILED`. Waiting for `COMPLETED` alone hangs on a run without SLOs.
-- **The verdict.** `consolidated_result.overall` is `false` when an SLO failed or ADAPT found a regression in Regression mode. It is missing or `null` when the run has no SLOs and ADAPT could not judge it, because the workload is in Baseline mode or has no baseline yet.
-- **Validity.** `valid` turns `false` when the run had too little data to be judged, with the reasons in `reasons_not_valid`. It is set last, after ADAPT, which is why the script waits one more poll.
+- **The verdict.** `consolidated_result.overall` is `false` when an SLO failed or anomaly detection found a regression in Regression mode. It is missing or `null` when the run has no SLOs and anomaly detection could not judge it, because the workload is in Baseline mode, is set not to fail on a regression, or has no baseline yet. With [Fail the test run on a regression](../configuration/adapt-settings.md#report-regressions-without-failing-the-run) off, a regression does not make it `false`.
+- **Validity.** `valid` turns `false` when the run had too little data to be judged, with the reasons in `reasons_not_valid`. It is set last, after anomaly detection, which is why the script waits one more poll.
 - **The query.** Always add `system`, `environment` and `workload` to `GET /api/test-runs/{testRunId}`. A test run id is only unique within a workload, and without them Perfana may return a different run with the same id.
 - **Polling.** Poll every 15–30 seconds. The API allows 100 requests a minute per client address, and CI runners behind one NAT address share that.
 - **Timeout.** A timeout is required. Perfana analyses runs one at a time, so a run can wait in the queue while others are analysed.

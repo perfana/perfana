@@ -353,10 +353,10 @@ export function TestRunsTable({
       },
       {
         field: 'changepoint',
-        headerName: 'ADAPT',
-        minWidth: 80,
+        headerName: 'Anomaly detection',
+        minWidth: 160,
         flex: 0.6,
-        maxWidth: 100,
+        maxWidth: 180,
         renderCell: (params) => (
           <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', gap: 0.5 }}>
             {params.row.adapt_config?.mode === 'BASELINE' && (

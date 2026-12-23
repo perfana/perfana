@@ -993,6 +993,27 @@ describe('TestRunsAnalysisController', () => {
     jest.clearAllMocks();
   });
 
+  describe('workload anomaly detection settings', () => {
+    const scope = { systemUnderTestId: 'sys-123', testEnvironment: 'acc', workload: 'load' };
+
+    it('reads a workload that never stored the setting as failing runs on a regression', async () => {
+      service.getWorkloadAdaptSettings = jest.fn().mockResolvedValue(null);
+      await expect(controller.getWorkloadAdaptSettings('sys-123', 'acc', 'load'))
+        .resolves.toEqual({ adaptMode: 'DEFAULT', failTestRun: true });
+    });
+
+    it('saves the setting and refuses a value that is not a boolean', async () => {
+      const update = (service.updateWorkloadAdaptSettings = jest.fn().mockResolvedValue(undefined));
+      await controller.updateWorkloadAdaptSettings({ ...scope, adaptMode: 'DEFAULT', failTestRun: false });
+      expect(update).toHaveBeenCalledWith('sys-123', 'acc', 'load', 'DEFAULT', false);
+
+      await expect(controller.updateWorkloadAdaptSettings({
+        ...scope, adaptMode: 'DEFAULT', failTestRun: 'false' as unknown as boolean,
+      })).rejects.toThrow('failTestRun must be a boolean');
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('Happy Path - DS Compare Config', () => {
     describe('createOrUpdateDsCompareConfig', () => {
       it('should create DS compare configuration', async () => {

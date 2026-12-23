@@ -48,7 +48,7 @@ A run is identified by `testRunId` together with `systemUnderTest`, `testEnviron
 | `variables` | array | no | Up to 50 `{placeholder, value}` pairs |
 | `additionalSutMonitoring` | array | no | Other systems to monitor during this run. See [below](#monitor-other-systems-during-a-run). |
 | `abort` | boolean | no | `true` aborts the run. It is then closed and analysed. |
-| `adaptMode` | `DEFAULT` \| `BASELINE` | no | ADAPT mode for this run, on the first call only. The first run of a workload is always Baseline. |
+| `adaptMode` | `DEFAULT` \| `BASELINE` | no | Anomaly detection mode for this run, on the first call only. The first run of a workload is always Baseline. |
 
 !!! warning "Send every field on every call"
     When a later call leaves out `annotations`, `CIBuildResultsUrl` or `variables`, the stored value is cleared. Tags, offsets, version and `additionalSutMonitoring` keep their stored value when left out. The simplest rule is to send the same body each time, changing only `completed`.
@@ -194,7 +194,7 @@ a 400 here is never worth retrying unchanged.
 |---|---|
 | `GET /api/test-runs/{testRunId}?system=…&environment=…&workload=…` | The run, including `status`, `consolidated_result`, `valid` and `reasons_not_valid` |
 | `GET /api/test-runs/{testRunId}/check-results` | The SLO results behind the verdict |
-| `GET /api/test-runs/{testRunId}/anomaly-detection` | The ADAPT results behind the verdict; `/anomaly-detection/summary` counts them by conclusion |
+| `GET /api/test-runs/{testRunId}/anomaly-detection` | The anomaly detection results behind the verdict; `/anomaly-detection/summary` counts them by conclusion |
 
 Always pass `system`, `environment` and `workload` when reading a run by its test run id: the id is unique only within a workload. Responses use snake_case field names.
 
@@ -202,11 +202,11 @@ Always pass `system`, `environment` and `workload` when reading a run by its tes
 |---|---|
 | `status.evaluatingChecks` | `IN_PROGRESS`, then `COMPLETED`, `NOT_CONFIGURED` (no SLOs apply) or `ERROR` |
 | `status.evaluatingAdapt` | `IN_PROGRESS`, then `COMPLETED`, `NO_BASELINES_FOUND` (nothing to compare with yet) or `FAILED` |
-| `consolidated_result.overall` | **The gate:** `false` when an SLO failed or ADAPT found a regression in Regression mode. Missing or `null` when nothing judged the run: it has no SLOs, and ADAPT is in Baseline mode or has nothing to compare with. |
+| `consolidated_result.overall` | **The gate:** `false` when an SLO failed or anomaly detection found a regression in Regression mode. Missing or `null` when nothing judged the run: it has no SLOs, and anomaly detection is in Baseline mode, is set not to fail runs, or has nothing to compare with. A regression does not make it `false` when the workload is set not to fail on one. |
 | `consolidated_result.meetsRequirement` | All SLOs met. An SLO that could not be judged, such as **Too few** samples, counts as met. |
-| `consolidated_result.adaptTestRunOK` | ADAPT found no regression, or the workload is in Baseline mode; set once ADAPT has run |
+| `consolidated_result.adaptTestRunOK` | Anomaly detection found no regression, or the workload is in Baseline mode; set once anomaly detection has run |
 | `consolidated_result.error` | Present when some SLOs could not be processed; `overall` is then `false` |
-| `valid` / `reasons_not_valid` | Whether the run had enough data to be judged. Set last, just after ADAPT. |
+| `valid` / `reasons_not_valid` | Whether the run had enough data to be judged. Set last, just after anomaly detection. |
 
 A gate waits until both statuses have left `IN_PROGRESS`, then decides on `valid` and `overall`. [Run Perfana from a CI pipeline](automation/ci-recipes.md#gate-on-the-verdict-without-perfana-cli) has a complete script.
 

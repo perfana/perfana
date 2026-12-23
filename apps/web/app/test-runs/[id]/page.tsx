@@ -392,7 +392,7 @@ export default function TestRunDetailsPage() {
 
       {purgeNotice(testRun) && (
         <Alert severity="info" sx={{ mx: 3, mt: 2 }}>
-          {purgeNotice(testRun)} Statistics, SLO results, ADAPT verdicts and stored reports are kept;
+          {purgeNotice(testRun)} Statistics, SLO results, anomaly detection verdicts and stored reports are kept;
           graphs, error samples and request details that read raw data are empty, and the run cannot
           be re-analysed. A new report leaves out what retention removed.
         </Alert>

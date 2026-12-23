@@ -430,6 +430,7 @@ export class TestRunsMutationService {
       updatedBy: userId,
       // ADAPT mode: DTO override > workload config > DEFAULT
       adaptMode: (d.adaptMode as string | undefined) || (workloadConfig?.adaptMode as string | undefined),
+      adaptFailTestRun: workloadConfig?.adaptFailTestRun !== false,
     };
 
     // Create context for handlers to use in event emission
@@ -1093,8 +1094,11 @@ export class TestRunsMutationService {
     return this.lookupService.getWorkloadConfig(systemUnderTestId, testEnvironment, workload);
   }
 
-  async updateWorkloadConfig(systemUnderTestId: string, testEnvironment: string, workload: string, adaptMode: string): Promise<void> {
-    const configUpdate: Record<string, unknown> = { adaptMode };
+  async updateWorkloadConfig(systemUnderTestId: string, testEnvironment: string, workload: string, adaptMode: string, failTestRun?: boolean): Promise<void> {
+    const configUpdate: Record<string, unknown> = {
+      adaptMode,
+      ...(failTestRun !== undefined ? { adaptFailTestRun: failTestRun } : {}),
+    };
     return this.lookupService.updateWorkloadConfig(systemUnderTestId, testEnvironment, workload, configUpdate);
   }
 

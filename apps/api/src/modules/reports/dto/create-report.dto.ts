@@ -82,7 +82,7 @@ export class ReportSectionConfigDto {
       'whose SLOs passed (consolidated_result.meetsRequirement), so a still-broken report is not ' +
       'compared against a run that had already breached its objectives and made to look flat. ' +
       "'control-group' compares against the run's own control group — the earlier runs anomaly " +
-      'detection (ADAPT) judges it against — using their pooled statistics ' +
+      'detection judges it against — using their pooled statistics ' +
       '(ds_control_group_statistics), the same control values the anomaly-detection card shows. ' +
       'dashboardMap is ignored with it, since a control group shares the run\'s environment.',
     example: { baselineTestRunId: 'previous-successful', source: 'performance-metrics' },

@@ -63,7 +63,7 @@ export class RegressionsRenderer {
         <section class="regressions-section">
           ${sectionHeader(title)}
           ${sectionText(text)}
-          ${emptyState(t('No ADAPT anomaly detection data available for this test run.'))}
+          ${emptyState(t('No anomaly detection data available for this test run.'))}
         </section>
       `;
     }

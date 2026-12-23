@@ -87,7 +87,7 @@ Then point the client at the built file instead of `npx`: use `"command": "node"
 | `get_performance_rankings` | Top transactions by slowest, highest throughput, highest impact or highest error rate |
 | `compare_runs` | A side-by-side diff of two runs |
 | `get_check_results` | SLO results: which objectives passed or failed |
-| `get_adapt_results` | The ADAPT verdict, classified regressions and hypotheses |
+| `get_adapt_results` | The anomaly detection verdict, classified regressions and hypotheses |
 | `get_test_run_configs` / `get_config_diff` | Configuration captured during a run, and the difference between two runs |
 | `get_error_analysis` / `get_error_details` | Errors grouped by status code and transaction, and individual errors with headers and body |
 | `get_available_metrics` / `get_metric_trends` | The dashboards, panels and series of a run, and a series over time |
@@ -110,7 +110,7 @@ Then point the client at the built file instead of `npx`: use `"command": "node"
 |---|---|---|
 | `get_test_run_comments` | Reads the run's comment threads | No |
 | `get_analysis_stories` / `get_analysis_story` | Reads the run's investigations | No |
-| `add_test_run_comment` | Leaves a tagged comment pinned to a card, transaction, SLO, configuration item, dashboard, chart marker, ADAPT row, tracing service or Pyroscope profile | Yes |
+| `add_test_run_comment` | Leaves a tagged comment pinned to a card, transaction, SLO, configuration item, dashboard, chart marker, anomaly detection row, tracing service or Pyroscope profile | Yes |
 | `reply_to_test_run_comment` | Replies to a thread | Yes |
 | `update_test_run_comment` | Edits a comment this key wrote | Yes |
 | `create_analysis_story` | Assembles comments into a draft investigation and returns its link | Yes |
@@ -122,7 +122,7 @@ Read tools are marked read-only to the client, so the client can approve them wi
 
 ### The built-in workflow
 
-The server also publishes a skill, `analyze-test-run`, that walks the agent from verdict to root cause: ADAPT result, connected sources, rankings, traces, profiles and dashboards. Clients that support MCP skills load it on their own. With other clients, ask for the steps explicitly, for example "start from the ADAPT result, then check traces and hotspots".
+The server also publishes a skill, `analyze-test-run`, that walks the agent from verdict to root cause: Anomaly detection result, connected sources, rankings, traces, profiles and dashboards. Clients that support MCP skills load it on their own. With other clients, ask for the steps explicitly, for example "start from the anomaly detection result, then check traces and hotspots".
 
 ## Limits
 

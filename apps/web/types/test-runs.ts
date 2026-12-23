@@ -43,6 +43,8 @@ export interface AdaptConfig {
   enabled: boolean;
   mode?: 'DEFAULT' | 'BASELINE';
   differencesAccepted?: 'TBD' | 'ACCEPTED' | 'DENIED';
+  /** False when anomaly detection reports regressions without failing the run. */
+  failTestRun?: boolean;
   baselineTestRunId?: string;
   benchmarkOperator?: 'lt' | 'lte' | 'gt' | 'gte';
   tolerancePercentage?: number;

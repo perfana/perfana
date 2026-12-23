@@ -1,7 +1,7 @@
 import type { TestRun } from '@/types/test-runs';
 
 export const NO_VERDICT_REASON =
-  'No SLOs are configured, and anomaly detection is in Baseline mode or has nothing to compare with';
+  'No SLOs are configured, and anomaly detection is in Baseline mode, is set not to fail runs, or has nothing to compare with';
 
 export const NOT_ANALYSED_REASON = 'The analysis failed or has not finished';
 

@@ -100,7 +100,7 @@ export const VERDICTS: Record<string, string> = {
   'Apdex<br/>Score': 'Apdex-<br/>score',
 
   // Anomaly detection (regressions-renderer.ts)
-  'No ADAPT anomaly detection data available for this test run.': 'Geen ADAPT-anomaliedetectiegegevens beschikbaar voor deze testrun.',
+  'No anomaly detection data available for this test run.': 'Geen anomaliedetectiegegevens beschikbaar voor deze testrun.',
   '{count} regressions': '{count} regressies',
   '{count} improvements': '{count} verbeteringen',
   'no anomalies': 'geen anomalieën',

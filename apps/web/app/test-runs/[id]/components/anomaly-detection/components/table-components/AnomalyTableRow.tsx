@@ -270,7 +270,7 @@ export function AnomalyTableRow({
       }}>
         {row.control_group_value ? formatValueWithUnit(parseFloat(row.control_group_value), row.unit || undefined) : '-'}
         {row.uses_default_value && (
-          <Tooltip title="No baseline run has data for this series, so it is compared with the value set in its ADAPT settings">
+          <Tooltip title="No baseline run has data for this series, so it is compared with the value set in its anomaly detection settings">
             <Typography component="span" variant="caption" color="text.secondary" sx={{ display: 'block', fontFamily: 'inherit' }}>
               configured
             </Typography>

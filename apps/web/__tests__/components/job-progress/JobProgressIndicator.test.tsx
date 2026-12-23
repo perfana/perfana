@@ -220,7 +220,7 @@ describe('JobProgressIndicator', () => {
       setHookState({
         progress: makeProgress({
           testRunId: 'SONAR-acceptatie-loadtest_perfana-00001',
-          stageName: 'ADAPT analysis',
+          stageName: 'Anomaly detection',
           currentTestRunId: undefined,
           currentTestRunIndex: undefined,
           totalTestRuns: undefined,
@@ -527,14 +527,14 @@ describe('JobProgressIndicator', () => {
 
     it('should show last known stage in stuck indicator', () => {
       setHookState({
-        progress: makeProgress({ stageName: 'ADAPT analysis', stageIndex: 7, totalStages: 9, overallProgress: 70 }),
+        progress: makeProgress({ stageName: 'Anomaly detection', stageIndex: 7, totalStages: 9, overallProgress: 70 }),
         isRunning: false,
         isStuck: true,
       });
       render(
         <JobProgressIndicator testRunId="test-run-001" variant="detailed" />
       );
-      expect(screen.getByText(/ADAPT analysis/)).toBeInTheDocument();
+      expect(screen.getByText(/Anomaly detection/)).toBeInTheDocument();
       expect(screen.getByText(/70%/)).toBeInTheDocument();
     });
 

@@ -32,7 +32,7 @@ function AdaptTemplatesPage() {
     return (
       <Box>
         {back}
-        <Alert severity="warning">Open ADAPT templates from the profiles list: the page needs a scope.</Alert>
+        <Alert severity="warning">Open anomaly detection templates from the profiles list: the page needs a scope.</Alert>
       </Box>
     );
   }
@@ -49,12 +49,12 @@ function AdaptTemplatesPage() {
         <Rule sx={{ fontSize: 40, color: 'primary.main' }} />
         <Box flex={1} minWidth={280}>
           <Box display="flex" alignItems="center" gap={1.5} flexWrap="wrap">
-            <Typography variant="h4" component="h1">ADAPT templates</Typography>
+            <Typography variant="h4" component="h1">Anomaly detection templates</Typography>
             <ScopeBadge kind={scope.kind} />
           </Box>
           <Typography variant="h6" component="p" color="text.secondary" sx={{ mt: 0.5 }}>{scopeName}</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1, maxWidth: 900 }}>
-            A template sets ADAPT&rsquo;s comparison settings (classification, direction, thresholds) for matching panels on every workload
+            A template sets anomaly detection&rsquo;s comparison settings (classification, direction, thresholds) for matching panels on every workload
             {scope.kind === 'install' ? ' on this install, in every organization' : ' in this organization'}. {TEMPLATE_REACH}
           </Typography>
         </Box>

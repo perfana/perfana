@@ -105,7 +105,7 @@ export function AdaptTemplatesPanel({ scope, scopeName }: AdaptTemplatesPanelPro
       setList(await fetchCompareTemplates(scope));
       setError(null);
     } catch (err) {
-      setError(message(err, 'Failed to load ADAPT templates'));
+      setError(message(err, 'Failed to load anomaly detection templates'));
     } finally {
       setLoading(false);
     }
@@ -217,7 +217,7 @@ export function AdaptTemplatesPanel({ scope, scopeName }: AdaptTemplatesPanelPro
           ) : list && list.templates.length === 0 ? (
             <Box textAlign="center" py={6}>
               <Rule sx={{ fontSize: 56, color: 'text.secondary', mb: 1 }} />
-              <Typography variant="h6" color="text.secondary" gutterBottom>No ADAPT templates in this scope</Typography>
+              <Typography variant="h6" color="text.secondary" gutterBottom>No anomaly detection templates in this scope</Typography>
               <Typography variant="body2" color="text.secondary">
                 {canWrite ? 'Add one to classify a panel the same way on every workload it reaches.' : 'Nothing is configured here yet.'}
               </Typography>
@@ -255,7 +255,7 @@ export function AdaptTemplatesPanel({ scope, scopeName }: AdaptTemplatesPanelPro
       />
 
       <Dialog open={deleting !== null} onClose={deleteBusy ? undefined : () => setDeleting(null)} aria-labelledby="delete-template-title">
-        <DialogTitle id="delete-template-title">Delete this ADAPT template?</DialogTitle>
+        <DialogTitle id="delete-template-title">Delete this anomaly detection template?</DialogTitle>
         <DialogContent>
           <DialogContentText component="div">
             {deleting && (

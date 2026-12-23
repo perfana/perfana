@@ -64,7 +64,7 @@ export const INTEGRATION_TYPES: IntegrationTypeDefinition[] = [
   {
     id: 'splunk',
     name: 'Splunk',
-    description: 'Turn Splunk log events into metrics per test run: error and warning counts, exceptions by type, or any value your logs carry. They take part in ADAPT, SLOs, graphs and reports like any other metric.',
+    description: 'Turn Splunk log events into metrics per test run: error and warning counts, exceptions by type, or any value your logs carry. They take part in anomaly detection, SLOs, graphs and reports like any other metric.',
     category: 'Logs',
     icon: <Article />,
     color: '#65A637',

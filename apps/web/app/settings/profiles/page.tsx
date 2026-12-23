@@ -40,8 +40,8 @@ type TemplateCount = { total: number; provisioned: number } | null;
 
 function templateCountText(count: TemplateCount): string {
   if (!count) return '–';
-  if (count.total === 0) return 'No ADAPT templates';
-  const n = `${count.total} ADAPT template${count.total === 1 ? '' : 's'}`;
+  if (count.total === 0) return 'No anomaly detection templates';
+  const n = `${count.total} anomaly detection template${count.total === 1 ? '' : 's'}`;
   return count.provisioned > 0 ? `${n} (${count.provisioned} provisioned)` : n;
 }
 
@@ -118,7 +118,7 @@ export default function ProfilesPage() {
       ? [{
           key: 'organization',
           label: `All runs in ${currentOrganization?.name ?? 'this organization'}`,
-          detail: 'ADAPT templates for every run in this organization',
+          detail: 'Anomaly detection templates for every run in this organization',
           kind: 'organization' as const,
           scope: { kind: 'organization', organizationId: currentOrganizationId } as CompareTemplateScope,
           count: orgTemplates,
@@ -127,7 +127,7 @@ export default function ProfilesPage() {
     {
       key: 'install',
       label: 'All runs on this install',
-      detail: 'ADAPT templates for every run, in every organization',
+      detail: 'Anomaly detection templates for every run, in every organization',
       kind: 'install' as const,
       scope: { kind: 'install' },
       count: installTemplates,

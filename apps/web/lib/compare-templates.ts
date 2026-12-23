@@ -101,7 +101,7 @@ export function templatesPageHref(scope: CompareTemplateScope): string {
 
 export async function fetchCompareTemplates(scope: CompareTemplateScope): Promise<CompareTemplateList> {
   const response = await authenticatedFetch(collectionPath(scope), { cache: 'no-store' });
-  if (!response.ok) throw new Error(await serverErrorMessage(response, 'Failed to load ADAPT templates'));
+  if (!response.ok) throw new Error(await serverErrorMessage(response, 'Failed to load anomaly detection templates'));
   return response.json();
 }
 
@@ -114,7 +114,7 @@ export async function createCompareTemplate(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(definition),
   });
-  if (!response.ok) throw new Error(await serverErrorMessage(response, 'Failed to create the ADAPT template'));
+  if (!response.ok) throw new Error(await serverErrorMessage(response, 'Failed to create the anomaly detection template'));
   return response.json();
 }
 
@@ -128,13 +128,13 @@ export async function updateCompareTemplate(id: string, definition: CompareTempl
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(definition),
   });
-  if (!response.ok) throw new Error(await serverErrorMessage(response, 'Failed to save the ADAPT template'));
+  if (!response.ok) throw new Error(await serverErrorMessage(response, 'Failed to save the anomaly detection template'));
   return response.json();
 }
 
 export async function deleteCompareTemplate(id: string): Promise<void> {
   const response = await authenticatedFetch(`/compare-templates/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  if (!response.ok) throw new Error(await serverErrorMessage(response, 'Failed to delete the ADAPT template'));
+  if (!response.ok) throw new Error(await serverErrorMessage(response, 'Failed to delete the anomaly detection template'));
 }
 
 /** The install's whole `template_ds_compare_configs.yaml` (global admin). */

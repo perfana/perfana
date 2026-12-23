@@ -93,7 +93,7 @@ export function RefreshMissingDataDialog({
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Select which sources to check for missing data. Only gaps in selected sources will be filled.
-          Statistics are recalculated when new data was collected; benchmark checks and ADAPT analysis
+          Statistics are recalculated when new data was collected; benchmark checks and anomaly detection
           are re-evaluated afterwards either way.
         </Typography>
         <FormGroup>

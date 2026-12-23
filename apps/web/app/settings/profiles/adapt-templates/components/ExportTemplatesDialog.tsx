@@ -60,7 +60,7 @@ export function ExportTemplatesDialog({ open, onClose }: { open: boolean; onClos
       <DialogTitle id="export-templates-dialog-title">Export {EXPORT_FILE_NAME}</DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Typography variant="body2">
-          This is the whole file for this install: every ADAPT template, provisioned or created here, in every organization. Commit it in
+          This is the whole file for this install: every anomaly detection template, provisioned or created here, in every organization. Commit it in
           place of <code>{EXPORT_FILE_NAME}</code> in the provisioning directory. On the next restart the templates created here are taken
           over and become read-only, and a second restart changes nothing.
         </Typography>

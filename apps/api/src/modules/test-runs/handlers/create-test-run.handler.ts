@@ -85,6 +85,7 @@ export class CreateTestRunHandler implements ICommandHandler<CreateTestRunComman
         adaptConfig: {
           mode: adaptMode,
           differencesAccepted: adaptMode === 'BASELINE' ? 'ACCEPTED' : 'TBD',
+          ...(data.adaptFailTestRun === false ? { failTestRun: false } : {}),
         } as AdaptConfig,
         startTime: data.startTime || new Date(),
         endTime: data.endTime || new Date(),

@@ -85,7 +85,7 @@ describe('RegressionsRenderer', () => {
     const html = await renderer.renderRegressionsSection(makeSection(), null);
 
     expect(html).toContain('regressions-section');
-    expect(html).toContain('No ADAPT anomaly detection data available');
+    expect(html).toContain('No anomaly detection data available');
     expect(dataFetcher.getRegressionsData).not.toHaveBeenCalled();
   });
 
@@ -94,7 +94,7 @@ describe('RegressionsRenderer', () => {
 
     const html = await renderer.renderRegressionsSection(makeSection(), makeTestRun());
 
-    expect(html).toContain('No ADAPT anomaly detection data available');
+    expect(html).toContain('No anomaly detection data available');
   });
 
   it('renders Dutch chips inside a Dutch render', async () => {
@@ -346,11 +346,11 @@ describe('RegressionsRenderer', () => {
     dataFetcher.getRegressionsData.mockResolvedValue(makeRegressionsData());
 
     const html = await renderer.renderRegressionsSection(
-      makeSection({ title: 'ADAPT Analysis' }),
+      makeSection({ title: 'Anomaly detection Analysis' }),
       makeTestRun(),
     );
 
-    expect(html).toContain('ADAPT Analysis');
+    expect(html).toContain('Anomaly detection Analysis');
   });
 
   it('should render comment when provided', async () => {

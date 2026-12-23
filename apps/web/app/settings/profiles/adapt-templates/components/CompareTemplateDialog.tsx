@@ -141,7 +141,7 @@ export function CompareTemplateDialog({
     <Dialog open={open} onClose={saving ? undefined : onClose} maxWidth="md" fullWidth aria-labelledby="compare-template-dialog-title">
       <DialogTitle id="compare-template-dialog-title" sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         {readOnly && <Lock fontSize="small" color="action" />}
-        {readOnly ? 'Provisioned ADAPT template' : initial ? 'Edit ADAPT template' : 'New ADAPT template'}
+        {readOnly ? 'Provisioned anomaly detection template' : initial ? 'Edit anomaly detection template' : 'New anomaly detection template'}
         <Box sx={{ flex: 1 }} />
         <ScopeBadge kind={scopeKind} />
         <Typography variant="body2" color="text.secondary">{scopeName}</Typography>

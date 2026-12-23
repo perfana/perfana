@@ -446,6 +446,7 @@ export interface Workload {
     auto_create_snapshots?: boolean;
     difference_score_threshold?: number;
     adaptMode?: string;
+    adaptFailTestRun?: boolean;
     baselineTestRunId?: string;
   };
   created_at: string;

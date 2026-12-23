@@ -34,12 +34,12 @@ than listing everything that could be.
    get_deep_links, get_test_run_comments, get_analysis_stories.
    If a baseline is known (the user named one, or the latest run of the same system/environment/
    workload marked as control group in get_recent_runs), also compare_runs and get_config_diff.
-2. If the SLOs pass, Adapt reports no regression and its unclassifiedChanges hold nothing that
+2. If the SLOs pass, anomaly detection reports no regression and its unclassifiedChanges hold nothing that
    matters (step 4), say so and stop, unless the user asked about something specific.
 3. Human \`root-cause\` / \`ruled-out\` comments and published investigations are strong priors:
    confirm or refute them with evidence, and say so when you disagree. Human \`hypothesis\` comments
    join your own hypotheses.
-4. Classify each Adapt regression by its dashboard, panel and metric:
+4. Classify each anomaly detection regression by its dashboard, panel and metric:
 
    | Classification | Matches | Usual meaning |
    |---|---|---|
@@ -54,8 +54,8 @@ than listing everything that could be.
    | Throughput | panel "Throughput" | secondary to latency at fixed load |
    | Improvement | conclusion "improvement" | preserve it in any rollback |
 
-   Always check Adapt's unclassifiedChanges too: significant increases and decreases on panels with
-   no direction set, so Adapt could not call them a regression or an improvement. Judge each one
+   Always check anomaly detection's unclassifiedChanges too: significant increases and decreases on panels with
+   no direction set, so anomaly detection could not call them a regression or an improvement. Judge each one
    yourself (more errors, latency, CPU, memory or GC is usually worse; more throughput at the same
    load usually better) and treat a harmful one like a regression. Collapse closely linked changes
    into one finding instead of listing each: p90/p95/p99 or mean/max of the same series, the error
@@ -90,7 +90,7 @@ channels. You may save drafts without asking; a person reviews and publishes the
   or use the human comment as a step.
 - add_test_run_comment once per finding, short (under ~800 characters, plain text, numbers and ids),
   tagged with its role (symptom, evidence, hypothesis, ruled-out, root-cause, action) and anchored
-  where its evidence lives: one Adapt regression -> adapt anchor; the Adapt verdict or a set of rows ->
+  where its evidence lives: one anomaly detection regression -> adapt anchor; the anomaly detection verdict or a set of rows ->
   adapt-filter anchor (conclusion "regression", or "increase"/"decrease" for unclassified changes);
   traces -> tracing anchor with the same filters you queried; Pyroscope -> pyroscope anchor ("diff"
   when comparing against baseline); a transaction's numbers -> transaction anchor; a config change ->
@@ -98,10 +98,10 @@ channels. You may save drafts without asking; a person reviews and publishes the
   marker anchor on the series); logs -> no anchor. Never a bare "graphs", "compare" or "trends" card:
   it opens empty. A view you saved goes in the body as its link. One source per comment. On an anchor
   400, fix the anchor from the error; if it still fails, use no anchor.
-- A comment on the Adapt verdict says what ADAPT itself flagged: name the rows from get_adapt_results
-  (e.g. "10 of 14 are error-rate rows on /flaky URLs"), compared against ADAPT's baseline (its
+- A comment on the anomaly detection verdict says what it flagged itself: name the rows from get_adapt_results
+  (e.g. "10 of 14 are error-rate rows on /flaky URLs"), compared against anomaly detection's baseline (its
   control group of earlier runs, see controlGroupNote), not against one run you picked. Evidence
-  from other sources (request rates, CPU) is a separate evidence comment, not the reason ADAPT gave.
+  from other sources (request rates, CPU) is a separate evidence comment, not the reason anomaly detection gave.
 - create_analysis_story strings the root comments into an investigation in reading order: symptom,
   evidence, root cause, action. Give the user the link it returns and say it is an unreviewed AI draft.
   If a published investigation already covers the run, reply to its root-cause comment instead.

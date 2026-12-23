@@ -342,7 +342,7 @@ export class TestRunsAnalysisController {
 
   @Put(':testRunId/adapt-config')
   @ApiOperation({ summary: 'Update adapt configuration differences accepted status' })
-  @ApiResponse({ status: 200, description: 'Adapt config updated successfully' })
+  @ApiResponse({ status: 200, description: 'Anomaly detection config updated successfully' })
   @ApiResponse({ status: 400, description: 'Invalid request data' })
   @ApiResponse({ status: 404, description: 'Test run not found' })
   async updateAdaptConfig(
@@ -396,11 +396,11 @@ export class TestRunsAnalysisController {
   // ==================== Workload ADAPT Settings ====================
 
   @Get('workload-adapt-settings')
-  @ApiOperation({ summary: 'Get ADAPT mode settings for a workload' })
+  @ApiOperation({ summary: 'Get anomaly detection mode settings for a workload' })
   @ApiQuery({ name: 'systemUnderTestId', required: true, type: String })
   @ApiQuery({ name: 'testEnvironment', required: true, type: String })
   @ApiQuery({ name: 'workload', required: true, type: String })
-  @ApiResponse({ status: 200, description: 'Workload ADAPT settings' })
+  @ApiResponse({ status: 200, description: 'Workload anomaly detection settings' })
   async getWorkloadAdaptSettings(
     @Query('systemUnderTestId') systemUnderTestId: string,
     @Query('testEnvironment') testEnvironment: string,
@@ -413,16 +413,17 @@ export class TestRunsAnalysisController {
     const config = await this.testRunsService.getWorkloadAdaptSettings(systemUnderTestId, testEnvironment, workload);
     return {
       adaptMode: config?.adaptMode || 'DEFAULT',
+      failTestRun: config?.adaptFailTestRun !== false,
     };
   }
 
   @Put('workload-adapt-settings')
-  @ApiOperation({ summary: 'Set ADAPT mode for a workload (applies to all new test runs)' })
+  @ApiOperation({ summary: 'Set the anomaly detection mode of a workload, and whether a regression fails the test run (failTestRun). Applies to new test runs.' })
   @ApiResponse({ status: 200, description: 'Settings updated' })
   async updateWorkloadAdaptSettings(
-    @Body() body: { systemUnderTestId: string; testEnvironment: string; workload: string; adaptMode: string },
+    @Body() body: { systemUnderTestId: string; testEnvironment: string; workload: string; adaptMode: string; failTestRun?: boolean },
   ) {
-    const { systemUnderTestId, testEnvironment, workload, adaptMode } = body;
+    const { systemUnderTestId, testEnvironment, workload, adaptMode, failTestRun } = body;
 
     if (!systemUnderTestId || !testEnvironment || !workload || !adaptMode) {
       throw new BadRequestException('systemUnderTestId, testEnvironment, workload, and adaptMode are required');
@@ -432,7 +433,11 @@ export class TestRunsAnalysisController {
       throw new BadRequestException('adaptMode must be DEFAULT or BASELINE');
     }
 
-    await this.testRunsService.updateWorkloadAdaptSettings(systemUnderTestId, testEnvironment, workload, adaptMode);
-    return { success: true, adaptMode };
+    if (failTestRun !== undefined && typeof failTestRun !== 'boolean') {
+      throw new BadRequestException('failTestRun must be a boolean');
+    }
+
+    await this.testRunsService.updateWorkloadAdaptSettings(systemUnderTestId, testEnvironment, workload, adaptMode, failTestRun);
+    return { success: true, adaptMode, ...(failTestRun !== undefined ? { failTestRun } : {}) };
   }
 }

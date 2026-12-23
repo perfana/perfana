@@ -9,7 +9,7 @@ Retention is **off** until an operator turns it on. It is a deployment setting o
 | Removed after the retention period | Kept for every run |
 |---|---|
 | Raw samples: every request, transaction and error sample | Statistics behind every graph summary |
-| Raw metric series collected from Grafana, Dynatrace and other sources | SLO results and ADAPT verdicts |
+| Raw metric series collected from Grafana, Dynatrace and other sources | SLO results and anomaly detection verdicts |
 | | The Performance Analysis tables (transaction and request statistics) |
 | | Generated reports, including their PDFs and share links |
 
@@ -21,8 +21,8 @@ There are three settings, and each one removes a different kind of data. Each ta
 
 | Setting | Removes | Still works for the run | No longer works for the run |
 |---|---|---|---|
-| `SAMPLES_RETENTION_DAYS` | Raw request, transaction and error samples | Performance Analysis tables, SLO results, ADAPT verdicts, **Re-evaluate**, and new reports (see [Reports on a run past retention](#reports-on-a-run-past-retention)). Response-time and throughput graphs keep working until `AGGREGATE_RETENTION_DAYS` runs out. | Error Analysis details (the error samples themselves), and every action that rebuilds results from raw data (see below the table). |
-| `METRICS_RETENTION_DAYS` | Raw metric series from Grafana, Dynatrace and other sources, and the performance-test metric series | Metric statistics, SLO results, ADAPT verdicts, **Re-evaluate**, and new reports | Graphs that draw a metric series over time. **Recalculate baseline statistics** and recalculating after a series grouping rule change, and every action that rebuilds results from raw data (see below the table). |
+| `SAMPLES_RETENTION_DAYS` | Raw request, transaction and error samples | Performance Analysis tables, SLO results, anomaly detection verdicts, **Re-evaluate**, and new reports (see [Reports on a run past retention](#reports-on-a-run-past-retention)). Response-time and throughput graphs keep working until `AGGREGATE_RETENTION_DAYS` runs out. | Error Analysis details (the error samples themselves), and every action that rebuilds results from raw data (see below the table). |
+| `METRICS_RETENTION_DAYS` | Raw metric series from Grafana, Dynatrace and other sources, and the performance-test metric series | Metric statistics, SLO results, anomaly detection verdicts, **Re-evaluate**, and new reports | Graphs that draw a metric series over time. **Recalculate baseline statistics** and recalculating after a series grouping rule change, and every action that rebuilds results from raw data (see below the table). |
 | `AGGREGATE_RETENTION_DAYS` | The 5-second, 1-minute and 5-minute aggregates of the samples | Everything except the graphs below. No action is blocked and no banner is shown. | Graphs of response times and throughput over time, per transaction and per request. |
 
 The actions that rebuild results from raw data are **Re-fetch**, **Change analysis time range** and **Change start / end time**. They are refused as soon as *either* samples or metric series are removed.
@@ -75,7 +75,7 @@ Results stay readable. Actions that would rebuild them from raw data are no long
 - **Change analysis time range** and **Change start / end time** are hidden.
 - Graphs that draw raw series are empty, and the Error Analysis tab says the error samples were removed instead of reporting no errors.
 
-**Re-evaluate** still works. It re-checks SLOs and ADAPT against the stored statistics.
+**Re-evaluate** still works. It re-checks SLOs and anomaly detection against the stored statistics.
 
 The API refuses these actions with `409 Conflict` and a message that names the date. A bulk analysis-window change skips such runs and lists them as "past data retention", and so does recalculating runs after a series grouping rule change. A force re-fetch of several runs is refused while any of them is past retention, so deselect those runs and try again.
 

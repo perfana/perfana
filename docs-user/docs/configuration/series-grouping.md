@@ -1,8 +1,8 @@
 # Group series
 
-Some series get a new name on every deployment. A Kubernetes pod is called `api-7d9f8c6b5-x2k4p` in one test run and `api-6c4b9d7f2-q8m3r` in the next. ADAPT compares each series with the *same* series in the baseline runs, so a renamed series has no baseline: it shows as **incomparable**, and a regression on that panel is never reported.
+Some series get a new name on every deployment. A Kubernetes pod is called `api-7d9f8c6b5-x2k4p` in one test run and `api-6c4b9d7f2-q8m3r` in the next. Anomaly detection compares each series with the *same* series in the baseline runs, so a renamed series has no baseline: it shows as **incomparable**, and a regression on that panel is never reported.
 
-A **series grouping rule** fixes that. It strips the generated part from each name, so all pods of `api` become one group, and stores one or more series per group, such as `api (avg)` and `api (count)`. Those names are the same in every run, so ADAPT can compare them.
+A **series grouping rule** fixes that. It strips the generated part from each name, so all pods of `api` become one group, and stores one or more series per group, such as `api (avg)` and `api (count)`. Those names are the same in every run, so anomaly detection can compare them.
 
 **When you need it:** the anomaly-detection card on a test run shows many **incomparable** results on one panel, or suggests grouping (see [below](#from-a-suggestion-on-a-test-run)).
 
@@ -41,7 +41,7 @@ Each ticked option becomes its own series, named after the group:
 
 Tick **Average per pod** and **Total** together to tell a scale-out from a regression: both rising is a regression; only the total rising means more pods each doing the same work.
 
-ADAPT treats **Total** and **Number of pods** as informational, so a scale-out alone never fails a run. **Average per pod** and **Highest pod** use the panel's own ADAPT settings and can flag a regression.
+Anomaly detection treats **Total** and **Number of pods** as informational, so a scale-out alone never fails a run. **Average per pod** and **Highest pod** use the panel's own anomaly detection settings and can flag a regression.
 
 The labels say "pod" whatever the pattern; read it as "member of the group".
 
@@ -55,7 +55,7 @@ When grouping would help, the anomaly-detection card of a test run shows a banne
 
 1. Select **Group series…**. The dialog opens with the suggested pattern marked *(suggested)* and the panel already chosen.
 2. Check the preview (see [below](#the-preview)), adjust the pattern or the series per group if needed, and choose **This panel** or **All panels on this dashboard**.
-3. Leave **Recalculate this run and its N baseline run(s) now** ticked, so ADAPT has a baseline for the new groups straight away.
+3. Leave **Recalculate this run and its N baseline run(s) now** ticked, so anomaly detection has a baseline for the new groups straight away.
 4. Select **Save and recalculate**.
 
 **Show rows** filters the card to that panel; **Dismiss** hides the banner in this browser. A banner appears only when the panel has at least two incomparable results, no rule covers it yet, and one of the built-in patterns would line up at least 90% of its series with the baseline.
@@ -83,7 +83,7 @@ The dialog previews the rule on the open run, or on the workload's most recent c
     - a group name that is also a plain series name in a baseline run;
     - members that report at different timestamps, so the group's values are mostly single pods (grouping assumes the members' samples line up).
 
-The baseline runs are the ones ADAPT used for this run, or the workload's five previous completed runs if the run has not been analysed yet.
+The baseline runs are the ones anomaly detection used for this run, or the workload's five previous completed runs if the run has not been analysed yet.
 
 ## Apply a rule to runs already analysed
 
@@ -91,10 +91,10 @@ Saving, changing, disabling or deleting a rule changes no stored results. Each r
 
 > *Grouping rules changed since this run's statistics were calculated (N panels).*
 
-Select **Recalculate this run and its baseline**. Perfana recalculates the run and its baseline runs (up to 100), then re-checks SLOs and re-runs ADAPT. It does not fetch data again, so it works even after your monitoring has dropped the raw data. Runs still in progress are left out: their own analysis applies the rule when they finish.
+Select **Recalculate this run and its baseline**. Perfana recalculates the run and its baseline runs (up to 100), then re-checks SLOs and re-runs anomaly detection. It does not fetch data again, so it works even after your monitoring has dropped the raw data. Runs still in progress are left out: their own analysis applies the rule when they finish.
 
 !!! note "A plain re-evaluate does not apply a rule"
-    **Re-evaluate** in the run's menu re-runs SLO checks and ADAPT on the stored statistics. Use the grouping recalculation instead. See [Re-evaluate or re-fetch a run](../test-runs/reevaluate-and-refetch.md).
+    **Re-evaluate** in the run's menu re-runs SLO checks and anomaly detection on the stored statistics. Use the grouping recalculation instead. See [Re-evaluate or re-fetch a run](../test-runs/reevaluate-and-refetch.md).
 
 ## Manage rules
 
@@ -133,6 +133,6 @@ Pointing a profile dashboard at a different Grafana dashboard removes the rules 
 
 **Related**
 
-- [Configure ADAPT](adapt-settings.md)
-- [Understand ADAPT verdicts](../test-runs/understand-adapt.md)
+- [Configure anomaly detection](adapt-settings.md)
+- [Understand anomaly detection verdicts](../test-runs/understand-adapt.md)
 - [Create a profile](create-profile.md)

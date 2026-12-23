@@ -289,8 +289,8 @@ export class MetricsController {
   @ApiOperation({
     summary: 'The control group behind a test run\'s anomaly detection',
     description:
-      'The earlier runs ADAPT compares this run against, as named by its latest conclusion. ' +
-      'When the run has no control group yet (a first run, or ADAPT has not run) or the caller ' +
+      'The earlier runs anomaly detection compares this run against, as named by its latest conclusion. ' +
+      'When the run has no control group yet (a first run, or anomaly detection has not run) or the caller ' +
       'cannot see the run, the handler returns null, which Nest sends as a 200 with an EMPTY body ' +
       '(no JSON): read the body as text and treat an empty one as "no group".',
   })
@@ -310,7 +310,7 @@ export class MetricsController {
       '`ds-metric-statistics` (`avg`, `min`, `max`, `q50`, `q90`, `q95`, `q99`, `count`), where ' +
       '`count` is the MEAN per-run sample count across the group\'s runs, not the pooled sum, so it ' +
       'is comparable with one run\'s count. Empty when the run has no control group, or for series ' +
-      'ADAPT does not pool (the synthetic "All aggregated" series and the URL panels). Given both ' +
+      'Anomaly detection does not pool (the synthetic "All aggregated" series and the URL panels). Given both ' +
       'ids, both narrow: one metrics source can back several dashboards.',
   })
   @ApiQuery({ name: 'applicationDashboardId', required: false, description: 'Application dashboard UUID' })

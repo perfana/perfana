@@ -324,7 +324,7 @@ export class UpdateRunningTestDto {
   additionalSutMonitoring?: AdditionalSutMonitoringDto[];
 
   @ApiPropertyOptional({
-    description: 'ADAPT mode: DEFAULT (regression testing) or BASELINE (always accepted into control group)',
+    description: 'Anomaly detection mode: DEFAULT (regression testing) or BASELINE (always accepted into control group)',
     example: 'BASELINE',
     enum: ['DEFAULT', 'BASELINE'],
   })

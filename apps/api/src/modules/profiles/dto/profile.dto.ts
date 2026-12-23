@@ -11,7 +11,7 @@ export class CreateProfileDto {
     description:
       'Organization to create the profile in. The caller must be an org-admin there (a global admin may name any ' +
       'existing organization). Omitted: the first organization, by id, in which the caller is an org-admin. The ' +
-      "profile's organization decides which runs its ADAPT templates reach, so name it whenever the caller has more than one.",
+      "profile's organization decides which runs its anomaly detection templates reach, so name it whenever the caller has more than one.",
     format: 'uuid',
   })
   @IsOptional()

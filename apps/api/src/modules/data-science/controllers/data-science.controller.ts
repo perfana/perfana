@@ -91,13 +91,13 @@ export class DataScienceController {
   @Post('analyzeTest/:testRunId')
   @ApiOperation({
     summary: 'Analyze single test run with complete pipeline',
-    description: 'Initiates complete 7-stage pipeline analysis for a single test run including data collection, statistics calculation, and optional ADAPT analysis'
+    description: 'Initiates complete 7-stage pipeline analysis for a single test run including data collection, statistics calculation, and optional anomaly detection'
   })
   @ApiQuery({
     name: 'adapt',
     required: false,
     type: 'boolean',
-    description: 'Whether to include ADAPT analysis in the pipeline (default: false)',
+    description: 'Whether to include anomaly detection in the pipeline (default: false)',
     example: true
   })
   @ApiQuery({
@@ -221,7 +221,7 @@ export class DataScienceController {
     description:
       'Enqueues statistics-calculation for this run. It recomputes ds_metric_statistics from ds_metrics ' +
       'already in the database — no datasource fetch — which also rebuilds the pct_agg sketches an older ' +
-      'baseline may be missing. Use it on a baseline run when ADAPT reports that the control-group ' +
+      'baseline may be missing. Use it on a baseline run when anomaly detection reports that the control-group ' +
       'aggregation failed.',
   })
   @ApiResponse({
@@ -400,7 +400,7 @@ export class DataScienceController {
   @Post('refresh/batch')
   @ApiOperation({
     summary: 'Refresh missing data and re-evaluate',
-    description: 'Analyzes metric collection for gaps, fetches only missing data ranges, recalculates statistics, and re-evaluates benchmark checks and optional ADAPT analysis'
+    description: 'Analyzes metric collection for gaps, fetches only missing data ranges, recalculates statistics, and re-evaluates benchmark checks and optional anomaly detection'
   })
   @ApiBody({
     type: BatchRefreshDto,
@@ -424,7 +424,7 @@ export class DataScienceController {
         }
       },
       'without-adapt': {
-        summary: 'Refresh without ADAPT analysis',
+        summary: 'Refresh without anomaly detection',
         description: 'Fill missing data and re-evaluate checks only',
         value: {
           testRunIds: ['MyApp-prod-loadTest-001'],
@@ -581,7 +581,7 @@ export class DataScienceController {
         }
       },
       'checks-only': {
-        summary: 'Re-evaluate checks only (skip ADAPT)',
+        summary: 'Re-evaluate checks only (skip anomaly detection)',
         description: 'Fast re-evaluation focusing only on benchmark checks',
         value: {
           testRunIds: ['MyApp-prod-loadTest-001', 'MyApp-prod-loadTest-002'],
@@ -590,8 +590,8 @@ export class DataScienceController {
         }
       },
       'anomaly-detection-only': {
-        summary: 'ADAPT analysis only (skip checks)',
-        description: 'Re-evaluation for anomaly detection focusing only on ADAPT analysis, typically used from stale result indicators',
+        summary: 'Anomaly detection only (skip checks)',
+        description: 'Re-evaluation of anomaly detection only, typically used from stale result indicators',
         value: {
           testRunIds: ['MyApp-prod-loadTest-001'],
           checks: false,

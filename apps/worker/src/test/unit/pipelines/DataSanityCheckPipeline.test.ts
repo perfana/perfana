@@ -140,7 +140,7 @@ describe('DataSanityCheckPipeline', () => {
       expect(result.success).toBe(true);
       expect(result.data).toMatchObject({
         valid: false,
-        reasons: expect.arrayContaining(['ADAPT analysis completed but no results found']),
+        reasons: expect.arrayContaining(['Anomaly detection completed but no results found']),
       });
     });
 

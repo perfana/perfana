@@ -914,9 +914,9 @@ export class TestRunsMetricsService {
         ? [`${counts.legacyDiffers} pre-v0.2.97.54 row(s) left alone because their template would change them (possibly a hand edit)`]
         : []),
       ...(counts.removed > 0
-        ? [`${counts.removed} applier-inserted row(s) removed: no template wins them now, so ADAPT's default applies`]
+        ? [`${counts.removed} applier-inserted row(s) removed: no template wins them now, so anomaly detection's default applies`]
         : []),
-      ...(counts.staleUnmarked > 0 ? [`${counts.staleUnmarked} removal(s) whose ADAPT results were not marked stale (see errors above)`] : []),
+      ...(counts.staleUnmarked > 0 ? [`${counts.staleUnmarked} removal(s) whose anomaly detection results were not marked stale (see errors above)`] : []),
       ...(counts.raced > 0 ? [`${counts.raced} row(s) skipped: edited while this ran`] : []),
       ...(counts.collided > 0 ? [`${counts.collided} insert(s) skipped: row created concurrently`] : []),
     ];

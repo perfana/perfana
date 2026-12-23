@@ -1,6 +1,6 @@
 # Why a run shows Data Issues
 
-After every analysis, Perfana checks whether the run's data is complete enough to trust. When it is not, the run is flagged with **Data Issues** and lists the reasons. The SLO and ADAPT results are still shown, but they rest on incomplete data.
+After every analysis, Perfana checks whether the run's data is complete enough to trust. When it is not, the run is flagged with **Data Issues** and lists the reasons. The SLO and anomaly detection results are still shown, but they rest on incomplete data.
 
 **Where you see it**
 
@@ -9,7 +9,7 @@ After every analysis, Perfana checks whether the run's data is complete enough t
 - Slack, Teams and Mattermost notifications for the run add a *Data Issues* line.
 
 !!! note "Data Issues is not the same as Invalid"
-    An **Invalid** label on the SLO or ADAPT status means that step itself failed with an error. **Data Issues** means the steps ran, but on incomplete data.
+    An **Invalid** label on the SLO or anomaly detection status means that step itself failed with an error. **Data Issues** means the steps ran, but on incomplete data.
 
 ## Reasons and what to do
 
@@ -23,7 +23,7 @@ After every analysis, Perfana checks whether the run's data is complete enough t
 | *N% of statistics have all-missing data* | More than half of the metric series had no values in the window. | Check the dashboards' queries and variables for this environment, then **Re-fetch**. |
 | *Data collection coverage is X% (threshold: 80%)* | Collection covered less of the run than required. A source that cannot return anything at all (for example a dashboard pointing at a removed datasource) pulls the average down. | **Fetch missing data and re-evaluate**. If a source is permanently broken, fix or remove it from the system first. |
 | *N failed collection ranges across M sources* | Some collection attempts failed, for example during a source outage. | **Fetch missing data and re-evaluate** once the source is back. |
-| *ADAPT analysis completed but no results found* | ADAPT ran but produced nothing to show. | **Re-evaluate**. If it persists, check that the run has statistics. |
+| *Anomaly detection completed but no results found* | Anomaly detection ran but produced nothing to show. | **Re-evaluate**. If it persists, check that the run has statistics. |
 
 The **Fetch missing data and re-evaluate** button under **Data Quality Issues** fills the gaps in every source and analyses the run again. See [Re-evaluate or re-fetch a test run](reevaluate-and-refetch.md) for the stronger force re-fetch.
 
@@ -37,7 +37,7 @@ If a sparse series is expected, click the crossed-out eye next to it to **exclud
 
 ## Data Issues and baselines
 
-A run with Data Issues can still become part of a later run's ADAPT baseline: Perfana does not leave it out on its own. Fix its data with a re-fetch where you can. A run whose differences you confirm as a regression in **Anomaly Detection** (it then reads *Confirmed as regression*) is left out of later baselines. See [Understand ADAPT verdicts](understand-adapt.md).
+A run with Data Issues can still become part of a later run's anomaly detection baseline: Perfana does not leave it out on its own. Fix its data with a re-fetch where you can. A run whose differences you confirm as a regression in **Anomaly Detection** (it then reads *Confirmed as regression*) is left out of later baselines. See [Understand anomaly detection verdicts](understand-adapt.md).
 
 **Related**
 

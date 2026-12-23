@@ -296,8 +296,8 @@ async function resolveAdapt(em: EntityManager, run: AnchorRun, anchor: AdaptAnch
     const where = `panel ${anchor.panelId} of application dashboard ${anchor.applicationDashboardId}`;
     throw new BadRequestException(
       onPanel.length > 0
-        ? `No Adapt result for series "${anchor.metricName}" on ${where} in this test run; that panel has: ${list(onPanel.map((r) => r.metric_name))}`
-        : `No Adapt result for ${where} in this test run`,
+        ? `No anomaly detection result for series "${anchor.metricName}" on ${where} in this test run; that panel has: ${list(onPanel.map((r) => r.metric_name))}`
+        : `No anomaly detection result for ${where} in this test run`,
     );
   }
   const row = {
@@ -324,7 +324,7 @@ async function resolveAdaptFilter(em: EntityManager, run: AnchorRun, anchor: Ada
       [run.testRunId],
     );
     const hit = rows.find((r) => r.label.toLowerCase() === anchor.conclusion!.trim().toLowerCase());
-    if (!hit) throw new BadRequestException(`No Adapt result in this test run has conclusion "${anchor.conclusion}"; it has: ${list(rows.map((r) => r.label))}`);
+    if (!hit) throw new BadRequestException(`No anomaly detection result in this test run has conclusion "${anchor.conclusion}"; it has: ${list(rows.map((r) => r.label))}`);
     view.conclusion = hit.label;
   }
   if (anchor.dashboard) {
@@ -333,7 +333,7 @@ async function resolveAdaptFilter(em: EntityManager, run: AnchorRun, anchor: Ada
       [run.testRunId],
     );
     const hit = rows.find((r) => r.dashboard_label.toLowerCase() === anchor.dashboard!.trim().toLowerCase());
-    if (!hit) throw new BadRequestException(`No Adapt result in this test run is on dashboard "${anchor.dashboard}"; it has: ${list(rows.map((r) => r.dashboard_label))}`);
+    if (!hit) throw new BadRequestException(`No anomaly detection result in this test run is on dashboard "${anchor.dashboard}"; it has: ${list(rows.map((r) => r.dashboard_label))}`);
     view.dashboard = hit.dashboard_label;
   }
   return view;

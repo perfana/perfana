@@ -1,6 +1,6 @@
 # Configuration
 
-<p class="pf-lead">Set up the things a test run needs so analysis happens automatically: systems, SLOs, reusable profiles, and ADAPT behavior.</p>
+<p class="pf-lead">Set up the things a test run needs so analysis happens automatically: systems, SLOs, reusable profiles, and anomaly detection behavior.</p>
 
 <div class="grid cards" markdown>
 
@@ -44,21 +44,21 @@
 
     [:octicons-arrow-right-24: Create a profile](create-profile.md)
 
--   :material-tune:{ .lg .middle } **Configure ADAPT**
+-   :material-tune:{ .lg .middle } **Configure anomaly detection**
 
     ---
 
     Baseline mode, control groups, feedback and changepoints.
 
-    [:octicons-arrow-right-24: Configure ADAPT](adapt-settings.md)
+    [:octicons-arrow-right-24: Configure anomaly detection](adapt-settings.md)
 
--   :material-tune-vertical:{ .lg .middle } **Tune ADAPT per metric**
+-   :material-tune-vertical:{ .lg .middle } **Tune anomaly detection per metric**
 
     ---
 
-    Thresholds, direction and ADAPT templates.
+    Thresholds, direction and anomaly detection templates.
 
-    [:octicons-arrow-right-24: Tune ADAPT](tune-adapt.md)
+    [:octicons-arrow-right-24: Tune anomaly detection](tune-adapt.md)
 
 -   :material-group:{ .lg .middle } **Group series**
 

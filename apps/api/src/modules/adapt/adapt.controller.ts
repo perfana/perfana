@@ -65,7 +65,7 @@ export class AdaptController {
   @ApiOperation({ summary: 'Get ds_adapt_conclusion data for a test run' })
   @ApiResponse({
     status: 200,
-    description: 'DS Adapt conclusion retrieved successfully',
+    description: 'Anomaly detection conclusion retrieved successfully',
     schema: {
       type: 'object',
       properties: {
@@ -90,7 +90,7 @@ export class AdaptController {
 
     const result = await this.adaptService.getDsAdaptConclusion(testRunId, ctx.userId, ctx.roles);
     if (!result) {
-      throw new NotFoundException(`Adapt conclusion not found for test run ${testRunId}`);
+      throw new NotFoundException(`Anomaly detection conclusion not found for test run ${testRunId}`);
     }
     return result;
   }
@@ -106,7 +106,7 @@ export class AdaptController {
 
     const result = await this.adaptService.getEnrichedConclusion(testRunId, ctx.userId, ctx.roles);
     if (!result) {
-      throw new NotFoundException(`Adapt conclusion not found for test run ${testRunId}`);
+      throw new NotFoundException(`Anomaly detection conclusion not found for test run ${testRunId}`);
     }
     return result;
   }

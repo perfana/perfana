@@ -2,7 +2,7 @@
 
 # How can we help?
 
-Find answers step by step — from your first test run to interpreting ADAPT
+Find answers step by step — from your first test run to interpreting anomaly detection
 verdicts and setting up your whole team.
 
 <span class="pf-search-hint">:material-magnify: &nbsp; Press **/** or use the search box above to find any topic</span>
@@ -33,7 +33,7 @@ verdicts and setting up your whole team.
 
     ---
 
-    Set up systems, SLOs, profiles, and ADAPT.
+    Set up systems, SLOs, profiles, and anomaly detection.
 
     [:octicons-arrow-right-24: Configure Perfana](configuration/index.md)
 
@@ -83,7 +83,7 @@ verdicts and setting up your whole team.
 
 - [Quickstart](getting-started/quickstart.md) — from sign-in to your first judged test run.
 - [Read a test run](test-runs/read-a-run.md) — the core thing you'll do every day.
-- [Understand ADAPT verdicts](test-runs/understand-adapt.md) — why a run got flagged.
+- [Understand anomaly detection verdicts](test-runs/understand-adapt.md) — why a run got flagged.
 - [Send your first test run](test-runs/send-first-run.md) — get results in from CI.
 - [Run Perfana from a CI pipeline](automation/ci-recipes.md) — fail the build on a regression.
 - [Create an API key](administration/api-keys.md) — give a pipeline programmatic access.

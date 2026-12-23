@@ -116,13 +116,13 @@
 
     [:octicons-arrow-right-24: Check SLOs](slo-check-results.md)
 
--   :material-chart-bell-curve:{ .lg .middle } **Understand ADAPT verdicts**
+-   :material-chart-bell-curve:{ .lg .middle } **Understand anomaly detection verdicts**
 
     ---
 
     Regressions, improvements, baselines, change points.
 
-    [:octicons-arrow-right-24: Understand ADAPT](understand-adapt.md)
+    [:octicons-arrow-right-24: Understand anomaly detection](understand-adapt.md)
 
 -   :material-compare:{ .lg .middle } **Compare test runs**
 

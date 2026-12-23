@@ -670,7 +670,7 @@ describe('TestRunDetailsCard', () => {
     it('should show dsAdaptConclusion details.message for NO_BASELINES_FOUND when conclusion exists', async () => {
       (authenticatedFetch as jest.Mock).mockResolvedValue({
         ok: true,
-        text: async () => JSON.stringify({ conclusion: 'INSUFFICIENT_DATA', details: { message: 'Insufficient data to run ADAPT analysis' } }),
+        text: async () => JSON.stringify({ conclusion: 'INSUFFICIENT_DATA', details: { message: 'Insufficient data to run anomaly detection' } }),
       });
       const noBaselinesTestRun = {
         ...mockTestRun,
@@ -678,7 +678,7 @@ describe('TestRunDetailsCard', () => {
       };
       render(<TestRunDetailsCard {...defaultProps} testRun={noBaselinesTestRun} expanded={true} />);
       await waitFor(() => {
-        expect(screen.getByText('Insufficient data to run ADAPT analysis')).toBeInTheDocument();
+        expect(screen.getByText('Insufficient data to run anomaly detection')).toBeInTheDocument();
       });
     });
   });
