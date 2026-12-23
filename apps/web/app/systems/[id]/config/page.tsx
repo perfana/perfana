@@ -6,7 +6,7 @@ import NextLink from 'next/link';
 import {
   Box, Typography, Button, CircularProgress, Alert, Paper, Tabs, Tab,
   Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions,
-  Breadcrumbs, Link as MuiLink,
+  Breadcrumbs, Link as MuiLink, Stack,
 } from '@mui/material';
 import {
   Delete as DeleteIcon,
@@ -364,10 +364,11 @@ export default function SystemConfigurationPage() {
             <NotificationsSection systemId={systemId} systemName={system.name} />
           )}
           {activeTab === 'alerts' && (
-            <>
+            <Stack spacing={3}>
               <AlertLabelsSection systemUnderTest={system} onUpdate={systemData.setSystem} />
-              <AlertFiltersSection systemUnderTest={system} />
-            </>
+              <AlertFiltersSection filterType="omit" systemUnderTest={system} />
+              <AlertFiltersSection filterType="abort" systemUnderTest={system} />
+            </Stack>
           )}
           {activeTab === 'templates' && (
             <ReportingTemplatesSection

@@ -84,13 +84,13 @@
 
     [:octicons-arrow-right-24: Dynatrace mapping](dynatrace-mapping.md)
 
--   :material-bell-off:{ .lg .middle } **Set up alert filters**
+-   :material-bell-off:{ .lg .middle } **Omit alert tags and abort runs**
 
     ---
 
-    Remove tags from a system's alerts, or abort its runs on critical ones.
+    Remove tags from a system's alerts. Abort its runs on critical ones.
 
-    [:octicons-arrow-right-24: Alert filters](alert-filters.md)
+    [:octicons-arrow-right-24: Omit tags and abort runs](alert-filters.md)
 
 -   :material-file-cog:{ .lg .middle } **Manage reporting templates**
 
