@@ -38,6 +38,7 @@ jobs:
       - name: Read version from VERSION file
         id: version
         run: |
+          node scripts/check-version.mjs
           VERSION=$(cat VERSION)
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
