@@ -169,6 +169,14 @@ export class TestRunLookupService {
     }
   }
 
+  /** The ownership columns of a system, for an access check; null when it does not exist. */
+  async getSystemOwnership(systemUnderTestId: string): Promise<SystemEntity | null> {
+    return withRequestEm(this.systemRepo).findOne({
+      where: { id: systemUnderTestId },
+      select: ['id', 'organization_id', 'team_id', 'created_by'],
+    });
+  }
+
   /**
    * Update the workload config for a given system/environment/workload.
    * Merges the provided fields into the existing config JSONB.

@@ -996,20 +996,22 @@ describe('TestRunsAnalysisController', () => {
   describe('workload anomaly detection settings', () => {
     const scope = { systemUnderTestId: 'sys-123', testEnvironment: 'acc', workload: 'load' };
 
+    const caller = { userId: 'user-1', roles: ['user'] } as UserContext;
+
     it('reads a workload that never stored the setting as failing runs on a regression', async () => {
       service.getWorkloadAdaptSettings = jest.fn().mockResolvedValue(null);
-      await expect(controller.getWorkloadAdaptSettings('sys-123', 'acc', 'load'))
+      await expect(controller.getWorkloadAdaptSettings('sys-123', 'acc', 'load', caller))
         .resolves.toEqual({ adaptMode: 'DEFAULT', failTestRun: true });
     });
 
     it('saves the setting and refuses a value that is not a boolean', async () => {
       const update = (service.updateWorkloadAdaptSettings = jest.fn().mockResolvedValue(undefined));
-      await controller.updateWorkloadAdaptSettings({ ...scope, adaptMode: 'DEFAULT', failTestRun: false });
-      expect(update).toHaveBeenCalledWith('sys-123', 'acc', 'load', 'DEFAULT', false);
+      await controller.updateWorkloadAdaptSettings({ ...scope, adaptMode: 'DEFAULT', failTestRun: false }, caller);
+      expect(update).toHaveBeenCalledWith('sys-123', 'acc', 'load', 'DEFAULT', 'user-1', ['user'], false);
 
       await expect(controller.updateWorkloadAdaptSettings({
         ...scope, adaptMode: 'DEFAULT', failTestRun: 'false' as unknown as boolean,
-      })).rejects.toThrow('failTestRun must be a boolean');
+      }, caller)).rejects.toThrow('failTestRun must be a boolean');
       expect(update).toHaveBeenCalledTimes(1);
     });
   });

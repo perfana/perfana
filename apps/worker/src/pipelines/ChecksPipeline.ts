@@ -15,6 +15,7 @@ import { AggregatedBenchmarkEvaluator, AggregatedCheckResult } from './checks/Ag
 import { CheckPipelineError, BenchmarkNotFoundError } from './checks/BaseCheckService.js';
 import { getRealtimePublisher } from '../common/realtime-accessor.js';
 import { TransactionStatsRollupPipeline } from './TransactionStatsRollupPipeline.js';
+import { AdaptStatusUpdater } from './helpers/adapt/results/status-updater.js';
 
 interface ChecksInput {
   testRunIds: string[];
@@ -483,9 +484,11 @@ export class ChecksPipeline extends BasePipelineTypeORM {
       const hasCheckError = checkResults.some(cr => cr.status === 'ERROR');
       const hasBenchmarkFailure = results.failed_benchmarks.length > 0;
       const hasError = hasCheckError || hasBenchmarkFailure;
+      // SLOs without a usable requirement judge nothing, so the run counts as having none.
+      const nothingJudged = !metricFilter && !hasError && results.created_check_results === 0;
 
       await this.updateTestRunStatus(manager, testRun.test_run_id, {
-        evaluatingChecks: hasError ? 'ERROR' : 'COMPLETED',
+        evaluatingChecks: hasError ? 'ERROR' : nothingJudged ? 'NOT_CONFIGURED' : 'COMPLETED',
         lastUpdate: new Date().toISOString()
       });
 
@@ -500,7 +503,11 @@ export class ChecksPipeline extends BasePipelineTypeORM {
       }
 
       // --- CONSOLIDATED RESULT AGGREGATION ---
-      await this.updateConsolidatedResult(manager, testRun.test_run_id, hasBenchmarkFailure);
+      if (nothingJudged) {
+        await this.clearSloVerdict(manager, testRun.test_run_id);
+      } else {
+        await this.updateConsolidatedResult(manager, testRun.test_run_id, hasBenchmarkFailure);
+      }
 
       // --- SET ADAPT DIFFERENCES ACCEPTED TO TBD ---
 
@@ -640,6 +647,9 @@ export class ChecksPipeline extends BasePipelineTypeORM {
   /**
    * Drop a verdict that came from SLOs the run no longer has, so a re-evaluate after deleting
    * them does not keep reporting it. A result without `meetsRequirement` is ADAPT's own and stays.
+   *
+   * Clearing also drops ADAPT's part, and a checks-only re-evaluate has no ADAPT stage to write it
+   * back, so it is rebuilt here from the stored conclusion.
    */
   private async clearSloVerdict(manager: EntityManager, testRunId: string): Promise<void> {
     await manager.query(
@@ -651,6 +661,22 @@ export class ChecksPipeline extends BasePipelineTypeORM {
     `,
       [testRunId]
     );
+
+    const analysed = await manager.query(
+      `
+      SELECT 1
+      FROM test_runs tr
+      JOIN ds_adapt_conclusion dac ON dac.test_run_id = tr.test_run_id
+      WHERE tr.test_run_id = $1
+        AND tr.consolidated_result IS NULL
+        AND tr.status->>'evaluatingAdapt' = 'COMPLETED'
+      LIMIT 1
+    `,
+      [testRunId]
+    );
+    if (analysed?.length > 0) {
+      await new AdaptStatusUpdater(this.logger).updateFinalStatus(manager, [testRunId]);
+    }
   }
 
   /**

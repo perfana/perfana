@@ -18,6 +18,7 @@ export default function AdaptSettingsSection({ systemId, selectedEnvironment, se
   const [adaptMode, setAdaptMode] = useState<string>('DEFAULT');
   const [failTestRun, setFailTestRun] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -27,6 +28,7 @@ export default function AdaptSettingsSection({ systemId, selectedEnvironment, se
 
     try {
       setLoading(true);
+      setLoaded(false);
       setError(null);
       const params = new URLSearchParams({
         systemUnderTestId: systemId,
@@ -38,11 +40,11 @@ export default function AdaptSettingsSection({ systemId, selectedEnvironment, se
         { headers: { 'Content-Type': 'application/json' } }
       );
 
-      if (response.ok) {
-        const data = await response.json();
-        setAdaptMode(data.adaptMode || 'DEFAULT');
-        setFailTestRun(data.failTestRun !== false);
-      }
+      if (!response.ok) throw new Error('Failed to load settings');
+      const data = await response.json();
+      setAdaptMode(data.adaptMode || 'DEFAULT');
+      setFailTestRun(data.failTestRun !== false);
+      setLoaded(true);
     } catch (err) {
       setError('Failed to load anomaly detection settings');
     } finally {
@@ -150,7 +152,7 @@ export default function AdaptSettingsSection({ systemId, selectedEnvironment, se
           variant="contained"
           startIcon={saving ? <CircularProgress size={16} /> : <SaveIcon />}
           onClick={handleSave}
-          disabled={saving}
+          disabled={saving || !loaded}
           sx={{ alignSelf: 'flex-start' }}
         >
           {saving ? 'Saving...' : 'Save'}

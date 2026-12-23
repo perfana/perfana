@@ -36,3 +36,15 @@ it('is off and disabled in Baseline mode, which never fails a run', async () => 
   expect(toggle).not.toBeChecked();
   expect(toggle).toBeDisabled();
 });
+
+it('shows an error and refuses to save when the settings of the next workload do not load', async () => {
+  fetchMock.mockReset().mockResolvedValueOnce({ ok: true, json: async () => ({ adaptMode: 'DEFAULT', failTestRun: false }) });
+  const { rerender } = render(<AdaptSettingsSection systemId="sut-1" selectedEnvironment="acc" selectedWorkload="load" />);
+  await failSwitch();
+
+  fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
+  rerender(<AdaptSettingsSection systemId="sut-1" selectedEnvironment="acc" selectedWorkload="stress" />);
+
+  expect(await screen.findByText('Failed to load anomaly detection settings')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /save/i })).toBeDisabled();
+});

@@ -405,12 +405,13 @@ export class TestRunsAnalysisController {
     @Query('systemUnderTestId') systemUnderTestId: string,
     @Query('testEnvironment') testEnvironment: string,
     @Query('workload') workload: string,
+    @UserCtx() ctx: UserContext,
   ) {
     if (!systemUnderTestId || !testEnvironment || !workload) {
       throw new BadRequestException('systemUnderTestId, testEnvironment, and workload are required');
     }
 
-    const config = await this.testRunsService.getWorkloadAdaptSettings(systemUnderTestId, testEnvironment, workload);
+    const config = await this.testRunsService.getWorkloadAdaptSettings(systemUnderTestId, testEnvironment, workload, ctx.userId, ctx.roles);
     return {
       adaptMode: config?.adaptMode || 'DEFAULT',
       failTestRun: config?.adaptFailTestRun !== false,
@@ -422,6 +423,7 @@ export class TestRunsAnalysisController {
   @ApiResponse({ status: 200, description: 'Settings updated' })
   async updateWorkloadAdaptSettings(
     @Body() body: { systemUnderTestId: string; testEnvironment: string; workload: string; adaptMode: string; failTestRun?: boolean },
+    @UserCtx() ctx: UserContext,
   ) {
     const { systemUnderTestId, testEnvironment, workload, adaptMode, failTestRun } = body;
 
@@ -437,7 +439,7 @@ export class TestRunsAnalysisController {
       throw new BadRequestException('failTestRun must be a boolean');
     }
 
-    await this.testRunsService.updateWorkloadAdaptSettings(systemUnderTestId, testEnvironment, workload, adaptMode, failTestRun);
+    await this.testRunsService.updateWorkloadAdaptSettings(systemUnderTestId, testEnvironment, workload, adaptMode, ctx.userId, ctx.roles, failTestRun);
     return { success: true, adaptMode, ...(failTestRun !== undefined ? { failTestRun } : {}) };
   }
 }

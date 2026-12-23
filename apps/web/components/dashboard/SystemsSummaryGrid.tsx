@@ -89,8 +89,9 @@ export const SystemsSummaryGrid: FC<SystemsSummaryGridProps> = ({
     const totalTests = system.passFailRatio.passed + system.passFailRatio.failed;
     const passRate = totalTests > 0
       ? Math.round((system.passFailRatio.passed / totalTests) * 100)
-      : 0;
-    const isHealthy = passRate >= 80;
+      : null; // no run passed or failed, so there is no rate
+    const isHealthy = passRate !== null && passRate >= 80;
+    const rateColor = passRate === null ? 'hsl(var(--muted-foreground))' : isHealthy ? '#4ade80' : '#fbbf24';
     const isPinned = pinnedSystemIds.has(system.id);
 
     return (
@@ -109,7 +110,9 @@ export const SystemsSummaryGrid: FC<SystemsSummaryGridProps> = ({
           style={{
             background: isHealthy
               ? 'linear-gradient(to bottom right, rgba(34,197,94,0.08), rgba(34,197,94,0.04), transparent)'
-              : 'linear-gradient(to bottom right, rgba(234,179,8,0.08), rgba(234,179,8,0.04), transparent)',
+              : passRate === null
+                ? 'none'
+                : 'linear-gradient(to bottom right, rgba(234,179,8,0.08), rgba(234,179,8,0.04), transparent)',
           }}
         />
 
@@ -120,7 +123,9 @@ export const SystemsSummaryGrid: FC<SystemsSummaryGridProps> = ({
             height: '2px',
             background: isHealthy
               ? 'linear-gradient(to right, #22c55e, #10b981)'
-              : 'linear-gradient(to right, #eab308, #f59e0b)',
+              : passRate === null
+                ? 'hsl(var(--border))'
+                : 'linear-gradient(to right, #eab308, #f59e0b)',
           }}
         />
 
@@ -134,14 +139,16 @@ export const SystemsSummaryGrid: FC<SystemsSummaryGridProps> = ({
                 style={{
                   backgroundColor: isHealthy
                     ? 'rgba(34, 197, 94, 0.15)'
-                    : 'rgba(234, 179, 8, 0.15)',
+                    : passRate === null
+                      ? 'hsl(var(--muted))'
+                      : 'rgba(234, 179, 8, 0.15)',
                 }}
               >
                 <Server
                   style={{
                     width: '1.5rem',
                     height: '1.5rem',
-                    color: isHealthy ? '#4ade80' : '#fbbf24',
+                    color: rateColor,
                   }}
                 />
               </div>
@@ -207,16 +214,16 @@ export const SystemsSummaryGrid: FC<SystemsSummaryGridProps> = ({
               <span className="text-sm font-medium text-muted-foreground">Pass Rate</span>
               <span
                 className="text-sm font-semibold"
-                style={{ color: isHealthy ? '#4ade80' : '#fbbf24' }}
+                style={{ color: rateColor }}
               >
-                {passRate}%
+                {passRate === null ? '—' : `${passRate}%`}
               </span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-muted">
               <div
                 className="h-full transition-all duration-500"
                 style={{
-                  width: `${passRate}%`,
+                  width: `${passRate ?? 0}%`,
                   backgroundColor: isHealthy ? '#22c55e' : '#eab308',
                 }}
               />
