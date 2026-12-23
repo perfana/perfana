@@ -4,7 +4,7 @@
 
 perfana-cli talks only to the Perfana API. The load-test results themselves are written by the [JMeter listener](jmeter-listener.md) or the [k6 extension](k6-extension.md) straight into Perfana's database.
 
-This page describes perfana-cli v0.11.0.
+This page describes perfana-cli v0.12.0.
 
 ## Install
 
@@ -13,7 +13,7 @@ Pick one:
 - **Docker image:** `perfana/perfana-cli`. Its entrypoint is `perfana-cli`.
 - **Release binary:** download it from the [releases page](https://github.com/perfana/perfana-cli/releases).
 - **Go:** `go install github.com/perfana/perfana-cli@latest`.
-- **GitHub Action:** `uses: perfana/perfana-cli@v0.11.0`. See [CI recipes](ci-recipes.md).
+- **GitHub Action:** `uses: perfana/perfana-cli@v0.12.0`. See [CI recipes](ci-recipes.md).
 
 ## Configure perfana.yaml
 
@@ -74,7 +74,7 @@ The sections:
 !!! warning "Where perfana-cli looks for the file"
     `run start` uses `~/.perfana-cli/perfana.yaml` when that file exists, and `./perfana.yaml` only when it does not. `validate` checks `./perfana.yaml` first. Always pass `--config perfana.yaml` so both commands read the same file.
 
-    Don't use `perfana-cli init` in v0.11.0: it writes a file that `run start` cannot read. Use `init-project` instead.
+    Don't use `perfana-cli init` in v0.12.0: it writes a file that `run start` cannot read. Use `init-project` instead.
 
 ## Events
 
@@ -121,22 +121,27 @@ perfana-cli run start --config perfana.yaml
 When the load test ends, perfana-cli marks the run completed and waits for the result. It:
 
 1. waits up to a minute for Perfana to confirm the run completed;
-2. waits up to about five minutes for the SLO checks and anomaly detection to finish;
-3. prints the SLO results, the anomaly detection conclusion and a link to the run.
+2. waits until the SLO checks and anomaly detection are both finished, up to 30 minutes in total;
+3. prints the SLO results, the anomaly detection conclusion and a link to the run;
+4. follows Perfana's overall result for the run.
 
-It exits with **1** when:
+It exits with **0** when the overall result is a pass. It exits with **1** when:
 
-- an SLO check failed;
-- anomaly detection concluded **REGRESSION** and the workload is in Regression mode. A workload in Baseline mode never fails the build. v0.11.0 does not know the setting **Fail the test run on a regression**, so it fails the build even when that is off;
+- the overall result is a fail;
+- Perfana marked the run invalid;
+- the SLO checks or anomaly detection ended in an error;
+- there was no result in time, or Perfana could not be reached for about five minutes while waiting;
 - the configuration is invalid, or Perfana refused to start the run;
 - a start event failed while `failOnError` is on;
-- the run was aborted.
+- the run was aborted with Ctrl+C or SIGTERM.
 
-!!! warning "A missing verdict passes the build"
-    perfana-cli exits with **0** when it cannot get a result in time: when the run is not confirmed completed within a minute, or when fetching the results fails. A run marked invalid also does not fail the build. If your gate must not pass without a verdict, check the run's result yourself after perfana-cli finishes. See [Gate on the verdict without perfana-cli](ci-recipes.md#gate-on-the-verdict-without-perfana-cli).
+A regression that does not fail the run is still printed, with the reason: it was accepted, the workload is in Baseline mode, or **Fail the test run on a regression** is off. An SLO that Perfana could not judge, such as an Apdex SLO marked **Too few**, is printed as `NOT JUDGED` and does not fail the build.
 
-!!! note "SLOs that could not be judged"
-    perfana-cli v0.11.0 counts an SLO result that Perfana could not judge, such as an Apdex SLO marked **Too few**, as a failure. Perfana itself counts it as a pass. If your build fails on such a result, see [Check SLO results](../test-runs/slo-check-results.md).
+!!! warning "A run without a verdict passes the build"
+    When nothing judged the run, perfana-cli prints a warning and exits with **0**. This happens on a workload without SLOs, on its first run or in Baseline mode. If your gate must not pass without a verdict, see [Gate on the verdict without perfana-cli](ci-recipes.md#gate-on-the-verdict-without-perfana-cli).
+
+!!! note "Upgrading from v0.11.0 or older"
+    Older versions decided the exit code themselves. They passed invalid runs, failed analyses and timeouts, and failed on SLOs that could not be judged and on regressions that do not count. Your build result can change after upgrading.
 
 ## Other commands
 
@@ -147,7 +152,7 @@ It exits with **1** when:
 | `migrate --input pom.xml --output perfana.yaml` | Converts an events-maven-plugin configuration |
 | `version` | Prints the version |
 
-`run stop` and the `--deeplink` flag exist but do nothing in v0.11.0. Stop a run with Ctrl+C or SIGTERM.
+`run stop` and the `--deeplink` flag exist but do nothing in v0.12.0. Stop a run with Ctrl+C or SIGTERM.
 
 ## Mutual TLS
 
@@ -161,11 +166,11 @@ perfana:
     clientKey: "${PERFANA_CLIENT_KEY}"
 ```
 
-In v0.11.0, `clientCert` and `clientKey` take the PEM **contents**, not file paths, so put the PEM text in the environment variables. The `clientCertPath` and `clientKeyPath` keys shown in some examples are ignored.
+In v0.12.0, `clientCert` and `clientKey` take the PEM **contents**, not file paths, so put the PEM text in the environment variables. The `clientCertPath` and `clientKeyPath` keys shown in some examples are ignored.
 
 ## Troubleshooting
 
 - *`apiUrl is required`.* The file has no `perfana:` section, typically because `perfana-cli init` wrote it, or `run start` read a different file than you expected. See the warning under [Configure perfana.yaml](#configure-perfanayaml).
 - *The run shows no requests or transactions.* The listener wrote under another run id, system or environment. Pass `__testRunId__`, `__systemUnderTest__` and `__environment__` to it.
 - *404 or HTML errors from every call.* `apiUrl` ends in `/api`; remove it.
-- *The build passed, but the run failed later.* perfana-cli timed out waiting. See [A missing verdict passes the build](#the-verdict-and-the-exit-code).
+- *`no result: Perfana did not finish the analysis`.* The analysis took longer than 30 minutes, so the build failed without a verdict. Open the run in Perfana to see its result.
