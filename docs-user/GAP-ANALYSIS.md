@@ -48,7 +48,7 @@ root-cause endpoints that skip the organization check.
 
 **Phase 5 is done.** New *Automation* section: Run Perfana from a CI pipeline (GitHub Actions,
 GitLab CI, Jenkins with perfana-cli, plus a stand-alone API gate script and report
-generate/download/share/Confluence), Orchestrate runs with perfana-cli (v0.11.0), Send JMeter
+generate/download/share/Confluence), Orchestrate runs with perfana-cli (v0.12.0), Send JMeter
 results (listener v1.8.2), Send k6 results (extension v0.1.0) and Use Perfana from an AI agent (MCP
 server). The API reference moved under it and was corrected against the code: `POST /api/test`
 answers 201, `duration` is the planned length, `start`/`end` refuse UTC offsets, the completion

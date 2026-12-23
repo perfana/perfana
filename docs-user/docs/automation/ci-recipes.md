@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v4
       # Install JMeter or your k6 build here, so perfana.yaml can start it.
       - name: Run the test and gate on the verdict
-        uses: perfana/perfana-cli@v0.11.0
+        uses: perfana/perfana-cli@v0.12.0
         with:
           command: run start
           config: perfana.yaml
@@ -91,9 +91,9 @@ Install perfana-cli and the load tool on the agent. A non-zero exit from `run st
 
 ## What fails the build
 
-perfana-cli exits with 1 when an SLO failed, or when anomaly detection reports a regression on a workload in Regression mode. It also fails on configuration and start-up errors, and when the run was aborted. See [The verdict and the exit code](perfana-cli.md#the-verdict-and-the-exit-code).
+perfana-cli exits with 1 when Perfana's overall result for the run is a fail, when the run is invalid, and when there is no result within 30 minutes. It also fails on configuration and start-up errors, and when the run was aborted. See [The verdict and the exit code](perfana-cli.md#the-verdict-and-the-exit-code).
 
-It **passes** the build when it cannot get a verdict in time: perfana-cli waits about six minutes in total. When Perfana is busy analysing other runs, analysis can take longer than that. If a missing verdict must fail the build, run the check below after perfana-cli.
+It **passes** the build, with a warning, when nothing judged the run: no SLOs, and no baseline to compare with yet. If a missing verdict must fail the build, use the script below instead.
 
 ## Gate on the verdict without perfana-cli
 

@@ -50,8 +50,8 @@ With the setting off:
 
 It differs from Baseline mode, which accepts every run as variability. With this setting off, differences still wait for your feedback, and a run whose SLOs failed stays out of the control group.
 
-!!! warning "perfana-cli still fails the build"
-    perfana-cli v0.11.0 reads the anomaly detection conclusion itself and does not know this setting. It exits with 1 on a regression in Regression mode, also when the setting is off. See [The verdict and the exit code](../automation/perfana-cli.md#the-verdict-and-the-exit-code).
+!!! warning "Older perfana-cli versions still fail the build"
+    perfana-cli follows this setting from v0.12.0. Older versions exit with 1 on a regression in Regression mode, also when the setting is off. See [The verdict and the exit code](../automation/perfana-cli.md#the-verdict-and-the-exit-code).
 
 ## Which runs form the control group
 
