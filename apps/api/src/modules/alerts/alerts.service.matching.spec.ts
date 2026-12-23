@@ -16,17 +16,18 @@ function queryBuilder(result: unknown) {
 
 /** `filters` is answered by the `where` it is asked with, as the database would. */
 function build(opts: { runs: unknown[]; filters?: Record<string, unknown>[] }) {
-  const update = jest.fn();
+  const abort = jest.fn(async (run: { completed?: boolean }, _message: string) => { run.completed = true; });
   const create = jest.fn(async () => ({ id: 'event-1' }));
   const find = jest.fn(async ({ where }: { where: Record<string, unknown> }) =>
     (opts.filters ?? []).filter((f) => Object.entries(where).every(([k, v]) => f[k] === v)));
   const service = new AlertsService(
-    { createQueryBuilder: jest.fn(() => queryBuilder(opts.runs)), update } as never,
+    { createQueryBuilder: jest.fn(() => queryBuilder(opts.runs)) } as never,
     { find } as never,
     { create } as never,
     { isGlobalAdmin: () => false, getAccessibleOrganizations: async () => ['org-1'] } as never,
+    { abortTestRunOnAlert: abort } as never,
   );
-  return { service, update, create };
+  return { service, abort, create };
 }
 
 describe('AlertsService: alert filters stay within their organization', () => {
@@ -35,17 +36,27 @@ describe('AlertsService: alert filters stay within their organization', () => {
     ({ filterType, alertSource: 'alertmanager', tagKey: 'severity', tagValue: 'critical', organizationId });
 
   it("aborts on the organization's own filter", async () => {
-    const { service, update } = build({ runs: [shopRun], filters: [filter('abort', 'org-1')] });
+    const { service, abort } = build({ runs: [{ ...shopRun }], filters: [filter('abort', 'org-1')] });
     await service.processAlertmanagerPayload(firing(labels), 'key', []);
-    expect(update).toHaveBeenCalledWith('run-1', expect.objectContaining({ abort: true }));
+    expect(abort).toHaveBeenCalledWith(expect.objectContaining({ id: 'run-1' }), expect.stringContaining('tag severity=critical'));
+  });
+
+  it('aborts a run once when several rules and alerts match it', async () => {
+    const { service, abort, create } = build({
+      runs: [{ ...shopRun }], filters: [filter('abort', 'org-1'), { ...filter('abort', 'org-1'), tagValue: undefined }],
+    });
+    const { alerts } = firing(labels);
+    await service.processAlertmanagerPayload({ alerts: [...alerts, ...alerts] }, 'key', []);
+    expect(abort).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledTimes(2);
   });
 
   it("ignores another organization's abort and omit filters", async () => {
-    const { service, update, create } = build({
+    const { service, abort, create } = build({
       runs: [shopRun], filters: [filter('abort', 'org-2'), filter('omit', 'org-2')],
     });
     await service.processAlertmanagerPayload(firing(labels), 'key', []);
-    expect(update).not.toHaveBeenCalled();
+    expect(abort).not.toHaveBeenCalled();
     expect(create.mock.calls[0]).toEqual([
       expect.objectContaining({ tags: expect.arrayContaining(['severity=critical']) }), 'key', [], 'system:alerts',
     ]);
@@ -62,7 +73,7 @@ describe('AlertsService: runs that monitor the alerting system', () => {
 
   it("records the event on the run's own system, for a system Perfana does not know, without aborting", async () => {
     const run = { ...shopRun, testEnvironment: 'perf', additionalSutMonitoring };
-    const { service, update, create } = build({ runs: [run], filters: [abortAny] });
+    const { service, abort, create } = build({ runs: [run], filters: [abortAny] });
     await expect(service.processAlertmanagerPayload(firing(labels), 'key', []))
       .resolves.toEqual({ processed: 1, matched: 1 });
     expect(create).toHaveBeenCalledTimes(1);
@@ -72,7 +83,7 @@ describe('AlertsService: runs that monitor the alerting system', () => {
         tags: expect.arrayContaining(['system_under_test=payment-db']),
       }), 'key', [], 'system:alerts',
     ]);
-    expect(update).not.toHaveBeenCalled();
+    expect(abort).not.toHaveBeenCalled();
   });
 
   it("records one event per monitoring system, beside the alerting system's own run", async () => {
@@ -81,14 +92,14 @@ describe('AlertsService: runs that monitor the alerting system', () => {
     const crm = { id: 'sut-crm', name: 'crm', organization_id: 'org-1' };
     const crmRun = { ...shopRun, id: 'run-crm', systemUnderTestId: 'sut-crm', systemUnderTest: crm, additionalSutMonitoring };
     const other = { ...shopRun, id: 'run-other', additionalSutMonitoring: null };
-    const { service, update, create } = build({
+    const { service, abort, create } = build({
       runs: [dbRun, { ...shopRun, additionalSutMonitoring }, crmRun, other], filters: [abortAny],
     });
     await expect(service.processAlertmanagerPayload(firing(labels), 'key', []))
       .resolves.toEqual({ processed: 1, matched: 3 });
     expect(create.mock.calls.map((c: unknown[]) => (c[0] as { systemUnderTest: string }).systemUnderTest))
       .toEqual(['sut-db', 'sut-shop', 'sut-crm']);
-    expect(update.mock.calls.map((c) => c[0])).toEqual(['run-db']);
+    expect(abort.mock.calls.map(([run]) => (run as unknown as { id: string }).id)).toEqual(['run-db']);
   });
 
   it("uses the labels of the run's system for its own environment and for each monitored one", async () => {
@@ -120,6 +131,7 @@ describe('AlertsService: whose running tests an alert can reach', () => {
         isGlobalAdmin: (r: string[]) => r.includes('perfana-admin'),
         getAccessibleOrganizations: async () => ['org-1'],
       } as never,
+      {} as never,
     );
     await service.processAlertmanagerPayload(firing({}), userId, roles);
     const scoped = qb.andWhere!.mock.calls.filter(([sql]) => String(sql).includes('organization_id'));

@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { TestRun, SystemUnderTest, AlertTagFilter } from '../../entities';
 import { withRequestEm } from '../../common/db/request-em';
 import { EventsService } from '../events/events.service';
+import { TestRunsMutationService } from '../test-runs/services/test-runs-mutation.service';
 import { GrafanaAlertDto, AlertmanagerPayloadDto, AlertmanagerAlert } from './dto/alert-webhook.dto';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { withOrgFilter } from '../../common/utils/with-org-filter';
@@ -32,6 +33,7 @@ export class AlertsService {
     private readonly filterRepo: Repository<AlertTagFilter>,
     private readonly eventsService: EventsService,
     private readonly authzService: AuthorizationService,
+    private readonly testRunsMutationService: TestRunsMutationService,
   ) {}
 
   /**
@@ -338,12 +340,11 @@ export class AlertsService {
 
       for (const testRun of testRuns) {
         if (filter.workload && testRun.workload !== filter.workload) continue;
+        // Closed by an earlier rule, or by an earlier alert in the same payload.
+        if (testRun.completed) continue;
 
         try {
-          await withRequestEm(this.testRunRepo).update(testRun.id, {
-            abort: true,
-            abortMessage,
-          });
+          await this.testRunsMutationService.abortTestRunOnAlert(testRun, abortMessage);
           this.logger.warn(`Test run ${testRun.testRunId} aborted by alert: ${abortMessage}`);
         } catch (err) {
           this.logger.error(`Failed to abort test run ${testRun.id}: ${err}`);

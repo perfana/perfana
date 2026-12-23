@@ -293,10 +293,27 @@ export class TestRunsMutationService {
       throw new BadRequestException('Test run is already aborted');
     }
 
+    return this.closeAborted(entity, `Aborted manually by ${userIdentifier}`, userId);
+  }
+
+  /**
+   * Abort a running run because an alert matched an abort rule. The caller (the alert webhook) has
+   * already limited `entity` to the runs its API key may reach, and passes it freshly loaded.
+   */
+  async abortTestRunOnAlert(entity: TestRunEntity, abortMessage: string): Promise<void> {
+    await this.closeAborted(entity, abortMessage, 'system:alerts');
+  }
+
+  /**
+   * Completes the run as well as aborting it. perfana-cli stops on `abort` without posting a
+   * completion, and stale detection skips aborted runs, so a run left open here stays "running"
+   * for good and is never analysed.
+   */
+  private async closeAborted(entity: TestRunEntity, abortMessage: string, userId: string): Promise<TestRun> {
     const before = { ...entity };
 
     entity.abort = true;
-    entity.abortMessage = `Aborted manually by ${userIdentifier}`;
+    entity.abortMessage = abortMessage;
     entity.updatedBy = userId;
     entity.endTime = new Date();
     entity.completed = true;
