@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.189] - 2026-12-23
+
+### Changed
+- **Omitting alert tags and aborting runs on alerts are separate sections.** The **Alerts** tab of a system's configuration showed both in one "Alert filters" table, although they do unrelated things. It now has **Omit tags from alerts** and **Abort test runs on alerts**, each with its own rules and its own add button. Existing filters keep working and appear in the section they belong to.
+
 ## [0.2.97.188] - 2026-12-22
 
 ### Changed

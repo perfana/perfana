@@ -5,7 +5,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -36,16 +35,34 @@ import {
 import DeleteConfirmationDialog from './DeleteConfirmationDialog';
 
 interface AlertFiltersSectionProps {
+  filterType: AlertTagFilter['filterType'];
   systemUnderTest: SystemUnderTest & {
     environments?: Array<{ environment: string; workloads: string[] }>;
   };
 }
 
-const ACTIONS = { omit: 'Omit tag', abort: 'Abort run' } as const;
+/** Both kinds are stored as alert tag filters, but do unrelated things: each has its own section. */
+const TEXT = {
+  omit: {
+    title: 'Omit tags from alerts',
+    description: "Removes a tag from this system's alerts before they are saved as events. The alerts still show on the run.",
+    rule: 'omit rule',
+    empty: 'No tags are omitted.',
+    tagKeyPlaceholder: 'pod',
+    tagValuePlaceholder: '',
+  },
+  abort: {
+    title: 'Abort test runs on alerts',
+    description: "Aborts this system's running tests when an alert with a certain tag fires.",
+    rule: 'abort rule',
+    empty: 'No alerts abort the test runs of this system.',
+    tagKeyPlaceholder: 'severity',
+    tagValuePlaceholder: 'critical',
+  },
+} as const;
 const SOURCES = { grafana: 'Grafana', alertmanager: 'Alertmanager' } as const;
 
 const EMPTY_FORM = {
-  filterType: 'omit' as AlertTagFilter['filterType'],
   alertSource: 'alertmanager' as AlertTagFilter['alertSource'],
   scope: 'system' as 'system' | 'all',
   testEnvironment: '',
@@ -57,11 +74,12 @@ const EMPTY_FORM = {
 const messageOf = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
 /**
- * The omit and abort filters that act on this system's alerts: its own, and those of its organization
+ * The omit or the abort rules that act on this system's alerts: its own, and those of its organization
  * that name no system. The second kind is listed on every system, so its scope is spelled out.
  */
-export default function AlertFiltersSection({ systemUnderTest }: AlertFiltersSectionProps) {
+export default function AlertFiltersSection({ filterType, systemUnderTest }: AlertFiltersSectionProps) {
   const { id: systemId, name, organization_id: organizationId, environments = [] } = systemUnderTest;
+  const text = TEXT[filterType];
   const [filters, setFilters] = useState<AlertTagFilter[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [form, setForm] = useState<typeof EMPTY_FORM | null>(null);
@@ -72,13 +90,13 @@ export default function AlertFiltersSection({ systemUnderTest }: AlertFiltersSec
   const load = useCallback(async () => {
     try {
       const all = await fetchAlertTagFilters();
-      setFilters(all.filter((f) =>
-        f.systemUnderTestId ? f.systemUnderTestId === systemId : f.organizationId === organizationId));
+      setFilters(all.filter((f) => f.filterType === filterType
+        && (f.systemUnderTestId ? f.systemUnderTestId === systemId : f.organizationId === organizationId)));
       setLoadError(null);
     } catch (err) {
-      setLoadError(messageOf(err, 'Failed to load alert filters'));
+      setLoadError(messageOf(err, `Failed to load the ${text.rule}s`));
     }
-  }, [systemId, organizationId]);
+  }, [filterType, systemId, organizationId, text.rule]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -106,7 +124,7 @@ export default function AlertFiltersSection({ systemUnderTest }: AlertFiltersSec
     if (!form) return;
     const forSystem = form.scope === 'system';
     run(() => createAlertTagFilter({
-      filterType: form.filterType,
+      filterType,
       alertSource: form.alertSource,
       tagKey: form.tagKey.trim(),
       tagValue: form.tagValue.trim() || undefined,
@@ -114,7 +132,7 @@ export default function AlertFiltersSection({ systemUnderTest }: AlertFiltersSec
       organizationId: organizationId ?? undefined,
       testEnvironment: (forSystem && form.testEnvironment) || undefined,
       workload: (forSystem && form.workload) || undefined,
-    }), 'Failed to create the filter');
+    }), `Failed to add the ${text.rule}`);
   };
 
   const change = (patch: Partial<typeof EMPTY_FORM>) => setForm((f) => f && { ...f, ...patch });
@@ -124,10 +142,9 @@ export default function AlertFiltersSection({ systemUnderTest }: AlertFiltersSec
     <Paper sx={{ p: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, mb: 2 }}>
         <Box>
-          <Typography variant="h6" gutterBottom>Alert filters</Typography>
+          <Typography variant="h6" gutterBottom>{text.title}</Typography>
           <Typography variant="body2" color="text.secondary">
-            Remove a tag from this system&apos;s alerts before they are saved as events, or abort its running tests when
-            an alert carries a tag. Filters for all systems in the organization are listed here too.
+            {text.description} Rules for all systems in the organization are listed here too.
           </Typography>
         </Box>
         <Button
@@ -136,7 +153,7 @@ export default function AlertFiltersSection({ systemUnderTest }: AlertFiltersSec
           onClick={() => setForm(EMPTY_FORM)}
           sx={{ flexShrink: 0 }}
         >
-          Add filter
+          Add {text.rule}
         </Button>
       </Box>
 
@@ -149,14 +166,13 @@ export default function AlertFiltersSection({ systemUnderTest }: AlertFiltersSec
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress size={28} /></Box>
       )}
       {filters?.length === 0 && (
-        <Typography variant="body2" color="text.secondary">No alert filters act on this system.</Typography>
+        <Typography variant="body2" color="text.secondary">{text.empty}</Typography>
       )}
       {filters && filters.length > 0 && (
         <TableContainer>
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell>Action</TableCell>
                 <TableCell>Tag key</TableCell>
                 <TableCell>Tag value</TableCell>
                 <TableCell>Alert source</TableCell>
@@ -169,14 +185,6 @@ export default function AlertFiltersSection({ systemUnderTest }: AlertFiltersSec
             <TableBody>
               {filters.map((filter) => (
                 <TableRow key={filter.id} hover>
-                  <TableCell>
-                    <Chip
-                      label={ACTIONS[filter.filterType]}
-                      size="small"
-                      variant="outlined"
-                      color={filter.filterType === 'abort' ? 'error' : 'default'}
-                    />
-                  </TableCell>
                   <TableCell sx={{ fontFamily: 'monospace' }}>{filter.tagKey}</TableCell>
                   <TableCell sx={{ fontFamily: filter.tagValue ? 'monospace' : undefined }}>
                     {filter.tagValue || 'Any'}
@@ -186,12 +194,12 @@ export default function AlertFiltersSection({ systemUnderTest }: AlertFiltersSec
                   <TableCell>{filter.testEnvironment || 'All'}</TableCell>
                   <TableCell>{filter.workload || 'All'}</TableCell>
                   <TableCell align="right">
-                    <Tooltip title="Delete filter">
+                    <Tooltip title={`Delete ${text.rule}`}>
                       <IconButton
                         size="small"
                         color="error"
                         onClick={() => setToDelete(filter)}
-                        aria-label={`Delete filter for ${filter.tagKey}`}
+                        aria-label={`Delete ${text.rule} for ${filter.tagKey}`}
                       >
                         <DeleteIcon fontSize="small" />
                       </IconButton>
@@ -206,24 +214,9 @@ export default function AlertFiltersSection({ systemUnderTest }: AlertFiltersSec
 
       {form && (
         <Dialog open onClose={busy ? undefined : close} maxWidth="sm" fullWidth>
-          <DialogTitle>Add alert filter</DialogTitle>
+          <DialogTitle>Add {text.rule}</DialogTitle>
           <DialogContent>
             <Stack spacing={2} sx={{ mt: 1 }}>
-              <TextField
-                select
-                id="alert-filter-action"
-                label="Action"
-                value={form.filterType}
-                onChange={(e) => change({ filterType: e.target.value as AlertTagFilter['filterType'] })}
-                helperText={form.filterType === 'omit'
-                  ? 'Removes the tag from the alert. The alert still shows on the run.'
-                  : 'Aborts the running tests the alert belongs to.'}
-                size="small"
-              >
-                {Object.entries(ACTIONS).map(([value, label]) => (
-                  <MenuItem key={value} value={value}>{label}</MenuItem>
-                ))}
-              </TextField>
               <TextField
                 select
                 id="alert-filter-source"
@@ -242,14 +235,14 @@ export default function AlertFiltersSection({ systemUnderTest }: AlertFiltersSec
                 label="Tag key"
                 value={form.tagKey}
                 onChange={(e) => change({ tagKey: e.target.value })}
-                placeholder="severity"
+                placeholder={text.tagKeyPlaceholder}
                 size="small"
               />
               <TextField
                 label="Tag value"
                 value={form.tagValue}
                 onChange={(e) => change({ tagValue: e.target.value })}
-                placeholder="critical"
+                placeholder={text.tagValuePlaceholder}
                 helperText="Leave empty to match any value"
                 size="small"
               />
@@ -314,12 +307,12 @@ export default function AlertFiltersSection({ systemUnderTest }: AlertFiltersSec
         <DeleteConfirmationDialog
           open
           onClose={close}
-          onConfirm={() => run(() => deleteAlertTagFilter(toDelete.id), 'Failed to delete the filter')}
-          title="Delete alert filter"
+          onConfirm={() => run(() => deleteAlertTagFilter(toDelete.id), `Failed to delete the ${text.rule}`)}
+          title={`Delete ${text.rule}`}
           message={toDelete.systemUnderTestId
-            ? 'Delete this alert filter?'
-            : `Delete this alert filter? It applies to all systems in the organization, not only to ${name}.`}
-          itemName={`${ACTIONS[toDelete.filterType]}: ${toDelete.tagKey}${toDelete.tagValue ? `=${toDelete.tagValue}` : ''}`}
+            ? `Delete this ${text.rule}?`
+            : `Delete this ${text.rule}? It applies to all systems in the organization, not only to ${name}.`}
+          itemName={`${toDelete.tagKey}${toDelete.tagValue ? `=${toDelete.tagValue}` : ''}`}
           loading={busy}
           error={actionError}
         />

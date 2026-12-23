@@ -105,7 +105,7 @@ nav:
       - Group series: configuration/series-grouping.md
       - Configure deep links: configuration/deep-links.md
       - Map Dynatrace hosts and queries: configuration/dynatrace-mapping.md
-      - Set up alert filters: configuration/alert-filters.md
+      - Omit alert tags and abort runs on alerts: configuration/alert-filters.md
       - Manage reporting templates: configuration/reporting-templates.md
       - Send notifications: configuration/notifications.md
   - Integrations:
