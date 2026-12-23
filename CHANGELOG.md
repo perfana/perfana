@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.191] - 2026-12-23
+
+### Added
+- **An event's full description on the Events card.** The list cuts a description to one line. Clicking the row, or its arrow, now shows the whole text below it with its line breaks kept.
+
 ## [0.2.97.190] - 2026-12-23
 
 ### Fixed
