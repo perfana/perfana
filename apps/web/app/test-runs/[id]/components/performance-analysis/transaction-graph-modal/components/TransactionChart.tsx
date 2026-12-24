@@ -9,7 +9,7 @@ import Plot from '@/components/ResponsivePlot';
 import type { TimeSeriesResponse, MetricType } from '../types';
 import type { PerfanaEvent } from '@/lib/events';
 import { generatePlotlyData, getMetricLabel, buildPlotLayout, buildPlotConfig } from '../utils';
-import { mergeEventShapesIntoLayout } from '../../../shared/event-lines';
+import { mergeEventsOverBuckets } from '../../../shared/event-lines';
 
 
 interface TransactionChartProps {
@@ -41,9 +41,12 @@ export function TransactionChart({
   const plotLayout = useMemo(
     () => {
       const base = buildPlotLayout(metricLabel, theme);
-      return events ? mergeEventShapesIntoLayout(base, events) : base;
+      const buckets = data.transaction_data.length > 0
+        ? data.transaction_data
+        : Object.values(data.sampler_data).flat();
+      return mergeEventsOverBuckets(base, events, buckets, aggregationSeconds);
     },
-    [metricLabel, events, theme]
+    [metricLabel, events, theme, data, aggregationSeconds]
   );
 
   const plotConfig = useMemo(

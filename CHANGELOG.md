@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.193] - 2026-12-24
+
+### Fixed
+- **Events and alerts show on the time-series graphs of Performance Analysis.** **View Time-Series Graph** on a request drew no events at all. On a transaction the lines were drawn, but their labels were cut off at the top of the graph. Both graphs now draw every event and alert of the run, labelled inside the plot.
+- **Those graphs follow the Events card.** The card loaded its own copy of the events once, so an event added, or an alert received during a live run, was missing until the page was reloaded.
+
 ## [0.2.97.192] - 2026-12-23
 
 ### Added

@@ -205,6 +205,7 @@ export function PerformanceAnalysisDialogs({
         transactionName={requestGraphModalData.transactionName}
         samplerName={requestGraphModalData.samplerName}
         showToast={showToast}
+        events={events}
       />
 
       {/* Transaction Details Modal */}

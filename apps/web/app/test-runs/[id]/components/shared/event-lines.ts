@@ -163,6 +163,30 @@ export function mergeEventsInsidePlot(
   };
 }
 
+/** The events API returns events up to two minutes before and after the run. */
+const EVENT_SLACK_MS = 120_000;
+
+/** Event lines for a chart of time buckets that has no fixed x range: the Performance Analysis graphs. */
+export function mergeEventsOverBuckets(
+  layout: EventLayout,
+  events: PerfanaEvent[] | undefined,
+  buckets: Array<{ time_bucket: string }>,
+  aggregationSeconds: number,
+): EventLayout {
+  if (!events?.length || buckets.length === 0) return layout;
+  let from = Infinity;
+  let to = -Infinity;
+  for (const { time_bucket } of buckets) {
+    const ms = Date.parse(time_bucket);
+    if (ms < from) from = ms;
+    if (ms > to) to = ms;
+  }
+  return mergeEventsInsidePlot(layout, events, [
+    from - EVENT_SLACK_MS,
+    to + aggregationSeconds * 1000 + EVENT_SLACK_MS,
+  ]);
+}
+
 /**
  * For index-based x-axis charts (e.g. GraphsChart), find the closest index
  * for each event timestamp using binary search on sorted timestamps.
@@ -191,8 +215,8 @@ function findClosestIndex(eventMs: number, sortedMs: number[]): number | null {
  *
  * Pass `theme` to draw them in the Analyst style — a hairline in `muted` with a mono
  * label haloed in the plot background — instead of the orange-and-cream callout boxes.
- * Without it the original styling is kept, which is what the time-axis
- * `mergeEventShapesIntoLayout` path (the transaction graph modal) still renders.
+ * Without it the original styling is kept, which is what the time-axis charts
+ * (`mergeEventsInsidePlot`, `mergeEventsOverBuckets`) still render.
  */
 export function mergeEventShapesIntoIndexedLayout(
   layout: EventLayout,
