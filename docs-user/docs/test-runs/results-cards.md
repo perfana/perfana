@@ -87,7 +87,7 @@ Perfana also adds each event as an annotation on the system's Grafana dashboards
 
 Only the event's creator, an admin of its team or organization, or a Perfana administrator can change or delete an event. Alerts are recorded by Perfana itself, so only an admin can delete them.
 
-Events are drawn as vertical lines on the **Graphs** card, on the graph of a **Compare** row, on the transaction graph of **Performance Analysis** and on the graphs of the [**Distributed Tracing**](tracing-card.md) card: orange dotted for manual events, red for alerts. On the Graphs and Compare cards, the **events** button above the chart shows or hides them; on Compare it applies to every row's graph. In a report, the Graphs and Comparisons sections draw them too; see [Manage reporting templates](../configuration/reporting-templates.md#events-in-report-graphs).
+Events are drawn as vertical lines on the **Graphs** card, on the graph of a **Compare** row, on the transaction and request time-series graphs of **Performance Analysis** and on the graphs of the [**Distributed Tracing**](tracing-card.md) card: orange dotted for manual events, red for alerts. On the Graphs and Compare cards, the **events** button above the chart shows or hides them; on Compare it applies to every row's graph. In a report, the Graphs and Comparisons sections draw them too; see [Manage reporting templates](../configuration/reporting-templates.md#events-in-report-graphs).
 
 ## Deep Links
 

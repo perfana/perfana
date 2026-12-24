@@ -27,6 +27,8 @@ import {
 import { authenticatedFetch } from '@/lib/api';
 import { PlotlyGraphDiv, copyPlotToClipboard, plotlyPngBlob, plotSize } from '@/lib/plotly';
 import { MONO, SIZE, chartTheme } from '@/lib/charts';
+import type { PerfanaEvent } from '@/lib/events';
+import { mergeEventsOverBuckets } from '../shared/event-lines';
 
 // Observes its own container: this chart lives in a dialog that resizes without the
 // window, which left the hover label measured against the old box.
@@ -53,6 +55,7 @@ interface RequestTimeSeriesModalProps {
   transactionName: string;
   samplerName: string;
   showToast: (message: string) => void;
+  events?: PerfanaEvent[];
 }
 
 const AGGREGATION_OPTIONS = [
@@ -84,6 +87,7 @@ export default function RequestTimeSeriesModal({
   transactionName,
   samplerName,
   showToast,
+  events,
 }: RequestTimeSeriesModalProps) {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
@@ -452,7 +456,7 @@ export default function RequestTimeSeriesModal({
           <Box sx={{ width: '100%', height: '550px' }}>
             <Plot
               data={generatePlotlyData() as unknown as import('plotly.js').Data[]}
-              layout={plotLayout as unknown as import('plotly.js').Layout}
+              layout={mergeEventsOverBuckets(plotLayout, events, data, aggregationSeconds) as unknown as import('plotly.js').Layout}
               config={plotConfig as Partial<Config>}
               style={{ width: '100%', height: '100%' }}
               useResizeHandler

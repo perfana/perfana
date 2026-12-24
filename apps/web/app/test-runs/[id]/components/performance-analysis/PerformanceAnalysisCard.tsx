@@ -52,7 +52,7 @@ import Top10ListsTable from './Top10ListsTable';
 import Top10ListsRequests from './Top10ListsRequests';
 import Top10ListsUrls from './Top10ListsUrls';
 import ErrorAnalysisCard from './ErrorAnalysisCard';
-import { useEventsData } from '../events/hooks';
+import type { PerfanaEvent } from '@/lib/events';
 import { TestRun } from '@/types/test-runs';
 
 interface PerformanceAnalysisCardProps {
@@ -67,6 +67,8 @@ interface PerformanceAnalysisCardProps {
   onDrillDownToDynatrace?: (filters: DrillDownFilters) => void;
   /** A drill-down from another card: open Overview filtered on this scenario/transaction. */
   initialFilters?: DrillDownFilters;
+  /** The page's events, drawn on the time-series graphs. */
+  events: PerfanaEvent[];
 }
 
 export default function PerformanceAnalysisCard({
@@ -80,6 +82,7 @@ export default function PerformanceAnalysisCard({
   onDrillDownToDistributedTracing,
   onDrillDownToDynatrace,
   initialFilters,
+  events,
 }: PerformanceAnalysisCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -90,9 +93,6 @@ export default function PerformanceAnalysisCard({
       prev.includes(scenario) ? prev.filter((s) => s !== scenario) : [...prev, scenario],
     );
   }, []);
-
-  // Events data for chart annotations
-  const { events } = useEventsData(testRunId);
 
   // Data hook
   const {
