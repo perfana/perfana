@@ -75,6 +75,7 @@ config_sections:
   DynatraceDeeplinkSection: configuration/dynatrace-mapping.md
   DynatraceSection: configuration/dynatrace-mapping.md
   ElasticsearchSection: integrations/connect-elasticsearch.md#choose-documents-and-panels-for-a-system
+  JiraSection: integrations/connect-jira.md#use-another-project-for-a-system
   LokiSection: integrations/connect-loki.md#choose-log-streams-and-panels-for-a-system
   NotificationsSection: configuration/notifications.md
   PyroscopeSection: integrations/connect-pyroscope.md
