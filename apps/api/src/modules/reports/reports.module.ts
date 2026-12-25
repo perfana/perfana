@@ -106,6 +106,9 @@ import { SeriesGroupResolver } from '../metrics/series-group-resolver';
     ReportShareService,
     HtmlGenerationProcessor,
     PdfGenerationProcessor,
+    // The Jira integration builds an issue from the same queries and wording as a report.
+    ReportDataFetcherService,
+    SloRenderer,
   ],
 })
 export class ReportsModule implements OnModuleInit {

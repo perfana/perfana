@@ -55,6 +55,7 @@ Perfana collects metrics from performance tests and compares them against histor
 - [[AWR Reports]] — Oracle AWR report analysis
 - [[Reports in CI-CD]] — Generating and downloading HTML reports from a pipeline
 - [[Confluence Publishing]] — Publishing a generated report as a Confluence page
+- [[Jira Issues]] — Creating a Jira issue from a test run or investigation
 - [[Trace Analysis]] — Distributed trace analysis
 
 ### Operations

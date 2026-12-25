@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.196] - 2026-12-25
+
+### Added
+- **Create a Jira issue from a test run.** Connect Jira Cloud or Data Center under **Integrations**, with one shared account per organization. **Create Jira issue** is in a run's actions menu and on the conclusion of a published investigation. The draft holds the run details, the last passing run, failed SLOs, regressions, errors, comments and links back to Perfana, and can be edited before it is sent. The dialog asks for the fields the Jira project requires. The run shows its issues with their Jira status. Creating one needs permission to update the run, the Perfana agent cannot do it, and the issue names the Perfana user who created it.
+- **`INTEGRATION_ALLOWED_HOSTS`** on the API lists hosts a Jira connection may use although they resolve to a private address. Unset by default, so a Jira on an internal address is refused until it is listed.
+
+### Fixed
+- **The x-axis of a Graphs line chart starts at 0 instead of -0.** Nothing changes on screen. The unit tests that had started failing on `main` pass again.
+
+### Database
+- Migration 1866 creates `jira_configs` and `test_run_issues`. Run it before the API; until it lands only the Jira routes fail.
+
 ## [0.2.97.195] - 2026-12-25
 
 ### Added

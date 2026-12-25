@@ -31,6 +31,9 @@ export const Capability = {
   IntegrationConfluenceCreate: 'integration:confluence:create',
   IntegrationConfluenceUpdate: 'integration:confluence:update',
   IntegrationConfluenceDelete: 'integration:confluence:delete',
+  IntegrationJiraCreate: 'integration:jira:create',
+  IntegrationJiraUpdate: 'integration:jira:update',
+  IntegrationJiraDelete: 'integration:jira:delete',
 
   // Test runs
   TestRunRead: 'test-run:read',
@@ -108,6 +111,9 @@ const integrationCrud: CapabilityValue[] = [
   Capability.IntegrationConfluenceCreate,
   Capability.IntegrationConfluenceUpdate,
   Capability.IntegrationConfluenceDelete,
+  Capability.IntegrationJiraCreate,
+  Capability.IntegrationJiraUpdate,
+  Capability.IntegrationJiraDelete,
 ];
 
 const testRunCrud: CapabilityValue[] = [

@@ -390,9 +390,25 @@ export class SloRenderer {
   }
 
   private actualText(result: SloCheckResult): string {
+    return this.utils.escapeHtml(this.actualPlain(result));
+  }
+
+  private actualPlain(result: SloCheckResult): string {
     if (this.isApdex(result)) return this.formatScore(result.panel_average);
-    const value = this.worstTargetValue(result) ?? result.panel_average;
-    return this.utils.escapeHtml(this.formatActualValue(value, result.metric_unit));
+    return this.formatActualValue(this.worstTargetValue(result) ?? result.panel_average, result.metric_unit);
+  }
+
+  /** One check as this section words it, in plain text (a Jira issue uses it). */
+  describeCheck(result: SloCheckResult): { dashboard: string; metric: string; requirement: string; actual: string; failing: string[] } {
+    return {
+      dashboard: this.dashboardName(result),
+      metric: this.metricName(result),
+      requirement: this.requirementText(result),
+      actual: this.actualPlain(result),
+      failing: (Array.isArray(result.targets) ? result.targets : [])
+        .filter((target) => target.meets_requirement === false)
+        .map((target) => String(target.target ?? '')),
+    };
   }
 
   /**

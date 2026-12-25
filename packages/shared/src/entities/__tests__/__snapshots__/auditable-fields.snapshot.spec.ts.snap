@@ -242,6 +242,16 @@ exports[`auditableFields snapshot — every OwnedResource entity has a stable de
     "chartOptions",
     "isGlobal",
   ],
+  "JiraConfig": [
+    "label",
+    "baseUrl",
+    "deployment",
+    "cloudId",
+    "username",
+    "projectKey",
+    "issueType",
+    "useProxy",
+  ],
   "LokiConfig": [
     "label",
     "grafanaInstanceId",
@@ -480,6 +490,13 @@ exports[`auditableFields snapshot — every OwnedResource entity has a stable de
     "tag",
   ],
   "TestRunCommentRead": null,
+  "TestRunIssue": [
+    "testRunId",
+    "storyId",
+    "jiraConfigId",
+    "issueKey",
+    "summary",
+  ],
   "TestRunStory": [
     "testRunId",
     "title",

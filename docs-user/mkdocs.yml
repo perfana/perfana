@@ -117,6 +117,7 @@ nav:
       - Connect Loki: integrations/connect-loki.md
       - Connect Elasticsearch: integrations/connect-elasticsearch.md
       - Connect Confluence: integrations/connect-confluence.md
+      - Connect Jira: integrations/connect-jira.md
       - Connect distributed tracing: integrations/connect-tracing.md
   - Administration:
       - administration/index.md

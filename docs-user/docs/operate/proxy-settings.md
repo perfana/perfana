@@ -29,6 +29,7 @@ Saving a proxy changes nothing on its own. Each connection has its own switch, a
 | Distributed tracing (Tempo, Jaeger) | **Use proxy** |
 | Splunk | **Connect through the organization proxy** |
 | Confluence | **Connect through the organization proxy** |
+| Jira | **Connect through the organization proxy** |
 | Notification channels (Slack, Teams, Mattermost) | **Use proxy** in the channel dialog, on the system's notification settings. With it on, the check that a Mattermost address is public is left to the proxy. |
 
 ## Proxy from the environment

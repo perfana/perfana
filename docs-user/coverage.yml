@@ -51,6 +51,7 @@ cards:
   events: test-runs/results-cards.md#events
   graphs: test-runs/graphs.md
   header: test-runs/read-a-run.md
+  jira: integrations/connect-jira.md#create-an-issue-from-a-test-run
   loki: integrations/connect-loki.md#result
   performance-analysis: test-runs/performance-analysis.md
   pyroscope: test-runs/pyroscope-card.md
@@ -88,6 +89,7 @@ integrations:
   Dynatrace: integrations/connect-dynatrace.md
   Elasticsearch: integrations/connect-elasticsearch.md
   Grafana: integrations/connect-grafana.md
+  Jira: integrations/connect-jira.md
   Loki: integrations/connect-loki.md
   Pyroscope: integrations/connect-pyroscope.md
   Splunk: integrations/connect-splunk.md

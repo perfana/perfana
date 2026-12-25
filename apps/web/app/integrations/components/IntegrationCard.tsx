@@ -32,6 +32,8 @@ import { EsConfig } from '@/lib/elasticsearch';
 import { EsExpandedContent } from './ElasticsearchIntegration';
 import { ConfluenceConfig } from '@/lib/confluence';
 import { ConfluenceExpandedContent } from './ConfluenceIntegration';
+import { JiraConfig } from '@/lib/jira';
+import { JiraExpandedContent } from './JiraIntegration';
 import { TracingInstance } from '@/lib/distributed-tracing';
 import { getStatusIcon, getStatusLabel, getIntegrationTypeLabel } from '../utils';
 import {
@@ -219,6 +221,9 @@ export function IntegrationCardComponent({
               <TracingExpandedContent instance={card.instanceData as TracingInstance} />
             )}
 
+            {card.integrationType === 'jira' && card.instanceData && (
+              <JiraExpandedContent config={card.instanceData as JiraConfig} />
+            )}
             {isConfluenceInstance && (
               <ConfluenceExpandedContent config={card.instanceData as ConfluenceConfig} />
             )}

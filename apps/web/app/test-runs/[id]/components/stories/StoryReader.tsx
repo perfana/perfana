@@ -22,6 +22,7 @@ import { CommentTagChip } from '../comments/CommentTagChip';
 import { firstLine, isTypingTarget, stepWhere, tagOf } from './story-format';
 import { AI_DRAFT_LABEL, StoryAuthorLine } from './StoryAuthorLine';
 import CommentAuthor from '../comments/CommentAuthor';
+import { JiraIssueChips, useJiraIssues } from '../jira/JiraIssuesContext';
 
 /** How long a revealed card gets to appear before the bar says it is not on this run. */
 const CARD_PRESENCE_TIMEOUT_MS = 1500;
@@ -48,6 +49,7 @@ export function readerScreen(stepParam: string | null, stepCount: number): { kin
  */
 export default function StoryReader() {
   const ctx = useComments();
+  const jira = useJiraIssues();
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -263,8 +265,13 @@ export default function StoryReader() {
           )}
           <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Back to a step</Typography>
           <StepList story={story} onPick={(i) => go(i + 1)} />
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 2 }}><JiraIssueChips storyId={story.id} /></Box>
         </DialogContent>
         <DialogActions>
+          {jira?.canCreate && story.status === 'published' && (
+            // Leaves the reader first: two stacked dialogs would both answer Escape.
+            <Button onClick={() => { exit(); jira.openCreate({ id: story.id, title: story.title }); }} sx={{ mr: 'auto' }}>Create Jira issue</Button>
+          )}
           <Button onClick={() => go(count)} disabled={count === 0}>‹ Last step</Button>
           <Button variant="contained" onClick={exit}>Exit investigation</Button>
         </DialogActions>

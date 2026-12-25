@@ -223,6 +223,18 @@ A gate waits until both statuses have left `IN_PROGRESS`, then decides on `valid
 
 These answer `409` for a run whose raw data was removed by [data retention](administration/data-retention.md). See [Generate and publish a report](automation/ci-recipes.md#generate-and-publish-a-report) for a worked example.
 
+## Create a Jira issue
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/jira/configs` | Your organization's Jira connections |
+| `GET /api/jira/configs/{id}/create-meta` | The project's issue types, and the fields Jira requires. Optional: `projectKey`, `issueTypeId`. |
+| `POST /api/jira/test-runs/{id}/draft` | A proposed summary and description: `{ "include": ["slos", "regressions", "errors", "comments"] }`. Nothing is sent to Jira. |
+| `POST /api/jira/test-runs/{id}/issues` | Create the issue: `{ "configId", "projectKey", "issueTypeId", "summary", "description" }`. Returns its `key` and `url`. |
+| `GET /api/jira/test-runs/{id}/issues` | The run's issues and their status in Jira |
+
+`{id}` of a test run is its UUID or its test run id. See [Connect Jira](integrations/connect-jira.md).
+
 ## Manage API keys
 
 | Endpoint | Purpose |

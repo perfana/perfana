@@ -288,3 +288,7 @@ unchanged.
 ## Confluence
 
 Publishes generated reports as Confluence pages (Cloud and Data Center 7.9+). Not a metrics source: it is configured on the Integrations page like the others, and used from the Reports card's share menu. A system can publish under its own page path below the connection's parent page, set per connection in the system's **Confluence** configuration tab (`systems_under_test.confluence_parent_pages`, v0.2.97.97). Design and limits: [[Confluence Publishing]]; operator guide: `docs-user/docs/integrations/connect-confluence.md`.
+
+## Jira
+
+Creates issues from a test run or a published investigation (Cloud and Data Center 8.14+). Not a metrics source. Configured on the Integrations page, used from the run's actions menu. Design and limits: [[Jira Issues]]; operator guide: `docs-user/docs/integrations/connect-jira.md`.

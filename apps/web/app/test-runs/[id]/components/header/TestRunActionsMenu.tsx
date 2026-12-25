@@ -14,7 +14,7 @@ import {
   Tooltip,
   Divider,
 } from '@mui/material';
-import { MoreVert, Sync, PlaylistAddCheck, Delete as DeleteIcon, Flag, LayersClear } from '@mui/icons-material';
+import { MoreVert, Sync, PlaylistAddCheck, Delete as DeleteIcon, Flag, LayersClear, BugReport } from '@mui/icons-material';
 import { useRouter } from 'next/navigation';
 import { authenticatedFetch } from '@/lib/api';
 import { TestRun } from '@/types/test-runs';
@@ -22,6 +22,7 @@ import { RequiresPermission } from '@/components/auth/RequiresPermission';
 import { useJobProgress } from '@/hooks/useJobProgress';
 import { RefreshMissingDataDialog, RefreshSources } from '@/components/dialogs/RefreshSourcesDialog';
 import { AvailableSources, fetchAvailableSources, getTestRunScope } from '@/lib/refresh-sources';
+import { useJiraIssues } from '../jira/JiraIssuesContext';
 import { purgeNotice, PURGED_ACTION_REASON } from '@/lib/retention';
 
 interface TestRunActionsMenuProps {
@@ -49,6 +50,7 @@ export default function TestRunActionsMenu({
   const [availableSources, setAvailableSources] = useState<AvailableSources | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(false);
   const open = Boolean(anchorEl);
+  const jira = useJiraIssues();
 
   // Check for active jobs that would block actions
   const { isRunning, isBlocked, isStuck, blockingInfo, progress } = useJobProgress({
@@ -407,6 +409,18 @@ export default function TestRunActionsMenu({
             )}
           </span>
         </Tooltip>
+        {jira && (
+          <RequiresPermission
+            action="test-run:update"
+            orgId={testRun.organizationId ?? testRun.organization_id}
+            disabledReason="You need permission to update this test run"
+          >
+            <MenuItem onClick={() => { handleClose(); jira.openCreate(); }}>
+              <BugReport sx={{ mr: 1.5, fontSize: '1.2rem' }} />
+              Create Jira issue
+            </MenuItem>
+          </RequiresPermission>
+        )}
         {testRun.adapt_config?.mode === 'BASELINE' && (
           <>
             <Divider />

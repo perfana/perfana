@@ -14,6 +14,7 @@ import { StoriesService } from './stories.service';
   imports: [TypeOrmModule.forFeature([TestRunComment, TestRunCommentRead, TestRunStory, TestRunStoryStep, TestRunStoryRead]), CommonModule, TestRunsModule, AuditModule],
   controllers: [CommentsController],
   providers: [CommentsService, StoriesService],
+  exports: [CommentsService, StoriesService],
 })
 export class CommentsModule implements OnModuleInit {
   constructor(private readonly auditRegistry: AuditResourceRegistry) {}

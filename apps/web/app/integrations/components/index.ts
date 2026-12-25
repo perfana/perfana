@@ -13,4 +13,5 @@ export {
 export { useSplunkIntegration, SplunkFormDialog, SplunkDeleteDialog } from './SplunkIntegration';
 export { useLokiIntegration, LokiFormDialog, LokiDeleteDialog } from './LokiIntegration';
 export { useEsIntegration, EsFormDialog, EsDeleteDialog } from './ElasticsearchIntegration';
+export { useJiraIntegration, JiraFormDialog, JiraDeleteDialog } from './JiraIntegration';
 export { useConfluenceIntegration, ConfluenceFormDialog, ConfluenceDeleteDialog } from './ConfluenceIntegration';

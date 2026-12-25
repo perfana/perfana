@@ -1,0 +1,93 @@
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
+import { JiraService } from './jira.service';
+import { CreateJiraConfigDto, CreateJiraIssueDto, DraftJiraIssueDto, TestJiraConnectionDto, UpdateJiraConfigDto } from './dto/jira.dto';
+
+@ApiTags('jira')
+@ApiBearerAuth()
+@Controller('jira')
+export class JiraController {
+  constructor(private readonly jira: JiraService) {}
+
+  @Get('configs')
+  @ApiOperation({ summary: 'List Jira connections in your organizations (token masked)' })
+  @ApiQuery({ name: 'organizationId', required: false, description: 'Only connections of this organization (a test run can only use its own)' })
+  listConfigs(@UserCtx() ctx: UserContext, @Query('organizationId') organizationId?: string) {
+    return this.jira.listConfigs(ctx.userId, ctx.roles, organizationId || undefined);
+  }
+
+  @Post('configs')
+  @ApiOperation({ summary: 'Create a Jira connection' })
+  @ApiResponse({ status: 403, description: 'Missing integration:jira:create in the target organization' })
+  createConfig(@Body() dto: CreateJiraConfigDto, @UserCtx() ctx: UserContext) {
+    return this.jira.createConfig(dto, ctx.userId, ctx.roles);
+  }
+
+  @Post('configs/test-connection')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Test unsaved Jira settings (looks up the project and issue type)' })
+  testConnection(@Body() dto: TestJiraConnectionDto, @UserCtx() ctx: UserContext) {
+    return this.jira.testConnection(dto, ctx.userId, ctx.roles);
+  }
+
+  @Get('configs/:id')
+  @ApiOperation({ summary: 'Get a Jira connection (token masked)' })
+  getConfig(@Param('id', ParseUUIDPipe) id: string, @UserCtx() ctx: UserContext) {
+    return this.jira.getConfig(id, ctx.userId, ctx.roles);
+  }
+
+  @Patch('configs/:id')
+  @ApiOperation({ summary: 'Update a Jira connection. A token sent back as [MASKED] is left unchanged.' })
+  updateConfig(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateJiraConfigDto, @UserCtx() ctx: UserContext) {
+    return this.jira.updateConfig(id, dto, ctx.userId, ctx.roles);
+  }
+
+  @Delete('configs/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete a Jira connection. Issues already created stay in Jira and linked to their runs.' })
+  deleteConfig(@Param('id', ParseUUIDPipe) id: string, @UserCtx() ctx: UserContext) {
+    return this.jira.deleteConfig(id, ctx.userId, ctx.roles);
+  }
+
+  @Post('configs/:id/test-connection')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Test a saved Jira connection' })
+  testSavedConnection(@Param('id', ParseUUIDPipe) id: string, @UserCtx() ctx: UserContext) {
+    return this.jira.testSavedConnection(id, ctx.userId, ctx.roles);
+  }
+
+  @Get('configs/:id/create-meta')
+  @ApiOperation({ summary: 'Issue types of a project, and the fields Jira requires for the chosen one' })
+  @ApiQuery({ name: 'projectKey', required: false, description: "Defaults to the connection's project" })
+  @ApiQuery({ name: 'issueTypeId', required: false, description: "Defaults to the connection's issue type" })
+  createMeta(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UserCtx() ctx: UserContext,
+    @Query('projectKey') projectKey?: string,
+    @Query('issueTypeId') issueTypeId?: string,
+  ) {
+    return this.jira.createMeta(id, ctx.userId, ctx.roles, projectKey, issueTypeId);
+  }
+
+  @Post('test-runs/:id/draft')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Propose a summary and description for an issue about a test run', description: '`:id` is the run uuid or its test_run_id. Nothing is sent to Jira.' })
+  draft(@Param('id') id: string, @Body() dto: DraftJiraIssueDto, @UserCtx() ctx: UserContext) {
+    return this.jira.draft(id, dto, ctx, process.env.FRONTEND_URL || 'http://localhost:4001');
+  }
+
+  @Get('test-runs/:id/issues')
+  @ApiOperation({ summary: 'Jira issues created from a test run, with their current status in Jira' })
+  listIssues(@Param('id') id: string, @UserCtx() ctx: UserContext) {
+    return this.jira.listIssues(id, ctx);
+  }
+
+  @Post('test-runs/:id/issues')
+  @ApiOperation({ summary: 'Create a Jira issue from a test run and link it to the run' })
+  @ApiResponse({ status: 400, description: 'Jira refused the issue (the reason is in the message), or the connection belongs to another organization' })
+  @ApiResponse({ status: 403, description: 'Needs test-run:update; refused for the in-app agent' })
+  createIssue(@Param('id') id: string, @Body() dto: CreateJiraIssueDto, @UserCtx() ctx: UserContext) {
+    return this.jira.createIssue(id, dto, ctx);
+  }
+}
