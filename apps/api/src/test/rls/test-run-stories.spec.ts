@@ -59,7 +59,7 @@ describe('StoriesService against a real database', () => {
 
   beforeAll(async () => {
     await ds.initialize();
-    comments = new CommentsService(ds, authz as never, gateway as never, { logDelete: jest.fn() } as never);
+    comments = new CommentsService(ds, authz as never, gateway as never, { logDelete: jest.fn() } as never, { people: async () => [], resolve: async () => [] } as never);
     stories = new StoriesService(ds, comments, authz as never, gateway as never, { logDelete: jest.fn() } as never);
     for (const org of [orgA, orgB]) {
       await ds.query(`INSERT INTO organizations (id, name) VALUES ($1, $2)`, [org, `stories-spec-${org.slice(0, 8)}`]);

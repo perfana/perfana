@@ -19,12 +19,18 @@ import {
   SystemRunResult,
   SystemVersionResult,
   SystemWorkload,
+  AttentionSummary,
+  ManagementSummary,
 } from '../types/test-run.types';
 import { COMMENT_UNREAD_WINDOW_DAYS } from '@perfana/shared/constants/comment-cards';
-import { commentCountsByRun, unreadCommentsBySystem } from '../../comments/comment-unread.sql';
+import { commentCountsByRun, unreadComments, unreadCommentsBySystem } from '../../comments/comment-unread.sql';
+import { managementSummary } from './management-summary.sql';
 
 /** How many runs per environment and workload a system's card shows. */
 const RUNS_PER_WORKLOAD = 8;
+
+/** How many failed runs, and how many comments, the Home page can list. */
+const ATTENTION_LIST_LIMIT = 50;
 
 interface SystemRunRow {
   id: string;
@@ -435,18 +441,7 @@ export class TestRunsDashboardQueryService {
       }
 
       // Query systems with organization + team filtering
-      const systemsQuery = withRequestEm(this.systemRepo)
-        .createQueryBuilder('sut')
-        .orderBy('sut.name', 'ASC');
-
-      if (shouldFilter) {
-        systemsQuery.where('sut.organization_id IN (:...orgIds)', { orgIds: organizationIds });
-      }
-      if (shouldFilterTeams) {
-        this.applyTeamRestriction(systemsQuery, 'sut', userTeamIds);
-      }
-
-      const systems = await systemsQuery.getMany();
+      const systems = await this.visibleSystems(isAdmin, organizationIds, userTeamIds).orderBy('sut.name', 'ASC').getMany();
 
       // Query test run stats with organization + team filtering
       const statsQuery = withRequestEm(this.testRunRepo)
@@ -519,6 +514,93 @@ export class TestRunsDashboardQueryService {
     } catch (error) {
       this.logger.error('Failed to get dashboard systems summary:', error);
       throw new DatabaseException('Failed to retrieve dashboard systems summary', error);
+    }
+  }
+
+  /** The systems the caller may see. A non-admin without organizations must be turned away first. */
+  private visibleSystems(isAdmin: boolean, organizationIds: string[], userTeamIds: string[]): SelectQueryBuilder<SystemUnderTest> {
+    const query = withRequestEm(this.systemRepo).createQueryBuilder('sut');
+    if (organizationIds.length > 0) {
+      query.where('sut.organization_id IN (:...orgIds)', { orgIds: organizationIds });
+    }
+    if (!isAdmin) {
+      this.applyTeamRestriction(query, 'sut', userTeamIds);
+    }
+    return query;
+  }
+
+  /**
+   * The failed runs this user has not opened and the comments they have not read, by the same rules
+   * as the system cards. Behind the Home page's list and the sidebar's badge.
+   */
+  async getAttention(isAdmin: boolean, organizationIds: string[], userTeamIds: string[], userId: string): Promise<AttentionSummary> {
+    try {
+      const systems = !isAdmin && organizationIds.length === 0 ? [] : await this.visibleSystems(isAdmin, organizationIds, userTeamIds).getMany();
+      const systemIds = systems.map(s => s.id);
+      const db = withRequestEm(this.testRunRepo);
+      const runs: Array<Pick<SystemRunRow, 'test_run_id' | 'test_environment' | 'workload' | 'slo' | 'anomaly_detection' | 'created_at'> & { system_name: string; total: number }> =
+        systemIds.length === 0
+          ? []
+          : await db.query(
+              `SELECT tr.test_run_id, tr.test_environment, tr.workload, tr.created_at, sut.name AS system_name,
+                      tr.consolidated_result->>'meetsRequirement' AS slo, tr.consolidated_result->>'adaptTestRunOK' AS anomaly_detection,
+                      count(*) OVER ()::int AS total
+                 FROM test_runs tr
+                 JOIN systems_under_test sut ON sut.id = tr.system_under_test_id
+                WHERE tr.system_under_test_id = ANY($1::uuid[])
+                  AND ${UNREVIEWED}
+                ORDER BY tr.created_at DESC
+                LIMIT ${ATTENTION_LIST_LIMIT}`,
+              [systemIds, userId],
+            );
+      const comments = await unreadComments(db, systemIds, userId, ATTENTION_LIST_LIMIT);
+      return {
+        unreviewedFailures: {
+          count: runs[0]?.total ?? 0,
+          runs: runs.map(r => ({
+            testRunId: r.test_run_id,
+            environment: r.test_environment,
+            workload: r.workload,
+            systemName: r.system_name,
+            createdAt: new Date(r.created_at).toISOString(),
+            slo: verdict(r.slo),
+            anomalyDetection: verdict(r.anomaly_detection),
+          })),
+        },
+        unreadComments: {
+          count: comments[0]?.total ?? 0,
+          mentions: comments[0]?.total_mentions ?? 0,
+          comments: comments.map(c => ({
+            id: c.id,
+            testRunId: c.test_run_id,
+            environment: c.test_environment,
+            workload: c.workload,
+            systemName: c.system_name,
+            card: c.card_key,
+            body: c.body,
+            authorName: c.author_name,
+            authorKind: c.author_kind === 'agent' ? 'agent' : 'user',
+            createdAt: new Date(c.created_at).toISOString(),
+            mentionsMe: c.mentions_me,
+          })),
+        },
+      };
+    } catch (error) {
+      this.logger.error('Failed to get attention summary:', error);
+      throw new DatabaseException('Failed to retrieve what needs attention', error);
+    }
+  }
+
+  /** What the Home page's Management tab shows, over the systems the caller may see. */
+  async getManagementSummary(isAdmin: boolean, organizationIds: string[], userTeamIds: string[]): Promise<ManagementSummary> {
+    try {
+      const systems = !isAdmin && organizationIds.length === 0
+        ? []
+        : await this.visibleSystems(isAdmin, organizationIds, userTeamIds).orderBy('sut.name', 'ASC').getMany();
+      return await managementSummary(withRequestEm(this.testRunRepo), systems);
+    } catch (error) {
+      this.logger.error('Failed to get management summary:', error);
+      throw new DatabaseException('Failed to retrieve the management summary', error);
     }
   }
 

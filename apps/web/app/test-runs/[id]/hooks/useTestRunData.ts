@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { authenticatedFetch } from '@/lib/api';
+import { notifyAttentionChanged } from '@/lib/attention-events';
 import { TestRun } from '@/types/test-runs';
 import { useTestRunRealtime } from '@/hooks/useTestRunRealtime';
 import { EditingState } from '../types';
@@ -28,6 +29,7 @@ async function fetchTestRun(id: string, searchParams: URLSearchParams): Promise<
   if (!response.ok) {
     throw new Error('Failed to fetch test run');
   }
+  notifyAttentionChanged(); // the server has just recorded that this user opened the run
   return response.json();
 }
 

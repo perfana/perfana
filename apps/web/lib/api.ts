@@ -129,18 +129,6 @@ export interface DashboardStatistics {
   timePeriod: string;
 }
 
-export interface RecentFailure {
-  id: string;
-  test_run_id: string;
-  system_name: string;
-  test_environment: string;
-  workload: string;
-  start_time: string | null;
-  end_time: string | null;
-  consolidated_result: { meetsRequirement?: boolean | null; adaptTestRunOK?: boolean | null } | null;
-  created_at: string;
-}
-
 export interface SystemSummary {
   id: string;
   name: string;
@@ -235,31 +223,102 @@ export async function fetchDashboardStatistics(
   return response.json();
 }
 
+export interface AttentionRun extends SystemRunRef {
+  systemName: string;
+  createdAt: string;
+  /** Verdicts; null when nothing judged the run. */
+  slo: boolean | null;
+  anomalyDetection: boolean | null;
+}
+
+export interface AttentionComment extends SystemRunRef {
+  id: string;
+  systemName: string;
+  card: string;
+  /** The first 300 characters. */
+  body: string;
+  authorName: string;
+  authorKind: 'user' | 'agent';
+  createdAt: string;
+  mentionsMe: boolean;
+}
+
+/** What the user has not looked at. The counts cover everything, the lists the newest 50. */
+export interface AttentionSummary {
+  unreviewedFailures: { count: number; runs: AttentionRun[] };
+  unreadComments: { count: number; mentions: number; comments: AttentionComment[] };
+}
+
 /**
- * Fetch recent failed test runs
+ * Fetch the failed runs the user has not opened and the comments they have not read
  */
-export async function fetchRecentFailures(
-  limit: number = 10,
-  timePeriod: '24h' | '7d' | '30d' | 'all' | 'custom' = '7d',
-  from?: string,
-  to?: string,
-  organizationId?: string,
-): Promise<RecentFailure[]> {
-  let url = `test-runs/dashboard/recent-failures?limit=${limit}&timePeriod=${timePeriod}`;
-
-  // Add custom date range parameters if provided
-  if (timePeriod === 'custom' && from && to) {
-    url += `&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
-  }
-
-  if (organizationId) {
-    url += `&organizationId=${encodeURIComponent(organizationId)}`;
-  }
-
-  const response = await authenticatedFetch(url, { method: 'GET' });
+export async function fetchAttention(organizationId?: string): Promise<AttentionSummary> {
+  const query = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
+  const response = await authenticatedFetch(`test-runs/dashboard/attention${query}`, { method: 'GET' });
 
   if (!response.ok) {
-    throw new Error(`Failed to fetch recent failures: ${response.statusText}`);
+    throw new Error(`Failed to fetch what needs attention: ${response.statusText}`);
+  }
+
+  return response.json();
+}
+
+/** Over a run's analysis window and all its transactions. */
+export interface ReleaseFigures {
+  /** Milliseconds. */
+  p95: number;
+  /** Transactions per second. */
+  throughput: number | null;
+  /** Percent. */
+  errorRate: number;
+}
+
+/** The last run of a system's newest version in one environment and workload. */
+export interface ReleaseWorkload extends SystemRunRef {
+  startTime: string;
+  result: SystemRunResult;
+  slo: boolean | null;
+  /** Metrics that regressed in this run; null when there was nothing to compare it with. */
+  regressions: number | null;
+  /** Regressions of earlier runs that this run still shows. */
+  openRegressions: number | null;
+  figures: ReleaseFigures | null;
+  /** The last run before it of another version. */
+  previous: { testRunId: string; version: string; figures: ReleaseFigures | null } | null;
+}
+
+export interface Release {
+  systemId: string;
+  systemName: string;
+  version: string;
+  workloads: ReleaseWorkload[];
+  /** Workloads that ran recently, but not with this version. */
+  untested: Array<{ environment: string; workload: string }>;
+}
+
+export interface SystemWeeks {
+  id: string;
+  name: string;
+  /** `runs` also counts valid, finished runs without a verdict. */
+  weeks: Array<{ passed: number; failed: number; runs: number }>;
+}
+
+export interface ManagementSummary {
+  /** Mondays as `YYYY-MM-DD`, oldest first; `systems[].weeks` follows them. */
+  weeks: string[];
+  systems: SystemWeeks[];
+  releases: Release[];
+}
+
+/**
+ * Fetch pass rates per week and the newest version of every system
+ */
+export async function fetchManagementSummary(organizationId?: string): Promise<ManagementSummary> {
+  const query = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
+  const response = await authenticatedFetch(`test-runs/dashboard/management${query}`, { method: 'GET' });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch the management summary: ${response.statusText}`);
   }
 
   return response.json();

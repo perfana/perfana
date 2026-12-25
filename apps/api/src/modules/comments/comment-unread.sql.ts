@@ -86,3 +86,45 @@ export async function unreadCommentsBySystem(db: Queryable, systemIds: string[],
     [systemIds, userId],
   )) as SystemUnreadRow[];
 }
+
+export interface UnreadCommentRow {
+  id: string;
+  card_key: string;
+  body: string;
+  author_name: string;
+  author_kind: string;
+  created_at: Date;
+  mentions_me: boolean;
+  test_run_id: string;
+  test_environment: string;
+  workload: string;
+  system_name: string;
+  /** Over all unread comments, not only the rows returned. */
+  total: number;
+  total_mentions: number;
+}
+
+/**
+ * The caller's unread comments, those that mention them first, then newest first. Same rule and
+ * the same warning as above: pass only systems the user may see.
+ */
+export async function unreadComments(db: Queryable, systemIds: string[], userId: string, limit: number): Promise<UnreadCommentRow[]> {
+  if (systemIds.length === 0 || !userId) return [];
+  return (await db.query(
+    `SELECT u.*, count(*) OVER ()::int AS total, (count(*) FILTER (WHERE u.mentions_me) OVER ())::int AS total_mentions
+       FROM (SELECT c.id, c.card_key, left(c.body, 300) AS body, c.author_name, c.author_kind, c.created_at,
+                    c.mentions @> jsonb_build_array(jsonb_build_object('id', $2::text)) AS mentions_me,
+                    tr.test_run_id, tr.test_environment, tr.workload, sut.name AS system_name
+               FROM test_run_comments c
+               JOIN test_runs tr ON tr.id = c.test_run_id
+               JOIN systems_under_test sut ON sut.id = tr.system_under_test_id
+               LEFT JOIN test_run_comment_reads r
+                 ON r.user_id = $2 AND r.test_run_id = c.test_run_id AND r.card_key = c.card_key
+              WHERE tr.system_under_test_id = ANY($1::uuid[])
+                AND c.deleted_at IS NULL
+                AND ${UNREAD}) u
+      ORDER BY u.mentions_me DESC, u.created_at DESC
+      LIMIT $3`,
+    [systemIds, userId, limit],
+  )) as UnreadCommentRow[];
+}

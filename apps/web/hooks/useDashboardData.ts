@@ -5,7 +5,7 @@
  * It automatically refreshes dashboard data when test runs change.
  *
  * Features:
- * - Initial data fetching for statistics and failures
+ * - Initial data fetching for statistics
  * - Real-time updates via WebSocket (test run created/updated/deleted)
  * - Time period filtering (24h, 7d, 30d, all)
  * - Loading and error states
@@ -16,7 +16,6 @@
  * function Dashboard() {
  *   const {
  *     statistics,
- *     failures,
  *     loading,
  *     error,
  *     timePeriod,
@@ -27,7 +26,7 @@
  *   if (loading) return <Loading />;
  *   if (error) return <Error message={error} />;
  *
- *   return <DashboardView data={{ statistics, failures }} />;
+ *   return <DashboardView data={{ statistics }} />;
  * }
  * ```
  */
@@ -35,9 +34,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   fetchDashboardStatistics,
-  fetchRecentFailures,
   DashboardStatistics,
-  RecentFailure,
 } from '@/lib/api';
 import { useTestRunRealtime } from './useTestRunRealtime';
 
@@ -65,12 +62,6 @@ export interface UseDashboardDataOptions {
   initialTimePeriod?: TimePeriod;
 
   /**
-   * Number of recent unreviewed failures to fetch
-   * @default 5
-   */
-  failuresLimit?: number;
-
-  /**
    * Auto-refresh interval in milliseconds (0 to disable)
    * @default 0 (disabled, relying on WebSocket)
    */
@@ -88,9 +79,6 @@ export interface UseDashboardDataOptions {
 export interface UseDashboardDataReturn {
   /** Dashboard statistics */
   statistics: DashboardStatistics | null;
-
-  /** Recent failed test runs */
-  failures: RecentFailure[];
 
   /** Loading state */
   loading: boolean;
@@ -126,13 +114,11 @@ export function useDashboardData(
   const {
     enableRealtime = true,
     initialTimePeriod = '7d',
-    failuresLimit = 5,
     autoRefreshInterval = 0,
     organizationId,
   } = options;
 
   const [statistics, setStatistics] = useState<DashboardStatistics | null>(null);
-  const [failures, setFailures] = useState<RecentFailure[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [timePeriod, setTimePeriod] = useState<TimePeriod>(initialTimePeriod);
@@ -153,25 +139,12 @@ export function useDashboardData(
       const toISO = customTimeRange.to.toISOString();
       const orgId = organizationId || undefined;
 
-      // Fetch both endpoints in parallel for better performance
-      const [statsData, failuresData] = await Promise.all([
-        fetchDashboardStatistics(
-          timePeriod,
-          timePeriod === 'custom' ? fromISO : undefined,
-          timePeriod === 'custom' ? toISO : undefined,
-          orgId,
-        ),
-        fetchRecentFailures(
-          failuresLimit,
-          timePeriod,
-          timePeriod === 'custom' ? fromISO : undefined,
-          timePeriod === 'custom' ? toISO : undefined,
-          orgId,
-        ),
-      ]);
-
-      setStatistics(statsData);
-      setFailures(failuresData);
+      setStatistics(await fetchDashboardStatistics(
+        timePeriod,
+        timePeriod === 'custom' ? fromISO : undefined,
+        timePeriod === 'custom' ? toISO : undefined,
+        orgId,
+      ));
     } catch (err) {
       const message = err && typeof err === 'object' && 'message' in err
         ? (err as Error).message
@@ -181,7 +154,7 @@ export function useDashboardData(
     } finally {
       setLoading(false);
     }
-  }, [timePeriod, failuresLimit, customTimeRange, organizationId]);
+  }, [timePeriod, customTimeRange, organizationId]);
 
   /**
    * Refresh data (exposed to component)
@@ -240,7 +213,6 @@ export function useDashboardData(
 
   return {
     statistics,
-    failures,
     loading,
     error,
     timePeriod,

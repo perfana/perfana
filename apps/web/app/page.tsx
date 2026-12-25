@@ -1,31 +1,20 @@
 'use client';
 
+import { Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 import { useDashboardData } from '@/hooks/useDashboardData';
 import { StatisticsCards } from '@/components/dashboard/StatisticsCards';
-import { RecentFailuresTable } from '@/components/dashboard/RecentFailuresTable';
+import { AttentionSection } from '@/components/dashboard/AttentionSection';
+import { ManagementSection } from '@/components/dashboard/ManagementSection';
 import { TimePeriodSelector } from '@/components/dashboard/TimePeriodSelector';
 import { useOrganizationContext } from '@/lib/contexts/organization-context';
-import { Box, Typography } from '@mui/material';
+import { Box, Tab, Tabs, Typography } from '@mui/material';
 import { Business } from '@mui/icons-material';
 import { NoOrganizationMembership } from '@/components/NoOrganizationMembership';
 
 export default function HomePage() {
   const { currentOrganizationId, isReady, isSelectorReadOnly, hasNoOrganizations } = useOrganizationContext();
-
-  const {
-    statistics,
-    failures,
-    loading,
-    error,
-    timePeriod,
-    setTimePeriod,
-    customTimeRange,
-    setCustomTimeRange,
-    refresh,
-  } = useDashboardData({
-    organizationId: currentOrganizationId,
-  });
 
   if (hasNoOrganizations) {
     return <NoOrganizationMembership />;
@@ -48,6 +37,51 @@ export default function HomePage() {
       </Box>
     );
   }
+
+  return (
+    <div className="p-6">
+      <Suspense>
+        <HomeTabs organizationId={currentOrganizationId} />
+      </Suspense>
+    </div>
+  );
+}
+
+/** The tab is in the address, so that a link can open the Management tab. */
+function HomeTabs({ organizationId }: { organizationId: string | null }) {
+  const router = useRouter();
+  const tab = useSearchParams().get('tab') === 'management' ? 'management' : 'overview';
+  return (
+    <>
+      <Tabs
+        value={tab}
+        onChange={(_, value) => router.replace(value === 'management' ? '/?tab=management' : '/', { scroll: false })}
+        aria-label="Home"
+        sx={{ mb: 3, borderBottom: 1, borderColor: 'divider', '& .MuiTab-root': { textTransform: 'none', fontWeight: 600, fontSize: '0.95rem' } }}
+      >
+        <Tab value="overview" label="Overview" id="home-tab-overview" aria-controls="home-panel" />
+        <Tab value="management" label="Management" id="home-tab-management" aria-controls="home-panel" />
+      </Tabs>
+      <div role="tabpanel" id="home-panel" aria-labelledby={`home-tab-${tab}`}>
+        {tab === 'management' ? <ManagementSection /> : <Overview organizationId={organizationId} />}
+      </div>
+    </>
+  );
+}
+
+function Overview({ organizationId }: { organizationId: string | null }) {
+  const {
+    statistics,
+    loading,
+    error,
+    timePeriod,
+    setTimePeriod,
+    customTimeRange,
+    setCustomTimeRange,
+    refresh,
+  } = useDashboardData({
+    organizationId,
+  });
 
   if (loading && !statistics) {
     return (
@@ -82,8 +116,8 @@ export default function HomePage() {
   }
 
   return (
-    <div className="p-6">
-      {/* Page Header */}
+    <>
+      {/* Statistics, over the selected time period */}
       <div className="flex items-center justify-end mb-6">
         {/* Time Period Selector */}
         <TimePeriodSelector
@@ -98,18 +132,12 @@ export default function HomePage() {
 
       {/* Statistics Cards */}
       {statistics && (
-        <section className="mb-12">
+        <section className="mb-8">
           <StatisticsCards statistics={statistics} />
         </section>
       )}
 
-      {/* Recent Failures Section */}
-      <section className="mb-12">
-        <div className="mt-8 mb-6">
-          <h2 className="text-xl font-semibold text-foreground">Recently Failed Test Runs that might need your attention</h2>
-        </div>
-        <RecentFailuresTable failures={failures} />
-      </section>
-    </div>
+      <AttentionSection />
+    </>
   );
 }

@@ -1,5 +1,6 @@
 import { authenticatedFetch } from '@/lib/api';
-import { COMMENT_UNREAD_WINDOW_DAYS, type CommentAuthorKind, type CommentCardKey, type CommentTag, type ConfigCommentView, type DiffCommentView } from '@perfana/shared/constants/comment-cards';
+import { notifyAttentionChanged } from '@/lib/attention-events';
+import { COMMENT_UNREAD_WINDOW_DAYS, type CommentAuthorKind, type CommentCardKey, type CommentMention, type CommentTag, type ConfigCommentView, type DiffCommentView } from '@perfana/shared/constants/comment-cards';
 import type { GraphChartType, SeriesConfig as PresetSeries } from '@/lib/graph-presets';
 
 /**
@@ -102,6 +103,8 @@ export interface RunComment {
    * an AI chip. Absent from an API older than migration 1831, which reads as a person.
    */
   authorKind?: CommentAuthorKind;
+  /** The people the text names with `@`; absent from an API older than migration 1867. */
+  mentions?: CommentMention[];
   markerSeq: number | null;
   markerTime: string | null;
   /** The card's view when the root was written (Graphs, Trends, Compare); null once deleted and elsewhere. */
@@ -209,11 +212,12 @@ export const postComment = async (
   chartContext?: CommentView,
   /** Roots only; the API refuses a tag on a reply. */
   tag?: CommentTag | null,
-) => json<RunComment>(await authenticatedFetch(base(runId), send('POST', { card, body, parentId, ...anchor, chartContext, tag: tag ?? undefined })), 'Posting comment');
+  mentionedUserIds?: string[],
+) => json<RunComment>(await authenticatedFetch(base(runId), send('POST', { card, body, parentId, ...anchor, chartContext, tag: tag ?? undefined, mentionedUserIds })), 'Posting comment');
 
 /** Post a numbered marker on the Graphs card; the server assigns its number. */
-export async function postMarker(runId: string, body: string, markerTime: string, chartContext: MarkerChartContext, tag?: CommentTag | null) {
-  const c = await json<RunComment>(await authenticatedFetch(base(runId), send('POST', { card: 'graphs', body, markerTime, chartContext, tag: tag ?? undefined })), 'Posting marker');
+export async function postMarker(runId: string, body: string, markerTime: string, chartContext: MarkerChartContext, tag?: CommentTag | null, mentionedUserIds?: string[]) {
+  const c = await json<RunComment>(await authenticatedFetch(base(runId), send('POST', { card: 'graphs', body, markerTime, chartContext, tag: tag ?? undefined, mentionedUserIds })), 'Posting marker');
   // An API older than this client strips the marker fields (whitelist validation) and saves a plain
   // comment with a 201. Say so instead of letting the marker vanish without a word.
   if (c.markerSeq == null) {
@@ -227,17 +231,23 @@ export type CommentItemCounts = Record<string, { threads: number; unread: number
 export const fetchCommentItemCounts = async (runId: string, card: CommentCardKey) =>
   json<CommentItemCounts>(await authenticatedFetch(`${base(runId)}/items?card=${encodeURIComponent(card)}`), 'Loading comment counts');
 
-export const markCommentsSeen = async (runId: string, card: CommentCardKey) =>
-  json<void>(await authenticatedFetch(`${base(runId)}/seen`, send('PUT', { card })), 'Marking comments seen');
+export const markCommentsSeen = async (runId: string, card: CommentCardKey) => {
+  await json<void>(await authenticatedFetch(`${base(runId)}/seen`, send('PUT', { card })), 'Marking comments seen');
+  notifyAttentionChanged();
+};
+
+/** The people who can be mentioned on this run: everyone who can see it, except the user. */
+export const fetchMentionable = async (runId: string) =>
+  json<CommentMention[]>(await authenticatedFetch(`${base(runId)}/mentionable`), 'Loading people');
 
 /**
  * Edit the author's own comment. `tag` undefined leaves the stored tag alone, null clears it. The
  * server marks the comment "(edited)" only when the body actually changed, so sending the same body
  * beside a new tag is a retag, not an edit.
  */
-export const editComment = async (id: string, body: string, tag?: CommentTag | null) =>
+export const editComment = async (id: string, body: string, tag?: CommentTag | null, mentionedUserIds?: string[]) =>
   json<RunComment>(
-    await authenticatedFetch(`/comments/${encodeURIComponent(id)}`, send('PATCH', tag === undefined ? { body } : { body, tag })),
+    await authenticatedFetch(`/comments/${encodeURIComponent(id)}`, send('PATCH', { body, tag, mentionedUserIds })),
     'Saving comment',
   );
 

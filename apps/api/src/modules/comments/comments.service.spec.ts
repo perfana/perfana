@@ -35,7 +35,7 @@ describe('CommentsService realtime failure', () => {
   const gateway = { emitCommentEvent: jest.fn(() => { throw new Error('socket server gone'); }) };
 
   it('returns the saved comment when emitting it fails', async () => {
-    const service = new CommentsService(dataSource as never, {} as never, gateway as never, {} as never);
+    const service = new CommentsService(dataSource as never, {} as never, gateway as never, {} as never, { people: async () => [], resolve: async () => [] } as never);
 
     const result = await service.create(
       'orders-run-0001',
@@ -66,7 +66,7 @@ describe('CommentsService marker validation', () => {
       getRepository: () => repo,
     };
     const dataSource = { transaction: (fn: (e: typeof em) => unknown) => fn(em), manager: em };
-    const service = new CommentsService(dataSource as never, {} as never, { emitCommentEvent: jest.fn() } as never, {} as never);
+    const service = new CommentsService(dataSource as never, {} as never, { emitCommentEvent: jest.fn() } as never, {} as never, { people: async () => [], resolve: async () => [] } as never);
     return { service, repo, em };
   };
   const caller = { userId: 'sub-1', displayName: 'Ada', orgIds: [ORG] };
@@ -160,7 +160,7 @@ describe('CommentsService Configuration view', () => {
       getRepository: () => repo,
     };
     const dataSource = { transaction: (fn: (e: typeof em) => unknown) => fn(em), manager: em };
-    const service = new CommentsService(dataSource as never, {} as never, { emitCommentEvent: jest.fn() } as never, {} as never);
+    const service = new CommentsService(dataSource as never, {} as never, { emitCommentEvent: jest.fn() } as never, {} as never, { people: async () => [], resolve: async () => [] } as never);
     return { service, repo };
   };
   const caller = { userId: 'sub-1', displayName: 'Ada', orgIds: [ORG] };
@@ -239,7 +239,7 @@ describe('CommentsService tags', () => {
       getRepository: () => repo,
     };
     const dataSource = { transaction: (fn: (e: typeof em) => unknown) => fn(em), manager: em };
-    const service = new CommentsService(dataSource as never, {} as never, { emitCommentEvent: jest.fn() } as never, {} as never);
+    const service = new CommentsService(dataSource as never, {} as never, { emitCommentEvent: jest.fn() } as never, {} as never, { people: async () => [], resolve: async () => [] } as never);
     return { service, repo, row };
   };
 

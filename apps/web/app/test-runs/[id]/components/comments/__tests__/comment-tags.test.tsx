@@ -113,7 +113,7 @@ describe('tags in the comments drawer', () => {
     await pickTag(drawer, 'Symptom');
     fireEvent.change(within(drawer).getByLabelText('New comment on this card…'), { target: { value: 'p95 jumps' } });
     await act(async () => fireEvent.click(within(drawer).getByRole('button', { name: 'Comment' })));
-    expect(mocked.postComment).toHaveBeenCalledWith('run', 'graphs', 'p95 jumps', undefined, undefined, undefined, 'symptom');
+    expect(mocked.postComment).toHaveBeenCalledWith('run', 'graphs', 'p95 jumps', undefined, undefined, undefined, 'symptom', undefined);
     // The composer starts the next comment untagged.
     await waitFor(() => expect(within(drawer).getByRole('combobox', { name: 'Comment tag' })).toHaveTextContent('Add tag'));
   });
@@ -148,7 +148,7 @@ describe('tags in the comments drawer', () => {
     expect(within(edit).getByRole('combobox', { name: 'Comment tag' })).toHaveTextContent('Hypothesis');
     await pickTag(edit, 'Ruled out');
     await act(async () => fireEvent.click(within(drawer).getByRole('button', { name: 'Save' })));
-    expect(mocked.editComment).toHaveBeenCalledWith('mine', 'GC pauses?', 'ruled-out');
+    expect(mocked.editComment).toHaveBeenCalledWith('mine', 'GC pauses?', 'ruled-out', undefined);
     await waitFor(() => expect(within(drawer).getAllByText('Ruled out').length).toBeGreaterThan(0));
 
     // A text-only edit leaves the tag out of the request.
@@ -157,6 +157,6 @@ describe('tags in the comments drawer', () => {
     fireEvent.click(await within(drawer).findByRole('button', { name: 'Edit' }));
     fireEvent.change(within(drawer).getByLabelText('Edit comment'), { target: { value: 'not GC' } });
     await act(async () => fireEvent.click(within(drawer).getByRole('button', { name: 'Save' })));
-    expect(mocked.editComment).toHaveBeenCalledWith('mine', 'not GC', undefined);
+    expect(mocked.editComment).toHaveBeenCalledWith('mine', 'not GC', undefined, undefined);
   });
 });

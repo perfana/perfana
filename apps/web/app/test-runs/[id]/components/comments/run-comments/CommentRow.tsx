@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography';
 import { isCommentTag, type CommentTag } from '@perfana/shared/constants/comment-cards';
 import { formatCommentTime, type RunCommentThread } from '@/lib/test-run-comments';
 import { CARD_LABELS } from '../CommentsContext';
+import { CommentBody } from '../mentions';
 import { CommentTagChip } from '../CommentTagChip';
 import CommentAuthor from '../CommentAuthor';
 import { AddToStoryMenu } from '../../stories/AddToStoryMenu';
@@ -127,7 +128,7 @@ export function CommentRow({
             overflowWrap: 'anywhere', whiteSpace: 'pre-line', fontStyle: t.deleted ? 'italic' : 'normal',
           }}
         >
-          {t.deleted ? 'Comment deleted' : t.body}
+          {t.deleted ? 'Comment deleted' : <CommentBody comment={t} />}
         </Typography>
         {t.replies.length > 0 && (
           <Typography variant="caption" color="text.secondary">

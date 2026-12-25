@@ -21,6 +21,15 @@ To put comments in order as an argument, see [Write an investigation](investigat
 
 Comments are plain text, up to 10,000 characters.
 
+## Mention someone
+
+Type `@` and the first letters of a name in a comment or a reply, then pick the person with the arrow keys and <kbd>Enter</kbd>, or click the name. The list holds the people who can see the test run. The name is highlighted in the comment, and the person finds the comment at the top of **Unread comments** on their Home page until they have read it.
+
+- Removing the name from the text removes the mention.
+- Mention someone in a new reply rather than by editing an old comment: a comment they have already seen does not become unread again.
+- A mention sends no email or chat message.
+- The list is empty when Perfana has no access to the Keycloak user directory. An administrator sets that up with `KEYCLOAK_ADMIN_CLIENT_ID` and `KEYCLOAK_ADMIN_CLIENT_SECRET`.
+
 A comment on the Distributed Tracing card also records that card's view, so opening it later restores the same filters, tab, Summary window and Traces Diff comparison. See [Distributed tracing card](tracing-card.md#comments-on-the-card).
 
 ## Comment on a row
@@ -73,6 +82,7 @@ A thread whose first comment is a step of an investigation you can see shows a c
 
 Perfana keeps track, per card, of which comments you have seen.
 
+- **On Home**: **Unread comments** lists them for all systems, those that mention you first, and they count in the red badge on **Home** in the sidebar.
 - **On a card**: a red badge with a number means that many comments by others are unread. A grey badge shows the total when you have read them all. A card with no comments shows no badge.
 - **In the run header**: the comments icon next to the tabs shows the run's comment total, in red while comments by others or an [investigation](investigations.md) are unread. Its tooltip says what, for example *Comments: 12, 3 unread · Investigations: 1 unread*. Click it to open the [Comments dialog](#see-every-comment-on-the-run), where **Next unread** opens the next card, in page order, that still has unread comments, so you can work through them one card at a time.
 - **In the Comments dialog**: the **All comments** and **Investigations** tabs each show how many are unread, and every unread thread or investigation in their lists is marked with a red dot. A thread counts as unread when its first comment or any reply is.

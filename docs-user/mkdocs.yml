@@ -63,6 +63,7 @@ nav:
       - getting-started/index.md
       - Quickstart: getting-started/quickstart.md
       - Navigate Perfana: getting-started/navigating.md
+      - The Management tab: getting-started/management.md
   - Test runs:
       - test-runs/index.md
       - Send your first test run: test-runs/send-first-run.md

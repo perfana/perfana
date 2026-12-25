@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { API_KEY_COMMENTS_WRITE_ROLE, COMMENT_CARD_KEYS } from '@perfana/shared/constants/comment-cards';
+import { API_KEY_COMMENTS_WRITE_ROLE, COMMENT_CARD_KEYS, type CommentMention } from '@perfana/shared/constants/comment-cards';
 import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { withOrgFilter } from '../../common/utils/with-org-filter';
@@ -78,6 +78,16 @@ export class CommentsController {
   async items(@Param('id') id: string, @Query('card') card: string, @UserCtx() ctx: UserContext): Promise<Record<string, { threads: number; unread: number }>> {
     if (!(COMMENT_CARD_KEYS as readonly string[]).includes(card)) throw new BadRequestException('Unknown card');
     return this.comments.itemCounts(id, card, await this.caller(ctx));
+  }
+
+  @Get('test-runs/:id/comments/mentionable')
+  @ApiOperation({
+    summary: 'People who can be mentioned in a comment on this run',
+    description: '`[{ id, name }]`, by name: the members who can see the run, without the caller. Empty when the Keycloak admin client is not configured.',
+  })
+  @ApiResponse({ status: 404, description: 'Run not found or outside your organizations' })
+  async mentionable(@Param('id') id: string, @UserCtx() ctx: UserContext): Promise<CommentMention[]> {
+    return this.comments.mentionable(id, await this.caller(ctx));
   }
 
   @Post('test-runs/:id/comments')
