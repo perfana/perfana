@@ -3,8 +3,9 @@ import { JiraConfig } from '../../../entities';
 import { JiraService } from '../jira.service';
 import * as client from '../jira.client';
 
-jest.mock('../jira.client', () => ({ ...jest.requireActual('../jira.client'), createJiraIssue: jest.fn(), jiraIssueStatus: jest.fn(), attachToJiraIssue: jest.fn(), updateJiraDescription: jest.fn(), jiraIssue: jest.fn(), commentOnJiraIssue: jest.fn() }));
+jest.mock('../jira.client', () => ({ ...jest.requireActual('../jira.client'), createJiraIssue: jest.fn(), jiraIssueStatus: jest.fn(), attachToJiraIssue: jest.fn(), updateJiraDescription: jest.fn(), jiraIssue: jest.fn(), searchJiraIssues: jest.fn(), commentOnJiraIssue: jest.fn() }));
 const lookUp = client.jiraIssue as jest.Mock;
+const search = client.searchJiraIssues as jest.Mock;
 const comment = client.commentOnJiraIssue as jest.Mock;
 const attach = client.attachToJiraIssue as jest.Mock;
 const update = client.updateJiraDescription as jest.Mock;
@@ -40,7 +41,7 @@ function setup({ caps = ['test-run:update', 'integration:jira:update'], cfg = co
 }
 
 describe('JiraService', () => {
-  beforeEach(() => { createIssue.mockReset().mockResolvedValue('PERF-1'); attach.mockReset(); update.mockReset(); comment.mockReset(); lookUp.mockReset().mockResolvedValue({ key: 'PERF-9', summary: 'Pool too small', status: { name: 'Done', category: 'done' } }); issueStatus.mockReset(); });
+  beforeEach(() => { createIssue.mockReset().mockResolvedValue('PERF-1'); attach.mockReset(); update.mockReset(); comment.mockReset(); search.mockReset().mockResolvedValue([{ key: 'PERF-90', summary: 'Other', status: null }, { key: 'PERF-8', summary: 'Eight', status: null }]); lookUp.mockReset().mockResolvedValue({ key: 'PERF-9', summary: 'Pool too small', status: { name: 'Done', category: 'done' } }); issueStatus.mockReset(); });
 
   it('creates the issue, names the user without markup, links it to the run and audits it', async () => {
     const { service, issueRepo, audit } = setup();
@@ -134,6 +135,7 @@ describe('JiraService', () => {
       ['a user who may not update the run', { caps: [] }, user, link, ForbiddenException],
       ['a connection of another organization', { cfg: config({ organizationId: 'org-b' }) }, user, link, BadRequestException],
       ['the address of another Jira', {}, user, { ...link, issue: 'https://other.example.com/browse/PERF-9' }, BadRequestException],
+      ["an issue outside the connection's project", {}, user, { ...link, issue: 'HR-9' }, BadRequestException],
       ['something that is no key', {}, user, { ...link, issue: '../PERF-9' }, BadRequestException],
       ["another run's report", { report: { test_run_id: 'other' } }, user, { ...link, reportId: 'r1' }, NotFoundException],
     ])('refuses %s before Jira hears of it', async (_n, opts, ctx, body, error) => {
@@ -143,8 +145,38 @@ describe('JiraService', () => {
     });
 
     it.each(['https://jira.example.com/browse/PERF-9?focusedId=1', 'https://jira.example.com/secure/RapidBoard.jspa?rapidView=1&selectedIssue=PERF-9'])('takes the address %s', async (issue) => {
-      await setup().service.findIssue('cfg', issue, 'u1', ['user']);
+      await setup().service.searchIssues('cfg', issue, user);
       expect(lookUp.mock.calls[0][1]).toBe('PERF-9');
+    });
+
+    it('shows and changes nothing of an issue that moved to another project', async () => {
+      lookUp.mockResolvedValue({ key: 'HR-1', summary: 'Secret', status: null });
+      const { service, issueRepo } = setup();
+      await expect(service.searchIssues('cfg', 'PERF-9', user)).rejects.toThrow('only adds test runs to issues in project PERF');
+      await expect(service.linkIssue('shop-1', link, user)).rejects.toThrow(BadRequestException);
+      expect(comment).not.toHaveBeenCalled();
+      expect(issueRepo.save).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['', ['PERF-90', 'PERF-8'], []],
+      ['perf-', ['PERF-90', 'PERF-8'], []],
+      ['PERF-9', ['PERF-9', 'PERF-90'], []],
+      ['9', ['PERF-9', 'PERF-90'], []],
+      ['pool small', ['PERF-90', 'PERF-8'], ['pool', 'small']],
+    ])('searches "%s"', async (q, keys, words) => {
+      expect((await setup().service.searchIssues('cfg', q, user)).map((i) => i.key)).toEqual(keys);
+      expect(search.mock.calls[0].slice(1, 3)).toEqual(['PERF', q ? words : ['']]);
+    });
+
+    it('still lists keys that start with what is typed when no issue has exactly that key', async () => {
+      lookUp.mockRejectedValue(new client.JiraError('Issue Does Not Exist', 404));
+      expect((await setup().service.searchIssues('cfg', 'PERF-9', user)).map((i) => i.key)).toEqual(['PERF-90']);
+    });
+
+    it('does not look an issue up for the in-app agent', async () => {
+      await expect(setup().service.searchIssues('cfg', 'PERF-9', { ...user, viaAgent: true })).rejects.toThrow(ForbiddenException);
+      expect(lookUp).not.toHaveBeenCalled();
     });
 
     it('does not comment twice for the same run', async () => {

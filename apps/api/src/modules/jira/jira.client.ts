@@ -256,6 +256,19 @@ export async function jiraIssue(c: JiraConnection, key: string, opts: JiraReques
   return { key: res.key ?? key, summary: res.fields?.summary ?? '', status: statusOf(res.fields?.status) };
 }
 
+/** Issues of one project, last changed first; `words` narrows them to titles holding all of them, the start of a word included. */
+export async function searchJiraIssues(c: JiraConnection, projectKey: string, words: string[], maxResults: number, opts: JiraRequestOptions = {}): Promise<JiraIssue[]> {
+  // Letters and digits only, lower case: nothing in it can be JQL or a search operator.
+  const clean = words.map((w) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+  // A wildcard term is not stemmed, so whole words are searched as well.
+  const title = clean.length ? ` AND (summary ~ "${clean.join(' ')}" OR summary ~ "${clean.map((w) => `${w}*`).join(' ')}")` : '';
+  const jql = `project = "${projectKey.replace(/[^A-Za-z0-9_]/g, '')}"${title} ORDER BY updated DESC`;
+  // Cloud removed /search (CHANGE-2046); Data Center has no /search/jql.
+  const res = await call<{ issues?: Array<{ key: string; fields?: IssueFields }> }>(
+    c, c.deployment === 'cloud' ? '/search/jql' : '/search', opts, { jql, fields: ['summary', 'status'], maxResults });
+  return (res.issues ?? []).map((i) => ({ key: i.key, summary: i.fields?.summary ?? '', status: statusOf(i.fields?.status) }));
+}
+
 export async function commentOnJiraIssue(c: JiraConnection, key: string, body: string, opts: JiraRequestOptions = {}): Promise<void> {
   await call(c, `/issue/${encodeURIComponent(key)}/comment`, opts, { body });
 }

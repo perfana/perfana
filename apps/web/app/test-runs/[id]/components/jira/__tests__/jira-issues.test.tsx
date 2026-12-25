@@ -5,7 +5,7 @@ import { JiraIssueChips, JiraIssuesProvider, useJiraIssues } from '../JiraIssues
 jest.mock('@/hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => true, isLoaded: true }) }));
 jest.mock('@/lib/jira', () => ({
   ...jest.requireActual('@/lib/jira'),
-  fetchJiraIssues: jest.fn(), fetchJiraConfigs: jest.fn(), fetchJiraCreateMeta: jest.fn(), draftJiraIssue: jest.fn(), createJiraIssue: jest.fn(), findJiraIssue: jest.fn(), linkJiraIssue: jest.fn(),
+  fetchJiraIssues: jest.fn(), fetchJiraConfigs: jest.fn(), fetchJiraCreateMeta: jest.fn(), draftJiraIssue: jest.fn(), createJiraIssue: jest.fn(), searchJiraIssues: jest.fn(), linkJiraIssue: jest.fn(),
 }));
 jest.mock('@/lib/api/reports', () => ({ ...jest.requireActual('@/lib/api/reports'), listReports: jest.fn() }));
 const api = jest.requireMock('@/lib/jira');
@@ -21,7 +21,7 @@ beforeEach(() => {
   api.fetchJiraConfigs.mockResolvedValue([{ id: 'c1', label: 'Team Jira', projectKey: 'PERF' }]);
   api.fetchJiraCreateMeta.mockResolvedValue({ projectKey: 'PERF', issueTypes: [{ id: '1', name: 'Bug' }], issueTypeId: '1', fields: [] });
   api.draftJiraIssue.mockReset().mockResolvedValue({ summary: 'Draft summary', description: 'Draft text' });
-  api.findJiraIssue.mockReset().mockResolvedValue({ key: 'PERF-9', summary: 'Pool too small', status: { name: 'In Progress', category: 'indeterminate' } });
+  api.searchJiraIssues.mockReset().mockResolvedValue([{ key: 'PERF-9', summary: 'Pool too small', status: { name: 'In Progress', category: 'indeterminate' } }]);
   api.linkJiraIssue.mockReset().mockResolvedValue(issue({ id: '9', key: 'PERF-9' }));
   api.createJiraIssue.mockReset().mockResolvedValue(issue({ status: null }));
 });
@@ -110,9 +110,11 @@ describe('Jira issues on a test run', () => {
     expect(screen.queryByLabelText(/^Summary/)).toBeNull();
     const add = screen.getByRole('button', { name: 'Add to issue' });
     expect(add).toBeDisabled();
-    const key = screen.getByLabelText(/^Issue key/);
-    fireEvent.change(key, { target: { value: 'perf-9' } });
-    fireEvent.keyDown(key, { key: 'Enter' });
+    const field = screen.getByRole('combobox', { name: /^Issue/ });
+    await waitFor(() => expect(api.searchJiraIssues).toHaveBeenCalledWith('c1', ''));
+    fireEvent.change(field, { target: { value: 'PERF-' } });
+    await waitFor(() => expect(api.searchJiraIssues).toHaveBeenCalledWith('c1', 'PERF-'));
+    fireEvent.click(await screen.findByRole('option', { name: /PERF-9: Pool too small/ }));
     expect(await screen.findByText(/PERF-9: Pool too small \(In Progress\)/)).toBeInTheDocument();
     fireEvent.click(add);
     expect(await screen.findByText(/Added this test run to PERF-9/)).toBeInTheDocument();
@@ -126,12 +128,13 @@ describe('Jira issues on a test run', () => {
     await screen.findByText(/PERF-9 · In Progress/);
     fireEvent.click(screen.getByText('open existing'));
     await waitFor(() => expect(screen.getByLabelText('Comment')).toHaveValue('Draft text'));
-    const key = screen.getByLabelText(/^Issue key/);
-    fireEvent.change(key, { target: { value: 'PERF-9' } });
-    fireEvent.keyDown(key, { key: 'Enter' });
+    const field = screen.getByRole('combobox', { name: /^Issue/ });
+    fireEvent.change(field, { target: { value: 'pool' } });
+    fireEvent.click(await screen.findByRole('option', { name: /PERF-9: Pool too small/ }));
     expect(await screen.findByText(/already linked to it/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add to issue' })).toBeDisabled();
-    fireEvent.change(key, { target: { value: 'PERF-10' } });
+    fireEvent.change(field, { target: { value: 'PERF-10' } });
+    expect(field).toHaveValue('PERF-10');
     expect(screen.queryByText(/already linked to it/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Add to issue' })).toBeDisabled();
   });

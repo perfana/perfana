@@ -1,4 +1,4 @@
-import { attachToJiraIssue, commentOnJiraIssue, createJiraIssue, issueUrl, JiraConnection, jiraIssue, jiraIssueTypes, jiraRequiredFields, updateJiraDescription } from '../jira.client';
+import { attachToJiraIssue, commentOnJiraIssue, createJiraIssue, issueUrl, JiraConnection, jiraIssue, searchJiraIssues, jiraIssueTypes, jiraRequiredFields, updateJiraDescription } from '../jira.client';
 
 const DC: JiraConnection = { baseUrl: 'https://jira.example.com/jira', deployment: 'datacenter', apiToken: 'pat' };
 const ISSUE = { projectKey: 'PERF', issueTypeId: '1', summary: 's', description: 'd' };
@@ -86,6 +86,13 @@ describe('jira client', () => {
     const put = jest.fn().mockResolvedValue(new Response(null, { status: 204 }));
     await updateJiraDescription(DC, 'PERF-1', 'text', { fetchImpl: put });
     expect(put.mock.calls[0][1]).toMatchObject({ method: 'PUT', body: '{"fields":{"description":"text"}}' });
+  });
+
+  it.each([['datacenter', '/search'], ['cloud', '/search/jql']] as const)('searches titles on %s, with nothing of the text left to act as JQL', async (deployment, path) => {
+    const { calls, opts } = fakeJira({ body: { issues: [{ key: 'PERF-1', fields: { summary: 'Slow' } }] } });
+    expect(await searchJiraIssues({ ...DC, deployment }, 'PERF', ['Slow"', ')', 'OR'], 50, opts)).toEqual([{ key: 'PERF-1', summary: 'Slow', status: null }]);
+    expect(calls[0]!.url.endsWith(`/rest/api/2${path}`)).toBe(true);
+    expect(JSON.parse(calls[0]!.init.body as string).jql).toBe('project = "PERF" AND (summary ~ "slow or" OR summary ~ "slow* or*") ORDER BY updated DESC');
   });
 
   it('reads an issue under the key Jira knows it by now, and comments on it', async () => {

@@ -70,12 +70,12 @@ export class JiraController {
     return this.jira.createMeta(id, ctx.userId, ctx.roles, projectKey, issueTypeId);
   }
 
-  @Get('configs/:id/issue')
-  @ApiOperation({ summary: 'Look up an existing issue, to confirm it before linking a test run to it' })
-  @ApiQuery({ name: 'issue', description: 'Issue key, or its address in this Jira' })
-  @ApiResponse({ status: 400, description: 'Not an issue key, an address of another Jira, or an issue Jira does not show this account' })
-  findIssue(@Param('id', ParseUUIDPipe) id: string, @Query('issue') issue: string, @UserCtx() ctx: UserContext) {
-    return this.jira.findIssue(id, String(issue ?? ''), ctx.userId, ctx.roles);
+  @Get('configs/:id/issues')
+  @ApiOperation({ summary: 'Search the existing issues a test run can be linked to, in the default project of the connection' })
+  @ApiQuery({ name: 'q', required: false, description: 'A key or the start of one, the address of an issue, or words of its title. Without it: the last changed issues.' })
+  @ApiResponse({ status: 400, description: 'An address of another Jira, an issue of another project, or Jira refused the search' })
+  searchIssues(@Param('id', ParseUUIDPipe) id: string, @UserCtx() ctx: UserContext, @Query('q') q?: string) {
+    return this.jira.searchIssues(id, typeof q === 'string' ? q : '', ctx);
   }
 
   @Post('test-runs/:id/draft')
@@ -101,7 +101,7 @@ export class JiraController {
 
   @Post('test-runs/:id/issues/link')
   @ApiOperation({ summary: 'Link a test run to an existing Jira issue and place a comment about the run on it' })
-  @ApiResponse({ status: 400, description: 'Jira does not know the issue or refused the comment, or the connection belongs to another organization' })
+  @ApiResponse({ status: 400, description: 'The issue is outside the default project of the connection, Jira does not know it or refused the comment, or the connection belongs to another organization' })
   @ApiResponse({ status: 403, description: 'Needs test-run:update; refused for the in-app agent' })
   @ApiResponse({ status: 409, description: 'The run is already linked to this issue; nothing was sent' })
   linkIssue(@Param('id') id: string, @Body() dto: LinkJiraIssueDto, @UserCtx() ctx: UserContext) {

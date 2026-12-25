@@ -2,11 +2,11 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Box, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
+  Alert, Autocomplete, Box, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
   FormControlLabel, FormGroup, Link, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
 import {
-  createJiraIssue, draftJiraIssue, fetchJiraConfigs, fetchJiraCreateMeta, findJiraIssue, linkJiraIssue, safeJiraHref,
+  createJiraIssue, draftJiraIssue, fetchJiraConfigs, fetchJiraCreateMeta, linkJiraIssue, safeJiraHref, searchJiraIssues,
   type FoundJiraIssue,
   type JiraConfig, type JiraCreateMeta, type JiraIssueSection, type LinkedJiraIssue,
 } from '@/lib/jira';
@@ -46,7 +46,10 @@ export function CreateJiraIssueDialog({
 }) {
   /** Whether the run goes to an existing issue, as a comment, instead of into a new one. */
   const [toExisting, setToExisting] = useState(startWithExisting);
-  const [issueRef, setIssueRef] = useState('');
+  /** What is typed in the issue field; `query` follows it, but not the text a chosen issue puts there. */
+  const [issueText, setIssueText] = useState('');
+  const [query, setQuery] = useState('');
+  const [options, setOptions] = useState<FoundJiraIssue[]>([]);
   const [found, setFound] = useState<FoundJiraIssue | null>(null);
   const [findError, setFindError] = useState<string | null>(null);
   const [finding, setFinding] = useState(false);
@@ -73,7 +76,6 @@ export function CreateJiraIssueDialog({
   const [existingAtOpen] = useState(existing);
   const draftSeq = useRef(0);
   const metaSeq = useRef(0);
-  const findSeq = useRef(0);
   const sourceKey = (existingIssue: boolean, fromReport: string) => `${existingIssue}:${fromReport}`;
 
   const loadDraft = async (sections: JiraIssueSection[], fromReport: string, asComment = toExisting) => {
@@ -108,30 +110,25 @@ export function CreateJiraIssueDialog({
     }
   };
 
-  const forgetIssue = () => {
-    findSeq.current++;
-    setFound(null);
-    setFindError(null);
-    setFinding(false);
-  };
-
-  const find = async () => {
-    if (!issueRef.trim() || found || finding) return;
-    const seq = ++findSeq.current;
+  useEffect(() => {
+    if (!toExisting || !configId) return undefined;
+    let live = true;
     setFinding(true);
     setFindError(null);
-    try {
-      const issue = await findJiraIssue(configId, issueRef.trim());
-      if (seq === findSeq.current) setFound(issue);
-    } catch (err) {
-      if (seq === findSeq.current) setFindError(getErrorMessage(err));
-    } finally {
-      if (seq === findSeq.current) setFinding(false);
-    }
-  };
+    const timer = setTimeout(() => {
+      searchJiraIssues(configId, query)
+        .then((list) => { if (live) setOptions(list); })
+        .catch((err) => { if (live) { setOptions([]); setFindError(getErrorMessage(err)); } })
+        .finally(() => { if (live) setFinding(false); });
+    }, query ? 300 : 0);
+    return () => { live = false; clearTimeout(timer); };
+  }, [toExisting, configId, query]);
 
   const pickConfig = (config: JiraConfig) => {
-    forgetIssue();
+    setFound(null);
+    setIssueText('');
+    setQuery('');
+    setOptions([]);
     setConfigId(config.id);
     setProjectKey(config.projectKey);
     void loadMeta(config.id, config.projectKey);
@@ -256,13 +253,45 @@ export function CreateJiraIssueDialog({
                 {configs.map((c) => <MenuItem key={c.id} value={c.id}>{c.label}</MenuItem>)}
               </TextField>
               {toExisting && (
-                <TextField
-                  label="Issue key or address" value={issueRef} disabled={busy} required autoFocus placeholder="PERF-123"
-                  onChange={(e) => { setIssueRef(e.target.value); forgetIssue(); }}
-                  onBlur={() => void find()}
-                  onKeyDown={(e) => { if (e.key === 'Enter') void find(); }}
-                  error={!!findError}
-                  helperText={finding ? 'Looking it up in Jira…' : (findError ?? (found ? undefined : 'Press Enter to look it up'))}
+                <Autocomplete
+                  sx={{ flex: '2 1 320px !important' }}
+                  options={options}
+                  value={found}
+                  inputValue={issueText}
+                  loading={finding}
+                  loadingText="Searching Jira…"
+                  noOptionsText={findError ?? 'No issues found'}
+                  disabled={busy}
+                  openOnFocus
+                  autoHighlight
+                  // Jira did the filtering.
+                  filterOptions={(list) => list}
+                  getOptionLabel={(o) => `${o.key}: ${o.summary}`}
+                  isOptionEqualToValue={(a, b) => a.key === b.key}
+                  onChange={(_, issue) => setFound(issue)}
+                  onInputChange={(_, text, reason) => {
+                    if (reason === 'selectOption') setIssueText(text);
+                    if (reason !== 'input' && reason !== 'clear') return;
+                    // Whatever was chosen no longer is what the field says.
+                    setFound(null);
+                    setIssueText(text);
+                    setQuery(text.trim());
+                  }}
+                  renderOption={({ key: _key, ...props }, o) => (
+                    <li key={o.key} {...props}>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="body2">{o.key}: {o.summary}</Typography>
+                        {o.status && <Typography variant="caption" color="text.secondary">{o.status.name}</Typography>}
+                      </Box>
+                    </li>
+                  )}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params} label="Issue" required autoFocus placeholder="Search by key or title, or paste an address"
+                      error={!!findError}
+                      helperText={findError ?? `Issues in project ${configs.find((c) => c.id === configId)?.projectKey}`}
+                    />
+                  )}
                 />
               )}
               {!toExisting && <TextField

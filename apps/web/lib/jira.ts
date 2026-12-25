@@ -123,9 +123,9 @@ export const draftJiraIssue = (runId: string, include: JiraIssueSection[], from:
 export const createJiraIssue = (runId: string, issue: NewJiraIssue) =>
   call<LinkedJiraIssue>(`/jira/test-runs/${encodeURIComponent(runId)}/issues`, 'Creating the Jira issue failed', 'POST', issue);
 
-/** Looks an existing issue up by key or address. */
-export const findJiraIssue = (configId: string, issue: string) =>
-  call<FoundJiraIssue>(`/jira/configs/${configId}/issue?issue=${encodeURIComponent(issue)}`, 'Failed to find the issue in Jira');
+/** Existing issues by key, start of a key, address or words of the title; the last changed without a query. */
+export const searchJiraIssues = (configId: string, query: string) =>
+  call<FoundJiraIssue[]>(`/jira/configs/${configId}/issues?q=${encodeURIComponent(query)}`, 'Failed to search issues in Jira');
 
 export const linkJiraIssue = (runId: string, link: JiraIssueLink) =>
   call<LinkedJiraIssue>(`/jira/test-runs/${encodeURIComponent(runId)}/issues/link`, 'Linking the Jira issue failed', 'POST', link);

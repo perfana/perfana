@@ -12,7 +12,7 @@ Your organization uses one Jira account for this. That account is the reporter o
   - **Data Center**: a personal access token. In Jira, click your avatar → **Profile** → **Personal Access Tokens** → **Create token**.
   - **Cloud, normal account**: the account's email address and an API token without scopes from **id.atlassian.com → Security → API tokens**.
   - **Cloud, service account**: a token with scopes that let it read projects and issues, create issues and add comments (`read:jira-work` and `write:jira-work`), and your site's **Cloud ID**. To find the ID, open `https://your-site.atlassian.net/_edge/tenant_info`.
-- To add test runs to existing issues, the account also needs the **Add Comments** permission in the projects those issues are in.
+- To add test runs to existing issues, the account also needs the **Add Comments** permission in the default project of the connection.
 - To put reports in issues, the account also needs the **Create Attachments** permission in the project, and on Cloud the **Edit Issues** permission.
 - Have the **project key** issues go into by default, for example `PERF`. It is the part before the number in an issue key.
 
@@ -62,8 +62,8 @@ If the issue was created but the charts or the PDF did not arrive, the dialog sa
 Use this to show that an issue is solved, or that it is still there: Perfana places a comment with the run's results on the issue, and links the issue to the test run.
 
 1. Open the test run, click the actions menu (**⋮**) and choose **Add to existing Jira issue**.
-2. Enter the **Issue key or address**, for example `PERF-123`, and press Enter.
-    Perfana shows the summary and status of the issue, so you can check it is the right one. The issue can be in any project the Jira account can see.
+2. Click **Issue** and pick one from the list. It starts with the issues changed last; type a key, the start of a key or words of the title to search, or paste the address of an issue.
+    Perfana shows the summary and status of the issue, so you can check it is the right one. The list holds only issues in the **Default project key** project of the connection; for another project, an organization administrator adds a second connection.
 3. Choose what goes into the comment. It opens with the result: how many SLOs passed and whether there were regressions. **SLO results** lists the passed SLOs too, at most 10 rows with failed ones first. Under **Comment from** you can pick a report instead.
 4. Read the **Comment** and change what you like, for example to say what was fixed.
 5. Click **Add to issue**.
@@ -88,6 +88,7 @@ Perfana reads the status when you open the page, so a new issue shows it after a
 
 - *Jira rejected the credentials (401)*: the token is wrong or expired, or on Cloud the email does not belong to the token. A token with scopes only works with the **Cloud ID** filled in.
 - *The Jira account lacks permission (403)*, or *this account may not create issues there*: ask the project administrator for the **Create Issues** permission.
+- *This connection only adds test runs to issues in project …*: the issue is in, or was moved to, another project. Use a connection with that project as its default.
 - *Jira refused this: Issue Does Not Exist*: the key is wrong, or the Jira account may not see that issue.
 - *The comment is on …, but Perfana could not link the issue*: the comment was placed. Do not add the run again.
 - *The charts may be missing from the issue* or *The PDF may be missing from the issue*: the account lacks the **Create Attachments** permission (on Cloud also **Edit Issues**), or the file is larger than Jira allows.

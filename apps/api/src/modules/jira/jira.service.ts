@@ -39,6 +39,7 @@ import {
   JiraRequestOptions,
   JiraRequiredField,
   jiraRequiredFields,
+  searchJiraIssues,
   updateJiraDescription,
 } from './jira.client';
 import { IssueContent, issueDescription, ISSUE_ROWS, issueSummary, JIRA_TEXT_LIMIT, more, reportDescription, reportSummary, runResult } from './issue-content';
@@ -74,10 +75,13 @@ export interface LinkedJiraIssue {
 
 const errMsg = (err: unknown): string => (err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'Unknown error');
 
+const ISSUE_KEY = /^[A-Z][A-Z0-9_]*-\d+$/;
+const SEARCH_MAX = 50;
+
 const nameOf = (ctx: UserContext): string => (ctx.displayName ?? 'a Perfana user').slice(0, 255);
 
 /** The key in what the user entered: a key, or an address in the connection's own Jira (issue page or board). */
-function issueKeyOf(config: Pick<JiraConfig, 'baseUrl'>, input: string): string {
+function issueKeyOf(config: Pick<JiraConfig, 'baseUrl' | 'projectKey'>, input: string): string {
   let key: string | undefined = input.trim();
   if (/^https?:/i.test(key)) {
     let url: URL;
@@ -90,8 +94,19 @@ function issueKeyOf(config: Pick<JiraConfig, 'baseUrl'>, input: string): string 
     key = url.searchParams.get('selectedIssue') ?? /\/browse\/([^/]+)/.exec(url.pathname)?.[1];
   }
   key = key?.toUpperCase() ?? '';
-  if (!/^[A-Z][A-Z0-9_]*-\d+$/.test(key)) throw new BadRequestException('Enter an issue key such as PERF-123, or the address of the issue');
+  if (!ISSUE_KEY.test(key)) throw new BadRequestException('Enter an issue key such as PERF-123, or the address of the issue');
+  requireOwnProject(config, key);
   return key;
+}
+
+/**
+ * Existing issues only in the connection's own project: the shared account may see projects the user may not,
+ * and looking an issue up shows its title.
+ */
+function requireOwnProject(config: Pick<JiraConfig, 'projectKey'>, key: string): void {
+  if (key.slice(0, key.lastIndexOf('-')).toUpperCase() !== config.projectKey.toUpperCase()) {
+    throw new BadRequestException(`This connection only adds test runs to issues in project ${config.projectKey}`);
+  }
 }
 
 /**
@@ -333,12 +348,27 @@ export class JiraService {
     }
   }
 
-  /** An existing issue by key or address, so the user sees which one it is before anything is placed on it. */
-  async findIssue(configId: string, issue: string, userId: string, roles: string[]): Promise<JiraIssue> {
-    const config = await this.loadConfig(configId, userId, roles);
-    await this.requireRunUpdate(userId, roles, config.organizationId, null);
+  /** Issues of the connection's project to choose from: by key, start of a key, address or words of the title; the last changed without any. */
+  async searchIssues(configId: string, query: string, ctx: UserContext): Promise<JiraIssue[]> {
+    if (ctx.viaAgent) throw new ForbiddenException('The Perfana agent cannot look up Jira issues; a person has to');
+    const config = await this.loadConfig(configId, ctx.userId, ctx.roles);
+    await this.requireRunUpdate(ctx.userId, ctx.roles, config.organizationId, null);
+    const text = query.trim().slice(0, 1000);
+    const project = config.projectKey.toUpperCase();
+    // "201" means PERF-201 and further.
+    const start = /^\d+$/.test(text) ? `${project}-${text}` : text.toUpperCase();
+    const key = /^https?:/i.test(text) || ISSUE_KEY.test(start) ? issueKeyOf(config, /^\d+$/.test(text) ? start : text) : null;
+    const byKey = key ?? (start === project || start === `${project}-` ? start : null);
+    const opts = await this.requestOptions(config);
     try {
-      return await jiraIssue(config, issueKeyOf(config, issue), await this.requestOptions(config));
+      const exact = key ? await this.existingIssue(config, key, opts).catch((err: unknown) => {
+        if (err instanceof JiraError && err.status === 404) return null;
+        throw err;
+      }) : null;
+      const found = await searchJiraIssues(config, project, byKey ? [] : text.split(/[^\p{L}\p{N}]+/u), SEARCH_MAX, opts);
+      // ponytail: JQL cannot search the start of a key, so that only covers the last changed issues; a whole key always works.
+      const rest = found.filter((i) => i.key.startsWith(`${project}-`) && (!byKey || i.key.startsWith(byKey)) && i.key !== exact?.key);
+      return exact ? [exact, ...rest] : rest;
     } catch (err) {
       throw this.toHttp(err);
     }
@@ -365,7 +395,7 @@ export class JiraService {
     let issue: JiraIssue;
     let warning: string | undefined;
     try {
-      issue = await jiraIssue(config, wanted, opts);
+      issue = await this.existingIssue(config, wanted, opts);
       const linked = await withRequestEm(this.issueRepo).findOne({ where: { testRunId: run.id, issueUrl: issueUrl(config, issue.key) } });
       if (linked) throw new ConflictException(`This test run is already linked to ${issue.key}`);
       // Files first: Jira Cloud leaves an image blank when its file comes after the text (JRACLOUD-97869).
@@ -408,6 +438,13 @@ export class JiraService {
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
+
+  /** Checked again on the answer: an issue moved to another project still answers to its old key. */
+  private async existingIssue(config: JiraConfig, key: string, opts: JiraRequestOptions): Promise<JiraIssue> {
+    const issue = await jiraIssue(config, key, opts);
+    requireOwnProject(config, issue.key);
+    return issue;
+  }
 
   /** Everything that must hold before the run's data goes to Jira. */
   private async loadForSending(runId: string, dto: { configId: string; storyId?: string }, ctx: UserContext) {
