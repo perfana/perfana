@@ -1,98 +1,39 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useMemo, useState } from 'react';
 import {
-  Container,
-  Typography,
-  Box,
-  CircularProgress,
   Alert,
-  Paper,
+  Box,
   Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Chip
+  CircularProgress,
+  Container,
+  IconButton,
+  InputAdornment,
+  TextField,
+  Typography,
 } from '@mui/material';
-import {
-  Settings as SettingsIcon,
-  Business,
-} from '@mui/icons-material';
-import { authenticatedFetch } from '@/lib/api';
+import { Business, Close, Search } from '@mui/icons-material';
+import { useAuth } from '@/contexts/auth-context';
+import { usePinnedSystems } from '@/hooks/usePinnedSystems';
+import { useSystemsSummary } from '@/hooks/useSystemsSummary';
 import { useOrganizationContext } from '@/lib/contexts/organization-context';
+import type { SystemSummary } from '@/lib/api';
 import { NoOrganizationMembership } from '@/components/NoOrganizationMembership';
 import { NoOrganizationsExist } from '@/components/NoOrganizationsExist';
-
-interface SystemEnvironment {
-  environment: string;
-  workloads: string[];
-}
-
-interface System {
-  id: string;
-  name: string;
-  /** From `GET /config/systems`; null when the system has none. */
-  description?: string | null;
-  environments: SystemEnvironment[];
-  created_at: string;
-  /**
-   * Background-deletion state. The SUT cascade runs on a queue, so the row stays in the list
-   * wearing a badge while it runs and says so if it failed, rather than looking ordinary and
-   * then vanishing on some later reload.
-   */
-  deletion_status?: 'queued' | 'deleting' | 'failed' | null;
-}
+import { SystemCard } from '@/components/systems/SystemCard';
+import { arrangeSystems } from '@/components/systems/system-summary';
 
 export default function SystemsPage() {
-  const router = useRouter();
-  const [systems, setSystems] = useState<System[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const { currentOrganizationId, isReady, isSelectorReadOnly, hasNoOrganizations, isAdmin, organizations } = useOrganizationContext();
-
-  const handleSystemConfig = (system: System) => {
-    router.push(`/systems/${system.id}/config`);
-  };
-
-
-  useEffect(() => {
-    if (!isSelectorReadOnly && !isReady) {
-      setLoading(false);
-      return;
-    }
-    const fetchSystems = async () => {
-      try {
-        setLoading(true);
-        const url = currentOrganizationId
-          ? `/config/systems?organizationId=${currentOrganizationId}`
-          : `/config/systems`;
-        const response = await authenticatedFetch(url, {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-        });
-
-        if (!response.ok) {
-          throw new Error(`Failed to fetch systems: ${response.statusText}`);
-        }
-
-        const data = await response.json();
-        setSystems(data);
-      } catch (err) {
-        const errorMessage = err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'Failed to load systems';
-        setError(errorMessage);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchSystems();
-  }, [currentOrganizationId, isReady, isSelectorReadOnly]);
+  const { user } = useAuth();
+  const { pinnedSystemIds, togglePin } = usePinnedSystems({ userId: user?.id, organizationId: currentOrganizationId });
+  const canLoad = !hasNoOrganizations && (isSelectorReadOnly || isReady);
+  const { systems, error, loading, retry } = useSystemsSummary({ organizationId: currentOrganizationId, enabled: canLoad });
+  const [search, setSearch] = useState('');
+  const { pinned, others } = useMemo(
+    () => arrangeSystems(systems ?? [], search, pinnedSystemIds),
+    [systems, search, pinnedSystemIds],
+  );
 
   if (hasNoOrganizations) {
     return <NoOrganizationMembership />;
@@ -103,7 +44,7 @@ export default function SystemsPage() {
   }
 
   // Show prompt if org selection is required but not yet made
-  if (!isSelectorReadOnly && !isReady) {
+  if (!canLoad) {
     return (
       <Box sx={{ display: 'flex', minHeight: '60vh', alignItems: 'center', justifyContent: 'center' }}>
         <Box sx={{ textAlign: 'center' }}>
@@ -119,108 +60,92 @@ export default function SystemsPage() {
     );
   }
 
-  if (loading) {
-    return (
-      <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
-        <Box display="flex" justifyContent="center" alignItems="center" minHeight="200px">
-          <CircularProgress />
-        </Box>
-      </Container>
-    );
-  }
-
-  if (error) {
-    return (
-      <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
-        <Alert severity="error">
-          {error}
-        </Alert>
-      </Container>
-    );
-  }
+  const renderGrid = (list: SystemSummary[]) => (
+    <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 360px), 1fr))' }}>
+      {list.map((system) => (
+        <SystemCard
+          key={system.id}
+          system={system}
+          organizationId={currentOrganizationId}
+          isPinned={pinnedSystemIds.has(system.id)}
+          onTogglePin={togglePin}
+        />
+      ))}
+    </Box>
+  );
 
   return (
     <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
-      <Typography variant="h4" component="h1" gutterBottom>
-        Systems Under Test
-      </Typography>
-      
-      <Typography variant="body1" color="text.secondary" paragraph>
-        Overview of all systems and their configured test environments and workloads.
-      </Typography>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 3 }}>
+        <Typography variant="h4" component="h1">
+          Systems Under Test
+        </Typography>
+        {!!systems?.length && (
+          <TextField
+            size="small"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search systems"
+            sx={{ width: { xs: '100%', sm: 320 } }}
+            slotProps={{
+              htmlInput: { 'aria-label': 'Search systems' },
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search fontSize="small" />
+                  </InputAdornment>
+                ),
+                endAdornment: search && (
+                  <InputAdornment position="end">
+                    <IconButton size="small" aria-label="Clear search" onClick={() => setSearch('')}>
+                      <Close fontSize="small" />
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              },
+            }}
+          />
+        )}
+      </Box>
 
-      {systems.length === 0 ? (
-        <Alert severity="info">
-          No systems found. Systems will appear here once you start running tests.
+      {loading && (
+        <Box display="flex" justifyContent="center" alignItems="center" minHeight="200px">
+          <CircularProgress />
+        </Box>
+      )}
+
+      {error && (
+        <Alert severity="error" action={<Button color="inherit" size="small" onClick={retry}>Retry</Button>}>
+          {error}
         </Alert>
-      ) : (
-        <TableContainer component={Paper} sx={{ mt: 3 }}>
-          <Table sx={{ minWidth: 650 }} aria-label="systems under test table">
-            <TableHead>
-              <TableRow>
-                <TableCell><strong>System Name</strong></TableCell>
-                <TableCell><strong>Description</strong></TableCell>
-                <TableCell align="center"><strong>Environments</strong></TableCell>
-                <TableCell align="center"><strong>Total Workloads</strong></TableCell>
-                <TableCell align="center"><strong>Actions</strong></TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {systems.map((system) => {
-                const totalWorkloads = system.environments.reduce((sum, env) => sum + env.workloads.length, 0);
-                
-                return (
-                  <TableRow
-                    key={system.id}
-                    sx={{ '&:last-child td, &:last-child th': { border: 0 } }}
-                  >
-                    <TableCell component="th" scope="row">
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <Typography variant="h6" component="div">
-                          {system.name}
-                        </Typography>
-                        {system.deletion_status === 'failed' ? (
-                          <Chip label="Deletion failed" size="small" color="error" variant="outlined" />
-                        ) : system.deletion_status ? (
-                          <Chip
-                            label={system.deletion_status === 'deleting' ? 'Deleting…' : 'Queued for deletion'}
-                            size="small"
-                            variant="outlined"
-                          />
-                        ) : null}
-                      </Box>
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="body2" color="text.secondary">
-                        {system.description || 'No description provided'}
-                      </Typography>
-                    </TableCell>
-                    <TableCell align="center">
-                      <Typography variant="body1" fontWeight="medium">
-                        {system.environments.length}
-                      </Typography>
-                    </TableCell>
-                    <TableCell align="center">
-                      <Typography variant="body1" fontWeight="medium">
-                        {totalWorkloads}
-                      </Typography>
-                    </TableCell>
-                    <TableCell align="center">
-                      <Button
-                        size="small"
-                        variant="contained"
-                        onClick={() => handleSystemConfig(system)}
-                        startIcon={<SettingsIcon />}
-                      >
-                        Edit Config
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TableContainer>
+      )}
+
+      {systems?.length === 0 && (
+        <Alert severity="info">No systems found. Systems will appear here once you start running tests.</Alert>
+      )}
+
+      {!!systems?.length && pinned.length + others.length === 0 && (
+        <Typography color="text.secondary">No systems match &quot;{search.trim()}&quot;.</Typography>
+      )}
+
+      {pinned.length > 0 && (
+        <Box component="section" aria-label="Pinned systems" sx={{ mb: 3 }}>
+          <Typography variant="overline" component="h2" color="text.secondary">
+            Pinned
+          </Typography>
+          {renderGrid(pinned)}
+        </Box>
+      )}
+
+      {others.length > 0 && (
+        <Box component="section" aria-label={pinned.length > 0 ? 'Other systems' : 'Systems'}>
+          {pinned.length > 0 && (
+            <Typography variant="overline" component="h2" color="text.secondary">
+              Other systems
+            </Typography>
+          )}
+          {renderGrid(others)}
+        </Box>
       )}
     </Container>
   );

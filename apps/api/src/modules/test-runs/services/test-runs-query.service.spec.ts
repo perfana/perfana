@@ -509,7 +509,7 @@ describe('TestRunsQueryService', () => {
         const result = await service.getDashboardSystemsSummary(testUserId, testRoles);
 
         // Admin without explicit org → isAdmin=true, empty organizationIds (no filter), empty teamIds (admin bypass)
-        expect(dashboardService.getDashboardSystemsSummary).toHaveBeenCalledWith(true, [], []);
+        expect(dashboardService.getDashboardSystemsSummary).toHaveBeenCalledWith(true, [], [], testUserId);
         expect(result).toHaveLength(1);
       });
 
@@ -518,7 +518,7 @@ describe('TestRunsQueryService', () => {
 
         await service.getDashboardSystemsSummary(testUserId, testRoles, 'org-789');
 
-        expect(dashboardService.getDashboardSystemsSummary).toHaveBeenCalledWith(true, ['org-789'], []);
+        expect(dashboardService.getDashboardSystemsSummary).toHaveBeenCalledWith(true, ['org-789'], [], testUserId);
       });
     });
   });

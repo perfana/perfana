@@ -36,7 +36,7 @@ To change the connection later, open the Splunk card and click **Settings**.
 
 ## Choose log sources and panels for a system
 
-1. Open the system's configuration (**Systems Under Test** → **Edit Config**) and select the **Splunk** tab.
+1. Open the system's configuration (**Systems Under Test** → **Configuration**) and select the **Splunk** tab.
     The tab appears once a Splunk connection exists.
 2. Select an **environment** and a **workload**. If the organization has more than one Splunk connection, pick one under **Splunk connection**.
 3. Optional: under **Log fields**, enter the fields this system's events use (see [Log fields](#log-fields)) and click **Save fields**. Leave them empty to use the connection's defaults.

@@ -13,7 +13,7 @@ Perfana can post a message to a chat channel when a test run has finished and it
 
 **Steps**
 
-1. Open the system from **Systems Under Test** (`/systems`) using its **Edit Config** button.
+1. Open the system from **Systems Under Test** (`/systems`) using its **Configuration** button.
     You see the system's configuration page.
 2. Open the **Notifications** tab.
     You see the **Notification Channels** for this system.

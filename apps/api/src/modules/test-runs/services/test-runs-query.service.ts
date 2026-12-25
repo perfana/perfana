@@ -258,7 +258,7 @@ export class TestRunsQueryService {
   async getDashboardSystemsSummary(userId: string, roles: string[], organizationId?: string): Promise<SystemSummary[]> {
     const { orgIds, isAdmin } = await this.resolveOrganizationIds(userId, roles, organizationId);
     const userTeamIds = await this.resolveTeamIds(userId, roles);
-    return this.dashboardService.getDashboardSystemsSummary(isAdmin, orgIds, userTeamIds);
+    return this.dashboardService.getDashboardSystemsSummary(isAdmin, orgIds, userTeamIds, userId);
   }
 
   /**

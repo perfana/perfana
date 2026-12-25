@@ -26,7 +26,7 @@ To change it later, use **Settings** on the connection's card on the Integration
 
 ## Add a tracing service to a system
 
-1. Open the system's configuration (**Systems Under Test** > **Edit Config**) and the **Distributed Tracing** tab.
+1. Open the system's configuration (**Systems Under Test** > **Configuration**) and the **Distributed Tracing** tab.
 2. Select **Add Tracing Service**.
 3. Choose the **Configuration Level**: **System**, **Environment** or **Workload**, and the environment and workload if needed. The most specific level that matches a run is used.
 4. Choose the **Tracing Instance**.

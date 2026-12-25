@@ -10,7 +10,7 @@ Collected metrics are treated like any other: anomaly detection can compare them
 **Before you start**
 
 - Be an **organization admin**. Adding, changing and copying entities and queries needs the `integration:dynatrace:update` permission on the Dynatrace connection. Organization members can see the configuration, but **Add Entity**, **Add Query**, **Import Dashboard** and **Copy to...** are disabled for them, and hovering the button says why.
-- Open the system's configuration (**Systems Under Test** > **Edit Config**), choose the **Environment** and **Workload**, and open the **Dynatrace** tab. The tab appears once a Dynatrace connection exists.
+- Open the system's configuration (**Systems Under Test** > **Configuration**), choose the **Environment** and **Workload**, and open the **Dynatrace** tab. The tab appears once a Dynatrace connection exists.
 
 ## Map entities
 

@@ -2,29 +2,20 @@
 
 import { RefreshCw } from 'lucide-react';
 import { useDashboardData } from '@/hooks/useDashboardData';
-import { usePinnedSystems } from '@/hooks/usePinnedSystems';
 import { StatisticsCards } from '@/components/dashboard/StatisticsCards';
 import { RecentFailuresTable } from '@/components/dashboard/RecentFailuresTable';
-import { SystemsSummaryGrid } from '@/components/dashboard/SystemsSummaryGrid';
 import { TimePeriodSelector } from '@/components/dashboard/TimePeriodSelector';
 import { useOrganizationContext } from '@/lib/contexts/organization-context';
-import { useAuth } from '@/contexts/auth-context';
 import { Box, Typography } from '@mui/material';
 import { Business } from '@mui/icons-material';
 import { NoOrganizationMembership } from '@/components/NoOrganizationMembership';
 
 export default function HomePage() {
   const { currentOrganizationId, isReady, isSelectorReadOnly, hasNoOrganizations } = useOrganizationContext();
-  const { user } = useAuth();
-  const { pinnedSystemIds, togglePin } = usePinnedSystems({
-    userId: user?.id,
-    organizationId: currentOrganizationId,
-  });
 
   const {
     statistics,
     failures,
-    systems,
     loading,
     error,
     timePeriod,
@@ -118,14 +109,6 @@ export default function HomePage() {
           <h2 className="text-xl font-semibold text-foreground">Recently Failed Test Runs that might need your attention</h2>
         </div>
         <RecentFailuresTable failures={failures} />
-      </section>
-
-      {/* Systems Summary Section */}
-      <section className="mb-12">
-        <div className="mt-8 mb-6">
-          <h2 className="text-xl font-semibold text-foreground">Systems Under Test</h2>
-        </div>
-        <SystemsSummaryGrid systems={systems} pinnedSystemIds={pinnedSystemIds} onTogglePin={togglePin} />
       </section>
     </div>
   );

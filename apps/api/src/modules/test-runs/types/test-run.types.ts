@@ -143,6 +143,38 @@ export interface SystemSummary {
   testRunCount: number;
   lastTestRun: string | null;
   passFailRatio: { passed: number; failed: number };
+  description: string | null;
+  deletionStatus: 'queued' | 'deleting' | 'failed' | null;
+  environmentCount: number;
+  runningCount: number;
+  /** The latest run of every environment and workload; a completed run wins over a running one. */
+  workloads: SystemRunSummary[];
+  /** The last completed runs over all workloads, newest first. */
+  recentRuns: SystemRunSummary[];
+  /** Failed runs of the last COMMENT_UNREAD_WINDOW_DAYS that the caller has not opened. */
+  unreviewedFailures: SystemAttention;
+  /** Comments the caller has not read, as the test-run list counts them. */
+  unreadComments: SystemAttention;
+}
+
+/** `invalid` wins over the stored verdict, as in the test-run list; `none` is a run without one. */
+export type SystemRunResult = 'passed' | 'failed' | 'invalid' | 'none' | 'running';
+
+export interface SystemRunRef {
+  testRunId: string;
+  environment: string;
+  workload: string;
+}
+
+export interface SystemRunSummary extends SystemRunRef {
+  result: SystemRunResult;
+  createdAt: string;
+}
+
+export interface SystemAttention {
+  count: number;
+  /** The newest run it concerns, to link to; null when the count is 0. */
+  latest: SystemRunRef | null;
 }
 
 /**

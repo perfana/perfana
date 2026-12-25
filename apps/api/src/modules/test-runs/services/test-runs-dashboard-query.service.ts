@@ -14,7 +14,52 @@ import {
   DashboardStatistics,
   RecentFailure,
   SystemSummary,
+  SystemRunRef,
+  SystemRunResult,
+  SystemRunSummary,
 } from '../types/test-run.types';
+import { COMMENT_UNREAD_WINDOW_DAYS } from '@perfana/shared/constants/comment-cards';
+import { unreadCommentsBySystem } from '../../comments/comment-unread.sql';
+
+/** How many completed runs a system's card shows. */
+const RECENT_RUNS = 10;
+
+interface SystemRunRow {
+  system_id: string;
+  test_run_id: string;
+  test_environment: string;
+  workload: string;
+  completed: boolean;
+  valid: boolean | null;
+  overall: string | null;
+  created_at: Date;
+}
+
+const RUN_COLUMNS = `tr.system_under_test_id AS system_id, tr.test_run_id, tr.test_environment, tr.workload,
+       tr.completed, tr.valid, tr.consolidated_result->>'overall' AS overall, tr.created_at`;
+
+function runResult(row: SystemRunRow): SystemRunResult {
+  if (!row.completed) return 'running';
+  if (row.valid === false) return 'invalid';
+  if (row.overall === 'true') return 'passed';
+  return row.overall === 'false' ? 'failed' : 'none';
+}
+
+function runsBySystem(rows: SystemRunRow[]): Map<string, SystemRunSummary[]> {
+  const map = new Map<string, SystemRunSummary[]>();
+  for (const row of rows) {
+    const runs = map.get(row.system_id) ?? [];
+    runs.push({
+      testRunId: row.test_run_id,
+      environment: row.test_environment,
+      workload: row.workload,
+      result: runResult(row),
+      createdAt: new Date(row.created_at).toISOString(),
+    });
+    map.set(row.system_id, runs);
+  }
+  return map;
+}
 
 /**
  * Service responsible for dashboard statistics and summary queries
@@ -307,15 +352,18 @@ export class TestRunsDashboardQueryService {
   }
 
   /**
-   * Get systems summary for dashboard with test run counts
+   * Get the systems the caller may see, with what their cards on the Systems Under Test page show:
+   * run counts, the latest run per workload, the last runs, and what this user has not looked at.
    *
    * @param isAdmin - Whether the caller has global admin privileges (see `getDashboardStatistics`)
    * @param organizationIds - User's accessible organization IDs from JWT token
+   * @param userId - Whose unreviewed failures and unread comments to count; none without it
    */
   async getDashboardSystemsSummary(
     isAdmin: boolean = false,
     organizationIds: string[] = [],
     userTeamIds: string[] = [],
+    userId?: string,
   ): Promise<SystemSummary[]> {
     try {
       const shouldFilter = organizationIds.length > 0;
@@ -355,6 +403,7 @@ export class TestRunsDashboardQueryService {
           `SUM(CASE WHEN tr.consolidated_result->>'overall' = 'false' THEN 1 ELSE 0 END)`,
           'failed_count'
         )
+        .addSelect('SUM(CASE WHEN tr.completed = false THEN 1 ELSE 0 END)', 'running_count')
         .addSelect('MAX(tr.created_at)', 'last_test_run')
         .groupBy('tr.system_under_test_id');
 
@@ -375,13 +424,17 @@ export class TestRunsDashboardQueryService {
             totalCount: this.mapper.parseInt(stat.total_count),
             passedCount: this.mapper.parseInt(stat.passed_count),
             failedCount: this.mapper.parseInt(stat.failed_count),
+            runningCount: this.mapper.parseInt(stat.running_count),
             lastTestRun: stat.last_test_run,
           },
         ])
       );
 
+      const { workloads, recentRuns, unreviewed, unread } = await this.getSystemCardData(systems.map(s => s.id), userId);
+
       const result = systems.map(system => {
         const stats = statsMap.get(system.id);
+        const systemWorkloads = workloads.get(system.id) ?? [];
         return {
           id: system.id,
           name: system.name,
@@ -391,6 +444,14 @@ export class TestRunsDashboardQueryService {
             passed: stats?.passedCount || 0,
             failed: stats?.failedCount || 0,
           },
+          description: system.description || null,
+          deletionStatus: system.deletion_status ?? null,
+          environmentCount: new Set(systemWorkloads.map(w => w.environment)).size,
+          runningCount: stats?.runningCount || 0,
+          workloads: systemWorkloads,
+          recentRuns: recentRuns.get(system.id) ?? [],
+          unreviewedFailures: unreviewed.get(system.id) ?? { count: 0, latest: null },
+          unreadComments: unread.get(system.id) ?? { count: 0, latest: null },
         };
       });
 
@@ -400,5 +461,58 @@ export class TestRunsDashboardQueryService {
       this.logger.error('Failed to get dashboard systems summary:', error);
       throw new DatabaseException('Failed to retrieve dashboard systems summary', error);
     }
+  }
+
+  /**
+   * The per-system lists and counts behind the cards, one statement each over all systems.
+   * `systemIds` must already be limited to what the caller may see. The statements run one after
+   * another because under RLS they share the request's single connection.
+   */
+  private async getSystemCardData(systemIds: string[], userId?: string) {
+    const db = withRequestEm(this.testRunRepo);
+    const workloadRows: SystemRunRow[] = await db.query(
+      `SELECT DISTINCT ON (tr.system_under_test_id, tr.test_environment, tr.workload) ${RUN_COLUMNS}
+         FROM test_runs tr
+        WHERE tr.system_under_test_id = ANY($1::uuid[])
+        ORDER BY tr.system_under_test_id, tr.test_environment, tr.workload, (tr.completed IS TRUE) DESC, tr.created_at DESC`,
+      [systemIds],
+    );
+    const recentRows: SystemRunRow[] = await db.query(
+      `SELECT r.*
+         FROM unnest($1::uuid[]) AS s(id)
+        CROSS JOIN LATERAL (
+          SELECT ${RUN_COLUMNS}
+            FROM test_runs tr
+           WHERE tr.system_under_test_id = s.id AND tr.completed = true
+           ORDER BY tr.created_at DESC
+           LIMIT ${RECENT_RUNS}
+        ) r
+        ORDER BY r.system_id, r.created_at DESC`,
+      [systemIds],
+    );
+    // "Failed and not opened", as in getRecentFailures.
+    const unreviewedRows: Array<{ system_id: string; count: number; latest: SystemRunRef }> = userId
+      ? await db.query(
+          `SELECT tr.system_under_test_id AS system_id,
+                  count(*)::int AS count,
+                  (array_agg(json_build_object('testRunId', tr.test_run_id, 'environment', tr.test_environment, 'workload', tr.workload)
+                             ORDER BY tr.created_at DESC))[1] AS latest
+             FROM test_runs tr
+            WHERE tr.system_under_test_id = ANY($1::uuid[])
+              AND tr.consolidated_result->>'overall' = 'false'
+              AND tr.created_at > now() - make_interval(days => ${COMMENT_UNREAD_WINDOW_DAYS})
+              AND NOT EXISTS (SELECT 1 FROM test_run_views v WHERE v.test_run_id = tr.id AND v.user_id = $2)
+            GROUP BY tr.system_under_test_id`,
+          [systemIds, userId],
+        )
+      : [];
+    const unreadRows = userId ? await unreadCommentsBySystem(db, systemIds, userId) : [];
+
+    return {
+      workloads: runsBySystem(workloadRows),
+      recentRuns: runsBySystem(recentRows),
+      unreviewed: new Map(unreviewedRows.map(r => [r.system_id, { count: r.count, latest: r.latest }])),
+      unread: new Map(unreadRows.map(r => [r.system_id, { count: r.count, latest: r.latest }])),
+    };
   }
 }

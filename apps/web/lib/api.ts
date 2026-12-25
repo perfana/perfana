@@ -147,6 +147,37 @@ export interface SystemSummary {
   testRunCount: number;
   lastTestRun: string | null;
   passFailRatio: { passed: number; failed: number };
+  description: string | null;
+  /** The SUT cascade runs on a queue, so a system being deleted stays listed until it finishes. */
+  deletionStatus: 'queued' | 'deleting' | 'failed' | null;
+  environmentCount: number;
+  runningCount: number;
+  /** The latest run of every environment and workload. */
+  workloads: SystemRunSummary[];
+  /** The last 10 completed runs, newest first. */
+  recentRuns: SystemRunSummary[];
+  /** Failed runs of the last 30 days that this user has not opened. */
+  unreviewedFailures: SystemAttention;
+  unreadComments: SystemAttention;
+}
+
+export type SystemRunResult = 'passed' | 'failed' | 'invalid' | 'none' | 'running';
+
+export interface SystemRunRef {
+  testRunId: string;
+  environment: string;
+  workload: string;
+}
+
+export interface SystemRunSummary extends SystemRunRef {
+  result: SystemRunResult;
+  createdAt: string;
+}
+
+export interface SystemAttention {
+  count: number;
+  /** The newest run it concerns; null when the count is 0. */
+  latest: SystemRunRef | null;
 }
 
 /**
@@ -209,7 +240,7 @@ export async function fetchRecentFailures(
 }
 
 /**
- * Fetch systems summary for dashboard
+ * Fetch the systems under test with a summary of their runs
  */
 export async function fetchDashboardSystemsSummary(organizationId?: string): Promise<SystemSummary[]> {
   let url = 'test-runs/dashboard/systems-summary';

@@ -17,7 +17,7 @@ elsewhere.
 
 Either:
 
-- open the system from **Systems Under Test** with its **Edit Config** button and choose the
+- open the system from **Systems Under Test** with its **Configuration** button and choose the
   **Reporting Templates** tab, then pick the environment and workload at the top of the page; or
 - on a test run's **Reporting** tab, expand the **Reports** card and click the gear button
   (**Manage Reporting Templates**). This opens the same tab for that run's environment and workload.

@@ -5,7 +5,7 @@
  * It automatically refreshes dashboard data when test runs change.
  *
  * Features:
- * - Initial data fetching for statistics, failures, and systems
+ * - Initial data fetching for statistics and failures
  * - Real-time updates via WebSocket (test run created/updated/deleted)
  * - Time period filtering (24h, 7d, 30d, all)
  * - Loading and error states
@@ -17,7 +17,6 @@
  *   const {
  *     statistics,
  *     failures,
- *     systems,
  *     loading,
  *     error,
  *     timePeriod,
@@ -28,7 +27,7 @@
  *   if (loading) return <Loading />;
  *   if (error) return <Error message={error} />;
  *
- *   return <DashboardView data={{ statistics, failures, systems }} />;
+ *   return <DashboardView data={{ statistics, failures }} />;
  * }
  * ```
  */
@@ -37,10 +36,8 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   fetchDashboardStatistics,
   fetchRecentFailures,
-  fetchDashboardSystemsSummary,
   DashboardStatistics,
   RecentFailure,
-  SystemSummary,
 } from '@/lib/api';
 import { useTestRunRealtime } from './useTestRunRealtime';
 
@@ -95,9 +92,6 @@ export interface UseDashboardDataReturn {
   /** Recent failed test runs */
   failures: RecentFailure[];
 
-  /** Systems summary */
-  systems: SystemSummary[];
-
   /** Loading state */
   loading: boolean;
 
@@ -139,7 +133,6 @@ export function useDashboardData(
 
   const [statistics, setStatistics] = useState<DashboardStatistics | null>(null);
   const [failures, setFailures] = useState<RecentFailure[]>([]);
-  const [systems, setSystems] = useState<SystemSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [timePeriod, setTimePeriod] = useState<TimePeriod>(initialTimePeriod);
@@ -160,8 +153,8 @@ export function useDashboardData(
       const toISO = customTimeRange.to.toISOString();
       const orgId = organizationId || undefined;
 
-      // Fetch all three endpoints in parallel for better performance
-      const [statsData, failuresData, systemsData] = await Promise.all([
+      // Fetch both endpoints in parallel for better performance
+      const [statsData, failuresData] = await Promise.all([
         fetchDashboardStatistics(
           timePeriod,
           timePeriod === 'custom' ? fromISO : undefined,
@@ -175,12 +168,10 @@ export function useDashboardData(
           timePeriod === 'custom' ? toISO : undefined,
           orgId,
         ),
-        fetchDashboardSystemsSummary(orgId),
       ]);
 
       setStatistics(statsData);
       setFailures(failuresData);
-      setSystems(systemsData);
     } catch (err) {
       const message = err && typeof err === 'object' && 'message' in err
         ? (err as Error).message
@@ -250,7 +241,6 @@ export function useDashboardData(
   return {
     statistics,
     failures,
-    systems,
     loading,
     error,
     timePeriod,

@@ -3,6 +3,29 @@ import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@ne
 import { TestRunsService } from '../test-runs.service';
 import { UserCtx, UserContext } from '../../../common/decorators/user-context.decorator';
 
+const RUN_REF_PROPERTIES = {
+  testRunId: { type: 'string', example: 'PaymentService-production-loadTest-001' },
+  environment: { type: 'string', example: 'production' },
+  workload: { type: 'string', example: 'loadTest' },
+};
+
+const RUN_SUMMARY_SCHEMA = {
+  type: 'object',
+  properties: {
+    ...RUN_REF_PROPERTIES,
+    result: { type: 'string', enum: ['passed', 'failed', 'invalid', 'none', 'running'] },
+    createdAt: { type: 'string', example: '2025-01-15T10:00:00.000Z' },
+  },
+};
+
+const ATTENTION_SCHEMA = {
+  type: 'object',
+  properties: {
+    count: { type: 'number', example: 2 },
+    latest: { type: 'object', nullable: true, description: 'The newest run it concerns', properties: RUN_REF_PROPERTIES },
+  },
+};
+
 @ApiTags('test-runs-dashboard')
 @ApiBearerAuth()
 @Controller('test-runs')
@@ -92,8 +115,8 @@ export class TestRunsDashboardController {
 
   @Get('dashboard/systems-summary')
   @ApiOperation({
-    summary: 'Get systems summary for dashboard',
-    description: 'Retrieves summary of all systems with test run counts, pass/fail ratios, and last test run timestamps.'
+    summary: 'Get systems under test with a summary of their runs',
+    description: 'Per system: test run counts, the latest run of every environment and workload, the last 10 completed runs, and the failed runs of the last 30 days and unread comments that the caller has not looked at.'
   })
   @ApiResponse({
     status: 200,
@@ -113,7 +136,15 @@ export class TestRunsDashboardController {
               passed: { type: 'number', example: 40 },
               failed: { type: 'number', example: 5 }
             }
-          }
+          },
+          description: { type: 'string', nullable: true, example: 'Payment API' },
+          deletionStatus: { type: 'string', nullable: true, enum: ['queued', 'deleting', 'failed'] },
+          environmentCount: { type: 'number', example: 2 },
+          runningCount: { type: 'number', example: 0 },
+          workloads: { type: 'array', description: 'The latest run per environment and workload', items: RUN_SUMMARY_SCHEMA },
+          recentRuns: { type: 'array', description: 'The last 10 completed runs, newest first', items: RUN_SUMMARY_SCHEMA },
+          unreviewedFailures: ATTENTION_SCHEMA,
+          unreadComments: ATTENTION_SCHEMA
         }
       }
     }

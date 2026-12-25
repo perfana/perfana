@@ -37,15 +37,34 @@ The web app cannot rename a system or change its description. `PATCH /api/system
 
 ## Find a system and open its configuration
 
-1. Go to **Systems Under Test** in the sidebar.
-    The table lists each system with its **Description**, its number of **Environments** and **Total Workloads**, sorted by name. A system with no description reads *No description provided*.
-    ![The Systems Under Test page listing a system with its environments, workloads and an Edit Config button](../assets/systems.png)
+1. Go to **Systems Under Test** in the sidebar, below **Home**.
+    Each system has a card. The system with the latest test run comes first.
+    ![The Systems Under Test page with a pinned system and a card for each other system](../assets/systems.png)
     *Figure: the Systems Under Test page.*
-2. On the system's row, select **Edit Config**.
+2. On the system's card, select **Configuration**. Select **Test runs** instead to see the system's test runs.
 3. At the top of the configuration page, under **Configuration Scope**, choose the **Environment** and **Workload** to configure.
     Each tab then shows the settings for that combination. When you open the page from a test run, it is preset to that run's environment and workload.
     ![A system's configuration page with the Configuration Scope selectors and the Grafana Dashboards tab open](../assets/sut-config.png)
     *Figure: a system's configuration page.*
+
+The [tabs](#configuration-tabs) are listed below.
+
+### What a card shows
+
+- **The latest result**: in how many workloads the latest completed run passed or failed. A workload here is one combination of environment and workload. Workloads that failed are named, with a link to that run.
+- **The last 10 completed runs** of the system, the newest on the right: green passed, red with a cross failed, orange with an exclamation mark invalid, grey no result.
+- **Failed runs to review**: failed runs of the last 30 days that you have not opened. The link opens the newest one, and opening a run takes it off the count.
+- **Unread comments**: comments by others in the last 30 days that you have not read. The link opens the run with the newest one.
+- **Running**: how many test runs are in progress.
+
+Both counts are your own: a colleague sees different numbers. The cards update while test runs start and finish.
+
+### Search and pin
+
+- Type in **Search systems** to filter on name or description.
+- Select the star on a card to pin the system to the top of the page. Pins are kept per organization in your browser, so they do not follow you to another browser.
+
+### Configuration tabs
 
 The tabs, in order:
 
@@ -82,7 +101,7 @@ Deleting a system removes it with **all** its test runs, results, collected metr
 2. **Delete System Under Test** lists how many of each kind of data will be deleted.
 3. Type the system's name to confirm, then select **Delete System**.
 
-Deletion runs in the background. Until it finishes, the system stays in the list marked **Queued for deletion** or **Deleting…**. If it shows **Deletion failed**, open its configuration and delete it again; the API log has the reason.
+Deletion runs in the background. Until it finishes, the system's card stays on the page marked **Queued for deletion** or **Deleting…**. If it shows **Deletion failed**, open its configuration and delete it again; the API log has the reason.
 
 Only an **organization admin** of the system's organization, or a global admin, can delete a system, because it takes every test run with it. For anyone else **Delete System** is greyed out, with *Only an organization admin can delete a system* on hover, and the API answers `403`. Organization members can still delete single test runs. An API key can delete a system. To keep a copy first, an administrator can [export it](../operate/sut-transfer.md).
 
