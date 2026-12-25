@@ -33,7 +33,7 @@ Setting Loki up has two parts: connect it once for the organization, then choose
 
 ## Choose log streams and panels for a system
 
-1. Open the system's configuration (**Systems Under Test** → **Edit Config**) and select the **Loki** tab.
+1. Open the system's configuration (**Systems Under Test** → **Configuration**) and select the **Loki** tab.
     The tab appears once a Loki connection exists.
 2. Select an **environment** and a **workload**. If the organization has more than one Loki connection, pick one under **Loki connection**.
 3. Under **Streams**, click **Add streams** and build a stream selector from label matchers, for example `namespace = perf` and `app =~ shop-.*`.

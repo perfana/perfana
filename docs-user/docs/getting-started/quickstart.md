@@ -67,7 +67,7 @@ See [Read a test run](../test-runs/read-a-run.md) for a tour of the page.
 
 ## 5. Add your first SLO
 
-1. Open **Systems Under Test**, find your system and click **Edit Config**.
+1. Open **Systems Under Test**, find your system and click **Configuration**.
 2. Open the **Service Level Objectives** tab and add an SLO, for example *95th percentile response time below 500 ms*.
 3. Back on your run, use **Re-evaluate** in the run's actions menu to check the run against the new SLO, or simply start the next run.
 

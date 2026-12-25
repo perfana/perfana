@@ -41,7 +41,7 @@ RootLayout
 
 | Route | Description |
 |---|---|
-| `/` | Dashboard — KPIs, recent failures, systems summary |
+| `/` | Dashboard — KPIs, recent failures |
 | `/signin` | Keycloak sign-in page |
 | `/test-runs` | Test runs list with filters, batch ops, real-time status |
 | `/test-runs/[id]` | Test run detail — 3-tab layout (see below) |
@@ -88,7 +88,7 @@ RootLayout
 
 | Route | Description |
 |---|---|
-| `/systems` | Systems under test |
+| `/systems` | Systems under test: search, pins, and a card per system with latest results, unreviewed failures and unread comments |
 | `/systems/[id]/config` | System configuration |
 | `/integrations` | Grafana, Dynatrace, Pyroscope, Tracing |
 | `/reports/share/[shareId]` | Shared report viewer |
@@ -98,8 +98,11 @@ RootLayout
 ### Dashboard
 - `StatisticsCards` — KPI cards (total tests, pass/fail, SLO compliance)
 - `RecentFailuresTable` — Failed test runs table
-- `SystemsSummaryGrid` — Systems overview cards
 - `TimePeriodSelector` — Time range filter
+
+### Systems under test
+- `SystemCard` — One system: pass rate of the latest runs, which also colours the card, what the user has not looked at
+- `WorkloadLanes` — The last 8 runs of each environment and workload in a `SystemCard`; hover or click a run for its details (`RunDetails`)
 
 ### Test Runs
 - `TestRunsTable` — Main data table (running/completed variants)

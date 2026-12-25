@@ -128,6 +128,14 @@ describe('Sidebar', () => {
       expect(screen.getByText('Profiles')).toBeInTheDocument();
     });
 
+    it('lists Systems Under Test between Home and Test Runs, and nowhere else', () => {
+      render(<Sidebar />);
+
+      const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+      expect(hrefs.slice(0, 3)).toEqual(['/', '/systems', '/test-runs']);
+      expect(hrefs.filter((href) => href === '/systems')).toHaveLength(1);
+    });
+
     it('should render navigation group titles when sidebar is open', () => {
       render(<Sidebar />);
 

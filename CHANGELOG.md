@@ -12,6 +12,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Database
 - Migration 1865 creates `agent_skills`. Run it before the API, or every Ask Perfana chat fails until it lands.
 
+## [0.2.97.194] - 2026-12-25
+
+### Added
+- **A Systems Under Test page with a card per system.** A card shows the last 8 runs of each workload and which share of them passed, and is green from 80%, orange from 50% and red below that. A dot marks a failed run you have not opened, and a speech bubble a run with unread comments. It also counts the failed runs of the last 30 days you have not opened and the comments you have not read; clicking a count highlights its runs. Search filters on name and description, and pinned systems come first. Each card links to the system's test runs and its configuration. `GET /test-runs/dashboard/systems-summary` returns the new data next to its existing fields.
+
+### Changed
+- **Systems Under Test moved in the sidebar**, from **Configuration** to between **Home** and **Test Runs**. The page replaces the table that was there, and **Edit Config** is now **Configuration**.
+- **Home no longer lists the systems.** Systems pinned there stay pinned on the new page.
+
 ## [0.2.97.193] - 2026-12-24
 
 ### Fixed

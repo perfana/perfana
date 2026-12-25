@@ -37,15 +37,36 @@ The web app cannot rename a system or change its description. `PATCH /api/system
 
 ## Find a system and open its configuration
 
-1. Go to **Systems Under Test** in the sidebar.
-    The table lists each system with its **Description**, its number of **Environments** and **Total Workloads**, sorted by name. A system with no description reads *No description provided*.
-    ![The Systems Under Test page listing a system with its environments, workloads and an Edit Config button](../assets/systems.png)
+1. Go to **Systems Under Test** in the sidebar, below **Home**.
+    Each system has a card. The system with the latest test run comes first.
+    ![The Systems Under Test page with a pinned system and a card for each other system](../assets/systems.png)
     *Figure: the Systems Under Test page.*
-2. On the system's row, select **Edit Config**.
+2. On the system's card, select **Configuration**. Select **Test runs** instead to see the system's test runs.
 3. At the top of the configuration page, under **Configuration Scope**, choose the **Environment** and **Workload** to configure.
     Each tab then shows the settings for that combination. When you open the page from a test run, it is preset to that run's environment and workload.
     ![A system's configuration page with the Configuration Scope selectors and the Grafana Dashboards tab open](../assets/sut-config.png)
     *Figure: a system's configuration page.*
+
+The [tabs](#configuration-tabs) are listed below.
+
+### What a card shows
+
+- **The health of the system**: which share of the latest test runs passed. It counts the last 8 runs of every workload on the card, without runs that are in progress, invalid or have no result. The card is green from 80%, orange from 50% and red below that; without results it has no colour. A workload here is one combination of environment and workload.
+- **The last 8 runs of each workload**, the latest on the right: green passed, red with a cross failed, orange with an exclamation mark invalid, grey with a dash no result, blue with dots in progress. Each workload has its own row, so runs above each other are not from the same moment. Under its name are the version and age of its latest run; the name opens **Test Runs** filtered on that system, environment and workload. With more than 6 workloads the failing ones come first, and **Show all** shows the rest.
+- **Marks on a run**: a blue dot is a failed run you have not opened, a speech bubble means it has comments you have not read. The two counts below also include runs older than the 8 shown, so they can be higher than the number of marks. Click a count to highlight its runs, and again to stop; the card says how many are older than the runs shown.
+- **The details of a run**: rest the pointer on a run to see its version, SLO and anomaly detection results, start, end, duration, annotations and tags, with a link to the CI build. Click the run to keep the details open. Runs of another version fade, and the details say how many runs of this version failed.
+- **Failed runs to review**: failed runs of the last 30 days that you have not opened. Opening a run takes it off the count.
+- **Unread comments**: comments by others in the last 30 days that you have not read.
+- **Running**: how many test runs are in progress.
+
+Both counts are your own: a colleague sees different numbers. The cards update while test runs start and finish.
+
+### Search and pin
+
+- Type in **Search systems** to filter on name or description.
+- Select the star on a card to pin the system to the top of the page. Pins are kept per organization in your browser, so they do not follow you to another browser.
+
+### Configuration tabs
 
 The tabs, in order:
 
@@ -82,7 +103,7 @@ Deleting a system removes it with **all** its test runs, results, collected metr
 2. **Delete System Under Test** lists how many of each kind of data will be deleted.
 3. Type the system's name to confirm, then select **Delete System**.
 
-Deletion runs in the background. Until it finishes, the system stays in the list marked **Queued for deletion** or **Deleting…**. If it shows **Deletion failed**, open its configuration and delete it again; the API log has the reason.
+Deletion runs in the background. Until it finishes, the system's card stays on the page marked **Queued for deletion** or **Deleting…**. If it shows **Deletion failed**, open its configuration and delete it again; the API log has the reason.
 
 Only an **organization admin** of the system's organization, or a global admin, can delete a system, because it takes every test run with it. For anyone else **Delete System** is greyed out, with *Only an organization admin can delete a system* on hover, and the API answers `403`. Organization members can still delete single test runs. An API key can delete a system. To keep a copy first, an administrator can [export it](../operate/sut-transfer.md).
 

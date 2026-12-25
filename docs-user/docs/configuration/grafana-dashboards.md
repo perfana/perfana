@@ -13,7 +13,7 @@ Dashboards Perfana creates itself, for Dynatrace hosts, performance-test metrics
 
 ## Add a dashboard
 
-1. Open the system's configuration (**Systems Under Test** > **Edit Config**) and, under **Configuration Scope**, choose the **Environment**.
+1. Open the system's configuration (**Systems Under Test** > **Configuration**) and, under **Configuration Scope**, choose the **Environment**.
     The **Grafana dashboards** tab opens first. The **Workload** choice does not affect this tab.
     ![A system's configuration page with the Configuration Scope selectors and the Grafana Dashboards tab open](../assets/sut-config.png)
     *Figure: the Grafana dashboards tab.*

@@ -147,6 +147,63 @@ export interface SystemSummary {
   testRunCount: number;
   lastTestRun: string | null;
   passFailRatio: { passed: number; failed: number };
+  description: string | null;
+  /** The SUT cascade runs on a queue, so a system being deleted stays listed until it finishes. */
+  deletionStatus: 'queued' | 'deleting' | 'failed' | null;
+  environmentCount: number;
+  runningCount: number;
+  /** The latest run of every environment and workload; a finished run wins over a running one. */
+  workloads: SystemWorkload[];
+  /** Verdicts over all runs of a version, for the versions that `workloads[].runs` show. */
+  versions: Record<string, { passed: number; failed: number }>;
+  /** Failed runs of the last 30 days that this user has not opened. */
+  unreviewedFailures: SystemAttention;
+  unreadComments: SystemAttention;
+}
+
+export type SystemRunResult = 'passed' | 'failed' | 'invalid' | 'none' | 'running';
+
+export interface SystemRunRef {
+  testRunId: string;
+  environment: string;
+  workload: string;
+}
+
+export interface SystemRunSummary extends SystemRunRef {
+  result: SystemRunResult;
+  createdAt: string;
+}
+
+export interface SystemRunDetail extends SystemRunSummary {
+  version: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  /** Seconds. */
+  duration: number | null;
+  plannedDuration: number | null;
+  /** The SLO and anomaly detection verdicts; null when nothing judged the run. */
+  slo: boolean | null;
+  anomalyDetection: boolean | null;
+  aborted: boolean;
+  abortMessage: string | null;
+  reasonsNotValid: string[];
+  annotations: string[];
+  tags: string[];
+  ciBuildResultsUrl: string | null;
+  /** Failed in the last 30 days and not opened by this user. */
+  unreviewed: boolean;
+  unreadComments: number;
+}
+
+export interface SystemWorkload extends SystemRunSummary {
+  /** The last 8 runs, running ones included, newest first. */
+  runs: SystemRunDetail[];
+}
+
+export interface SystemAttention {
+  count: number;
+  /** The newest run it concerns; null when the count is 0. */
+  latest: SystemRunRef | null;
 }
 
 /**
@@ -209,7 +266,7 @@ export async function fetchRecentFailures(
 }
 
 /**
- * Fetch systems summary for dashboard
+ * Fetch the systems under test with a summary of their runs
  */
 export async function fetchDashboardSystemsSummary(organizationId?: string): Promise<SystemSummary[]> {
   let url = 'test-runs/dashboard/systems-summary';

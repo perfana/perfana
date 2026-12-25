@@ -56,3 +56,33 @@ export async function commentCountsByRun(db: Queryable, runUuids: string[], user
   }
   return totals;
 }
+
+export interface SystemUnreadRow {
+  system_id: string;
+  count: number;
+  /** The run with the newest unread comment. */
+  latest: { testRunId: string; environment: string; workload: string };
+}
+
+/**
+ * The caller's unread comments summed per system under test, by the same rule as above. The
+ * caller must pass only systems the user may see: nothing here checks access.
+ */
+export async function unreadCommentsBySystem(db: Queryable, systemIds: string[], userId: string): Promise<SystemUnreadRow[]> {
+  if (systemIds.length === 0 || !userId) return [];
+  return (await db.query(
+    `SELECT tr.system_under_test_id AS system_id,
+            count(*)::int AS count,
+            (array_agg(json_build_object('testRunId', tr.test_run_id, 'environment', tr.test_environment, 'workload', tr.workload)
+                       ORDER BY c.created_at DESC))[1] AS latest
+       FROM test_run_comments c
+       JOIN test_runs tr ON tr.id = c.test_run_id
+       LEFT JOIN test_run_comment_reads r
+         ON r.user_id = $2 AND r.test_run_id = c.test_run_id AND r.card_key = c.card_key
+      WHERE tr.system_under_test_id = ANY($1::uuid[])
+        AND c.deleted_at IS NULL
+        AND ${UNREAD}
+      GROUP BY tr.system_under_test_id`,
+    [systemIds, userId],
+  )) as SystemUnreadRow[];
+}

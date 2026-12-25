@@ -33,7 +33,7 @@ Setting Elasticsearch up has two parts: connect it once for the organization, th
 
 ## Choose documents and panels for a system
 
-1. Open the system's configuration (**Systems Under Test** → **Edit Config**) and select the **Elasticsearch** tab.
+1. Open the system's configuration (**Systems Under Test** → **Configuration**) and select the **Elasticsearch** tab.
     The tab appears once an Elasticsearch connection exists.
 2. Select an **environment** and a **workload**. If the organization has more than one Elasticsearch connection, pick one under **Elasticsearch connection**.
 3. Under **Documents**, click **Add documents** and build a filter from field matchers, for example `service = checkout` and `kubernetes.namespace =~ perf-.*`.

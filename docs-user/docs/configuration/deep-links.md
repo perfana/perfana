@@ -6,7 +6,7 @@ Deep links belong to one environment and workload of a system. They appear in th
 
 ## Add a deep link
 
-1. Open the system's configuration (**Systems Under Test** > **Edit Config**), choose the **Environment** and **Workload**, and open the **Deep Links** tab.
+1. Open the system's configuration (**Systems Under Test** > **Configuration**), choose the **Environment** and **Workload**, and open the **Deep Links** tab.
 2. Select **Add Deep Link**.
 3. Fill in:
     - **Deep Link Name**: what the link shows as, for example *Grafana JVM dashboard*.
