@@ -648,6 +648,38 @@ describe('SystemsUnderTestService', () => {
       expect(repository.update).toHaveBeenCalledWith('sys-123', expect.objectContaining({ confluence_parent_pages: {} }));
     });
 
+    describe('Jira project and Confluence space', () => {
+      const cfg = '22222222-2222-2222-2222-222222222222';
+      const patch = (dto: object, caps: string[], admin = false) => {
+        repository.findOne.mockResolvedValue({ ...mockSystemUnderTest, jira_project_keys: { [cfg]: 'PERF' } } as never);
+        repository.update.mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+        repository.update.mockClear();
+        mockAuthzService.isOrganizationMember.mockResolvedValue(true);
+        mockAuthzService.canViewTeamResources.mockResolvedValue({ allowed: true } as never);
+        mockAuthzService.getCapabilities.mockResolvedValue(caps as never);
+        return service.update('sys-123', dto, testUserId, admin, ['user']);
+      };
+
+      it('stores them normalized for who may manage the connection', async () => {
+        await patch({ jira_project_keys: { [cfg]: ' pay ' }, confluence_space_keys: { [cfg]: '~ann' } }, ['integration:jira:update', 'integration:confluence:update']);
+        expect(repository.update).toHaveBeenCalledWith('sys-123', expect.objectContaining({ jira_project_keys: { [cfg]: 'PAY' }, confluence_space_keys: { [cfg]: '~ann' } }));
+        await patch({ jira_project_keys: { [cfg]: '' } }, [], true);
+        expect(repository.update).toHaveBeenCalledWith('sys-123', expect.objectContaining({ jira_project_keys: {} }));
+      });
+
+      it('refuses a member who changes one, but not one who sends back what is stored', async () => {
+        await expect(patch({ jira_project_keys: { [cfg]: 'HR' } }, ['sut:manage'])).rejects.toThrow('Only an organization administrator');
+        expect(repository.update).not.toHaveBeenCalled();
+        await patch({ jira_project_keys: { [cfg]: 'PERF' }, confluence_space_keys: {} }, ['sut:manage']);
+        expect(repository.update).toHaveBeenCalled();
+      });
+
+      it.each([{ jira_project_keys: { x: 'PERF' } }, { jira_project_keys: { [cfg]: 'A" OR 1' } }, { confluence_space_keys: { [cfg]: 5 } }])('refuses %j', async (dto) => {
+        await expect(patch(dto, [], true)).rejects.toBeInstanceOf(BadRequestException);
+        expect(repository.update).not.toHaveBeenCalled();
+      });
+    });
+
     it('should handle database errors during update', async () => {
       const error = new Error('Database update failed');
       repository.findOne.mockResolvedValue(mockSystemUnderTest);

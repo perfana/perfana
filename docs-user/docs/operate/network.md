@@ -33,7 +33,7 @@ If your proxy or CDN **sets or rewrites** `Content-Security-Policy` itself, it r
 
 ## Integrations over HTTPS
 
-Notification webhooks (Slack, Teams and Mattermost) must use `https`. For the other integrations (Grafana, Dynatrace, Splunk, Loki, Confluence and others) prefer their `https` address too: Perfana sends their credentials with every request.
+Notification webhooks (Slack, Teams and Mattermost) must use `https`. For the other integrations (Grafana, Dynatrace, Splunk, Loki, Confluence, Jira and others) prefer their `https` address too: Perfana sends their credentials with every request.
 
 For outbound traffic through a corporate proxy, see [Proxy settings](proxy-settings.md).
 

@@ -48,5 +48,7 @@ export const getIntegrationTypeLabel = (type: IntegrationType): string => {
       return 'Elasticsearch';
     case 'confluence':
       return 'Confluence';
+    case 'jira':
+      return 'Jira';
   }
 };

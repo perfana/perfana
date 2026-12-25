@@ -41,6 +41,7 @@ const ok = (body: unknown = []) => ({
 const setup = (axisMode: 'overlay' | 'split' = 'overlay', chartName = '') => {
   const setAxisMode = jest.fn();
   const setChartName = jest.fn();
+  const setChartType = jest.fn();
   const showToast = jest.fn();
   const { result } = renderHook(() =>
     useGraphsPresets({
@@ -50,6 +51,8 @@ const setup = (axisMode: 'overlay' | 'split' = 'overlay', chartName = '') => {
       addedSeries: [],
       axisMode,
       setAxisMode,
+      chartType: 'line',
+      setChartType,
       chartName,
       setChartName,
       setAddedSeries: jest.fn(),
@@ -106,7 +109,7 @@ describe('saving the axis mode', () => {
     const create = authenticatedFetch.mock.calls.find((c) => c[1]?.method === 'POST');
     expect(create).toBeDefined();
     expect(JSON.parse((create![1] as { body: string }).body).chartOptions)
-      .toEqual({ axisMode: 'split', title: '' });
+      .toEqual({ axisMode: 'split', chartType: 'line', title: '' });
   });
 
   it('sends it on an upsert too, so editing a preset cannot silently reset its layout', async () => {
@@ -126,7 +129,7 @@ describe('saving the axis mode', () => {
     const patch = authenticatedFetch.mock.calls.find((c) => c[1]?.method === 'PATCH');
     expect(patch).toBeDefined();
     expect(JSON.parse((patch![1] as { body: string }).body).chartOptions)
-      .toEqual({ axisMode: 'split', title: '' });
+      .toEqual({ axisMode: 'split', chartType: 'line', title: '' });
   });
 });
 

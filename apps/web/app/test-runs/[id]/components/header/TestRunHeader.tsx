@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import NextLink from 'next/link';
 import { TestRun } from '@/types/test-runs';
 import TestRunActionsMenu from './TestRunActionsMenu';
+import { JiraIssueChips } from '../jira/JiraIssuesContext';
 import { AbortTestRunButton } from '../../../components/AbortTestRunButton';
 
 interface RelatedTestRun {
@@ -84,6 +85,9 @@ export default function TestRunHeader({
               {testRun?.test_run_id ?? 'Test Run Details'}
             </Typography>
           </Breadcrumbs>
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            <JiraIssueChips />
+          </Box>
         </Box>
 
         {/* Right side: navigation and chips */}

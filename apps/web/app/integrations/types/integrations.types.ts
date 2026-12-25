@@ -6,11 +6,12 @@ import { SplunkConfig } from '@/lib/splunk';
 import { LokiConfig } from '@/lib/loki';
 import { EsConfig } from '@/lib/elasticsearch';
 import { ConfluenceConfig } from '@/lib/confluence';
+import { JiraConfig } from '@/lib/jira';
 
 /**
  * Integration type identifiers
  */
-export type IntegrationType = 'grafana' | 'dynatrace' | 'pyroscope' | 'tracing' | 'splunk' | 'loki' | 'elasticsearch' | 'confluence';
+export type IntegrationType = 'grafana' | 'dynatrace' | 'pyroscope' | 'tracing' | 'splunk' | 'loki' | 'elasticsearch' | 'confluence' | 'jira';
 
 /**
  * Connection status for integration cards
@@ -40,7 +41,7 @@ export interface IntegrationCard {
   /** Brand color */
   color: string;
   /** Instance data (if connected) */
-  instanceData?: GrafanaInstance | DynatraceConfig | PyroscopeInstance | TracingInstance | SplunkConfig | LokiConfig | EsConfig | ConfluenceConfig;
+  instanceData?: GrafanaInstance | DynatraceConfig | PyroscopeInstance | TracingInstance | SplunkConfig | LokiConfig | EsConfig | ConfluenceConfig | JiraConfig;
 }
 
 /**
@@ -77,6 +78,7 @@ export const INTEGRATION_COLORS = {
   loki: '#F2A900',
   elasticsearch: '#00BFB3',
   confluence: '#1868DB',
+  jira: '#357DE8',
 } as const;
 
 /**
@@ -91,4 +93,5 @@ export const INTEGRATION_CATEGORIES = {
   loki: 'Logs',
   elasticsearch: 'Logs',
   confluence: 'Reporting',
+  jira: 'Issue tracking',
 } as const;

@@ -84,6 +84,7 @@ import {
   type ReportStatus,
 } from '@/lib/api/reports';
 import KPIDisplay from '../shared/KPIDisplay';
+import { useJiraIssues } from '../jira/JiraIssuesContext';
 import { PublishToConfluenceDialog } from './PublishToConfluenceDialog';
 import { safeConfluenceHref } from '@/lib/confluence';
 import SoftBadge from '../shared/SoftBadge';
@@ -166,6 +167,7 @@ export function ReportCard({
 }: ReportCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  const jira = useJiraIssues();
 
   // State for report data
   const [summary, setSummary] = useState<ReportSummary | null>(null);
@@ -901,6 +903,26 @@ export function ReportCard({
             onClick={() => setShareMenu(null)}
           >
             Open Confluence page
+          </MenuItem>
+        )}
+        {shareMenu && jira?.configured && jira.canCreate && isCompletedStatus(shareMenu.report.status) && (
+          <MenuItem
+            onClick={() => {
+              jira.openCreate({ report: { id: shareMenu.report.id, name: shareMenu.report.name } });
+              setShareMenu(null);
+            }}
+          >
+            <ListItemText primary="Create Jira issue" secondary="Puts the report in a new issue, charts included" />
+          </MenuItem>
+        )}
+        {shareMenu && jira?.configured && jira.canCreate && isCompletedStatus(shareMenu.report.status) && (
+          <MenuItem
+            onClick={() => {
+              jira.openCreate({ report: { id: shareMenu.report.id, name: shareMenu.report.name }, existing: true });
+              setShareMenu(null);
+            }}
+          >
+            <ListItemText primary="Add to existing Jira issue" secondary="Places the report as a comment, charts included" />
           </MenuItem>
         )}
       </Menu>

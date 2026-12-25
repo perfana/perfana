@@ -578,6 +578,8 @@ export interface RawTop10Row {
  * carried here. Per-error inspection stays in the app, behind auth.
  */
 export interface ReportErrorAnalysis {
+  /** The read failed, so the zeroes mean nothing. */
+  failed?: boolean;
   totalErrors: number;
   errorRate: number | null;
   totalRequests: number | null;

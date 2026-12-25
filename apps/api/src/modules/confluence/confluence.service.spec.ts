@@ -42,7 +42,7 @@ const storedConfig = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function build(opts: { caps?: string[]; sutParentPages?: Record<string, string> } = {}) {
+function build(opts: { caps?: string[]; sutParentPages?: Record<string, string>; sutSpaces?: Record<string, string> } = {}) {
   const configRepo = {
     create: jest.fn((x) => x),
     save: jest.fn(async (x) => ({ id: CFG, ...x })),
@@ -52,7 +52,7 @@ function build(opts: { caps?: string[]; sutParentPages?: Record<string, string> 
   };
   const reportRepo = { update: jest.fn(), target: 'GeneratedReport' };
   const sutRepo = {
-    findOne: jest.fn(async () => ({ id: 'sut-1', confluence_parent_pages: opts.sutParentPages ?? {} })),
+    findOne: jest.fn(async () => ({ id: 'sut-1', confluence_parent_pages: opts.sutParentPages ?? {}, confluence_space_keys: opts.sutSpaces ?? {} })),
     target: 'SystemUnderTest',
   };
   const authz = {
@@ -223,6 +223,29 @@ describe('ConfluenceService.publishReport', () => {
       .rejects.toBeInstanceOf(BadRequestException);
     expect(reportRepo.update).toHaveBeenCalledWith(REPORT, expect.objectContaining({ confluence_config_id: CFG, confluence_page_id: '9001' }));
     expect(reportRepo.update).not.toHaveBeenCalledWith(REPORT, expect.objectContaining({ confluence_published_at: expect.anything() }));
+  });
+});
+
+describe("a system's own space", () => {
+  it("publishes there, without the parent page that is in the connection's space", async () => {
+    const { service, configRepo } = build({ sutSpaces: { [CFG]: 'PAY' }, sutParentPages: { [CFG]: 'Reports' } });
+    configRepo.findOne.mockResolvedValue(storedConfig({ parentPageId: '77' }));
+    await service.publishReport(REPORT, { configId: CFG }, 'u', [], 'https://perfana.example.com');
+    expect(mockedUpsert.mock.calls[0]![1].spaceKey).toBe('PAY');
+    await resolvedParent();
+    expect(mockedEnsurePath.mock.calls[0]!.slice(1, 4)).toEqual(['PAY', null, ['Reports']]);
+    expect(configRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('shows that space for the report, and keeps the parent page when it is the same space', async () => {
+    const { service } = build({ sutSpaces: { [CFG]: 'PAY', [OTHER_CFG]: 'space' } });
+    const listed = jest.spyOn(service, 'listConfigs').mockResolvedValue([
+      storedConfig({ parentPageId: '77' }), storedConfig({ id: OTHER_CFG, spaceKey: 'SPACE', parentPageId: '77' }),
+    ] as never);
+    expect(await service.listReportConfigs(REPORT, 'u', [])).toMatchObject([
+      { spaceKey: 'PAY', parentPageId: null }, { spaceKey: 'SPACE', parentPageId: '77' },
+    ]);
+    expect(listed).toHaveBeenCalledWith('u', [], ORG_A);
   });
 });
 

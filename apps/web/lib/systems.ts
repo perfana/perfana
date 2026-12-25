@@ -32,6 +32,10 @@ export interface UpdateSystemUnderTestDto {
   tracing_service?: string;
   /** Confluence connection id -> page path ("Performance / MyApp"); replaces the whole map. */
   confluence_parent_pages?: Record<string, string>;
+  /** Confluence connection id -> space key; without one, the connection's space. */
+  confluence_space_keys?: Record<string, string>;
+  /** Jira connection id -> project key; without one, the connection's project. */
+  jira_project_keys?: Record<string, string>;
   /** Alert labels, beside the defaults, that may name the system under test / test environment. */
   alert_system_labels?: string[] | null;
   alert_environment_labels?: string[] | null;

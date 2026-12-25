@@ -23,6 +23,7 @@ import { SplunkModule } from './modules/splunk/splunk.module';
 import { LokiModule } from './modules/loki/loki.module';
 import { ElasticsearchModule } from './modules/elasticsearch/elasticsearch.module';
 import { ConfluenceModule } from './modules/confluence/confluence.module';
+import { JiraModule } from './modules/jira/jira.module';
 import { DeepLinksModule } from './modules/deep-links/deep-links.module';
 import { ComparePresetsModule } from './modules/compare-presets/compare-presets.module';
 import { TrendsPresetsModule } from './modules/trends-presets/trends-presets.module';
@@ -115,6 +116,7 @@ import IORedis from 'ioredis';
     LokiModule,
     ElasticsearchModule,
     ConfluenceModule,
+    JiraModule,
     DeepLinksModule,
     ComparePresetsModule,
     TrendsPresetsModule,

@@ -352,6 +352,16 @@ exports[`RLS policy coverage snapshot every owned-resource and policy-bearing ta
     ],
     "rls": true,
   },
+  "jira_configs": {
+    "force": true,
+    "policies": [
+      "DELETE:rls_jira_configs_delete",
+      "INSERT:rls_jira_configs_insert",
+      "SELECT:rls_jira_configs_select",
+      "UPDATE:rls_jira_configs_update",
+    ],
+    "rls": true,
+  },
   "loki_configs": {
     "force": true,
     "policies": [
@@ -633,6 +643,16 @@ exports[`RLS policy coverage snapshot every owned-resource and policy-bearing ta
     "force": false,
     "policies": [],
     "rls": false,
+  },
+  "test_run_issues": {
+    "force": true,
+    "policies": [
+      "DELETE:rls_test_run_issues_delete",
+      "INSERT:rls_test_run_issues_insert",
+      "SELECT:rls_test_run_issues_select",
+      "UPDATE:rls_test_run_issues_update",
+    ],
+    "rls": true,
   },
   "test_run_stories": {
     "force": true,

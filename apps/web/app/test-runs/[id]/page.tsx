@@ -73,6 +73,7 @@ import CardComments from './components/comments/CardComments';
 import RunCommentsButton from './components/comments/run-comments/RunCommentsButton';
 import CommentDeepLink from './components/comments/CommentDeepLink';
 import StoryReader from './components/stories/StoryReader';
+import { JiraIssuesProvider } from './components/jira/JiraIssuesContext';
 import type { ExpansionState, ToastAction } from './types';
 
 const TAB_PANEL_IDS: Record<TabIndex, string> = {
@@ -376,6 +377,7 @@ export default function TestRunDetailsPage() {
     <CardLinkRequestContext.Provider value={cardLinkContext}>
     <CardSeriesTransferContext.Provider value={seriesTransferContext}>
     <CommentsProvider runId={testRun.id} runStart={testRun.start_time} reveal={revealForComments}>
+    <JiraIssuesProvider runId={testRun.id} organizationId={testRun.organizationId ?? testRun.organization_id}>
     <CommentDeepLink />
     <AgentChatPanel testRunId={testRun.test_run_id}>
     <Box sx={{ backgroundColor: 'background.default', pb: 4 }}>
@@ -632,6 +634,7 @@ export default function TestRunDetailsPage() {
       />
     </Box>
     </AgentChatPanel>
+    </JiraIssuesProvider>
     </CommentsProvider>
     </CardSeriesTransferContext.Provider>
     </CardLinkRequestContext.Provider>

@@ -60,6 +60,14 @@
 
     [:octicons-arrow-right-24: Connect Confluence](connect-confluence.md)
 
+-   :material-bug-outline:{ .lg .middle } **Connect Jira**
+
+    ---
+
+    Create Jira issues from a test run or an investigation.
+
+    [:octicons-arrow-right-24: Connect Jira](connect-jira.md)
+
 -   :material-transit-connection-variant:{ .lg .middle } **Connect distributed tracing**
 
     ---

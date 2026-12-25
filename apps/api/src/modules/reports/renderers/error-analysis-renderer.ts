@@ -21,6 +21,7 @@ import {
   sectionHeader,
   sectionText,
   statCard,
+  warningState,
 } from './report-style';
 import {
   CHART_INK,
@@ -76,6 +77,10 @@ export class ErrorAnalysisRenderer {
     }
 
     const data = await this.dataFetcher.getErrorAnalysis(testRun, scenarios, excludeRampUp, userId, roles);
+
+    if (data.failed) {
+      return this.wrap(title, text, [], warningState(t('The errors of this test run could not be loaded.')));
+    }
 
     // No errors is a result, and a good one — say so rather than showing four
     // zeroes and three empty tables.

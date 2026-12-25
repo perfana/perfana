@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, TextField, Typography,
 } from '@mui/material';
-import { ConfluenceConfig, ConfluencePublication, fetchConfluenceConfigs, publishReportToConfluence, safeConfluenceHref } from '@/lib/confluence';
+import { ConfluenceConfig, ConfluencePublication, fetchConfluenceReportConfigs, publishReportToConfluence, safeConfluenceHref } from '@/lib/confluence';
 import { getErrorMessage } from '@/lib/errors';
 
 /**
@@ -34,7 +34,7 @@ export function PublishToConfluenceDialog({
     setTitle('');
     setConfigs(null);
     let cancelled = false;
-    fetchConfluenceConfigs()
+    fetchConfluenceReportConfigs(report.id)
       .then((list) => {
         if (cancelled) return;
         setConfigs(list);

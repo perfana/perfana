@@ -85,6 +85,7 @@ export class SystemsUnderTestController {
   })
   @ApiResponse({ status: 404, description: 'System under test not found' })
   @ApiResponse({ status: 400, description: 'Invalid update data' })
+  @ApiResponse({ status: 403, description: 'Changing jira_project_keys or confluence_space_keys needs the right to update that connection' })
   async update(
     @Param('id') id: string,
     @UserCtx() ctx: UserContext,
@@ -92,7 +93,7 @@ export class SystemsUnderTestController {
   ) {
     try {
       const isAdmin = await this.resolveIsAdmin(ctx.userId, ctx.roles);
-      return await this.systemsUnderTestService.update(id, updateDto, ctx.userId, isAdmin);
+      return await this.systemsUnderTestService.update(id, updateDto, ctx.userId, isAdmin, ctx.roles);
     } catch (error) {
       this.logger.error(`Failed to update system ${id}:`, error);
       // A deliberate HTTP error (a 400 from validation, a 403) keeps its status and reason.

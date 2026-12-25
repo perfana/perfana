@@ -6,6 +6,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### New
 
+- **Create a Jira issue from a test run.** Connect Jira Cloud or Data Center under **Integrations**. Then choose **Create Jira issue** in a test run's actions menu or on an investigation's conclusion. The issue holds the failed SLOs, regressions, errors, comments and links back to Perfana, and you can edit it first. The run shows its issues with their Jira status. See [Connect Jira](integrations/connect-jira.md) (v0.2.97.198).
 - **Home shows what needs your attention.** The **What's new** tab lists the failed test runs of the last 30 days you have not opened, and the comments you have not read, with those that mention you first. It is there only when something is new. A red badge on **Home** in the sidebar counts them. See [Find your way around](getting-started/navigating.md) (v0.2.97.197).
 - **A Reporting tab on Home.** The totals moved there from the top of Home. Below them, see per system whether the version tested last is good, how it compares with the version before it, and which share of the test runs passed in each of the last 12 weeks. See [The Reporting tab](getting-started/reporting.md) (v0.2.97.197).
 - **Mention someone in a comment.** Type `@` and pick a name. The comment is at the top of that person's unread comments on Home. See [Mention someone](test-runs/comments.md#mention-someone) (v0.2.97.197).

@@ -111,6 +111,9 @@ export class SloRenderer {
     const total = filtered.length;
     const allPassed = failed === 0;
 
+    // A Jira issue lists only what failed; the counts above it still cover every check.
+    const rows = config.failedOnly === true ? filtered.filter(r => r.meets_requirement === false) : filtered;
+
     const headerChips = [
       chip(t('{passed}/{total} passed', { passed, total }), !allPassed ? 'bad' : passed > 0 ? 'good' : 'neutral'),
       failed > 0 ? chip(t('{count} failed', { count: failed }), 'bad') : '',
@@ -129,7 +132,7 @@ export class SloRenderer {
         </div>
 
         <!-- One table per source: the Source column was the same value on every row -->
-        ${this.renderSourceTables(filtered.slice(0, maxItems), showFailureDetails)}
+        ${this.renderSourceTables(rows.slice(0, maxItems), showFailureDetails)}
       </section>
     `;
   }
@@ -390,9 +393,12 @@ export class SloRenderer {
   }
 
   private actualText(result: SloCheckResult): string {
+    return this.utils.escapeHtml(this.actualPlain(result));
+  }
+
+  private actualPlain(result: SloCheckResult): string {
     if (this.isApdex(result)) return this.formatScore(result.panel_average);
-    const value = this.worstTargetValue(result) ?? result.panel_average;
-    return this.utils.escapeHtml(this.formatActualValue(value, result.metric_unit));
+    return this.formatActualValue(this.worstTargetValue(result) ?? result.panel_average, result.metric_unit);
   }
 
   /**

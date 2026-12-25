@@ -71,6 +71,13 @@ describe('ErrorAnalysisRenderer', () => {
       expect(html).toContain('Transactions affected');
     });
 
+    it('does not call a failed read a run without errors', async () => {
+      dataFetcher.getErrorAnalysis.mockResolvedValue(makeData({ totalErrors: 0, failed: true }));
+      const html = await renderer.renderErrorAnalysisSection(makeSection(), makeTestRun());
+      expect(html).toContain('could not be loaded');
+      expect(html).not.toContain('No errors');
+    });
+
     it('says so plainly when the run had no errors', async () => {
       dataFetcher.getErrorAnalysis.mockResolvedValue(
         makeData({ totalErrors: 0, byCode: [], byTransaction: [], overTime: [] }),

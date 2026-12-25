@@ -17,7 +17,7 @@ import {
   Timeline,
   LocalFireDepartment,
   Speed,
-  Article, MenuBook,
+  Article, BugReport, MenuBook,
 } from '@mui/icons-material';
 import { IntegrationType, IntegrationTypeDefinition } from '../types';
 
@@ -96,6 +96,15 @@ export const INTEGRATION_TYPES: IntegrationTypeDefinition[] = [
     icon: <MenuBook />,
     color: '#1868DB',
     features: ['Cloud and Data Center', 'Charts as images', 'Republish updates the page', 'Space and parent page'],
+  },
+  {
+    id: 'jira',
+    name: 'Jira',
+    description: 'Create a Jira issue from a test run or an investigation, with the failed SLOs, regressions, errors, comments and links back to Perfana. The run shows its issues and their status.',
+    category: 'Issue tracking',
+    icon: <BugReport />,
+    color: '#357DE8',
+    features: ['Cloud and Data Center', 'Edit before creating', 'Links back to the run', 'Status on the run'],
   },
 ];
 

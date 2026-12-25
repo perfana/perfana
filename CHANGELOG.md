@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.198] - 2026-12-25
+
+### Added
+- **Create a Jira issue from a test run.** Connect Jira Cloud or Data Center under **Integrations**, with one shared account per organization. **Create Jira issue** is in a run's actions menu and on the conclusion of a published investigation, once the organization has a Jira connection. The draft holds the run details, the last passing run, failed SLOs, regressions, errors, comments and links back to Perfana, in tables laid out like a report's, and can be edited before it is sent. The dialog asks for the fields the Jira project requires. The run shows its issues with their Jira status. Creating one needs permission to update the run, the Perfana agent and API keys cannot do it, and the issue names the Perfana user who created it.
+- **Put a report in a Jira issue.** Choose **Create Jira issue** or **Add to existing Jira issue** in a report's share menu, or pick the report in the dialog. The issue, or the comment on it, holds the whole report with its charts, and the PDF is attached. Tables are shortened when the report is too long for Jira.
+- **Add a test run to an existing Jira issue**, as evidence that it is solved or still there. Choose **Add to existing Jira issue** in a run's actions menu and search the issues of the project by key, title or address. Perfana places a comment with the run's result, its SLO results including the passed ones, regressions and errors, or a whole report, and the run shows the issue with its status. The status of the issue is left alone.
+- **Formatting buttons and a preview for the Jira text.** The description or comment has the editor of the report sections, writing Jira's own markup. **Preview** shows how Jira is expected to display it, edits included.
+- **A Jira project and a Confluence space per system under test.** Both start as the default of the connection; an organization administrator can set another on the **Jira** and **Confluence** tabs of the system's configuration. New issues start with the system's project and only its issues can be linked to; reports are published in the system's space. Migration 1868 has to run before the services start.
+- **`INTEGRATION_ALLOWED_HOSTS`** on the API lists hosts a Jira connection may use although they resolve to a private address. Unset by default, so a Jira on an internal address is refused until it is listed.
+
+### Fixed
+- **The x-axis of a Graphs line chart starts at 0 instead of -0.** Nothing changes on screen. The unit tests that had started failing on `main` pass again.
+
+### Database
+- Migration 1866 creates `jira_configs` and `test_run_issues`. Run it before the API; until it lands only the Jira routes fail.
+
 ## [0.2.97.197] - 2026-12-25
 
 ### Added

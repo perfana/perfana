@@ -19,6 +19,7 @@ import {
   Add,
   Business,
   Article,
+  BugReport,
   MenuBook,
 } from '@mui/icons-material';
 import { useOrganizationContext } from '@/lib/contexts/organization-context';
@@ -32,6 +33,7 @@ import { SplunkConfig } from '@/lib/splunk';
 import { LokiConfig } from '@/lib/loki';
 import { EsConfig } from '@/lib/elasticsearch';
 import { ConfluenceConfig } from '@/lib/confluence';
+import { JiraConfig } from '@/lib/jira';
 import { TracingInstance } from '@/lib/distributed-tracing';
 
 // Types
@@ -75,6 +77,9 @@ import {
   useConfluenceIntegration,
   ConfluenceFormDialog,
   ConfluenceDeleteDialog,
+  useJiraIntegration,
+  JiraFormDialog,
+  JiraDeleteDialog,
 } from './components';
 
 export default function IntegrationsPage() {
@@ -100,6 +105,7 @@ export default function IntegrationsPage() {
   const loki = useLokiIntegration({ onSnackbar: handleSnackbar, organizationId: currentOrganizationId });
   const elasticsearch = useEsIntegration({ onSnackbar: handleSnackbar, organizationId: currentOrganizationId });
   const confluence = useConfluenceIntegration({ onSnackbar: handleSnackbar, organizationId: currentOrganizationId });
+  const jira = useJiraIntegration({ onSnackbar: handleSnackbar, organizationId: currentOrganizationId });
 
   // Load all data on mount and when organization changes
   useEffect(() => {
@@ -115,6 +121,7 @@ export default function IntegrationsPage() {
         loki.loadConfigs(),
         elasticsearch.loadConfigs(),
         confluence.loadConfigs(),
+        jira.loadConfigs(),
         authenticatedFetch('/proxy').then(r => r.ok ? r.json() : null).then(data => {
           setProxyConfigured(data != null);
         }).catch(() => setProxyConfigured(false)),
@@ -309,6 +316,21 @@ export default function IntegrationsPage() {
       });
     });
 
+    // Jira connections
+    jira.configs.forEach((config) => {
+      cards.push({
+        id: `jira-${config.id}`,
+        integrationType: 'jira',
+        name: config.label,
+        tldr: `${config.baseUrl.replace(/^https?:\/\//, '')} • Project ${config.projectKey} • ${config.deployment === 'cloud' ? 'Cloud' : 'Data Center'}`,
+        category: INTEGRATION_CATEGORIES.jira,
+        status: 'connected',
+        icon: <BugReport />,
+        color: INTEGRATION_COLORS.jira,
+        instanceData: config,
+      });
+    });
+
     return cards;
   };
 
@@ -353,6 +375,8 @@ export default function IntegrationsPage() {
       elasticsearch.openEdit(card.instanceData as EsConfig);
     } else if (card.integrationType === 'confluence' && card.instanceData) {
       confluence.openEdit(card.instanceData as ConfluenceConfig);
+    } else if (card.integrationType === 'jira' && card.instanceData) {
+      jira.openEdit(card.instanceData as JiraConfig);
     }
   };
 
@@ -373,6 +397,8 @@ export default function IntegrationsPage() {
       elasticsearch.openDelete(card.instanceData as EsConfig);
     } else if (card.integrationType === 'confluence' && card.instanceData) {
       confluence.openDelete(card.instanceData as ConfluenceConfig);
+    } else if (card.integrationType === 'jira' && card.instanceData) {
+      jira.openDelete(card.instanceData as JiraConfig);
     }
   };
 
@@ -393,6 +419,8 @@ export default function IntegrationsPage() {
       elasticsearch.openCreate();
     } else if (integrationType === 'confluence') {
       confluence.openCreate();
+    } else if (integrationType === 'jira') {
+      jira.openCreate();
     }
   };
 
@@ -623,6 +651,17 @@ export default function IntegrationsPage() {
         onSave={confluence.save}
       />
       <ConfluenceDeleteDialog config={confluence.deleting} onClose={confluence.closeDelete} onConfirm={confluence.confirmDelete} />
+
+      {/* Jira Dialogs */}
+      <JiraFormDialog
+        open={jira.dialogOpen}
+        editing={jira.editing}
+        organizationId={currentOrganizationId}
+        proxyConfigured={proxyConfigured}
+        onClose={jira.closeDialog}
+        onSave={jira.save}
+      />
+      <JiraDeleteDialog config={jira.deleting} onClose={jira.closeDelete} onConfirm={jira.confirmDelete} />
 
       {/* Add Integration Dialog */}
       <AddIntegrationDialog
