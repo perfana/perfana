@@ -133,13 +133,14 @@ describe('ReportDataFetcherService getGraphPresetPanels', () => {
     expect(presets[0]!.panels).toEqual([
       {
         dashboardLabel: 'Performance test metrics BrowseAndSearch',
+        panelId: 103,
         panelTitle: 'Transaction RT P95',
         metricName: 'All aggregated — Transaction RT P95',
         aggregate: { metric: 'transaction_response_time', stat: 'p95', unit: 'ms' },
       },
       // An ordinary series stays untagged, or the renderer would compute a run-wide
       // number in place of the metric the author picked.
-      { dashboardLabel: 'JVM', panelTitle: 'Heap', metricName: 'heap_used', aggregate: undefined },
+      { dashboardLabel: 'JVM', panelId: 7, panelTitle: 'Heap', metricName: 'heap_used', aggregate: undefined },
     ]);
   });
 });

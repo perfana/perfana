@@ -245,7 +245,7 @@ export default function GraphsChart({
         // a neighbouring sample back into the view on a two-sample run.
         range: clip
           ? [clip.lo - edgePad, Math.max(clip.hi, clip.lo + 1) + edgePad]
-          : [-edgePad, Math.max(sortedTimestamps.length - 1, 1) + edgePad],
+          : [0 - edgePad, Math.max(sortedTimestamps.length - 1, 1) + edgePad],
       },
       overlay,
       // A narrowed view scales y to what is on screen; the whole run stays pinned to zero.

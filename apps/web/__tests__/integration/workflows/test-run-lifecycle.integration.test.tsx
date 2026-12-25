@@ -89,6 +89,16 @@ jest.mock('@/lib/anomaly-api', () => ({
   deleteAnomalyData: jest.fn(),
 }));
 
+// The chat panel wraps the whole page, and its `@ai-sdk/react` is ESM-only, which Jest cannot load.
+jest.mock('@/components/agent/AgentChatPanel', () => ({
+  AgentChatPanel: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+// The page asks for permissions on mount (Jira issues); most cases render it without a QueryClient.
+jest.mock('@/hooks/usePermissions', () => ({
+  usePermissions: () => ({ can: () => false, isLoaded: true }),
+}));
+
 // Mock scroll behavior
 Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
   configurable: true,
