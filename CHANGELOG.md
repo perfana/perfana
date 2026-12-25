@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.2.97.196] - 2026-12-25
 
 ### Added
-- **Home shows what needs your attention.** It lists the failed runs of the last 30 days you have not opened, with why they failed, and the comments you have not read, those that mention you first. A click opens the run, or the comment on its card. The list updates by itself. `GET /test-runs/dashboard/attention` returns it.
+- **Home shows what needs your attention.** The **What's new** tab lists the failed runs of the last 30 days you have not opened, with why they failed, and the comments you have not read, those that mention you first. A click opens the run, or the comment on its card. The list updates by itself. When there is nothing new the tab is not there, and Home opens on **Reporting**. `GET /test-runs/dashboard/attention` returns it.
 - **A Reporting tab on Home.** The statistics cards and their time range moved there. The release scorecard shows, per system, the version tested last: its result in every workload, how much faster or slower it is than the version before it and at what load, the regressions, and the workloads that were not tested with it. Below it, a table shows per system and week which share of the test runs passed, over the last 12 weeks. `/?tab=reporting` opens it, and `GET /test-runs/dashboard/reporting` returns it.
 - **A badge on Home in the sidebar** counts those runs and comments. It drops when you open a run or read a card's comments.
 - **Mention someone in a comment** by typing `@` and picking a name. Only people who can see the run are offered and accepted. `GET /test-runs/:id/comments/mentionable` lists them, and creating or editing a comment takes `mentionedUserIds`. Run migration 1867 before the API.

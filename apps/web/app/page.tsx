@@ -1,7 +1,8 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useAttention } from '@/hooks/useAttention';
 import { useDashboardData } from '@/hooks/useDashboardData';
 import { StatisticsCards } from '@/components/dashboard/StatisticsCards';
 import { AttentionSection } from '@/components/dashboard/AttentionSection';
@@ -40,25 +41,43 @@ export default function HomePage() {
   return (
     <div className="p-6">
       <Suspense>
-        <HomeTabs organizationId={currentOrganizationId} />
+        <HomeTabs key={currentOrganizationId} organizationId={currentOrganizationId} />
       </Suspense>
     </div>
   );
 }
 
-/** The tab is in the address, so that a link can open the Reporting tab. */
+type HomeTab = 'new' | 'reporting';
+
+/**
+ * "What's new" is there only while something is; otherwise Home is the Reporting tab. The tab is in
+ * the address, so that a link can open Reporting.
+ */
 function HomeTabs({ organizationId }: { organizationId: string | null }) {
   const router = useRouter();
-  const tab = useSearchParams().get('tab') === 'reporting' ? 'reporting' : 'overview';
+  const requested = useSearchParams().get('tab');
+  const { data, isError, count } = useAttention();
+  // An error has its message and Retry on What's new.
+  const hasNews = data ? count > 0 : isError;
+  // Chosen once: an item that arrives later adds the tab, and does not take the reader to it.
+  const [landing, setLanding] = useState<HomeTab | null>(null);
+  if (landing === null && (data || isError)) setLanding(hasNews ? 'new' : 'reporting');
+
+  if (landing === null && requested !== 'reporting') {
+    return <Skeleton variant="rounded" height={320} />;
+  }
+  const tab: HomeTab = hasNews && (requested ?? landing) === 'new' ? 'new' : 'reporting';
   return (
     <>
       <Tabs
         value={tab}
-        onChange={(_, value) => router.replace(value === 'reporting' ? '/?tab=reporting' : '/', { scroll: false })}
+        onChange={(_, value: HomeTab) => router.replace(`/?tab=${value}`, { scroll: false })}
         aria-label="Home"
         sx={{ mb: 3, borderBottom: 1, borderColor: 'divider', '& .MuiTab-root': { textTransform: 'none', fontWeight: 600, fontSize: '0.95rem' } }}
       >
-        <Tab value="overview" label="Overview" id="home-tab-overview" aria-controls="home-panel" />
+        {hasNews && (
+          <Tab value="new" label={count > 0 ? `What's new (${count})` : "What's new"} id="home-tab-new" aria-controls="home-panel" />
+        )}
         <Tab value="reporting" label="Reporting" id="home-tab-reporting" aria-controls="home-panel" />
       </Tabs>
       <div role="tabpanel" id="home-panel" aria-labelledby={`home-tab-${tab}`}>

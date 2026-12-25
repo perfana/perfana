@@ -6,7 +6,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### New
 
-- **Home shows what needs your attention.** It lists the failed test runs of the last 30 days you have not opened, and the comments you have not read, with those that mention you first. A red badge on **Home** in the sidebar counts them. See [Find your way around](getting-started/navigating.md) (v0.2.97.196).
+- **Home shows what needs your attention.** The **What's new** tab lists the failed test runs of the last 30 days you have not opened, and the comments you have not read, with those that mention you first. It is there only when something is new. A red badge on **Home** in the sidebar counts them. See [Find your way around](getting-started/navigating.md) (v0.2.97.196).
 - **A Reporting tab on Home.** The totals moved there from the top of Home. Below them, see per system whether the version tested last is good, how it compares with the version before it, and which share of the test runs passed in each of the last 12 weeks. See [The Reporting tab](getting-started/reporting.md) (v0.2.97.196).
 - **Mention someone in a comment.** Type `@` and pick a name. The comment is at the top of that person's unread comments on Home. See [Mention someone](test-runs/comments.md#mention-someone) (v0.2.97.196).
 - **Teach Ask Perfana your way of working.** An organization admin can edit the built-in performance engineer skill, and add skills for things your team does its own way. They are on the organization's **Settings** tab, under **AI agent**. See [Ask Perfana](test-runs/ask-perfana.md#teach-it-your-way-of-working) (v0.2.97.195).
