@@ -3,6 +3,56 @@ import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@ne
 import { TestRunsService } from '../test-runs.service';
 import { UserCtx, UserContext } from '../../../common/decorators/user-context.decorator';
 
+const RUN_REF_PROPERTIES = {
+  testRunId: { type: 'string', example: 'PaymentService-production-loadTest-001' },
+  environment: { type: 'string', example: 'production' },
+  workload: { type: 'string', example: 'loadTest' },
+};
+
+const RUN_SUMMARY_PROPERTIES = {
+  ...RUN_REF_PROPERTIES,
+  result: { type: 'string', enum: ['passed', 'failed', 'invalid', 'none', 'running'] },
+  createdAt: { type: 'string', example: '2025-01-15T10:00:00.000Z' },
+};
+
+const RUN_DETAIL_SCHEMA = {
+  type: 'object',
+  properties: {
+    ...RUN_SUMMARY_PROPERTIES,
+    version: { type: 'string', nullable: true, example: '2.15.0' },
+    startTime: { type: 'string', nullable: true, example: '2025-01-15T09:30:00.000Z' },
+    endTime: { type: 'string', nullable: true, example: '2025-01-15T10:00:00.000Z' },
+    duration: { type: 'number', nullable: true, description: 'Seconds', example: 1804 },
+    plannedDuration: { type: 'number', nullable: true, description: 'Seconds', example: 1800 },
+    slo: { type: 'boolean', nullable: true, description: 'The SLO verdict; null when nothing judged the run' },
+    anomalyDetection: { type: 'boolean', nullable: true, description: 'The anomaly detection verdict; null when it did not judge the run' },
+    aborted: { type: 'boolean', example: false },
+    abortMessage: { type: 'string', nullable: true },
+    reasonsNotValid: { type: 'array', items: { type: 'string' } },
+    annotations: { type: 'array', items: { type: 'string' } },
+    tags: { type: 'array', items: { type: 'string' } },
+    ciBuildResultsUrl: { type: 'string', nullable: true },
+    unreviewed: { type: 'boolean', description: 'Failed in the last 30 days and not opened by the caller' },
+    unreadComments: { type: 'number', description: 'Comments on this run that the caller has not read', example: 0 },
+  },
+};
+
+const WORKLOAD_SCHEMA = {
+  type: 'object',
+  properties: {
+    ...RUN_SUMMARY_PROPERTIES,
+    runs: { type: 'array', description: 'The last 8 runs, running ones included, newest first', items: RUN_DETAIL_SCHEMA },
+  },
+};
+
+const ATTENTION_SCHEMA = {
+  type: 'object',
+  properties: {
+    count: { type: 'number', example: 2 },
+    latest: { type: 'object', nullable: true, description: 'The newest run it concerns', properties: RUN_REF_PROPERTIES },
+  },
+};
+
 @ApiTags('test-runs-dashboard')
 @ApiBearerAuth()
 @Controller('test-runs')
@@ -92,8 +142,8 @@ export class TestRunsDashboardController {
 
   @Get('dashboard/systems-summary')
   @ApiOperation({
-    summary: 'Get systems summary for dashboard',
-    description: 'Retrieves summary of all systems with test run counts, pass/fail ratios, and last test run timestamps.'
+    summary: 'Get systems under test with a summary of their runs',
+    description: 'Per system: test run counts, the latest run and the last 8 runs of every environment and workload, the results per version, and the failed runs of the last 30 days and unread comments that the caller has not looked at.'
   })
   @ApiResponse({
     status: 200,
@@ -113,7 +163,19 @@ export class TestRunsDashboardController {
               passed: { type: 'number', example: 40 },
               failed: { type: 'number', example: 5 }
             }
-          }
+          },
+          description: { type: 'string', nullable: true, example: 'Payment API' },
+          deletionStatus: { type: 'string', nullable: true, enum: ['queued', 'deleting', 'failed'] },
+          environmentCount: { type: 'number', example: 2 },
+          runningCount: { type: 'number', example: 0 },
+          workloads: { type: 'array', description: 'The latest run per environment and workload', items: WORKLOAD_SCHEMA },
+          versions: {
+            type: 'object',
+            description: 'Passed and failed counts over all runs of each version shown, by version',
+            additionalProperties: { type: 'object', properties: { passed: { type: 'number' }, failed: { type: 'number' } } }
+          },
+          unreviewedFailures: ATTENTION_SCHEMA,
+          unreadComments: ATTENTION_SCHEMA
         }
       }
     }

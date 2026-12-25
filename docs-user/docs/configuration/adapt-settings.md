@@ -24,7 +24,7 @@ When you have a few good runs, switch the workload to **Regression**.
 
 ## Set the anomaly detection mode
 
-1. Open the system's configuration (**Systems Under Test** > **Edit Config**).
+1. Open the system's configuration (**Systems Under Test** > **Configuration**).
 2. Under **Configuration Scope**, choose the **Environment** and **Workload**.
 3. Open the **Anomaly detection** tab and choose an **Anomaly detection mode**:
     - **Regression (compare against last 10 successful runs)**: Anomaly detection can fail a run when a metric regresses. Use this normally.

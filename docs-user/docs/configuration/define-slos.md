@@ -19,7 +19,7 @@ Every option is explained in the [SLO types reference](slo-types.md).
 
 ## Add a metric SLO
 
-1. Open **Systems Under Test**, find your system and click **Edit Config**.
+1. Open **Systems Under Test**, find your system and click **Configuration**.
 2. Open the **Service Level Objectives** tab, and pick the **test environment** and **workload** at the top of the page.
     You see the SLOs already defined for that combination.
     ![The Service Level Objectives tab in system configuration](../assets/sut-slo-config.png)

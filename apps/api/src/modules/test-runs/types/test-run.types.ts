@@ -143,6 +143,72 @@ export interface SystemSummary {
   testRunCount: number;
   lastTestRun: string | null;
   passFailRatio: { passed: number; failed: number };
+  description: string | null;
+  deletionStatus: 'queued' | 'deleting' | 'failed' | null;
+  environmentCount: number;
+  runningCount: number;
+  /** The latest run of every environment and workload; a finished run wins over a running one. */
+  workloads: SystemWorkload[];
+  /** Verdicts over all runs of a version, for the versions that `workloads[].runs` show. */
+  versions: Record<string, SystemVersionResult>;
+  /** Failed runs of the last COMMENT_UNREAD_WINDOW_DAYS that the caller has not opened. */
+  unreviewedFailures: SystemAttention;
+  /** Comments the caller has not read, as the test-run list counts them. */
+  unreadComments: SystemAttention;
+}
+
+/** `invalid` wins over the stored verdict, as in the test-run list; `none` is a run without one. */
+export type SystemRunResult = 'passed' | 'failed' | 'invalid' | 'none' | 'running';
+
+export interface SystemRunRef {
+  testRunId: string;
+  environment: string;
+  workload: string;
+}
+
+export interface SystemRunSummary extends SystemRunRef {
+  result: SystemRunResult;
+  createdAt: string;
+}
+
+/** What the card's test run dialog shows. */
+export interface SystemRunDetail extends SystemRunSummary {
+  version: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  /** Seconds. */
+  duration: number | null;
+  plannedDuration: number | null;
+  /** The SLO verdict; null when nothing judged the run. */
+  slo: boolean | null;
+  /** The anomaly detection verdict; null when it did not judge the run. */
+  anomalyDetection: boolean | null;
+  aborted: boolean;
+  abortMessage: string | null;
+  reasonsNotValid: string[];
+  annotations: string[];
+  tags: string[];
+  ciBuildResultsUrl: string | null;
+  /** Counted in `unreviewedFailures`: failed, recent and not opened by the caller. */
+  unreviewed: boolean;
+  /** This run's share of `SystemSummary.unreadComments`. */
+  unreadComments: number;
+}
+
+export interface SystemWorkload extends SystemRunSummary {
+  /** The last runs of this environment and workload, running ones included, newest first. */
+  runs: SystemRunDetail[];
+}
+
+export interface SystemVersionResult {
+  passed: number;
+  failed: number;
+}
+
+export interface SystemAttention {
+  count: number;
+  /** The newest run it concerns, to link to; null when the count is 0. */
+  latest: SystemRunRef | null;
 }
 
 /**

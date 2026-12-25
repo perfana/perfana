@@ -26,7 +26,7 @@ The login is only for the Perfana server. The flame graphs on the card load in e
 
 ## Set up profiling for a system
 
-1. Open the system's configuration (**Systems Under Test** > **Edit Config**) and the **Pyroscope** tab.
+1. Open the system's configuration (**Systems Under Test** > **Configuration**) and the **Pyroscope** tab.
 2. Choose the **Pyroscope Instance**.
 3. For each thing to profile, add a combination with **Add Combination**: an **Application Name** as Pyroscope knows it, and a **Profiler Type**, for example `process_cpu/cpu` for CPU or `memory/alloc_in_new_tlab_bytes` for memory allocation.
 4. Select **Save Configuration**.

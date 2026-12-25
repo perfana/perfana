@@ -77,13 +77,13 @@ const getNavigationItems = (
       title: 'Overview',
       items: [
         { href: '/', label: 'Home', icon: <Home /> },
+        { href: '/systems', label: 'Systems Under Test', icon: <Storage /> },
         { href: '/test-runs', label: 'Test Runs', icon: <RocketLaunch /> },
       ]
     },
     {
       title: 'Configuration',
       items: [
-        { href: '/systems', label: 'Systems Under Test', icon: <Storage /> },
         { href: '/integrations', label: 'Integrations', icon: <Cable /> },
         // Organizations - visible to global admins
         ...(isGlobalAdmin ? [{
