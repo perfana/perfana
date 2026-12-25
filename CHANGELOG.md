@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.2.97.196] - 2026-12-25
+## [0.2.97.197] - 2026-12-25
 
 ### Added
 - **Home shows what needs your attention.** The **What's new** tab lists the failed runs of the last 30 days you have not opened, with why they failed, and the comments you have not read, those that mention you first. A click opens the run, or the comment on its card. The list updates by itself. When there is nothing new the tab is not there, and Home opens on **Reporting**. `GET /test-runs/dashboard/attention` returns it.
