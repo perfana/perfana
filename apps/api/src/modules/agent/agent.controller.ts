@@ -7,6 +7,7 @@ import { SkipRls } from '../../common/db/skip-rls.decorator';
 import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
 import { AGENT_PROVIDERS, AgentProvider } from './agent-config';
 import { AgentService, AgentSettingsView } from './agent.service';
+import { AgentSkillsService } from './agent-skills.service';
 import { agentErrorForClient, perfanaMcpSpec, startAgentRun } from './agent-runtime';
 import { buildAgentInstructions, withViewState } from './performance-engineer.skill';
 
@@ -62,7 +63,10 @@ let running = 0;
 export class AgentController {
   private readonly logger = new Logger(AgentController.name);
 
-  constructor(private readonly agent: AgentService) {}
+  constructor(
+    private readonly agent: AgentService,
+    private readonly skills: AgentSkillsService,
+  ) {}
 
   @Get('status')
   @ApiOperation({ summary: 'Whether the AI agent can run for this run (or the caller\'s organization), and on which model' })
@@ -96,7 +100,7 @@ export class AgentController {
   /**
    * One chat turn, streamed as an AI SDK UI message stream. `@SkipRls()` because a turn can run
    * for minutes and the RLS interceptor would hold a pooled connection in a transaction for all of
-   * it; this route reads only the organization's settings and the run's access check, and every
+   * it; this route reads only the organization's settings and skills and the run's access check, and every
    * tool call goes back through the API as the user.
    */
   @Post('chat')
@@ -130,8 +134,9 @@ export class AgentController {
     try {
       const apiUrl = process.env.AGENT_PERFANA_API_URL || `http://127.0.0.1:${process.env.PORT || 3001}/api`;
       const webUrl = process.env.FRONTEND_URL || 'http://localhost:4001';
-      const mcp = perfanaMcpSpec(token, apiUrl, webUrl);
-      const instructions = buildAgentInstructions({ testRunId: dto.testRunId, webUrl, today: new Date() });
+      const skills = await this.skills.forPrompt(org);
+      const mcp = perfanaMcpSpec(token, apiUrl, webUrl, skills.custom.length > 0);
+      const instructions = buildAgentInstructions({ testRunId: dto.testRunId, webUrl, today: new Date(), skills });
       const run = await startAgentRun(resolved.config, mcp, instructions);
       close = run.close;
 

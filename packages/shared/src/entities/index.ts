@@ -85,3 +85,4 @@ export * from './elasticsearch-config.entity';
 export * from './elasticsearch-mapping.entity';
 export * from './elasticsearch-query.entity';
 export * from './elasticsearch-run-insight.entity';
+export * from './agent-skill.entity';

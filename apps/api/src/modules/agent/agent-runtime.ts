@@ -26,14 +26,17 @@ export interface PerfanaMcpSpec {
   env: Record<string, string>;
 }
 
-/** The stdio MCP server spec for one chat: the user's token, never a service credential. */
-export function perfanaMcpSpec(bearerToken: string, apiUrl: string, webUrl: string): PerfanaMcpSpec {
+/**
+ * The stdio MCP server spec for one chat: the user's token, never a service credential. `withSkills`
+ * adds the load_skill tool, which only a chat with custom skills in its instructions can use.
+ */
+export function perfanaMcpSpec(bearerToken: string, apiUrl: string, webUrl: string, withSkills = false): PerfanaMcpSpec {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const entry = process.env.AGENT_MCP_ENTRY || join(dirname(require.resolve('@perfana/mcp/package.json')), 'dist', 'index.js');
   return {
     command: process.execPath,
     args: [entry],
-    env: { PERFANA_API_URL: apiUrl, PERFANA_API_KEY: bearerToken, PERFANA_WEB_URL: webUrl, PERFANA_AGENT: '1' },
+    env: { PERFANA_API_URL: apiUrl, PERFANA_API_KEY: bearerToken, PERFANA_WEB_URL: webUrl, PERFANA_AGENT: '1', ...(withSkills ? { PERFANA_AGENT_SKILLS: '1' } : {}) },
   };
 }
 

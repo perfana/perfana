@@ -2,6 +2,12 @@
 
 exports[`auditableFields snapshot — every OwnedResource entity has a stable declaration 1`] = `
 {
+  "AgentSkill": [
+    "name",
+    "description",
+    "content",
+    "enabled",
+  ],
   "AlertTagFilter": null,
   "ApiKey": [
     "description",

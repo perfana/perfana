@@ -136,10 +136,10 @@ export class AgentService {
   }
 
   /** 404 for an organization outside the caller's (a 403 would confirm it exists), then the capability. */
-  private async assertOrgAdmin(organizationId: string, userId: string, roles: string[]): Promise<void> {
+  async assertOrgAdmin(organizationId: string, userId: string, roles: string[], notFound = 'Organization not found'): Promise<void> {
     const caps = await this.authz.getCapabilities(userId, roles, organizationId);
     if (caps.includes(Capability.AgentManage)) return;
-    if (!(await this.authz.getAccessibleOrganizations(userId)).includes(organizationId)) throw new NotFoundException('Organization not found');
+    if (!(await this.authz.getAccessibleOrganizations(userId)).includes(organizationId)) throw new NotFoundException(notFound);
     throw new ForbiddenException('Only an organization admin can change the AI agent settings');
   }
 }
