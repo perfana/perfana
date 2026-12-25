@@ -201,15 +201,15 @@ export class TestRunsDashboardController {
     return this.testRunsService.getAttention(ctx.userId, ctx.roles, organizationId);
   }
 
-  @Get('dashboard/management')
+  @Get('dashboard/reporting')
   @ApiOperation({
     summary: 'Get pass rates per week and the newest version of every system',
     description: 'Over every system the caller may see. `systems`: how many valid, finished runs passed and failed in each of the last 12 weeks (Mondays in UTC). `releases`: per system the version tested last, with its last run of every environment and workload, the last run before that of another version, response time, load and errors of both, and the workloads that ran in these weeks but not with this version.'
   })
   @ApiQuery({ name: 'organizationId', required: false, type: String })
-  @ApiResponse({ status: 200, description: 'Management summary retrieved successfully' })
-  async getManagementSummary(@UserCtx() ctx: UserContext, @Query('organizationId') organizationId?: string) {
-    return this.testRunsService.getManagementSummary(ctx.userId, ctx.roles, organizationId);
+  @ApiResponse({ status: 200, description: 'Reporting summary retrieved successfully' })
+  async getReportingSummary(@UserCtx() ctx: UserContext, @Query('organizationId') organizationId?: string) {
+    return this.testRunsService.getReportingSummary(ctx.userId, ctx.roles, organizationId);
   }
 
   @Get('dashboard/systems-summary')

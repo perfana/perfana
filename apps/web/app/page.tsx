@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useDashboardData } from '@/hooks/useDashboardData';
 import { StatisticsCards } from '@/components/dashboard/StatisticsCards';
 import { AttentionSection } from '@/components/dashboard/AttentionSection';
-import { ManagementSection } from '@/components/dashboard/ManagementSection';
+import { ReportingSection } from '@/components/dashboard/ReportingSection';
 import { TimePeriodSelector } from '@/components/dashboard/TimePeriodSelector';
 import { useOrganizationContext } from '@/lib/contexts/organization-context';
 import { Alert, Box, Button, Skeleton, Tab, Tabs, Typography } from '@mui/material';
@@ -46,26 +46,26 @@ export default function HomePage() {
   );
 }
 
-/** The tab is in the address, so that a link can open the Management tab. */
+/** The tab is in the address, so that a link can open the Reporting tab. */
 function HomeTabs({ organizationId }: { organizationId: string | null }) {
   const router = useRouter();
-  const tab = useSearchParams().get('tab') === 'management' ? 'management' : 'overview';
+  const tab = useSearchParams().get('tab') === 'reporting' ? 'reporting' : 'overview';
   return (
     <>
       <Tabs
         value={tab}
-        onChange={(_, value) => router.replace(value === 'management' ? '/?tab=management' : '/', { scroll: false })}
+        onChange={(_, value) => router.replace(value === 'reporting' ? '/?tab=reporting' : '/', { scroll: false })}
         aria-label="Home"
         sx={{ mb: 3, borderBottom: 1, borderColor: 'divider', '& .MuiTab-root': { textTransform: 'none', fontWeight: 600, fontSize: '0.95rem' } }}
       >
         <Tab value="overview" label="Overview" id="home-tab-overview" aria-controls="home-panel" />
-        <Tab value="management" label="Management" id="home-tab-management" aria-controls="home-panel" />
+        <Tab value="reporting" label="Reporting" id="home-tab-reporting" aria-controls="home-panel" />
       </Tabs>
       <div role="tabpanel" id="home-panel" aria-labelledby={`home-tab-${tab}`}>
-        {tab === 'management' ? (
+        {tab === 'reporting' ? (
           <>
             <Statistics organizationId={organizationId} />
-            <ManagementSection />
+            <ReportingSection />
           </>
         ) : (
           <AttentionSection />

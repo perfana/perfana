@@ -1,6 +1,6 @@
-# The Management tab
+# The Reporting tab on Home
 
-The **Management** tab on **Home** answers three questions without opening a test run: how many tests passed, is the latest version good, and which systems have trouble week after week. It covers the systems you can see in the selected organization. To share it, copy the address of the page: it opens on this tab.
+The **Reporting** tab on **Home** answers three questions without opening a test run: how many tests passed, is the latest version good, and which systems have trouble week after week. It covers the systems you can see in the selected organization. To share it, copy the address of the page: it opens on this tab.
 
 ## Statistics
 

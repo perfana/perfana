@@ -368,8 +368,8 @@ export class TestRunsService {
     return this.queryService.getAttention(userId, roles, organizationId);
   }
 
-  async getManagementSummary(userId: string, roles: string[], organizationId?: string) {
-    return this.queryService.getManagementSummary(userId, roles, organizationId);
+  async getReportingSummary(userId: string, roles: string[], organizationId?: string) {
+    return this.queryService.getReportingSummary(userId, roles, organizationId);
   }
 
   async getDashboardSystemsSummary(userId: string, roles: string[], organizationId?: string) {

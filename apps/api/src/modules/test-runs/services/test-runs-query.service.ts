@@ -22,7 +22,7 @@ export {
   RecentFailure,
   SystemSummary,
   AttentionSummary,
-  ManagementSummary,
+  ReportingSummary,
   TransactionStats,
   TransactionPercentiles,
   SamplerStats,
@@ -43,7 +43,7 @@ import {
   RecentFailure,
   SystemSummary,
   AttentionSummary,
-  ManagementSummary,
+  ReportingSummary,
   TransactionStats,
   TransactionPercentiles,
   SamplerStats,
@@ -265,10 +265,10 @@ export class TestRunsQueryService {
     return this.dashboardService.getAttention(isAdmin, orgIds, userTeamIds, userId);
   }
 
-  async getManagementSummary(userId: string, roles: string[], organizationId?: string): Promise<ManagementSummary> {
+  async getReportingSummary(userId: string, roles: string[], organizationId?: string): Promise<ReportingSummary> {
     const { orgIds, isAdmin } = await this.resolveOrganizationIds(userId, roles, organizationId);
     const userTeamIds = await this.resolveTeamIds(userId, roles);
-    return this.dashboardService.getManagementSummary(isAdmin, orgIds, userTeamIds);
+    return this.dashboardService.getReportingSummary(isAdmin, orgIds, userTeamIds);
   }
 
   async getDashboardSystemsSummary(userId: string, roles: string[], organizationId?: string): Promise<SystemSummary[]> {

@@ -1,5 +1,5 @@
 /**
- * The Home page's Management tab against a real Postgres: which version stands for a system, which
+ * The Home page's Reporting tab against a real Postgres: which version stands for a system, which
  * run it is compared with, what is counted per week, and who sees a system.
  */
 import { randomUUID } from 'crypto';
@@ -7,7 +7,7 @@ import { DataSource } from 'typeorm';
 import { AppDataSource } from '../../data-source';
 import * as Entities from '../../entities';
 import { TestRunsDashboardQueryService } from '../../modules/test-runs/services/test-runs-dashboard-query.service';
-import { managementSummary, recentWeeks } from '../../modules/test-runs/services/management-summary.sql';
+import { reportingSummary, recentWeeks } from '../../modules/test-runs/services/reporting-summary.sql';
 import { deleteSystemFixtures } from './delete-system-fixtures';
 
 const entityClasses = Object.values(Entities).filter(
@@ -22,7 +22,7 @@ it('counts weeks from Monday in UTC', () => {
   expect(recentWeeks(new Date('2026-06-14T23:59:00Z'), 1)).toEqual(['2026-06-08']);
 });
 
-describe('managementSummary against a real database', () => {
+describe('reportingSummary against a real database', () => {
   const ds = new DataSource({
     ...(AppDataSource.options as Record<string, unknown>),
     entities: entityClasses,
@@ -32,7 +32,7 @@ describe('managementSummary against a real database', () => {
   const org = randomUUID();
   const team = randomUUID();
   const sut = randomUUID();
-  const run = (name: string) => `mgmt-spec-${name}-${suffix}`;
+  const run = (name: string) => `report-spec-${name}-${suffix}`;
 
   async function addRun(name: string, workload: string, day: string, version: string | null, overall: boolean | null, valid = true) {
     await ds.query(
@@ -53,9 +53,9 @@ describe('managementSummary against a real database', () => {
 
   beforeAll(async () => {
     await ds.initialize();
-    await ds.query(`INSERT INTO organizations (id, name) VALUES ($1, $2)`, [org, `mgmt-spec-${suffix}`]);
-    await ds.query(`INSERT INTO teams (id, organization_id, name, restrict_to_team_members) VALUES ($1, $2, $3, true)`, [team, org, `mgmt-spec-${suffix}`]);
-    await ds.query(`INSERT INTO systems_under_test (id, organization_id, team_id, name, description) VALUES ($1, $2, $3, $4, 'spec')`, [sut, org, team, `mgmt-spec-${suffix}`]);
+    await ds.query(`INSERT INTO organizations (id, name) VALUES ($1, $2)`, [org, `report-spec-${suffix}`]);
+    await ds.query(`INSERT INTO teams (id, organization_id, name, restrict_to_team_members) VALUES ($1, $2, $3, true)`, [team, org, `report-spec-${suffix}`]);
+    await ds.query(`INSERT INTO systems_under_test (id, organization_id, team_id, name, description) VALUES ($1, $2, $3, $4, 'spec')`, [sut, org, team, `report-spec-${suffix}`]);
     await addRun('old', 'load', '2026-01-05', '1.0', true);
     await addRun('prev', 'load', '2026-06-08', '1.1', true);
     await addRun('new-1', 'load', '2026-06-09', '1.2', true);
@@ -85,7 +85,7 @@ describe('managementSummary against a real database', () => {
   });
 
   it('compares the last valid run of the newest version with the last run of another version', async () => {
-    const { releases } = await managementSummary(ds, [{ id: sut, name: 'Shop' }], NOW);
+    const { releases } = await reportingSummary(ds, [{ id: sut, name: 'Shop' }], NOW);
     expect(releases).toHaveLength(1);
     const [release] = releases;
     expect(release).toMatchObject({ systemName: 'Shop', version: '1.2', untested: [{ environment: 'acc', workload: 'soak' }] });
@@ -102,7 +102,7 @@ describe('managementSummary against a real database', () => {
   });
 
   it('counts valid runs per week, with a Sunday in the week before', async () => {
-    const { weeks, systems } = await managementSummary(ds, [{ id: sut, name: 'Shop' }], NOW);
+    const { weeks, systems } = await reportingSummary(ds, [{ id: sut, name: 'Shop' }], NOW);
     expect(weeks).toHaveLength(12);
     expect(systems[0]!.weeks.slice(-2)).toEqual([{ passed: 3, failed: 0, runs: 4 }, { passed: 0, failed: 1, runs: 1 }]);
     expect(systems[0]!.weeks.slice(0, -2).every((w) => w.runs === 0)).toBe(true);
@@ -111,7 +111,7 @@ describe('managementSummary against a real database', () => {
   it('hides a system of a restricted team from others, and everything from someone without an organization', async () => {
     const service = Object.create(TestRunsDashboardQueryService.prototype) as TestRunsDashboardQueryService;
     Object.assign(service, { testRunRepo: ds.getRepository(Entities.TestRun), systemRepo: ds.getRepository(Entities.SystemUnderTest), logger: { error: jest.fn() } });
-    const ids = async (...args: Parameters<TestRunsDashboardQueryService['getManagementSummary']>) => (await service.getManagementSummary(...args)).systems.map((s) => s.id);
+    const ids = async (...args: Parameters<TestRunsDashboardQueryService['getReportingSummary']>) => (await service.getReportingSummary(...args)).systems.map((s) => s.id);
     expect(await ids(false, [org], [team])).toEqual([sut]);
     expect(await ids(false, [org], [])).toEqual([]);
     expect(await ids(false, [randomUUID()], [team])).toEqual([]);

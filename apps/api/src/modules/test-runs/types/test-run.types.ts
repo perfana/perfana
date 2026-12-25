@@ -542,8 +542,8 @@ export interface ReleaseWorkload extends SystemRunRef {
   previous: { testRunId: string; version: string; figures: ReleaseFigures | null } | null;
 }
 
-/** The Home page's Management tab. */
-export interface ManagementSummary {
+/** The Home page's Reporting tab. */
+export interface ReportingSummary {
   /** Mondays (UTC) as `YYYY-MM-DD`, oldest first; `systems[].weeks` follows them. */
   weeks: string[];
   /** `runs` also counts valid, finished runs without a verdict. */

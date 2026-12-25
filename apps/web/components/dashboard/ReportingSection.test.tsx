@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
-import type { ManagementSummary, ReleaseWorkload } from '@/lib/api';
-import { ManagementSection } from './ManagementSection';
-import { describeWorkload, passRate, rankSystems, releaseVerdict, workloadFigures } from './management-summary';
+import type { ReportingSummary, ReleaseWorkload } from '@/lib/api';
+import { ReportingSection } from './ReportingSection';
+import { describeWorkload, passRate, rankSystems, releaseVerdict, workloadFigures } from './reporting-summary';
 
 const mockFetch = jest.fn();
-jest.mock('@/lib/api', () => ({ fetchManagementSummary: (...args: unknown[]) => mockFetch(...args) }));
+jest.mock('@/lib/api', () => ({ fetchReportingSummary: (...args: unknown[]) => mockFetch(...args) }));
 jest.mock('@/lib/contexts/organization-context', () => ({ useOrganizationContext: () => ({ currentOrganizationId: 'org1' }) }));
 
 const workload = (over: Partial<ReleaseWorkload> = {}): ReleaseWorkload => ({
@@ -47,7 +47,7 @@ it('ranks the worst system first and leaves out systems without runs', () => {
 });
 
 it('shows the release and the heatmap', async () => {
-  const data: ManagementSummary = {
+  const data: ReportingSummary = {
     weeks: ['2026-12-14', '2026-12-21'],
     systems: [
       { id: 's1', name: 'Web shop', weeks: [{ passed: 0, failed: 0, runs: 0 }, { passed: 3, failed: 1, runs: 5 }] },
@@ -56,7 +56,7 @@ it('shows the release and the heatmap', async () => {
     releases: [{ systemId: 's1', systemName: 'Web shop', version: '2.4', workloads: [workload({ result: 'failed' })], untested: [{ environment: 'acc', workload: 'soak' }] }],
   };
   mockFetch.mockResolvedValue(data);
-  render(<QueryClientProvider client={new QueryClient()}><ManagementSection /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><ReportingSection /></QueryClientProvider>);
 
   const card = within(await screen.findByRole('article', { name: 'Web shop 2.4' }));
   expect(card.getByText('Failed')).toBeInTheDocument();
@@ -69,6 +69,6 @@ it('shows the release and the heatmap', async () => {
 
 it('offers a retry when loading failed', async () => {
   mockFetch.mockRejectedValue(new Error('no'));
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ManagementSection /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ReportingSection /></QueryClientProvider>);
   expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
 });

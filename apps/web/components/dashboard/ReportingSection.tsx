@@ -7,11 +7,11 @@ import {
 } from '@mui/material';
 import type { Theme } from '@mui/material/styles';
 import { format, parseISO } from 'date-fns';
-import { fetchManagementSummary, type ManagementSummary, type Release, type ReleaseWorkload } from '@/lib/api';
+import { fetchReportingSummary, type ReportingSummary, type Release, type ReleaseWorkload } from '@/lib/api';
 import { useOrganizationContext } from '@/lib/contexts/organization-context';
 import { RESULT_STYLE } from '@/components/systems/run-result-style';
 import { healthState } from '@/components/systems/system-summary';
-import { describeWorkload, passRate, rankSystems, releaseVerdict, workloadFigures } from './management-summary';
+import { describeWorkload, passRate, rankSystems, releaseVerdict, workloadFigures } from './reporting-summary';
 
 const STATE_COLOR = { good: 'success', warning: 'warning', bad: 'error' } as const;
 
@@ -92,7 +92,7 @@ function RateCell({ cells, title }: { cells: Array<{ passed: number; failed: num
   );
 }
 
-function Heatmap({ data }: { data: ManagementSummary }) {
+function Heatmap({ data }: { data: ReportingSummary }) {
   const systems = rankSystems(data.systems);
   const idle = data.systems.length - systems.length;
   if (systems.length === 0) {
@@ -141,11 +141,11 @@ function Heatmap({ data }: { data: ManagementSummary }) {
 }
 
 /** How the systems do over time and whether their newest versions are good, for who does not open test runs. */
-export function ManagementSection() {
+export function ReportingSection() {
   const { currentOrganizationId } = useOrganizationContext();
   const { data, isError, refetch } = useQuery({
-    queryKey: ['management', currentOrganizationId],
-    queryFn: () => fetchManagementSummary(currentOrganizationId || undefined),
+    queryKey: ['reporting', currentOrganizationId],
+    queryFn: () => fetchReportingSummary(currentOrganizationId || undefined),
     staleTime: 60_000,
     refetchOnWindowFocus: true,
   });
@@ -153,7 +153,7 @@ export function ManagementSection() {
   if (!data) {
     return isError ? (
       <Alert severity="error" action={<Button size="small" color="inherit" onClick={() => refetch()}>Retry</Button>}>
-        Could not load the management overview
+        Could not load the reporting overview
       </Alert>
     ) : (
       <Skeleton variant="rounded" height={320} />

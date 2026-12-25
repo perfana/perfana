@@ -303,7 +303,7 @@ export interface SystemWeeks {
   weeks: Array<{ passed: number; failed: number; runs: number }>;
 }
 
-export interface ManagementSummary {
+export interface ReportingSummary {
   /** Mondays as `YYYY-MM-DD`, oldest first; `systems[].weeks` follows them. */
   weeks: string[];
   systems: SystemWeeks[];
@@ -313,12 +313,12 @@ export interface ManagementSummary {
 /**
  * Fetch pass rates per week and the newest version of every system
  */
-export async function fetchManagementSummary(organizationId?: string): Promise<ManagementSummary> {
+export async function fetchReportingSummary(organizationId?: string): Promise<ReportingSummary> {
   const query = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
-  const response = await authenticatedFetch(`test-runs/dashboard/management${query}`, { method: 'GET' });
+  const response = await authenticatedFetch(`test-runs/dashboard/reporting${query}`, { method: 'GET' });
 
   if (!response.ok) {
-    throw new Error(`Failed to fetch the management summary: ${response.statusText}`);
+    throw new Error(`Failed to fetch the reporting summary: ${response.statusText}`);
   }
 
   return response.json();

@@ -1,14 +1,14 @@
 import { EntityManager, Repository, ObjectLiteral } from 'typeorm';
 import { ANALYSED_SECONDS_SQL } from '@perfana/shared/database/run-window';
-import type { ManagementSummary, ReleaseFigures, ReleaseWorkload, SystemRunResult } from '../types/test-run.types';
+import type { ReportingSummary, ReleaseFigures, ReleaseWorkload, SystemRunResult } from '../types/test-run.types';
 
 /** How many weeks the heatmap shows, this week included, and how far back a release counts as recent. */
-export const MANAGEMENT_WEEKS = 12;
+export const REPORTING_WEEKS = 12;
 
 type Queryable = Pick<EntityManager | Repository<ObjectLiteral>, 'query'>;
 
 /** The Mondays (UTC) of the last weeks as `YYYY-MM-DD`, oldest first. */
-export function recentWeeks(now: Date, count = MANAGEMENT_WEEKS): string[] {
+export function recentWeeks(now: Date, count = REPORTING_WEEKS): string[] {
   const monday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7));
   return Array.from({ length: count }, (_, i) => new Date(monday - (count - 1 - i) * 7 * 86_400_000).toISOString().slice(0, 10));
 }
@@ -62,17 +62,17 @@ function toFigures(row: FiguresRow | undefined): ReleaseFigures | null {
 }
 
 /**
- * The Home page's Management tab: how often each system passed per week, and how the newest version
+ * The Home page's Reporting tab: how often each system passed per week, and how the newest version
  * of each system did against the version before it.
  *
  * `systems` must already be limited to what the caller may see. The statements run one after another
  * because under RLS they share the request's single connection.
  */
-export async function managementSummary(
+export async function reportingSummary(
   db: Queryable,
   systems: Array<{ id: string; name: string }>,
   now: Date = new Date(),
-): Promise<ManagementSummary> {
+): Promise<ReportingSummary> {
   const weeks = recentWeeks(now);
   if (systems.length === 0) return { weeks, systems: [], releases: [] };
   const systemIds = systems.map(s => s.id);
@@ -146,7 +146,7 @@ export async function managementSummary(
   const names = new Map(systems.map(s => [s.id, s.name]));
   const lane = (r: { system_id: string; test_environment: string; workload: string }) => JSON.stringify([r.system_id, r.test_environment, r.workload]);
   const releasedLanes = new Set(releaseRows.map(lane));
-  const releases = new Map<string, ManagementSummary['releases'][number]>();
+  const releases = new Map<string, ReportingSummary['releases'][number]>();
   for (const row of releaseRows) {
     const release = releases.get(row.system_id) ?? {
       systemId: row.system_id, systemName: names.get(row.system_id)!, version: row.version, workloads: [], untested: [],
@@ -185,7 +185,7 @@ export async function managementSummary(
     const cell = cells.get(key) ?? { passed: 0, failed: 0, runs: 0 };
     cells.set(key, { passed: cell.passed + row.passed, failed: cell.failed + row.failed, runs: cell.runs + row.runs });
   }
-  const started = (r: ManagementSummary['releases'][number]) => r.workloads.map(w => w.startTime).sort().at(-1) ?? '';
+  const started = (r: ReportingSummary['releases'][number]) => r.workloads.map(w => w.startTime).sort().at(-1) ?? '';
   return {
     weeks,
     systems: systems.map(({ id, name }) => ({

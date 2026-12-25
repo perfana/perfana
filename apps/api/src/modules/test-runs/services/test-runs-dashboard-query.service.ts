@@ -20,11 +20,11 @@ import {
   SystemVersionResult,
   SystemWorkload,
   AttentionSummary,
-  ManagementSummary,
+  ReportingSummary,
 } from '../types/test-run.types';
 import { COMMENT_UNREAD_WINDOW_DAYS } from '@perfana/shared/constants/comment-cards';
 import { commentCountsByRun, unreadComments, unreadCommentsBySystem } from '../../comments/comment-unread.sql';
-import { managementSummary } from './management-summary.sql';
+import { reportingSummary } from './reporting-summary.sql';
 
 /** How many runs per environment and workload a system's card shows. */
 const RUNS_PER_WORKLOAD = 8;
@@ -591,16 +591,16 @@ export class TestRunsDashboardQueryService {
     }
   }
 
-  /** What the Home page's Management tab shows, over the systems the caller may see. */
-  async getManagementSummary(isAdmin: boolean, organizationIds: string[], userTeamIds: string[]): Promise<ManagementSummary> {
+  /** What the Home page's Reporting tab shows, over the systems the caller may see. */
+  async getReportingSummary(isAdmin: boolean, organizationIds: string[], userTeamIds: string[]): Promise<ReportingSummary> {
     try {
       const systems = !isAdmin && organizationIds.length === 0
         ? []
         : await this.visibleSystems(isAdmin, organizationIds, userTeamIds).orderBy('sut.name', 'ASC').getMany();
-      return await managementSummary(withRequestEm(this.testRunRepo), systems);
+      return await reportingSummary(withRequestEm(this.testRunRepo), systems);
     } catch (error) {
-      this.logger.error('Failed to get management summary:', error);
-      throw new DatabaseException('Failed to retrieve the management summary', error);
+      this.logger.error('Failed to get reporting summary:', error);
+      throw new DatabaseException('Failed to retrieve the reporting summary', error);
     }
   }
 
