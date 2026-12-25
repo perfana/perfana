@@ -28,6 +28,7 @@ export const TABLES: Record<string, string> = {
   'No test run data available for error analysis.': 'Geen testrungegevens beschikbaar voor de foutanalyse.',
   'No errors': 'Geen fouten',
   'No errors were recorded for this test run.': 'Er zijn geen fouten geregistreerd voor deze testrun.',
+  'The errors of this test run could not be loaded.': 'De fouten van deze testrun konden niet worden geladen.',
   '{count} error': '{count} fout',
   '{count} errors': '{count} fouten',
   '{rate} of requests': '{rate} van de requests',

@@ -2,6 +2,9 @@ import { BadRequestException, ConflictException, ForbiddenException, InternalSer
 import { JiraConfig } from '../../../entities';
 import { JiraService } from '../jira.service';
 import * as client from '../jira.client';
+import { ErrorAnalysisRenderer } from '../../reports/renderers/error-analysis-renderer';
+import { RegressionsRenderer } from '../../reports/renderers/regressions-renderer';
+import { ReportUtilsService } from '../../reports/services/report-utils.service';
 
 jest.mock('../jira.client', () => ({ ...jest.requireActual('../jira.client'), createJiraIssue: jest.fn(), jiraIssueStatus: jest.fn(), attachToJiraIssue: jest.fn(), updateJiraDescription: jest.fn(), jiraIssue: jest.fn(), searchJiraIssues: jest.fn(), commentOnJiraIssue: jest.fn() }));
 const lookUp = client.jiraIssue as jest.Mock;
@@ -19,10 +22,10 @@ const config = (over = {}) => Object.assign(new JiraConfig(), {
 const user = { userId: 'u1', roles: ['user'], organizations: [], teams: [], displayName: 'Ann {html} [x]' };
 const dto = { configId: 'cfg', projectKey: 'perf', issueTypeId: '1', summary: 'Slow', description: 'text' };
 
-function setup({ caps = ['test-run:update', 'integration:jira:update'], cfg = config(), story = {} as object, report = {} as object, allowed = true, projects = {} as Record<string, string> } = {}) {
+function setup({ caps = ['test-run:update', 'integration:jira:update'], cfg = config(), story = {} as object, report = {} as object, allowed = true, projects = {} as Record<string, string>, data = {} as object, run = {} as object } = {}) {
   const configRepo = { findOne: jest.fn().mockResolvedValue(cfg), save: jest.fn(async (x) => x) };
   const issueRepo = { create: (x: object) => x, save: jest.fn(async (x) => ({ id: 'i1', ...x })), find: jest.fn().mockResolvedValue([]), findOne: jest.fn().mockResolvedValue(null) };
-  const runRepo = { findOne: jest.fn().mockResolvedValue({ id: 'run-uuid', testRunId: 'shop-1', systemUnderTest: { name: 'Shop', organization_id: 'org-a', jira_project_keys: projects } }) };
+  const runRepo = { findOne: jest.fn().mockResolvedValue({ id: 'run-uuid', testRunId: 'shop-1', systemUnderTest: { name: 'Shop', organization_id: 'org-a', jira_project_keys: projects }, ...run }) };
   const authz = {
     getCapabilities: jest.fn().mockResolvedValue(caps), getAccessibleOrganizations: jest.fn().mockResolvedValue(['org-a']),
     canAccessResource: jest.fn().mockResolvedValue({ allowed }), isGlobalAdmin: () => false,
@@ -33,7 +36,7 @@ function setup({ caps = ['test-run:update', 'integration:jira:update'], cfg = co
     { resolve: jest.fn().mockResolvedValue(null) } as never,
     { resolveRun: jest.fn().mockResolvedValue({ id: 'run-uuid', organizationId: 'org-a', teamId: null }) } as never,
     { get: jest.fn().mockResolvedValue({ id: 's1', testRunId: 'run-uuid', status: 'published', ...story }) } as never,
-    {} as never, {} as never, {} as never, {} as never,
+    data as never, {} as never, new RegressionsRenderer(new ReportUtilsService(), data as never), new ErrorAnalysisRenderer(new ReportUtilsService(), data as never),
     { findById: jest.fn().mockResolvedValue({ id: 'r1', name: 'Week 1/2', test_run_id: 'run-uuid', html_content: '<p>', pdf_data: Buffer.from('PDF'), ...report }) } as never,
     { render: jest.fn().mockResolvedValue({ html: '<p>Slow</p><img data-confluence-chart="0" />', images: ['QQ==', 'Qg=='] }) } as never,
   );
@@ -93,6 +96,29 @@ describe('JiraService', () => {
     expect(configRepo.save).not.toHaveBeenCalled();
     await service.updateConfig('cfg', { label: 'New', apiToken: '[MASKED]' }, 'u1', []);
     expect(configRepo.save.mock.calls[0][0]).toMatchObject({ label: 'New', apiToken: 'secret' });
+  });
+
+  it.each([
+    ['a cloud id, which moves the requests to the Atlassian gateway', {}, { deployment: 'cloud', cloudId: 'abc' }],
+    ['no cloud id any more', { deployment: 'cloud', cloudId: 'abc', username: 'me@x' }, { cloudId: '' }],
+  ])('wants the token again for %s', async (_n, stored, change) => {
+    const { service, configRepo } = setup({ cfg: config(stored) });
+    await expect(service.updateConfig('cfg', { ...change, apiToken: '[MASKED]' } as never, 'u1', [])).rejects.toThrow('token entered again');
+    expect(configRepo.save).not.toHaveBeenCalled();
+    await service.updateConfig('cfg', { ...change, apiToken: 'new' } as never, 'u1', []);
+    expect(configRepo.save.mock.calls[0][0]).toMatchObject({ apiToken: 'new' });
+  });
+
+  const NO_ERRORS = { totalErrors: 0, errorRate: null, totalRequests: null, uniqueResponseCodes: 0, transactionsWithErrors: 0, byCode: [], byTransaction: [], overTime: [] };
+  it.each([
+    ['clean', { regressions: [], improvements: [] }, NO_ERRORS, {}, []],
+    ['unreadable', null, { ...NO_ERRORS, failed: true }, {}, [/h2\. Regressions[^]*No anomaly detection data available/, /h2\. Errors[^]*could not be loaded/]],
+    ['past data retention', { regressions: [], improvements: [] }, NO_ERRORS, { samplesPurgedAt: new Date('2026-12-01') }, [/h2\. Errors[^]*removed by data retention on 2026-12-01/]],
+  ])('tells a clean run from one that could not be read: %s', async (_n, regressions, errors, run, expected) => {
+    const data = { getRegressionsData: async () => regressions, getErrorAnalysis: async () => errors, getPreviousTestRun: async () => null };
+    const { description } = await setup({ data, run }).service.draft('shop-1', { include: ['regressions', 'errors'] }, user as never, 'https://perfana.example.com');
+    for (const text of expected) expect(description).toMatch(text);
+    expect(description.match(/^h2\. (Regressions|Errors)/gm) ?? []).toHaveLength(expected.length);
   });
 
   it('drafts from a report', async () => {

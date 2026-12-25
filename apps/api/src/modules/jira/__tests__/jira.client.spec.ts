@@ -27,6 +27,23 @@ describe('jira client', () => {
     expect(calls[0]!.init.redirect).toBe('error');
   });
 
+  it.each([
+    ['a timeout', () => { throw new Error('timeout'); }],
+    ["a proxy's 504", () => new Response('', { status: 504 })],
+    ['a page instead of JSON', () => new Response('<html>')],
+  ])('says the issue or comment may exist after %s, so nobody blindly tries again', async (_n, answer) => {
+    const post = { fetchImpl: (async (_u: string, init: RequestInit) => (init.method === 'GET' ? new Response('{"fields":[]}') : answer())) as unknown as typeof fetch };
+    await expect(createJiraIssue(DC, ISSUE, post)).rejects.toThrow(/the issue may exist already. Check in Jira/);
+    await expect(commentOnJiraIssue(DC, 'PERF-1', 'x', post)).rejects.toThrow(/the comment may exist already. Check in Jira/);
+  });
+
+  it('does not say so when Jira refused, or was never asked to create anything', async () => {
+    const refused = fakeJira({ body: { fields: [] } }, { status: 400, body: { errorMessages: ['no'] } });
+    await expect(createJiraIssue(DC, ISSUE, refused.opts)).rejects.toThrow(/^Jira refused this: no$/);
+    const down = { fetchImpl: (async () => { throw new Error('down'); }) as unknown as typeof fetch };
+    await expect(createJiraIssue(DC, ISSUE, down)).rejects.toThrow(/^Could not reach Jira/);
+  });
+
   it('links to the site, never the gateway', () => {
     expect(issueUrl({ baseUrl: 'https://a.atlassian.net/' }, 'PERF-1')).toBe('https://a.atlassian.net/browse/PERF-1');
   });

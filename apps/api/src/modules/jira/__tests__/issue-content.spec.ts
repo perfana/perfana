@@ -68,7 +68,7 @@ describe('issue content', () => {
   it.each([
     ['all passed', [true, true], { conclusion: 'PASSED', regressionCount: 0 }, /All 2 SLOs passed.*No regressions/],
     ['a failure', [true, false], { conclusion: 'REGRESSION', regressionCount: 3 }, /1 of 2 SLOs failed.*3 regressions/],
-    ['an SLO that was not judged', [true, null], null, /^1 of 2 SLOs passed, 1 not evaluated.*Not compared/],
+    ['an SLO that was not judged', [true, null], null, /^1 of 2 SLOs passed, 1 not evaluated.*No anomaly detection result/],
     ['no SLOs and no baseline', [], { conclusion: 'INSUFFICIENT_DATA', regressionCount: 0 }, /^No SLO results.*Not compared/],
     ['an unreadable result', null, null, /^SLO results could not be loaded/],
   ])('gives the result of a run as evidence: %s', (_n, checks, adapt, expected) => {

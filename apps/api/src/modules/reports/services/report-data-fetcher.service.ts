@@ -703,7 +703,7 @@ export class ReportDataFetcherService {
       };
     } catch (error) {
       this.logger.error(`Failed to fetch error analysis for ${testRun.testRunId}:`, error);
-      return empty;
+      return { ...empty, failed: true };
     }
   }
 

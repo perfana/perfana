@@ -155,7 +155,9 @@ export function JiraFormDialog({
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
   const cloud = form.deployment === 'cloud';
-  const urlChanged = !!editing && form.baseUrl.trim() !== editing.baseUrl;
+  // With a cloud id the requests go to Atlassian's gateway. The API refuses a stored token for either change.
+  const gateway = (c: { deployment: JiraDeployment; cloudId?: string | null }) => (c.deployment === 'cloud' && c.cloudId?.trim()) || '';
+  const urlChanged = !!editing && (form.baseUrl.trim() !== editing.baseUrl || gateway(form) !== gateway(editing));
   const masked = form.apiToken === JIRA_MASK;
   // Testing a masked token tests what is stored, so unsaved changes would be ignored silently.
   const untestable = !!editing && masked && JSON.stringify(toJiraInput(form)) !== JSON.stringify(toJiraInput(formFrom(editing)));
@@ -237,7 +239,7 @@ export function JiraFormDialog({
               ? 'Create one at id.atlassian.com → Security → API tokens. Every issue is reported by this account, so use a shared one.'
               : 'Create one in Jira: your avatar → Profile → Personal Access Tokens. Every issue is reported by this account, so use a shared one with permission to create issues in the project.'}
           />
-          {urlChanged && masked && <Alert severity="info">Changing the URL needs the token entered again.</Alert>}
+          {urlChanged && masked && <Alert severity="info">Changing the URL or Cloud ID needs the token entered again.</Alert>}
           <Box sx={{ display: 'flex', gap: 2 }}>
             <TextField label="Default project key" fullWidth value={form.projectKey} onChange={(e) => set('projectKey', e.target.value)} placeholder="PERF" />
             <TextField

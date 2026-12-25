@@ -114,9 +114,9 @@ export function runResult(
     : failed ? bad(`${failed} of ${total} SLOs failed`)
     : open ? `${passed} of ${total} SLOs passed, ${open} not evaluated`
     : good(`${total === 1 ? 'The SLO' : `All ${total} SLOs`} passed`);
-  const regressions = adapt?.regressionCount
-    ? bad(`${adapt.regressionCount} regression${adapt.regressionCount === 1 ? '' : 's'}`)
-    : adapt?.conclusion === 'PASSED' ? good('No regressions') : 'Not compared with earlier runs';
+  const regressions = adapt === null ? 'No anomaly detection result'
+    : adapt.regressionCount ? bad(`${adapt.regressionCount} regression${adapt.regressionCount === 1 ? '' : 's'}`)
+    : adapt.conclusion === 'PASSED' ? good('No regressions') : 'Not compared with earlier runs';
   return `${slos} \\\\ ${regressions}`;
 }
 

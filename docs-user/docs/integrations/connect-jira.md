@@ -109,4 +109,5 @@ Perfana reads the status when you open the page, so a new issue shows it after a
 - *Jira requires the field … which Perfana cannot fill in*: the project requires a kind of field Perfana does not support, such as a user. Pick another issue type, or make the field optional in Jira.
 - *… is a private or internal address*: your Perfana administrator must allow the host. See `INTEGRATION_ALLOWED_HOSTS` in [Configuration](../operate/configuration.md).
 - *Jira answered with something other than JSON*: the URL points at a login page or a proxy, not at Jira itself. Check the path, for example `/jira`.
+- *Jira gave no usable answer, so the issue may exist already*: Jira took too long or the connection dropped. Look in the project first; try again only when the issue or comment is not there.
 - *… was created in Jira, but Perfana could not link it*: the issue exists. Do not create it again; add its key to the run as a comment.

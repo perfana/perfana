@@ -93,7 +93,9 @@ export function CreateJiraIssueDialog({
       setEdited(false);
       setDraftOf(sourceKey(asComment, fromReport));
     } catch (err) {
-      if (seq === draftSeq.current) setError(getErrorMessage(err));
+      if (seq !== draftSeq.current) return;
+      setError(getErrorMessage(err));
+      setStale(true);
     } finally {
       if (seq === draftSeq.current) setDrafting(false);
     }
@@ -171,15 +173,13 @@ export function CreateJiraIssueDialog({
 
   const pickReport = (id: string) => {
     setReportId(id);
-    if (edited) setStale(sourceKey(toExisting, id) !== draftOf);
-    else void loadDraft(include, id);
+    if (!edited) void loadDraft(include, id);
   };
 
   const pickTarget = (existingIssue: boolean) => {
     setToExisting(existingIssue);
     setError(null);
-    if (edited) setStale(sourceKey(existingIssue, reportId) !== draftOf);
-    else void loadDraft(include, reportId, existingIssue);
+    if (!edited) void loadDraft(include, reportId, existingIssue);
   };
 
   const unsupported = meta?.fields.filter((f) => f.kind === 'unsupported') ?? [];
@@ -189,9 +189,9 @@ export function CreateJiraIssueDialog({
   const targetReady = toExisting
     ? !!found && (!linkedAlready || !!reportId) && !!description.trim()
     : !!meta?.issueTypeId && !projectChanged && !missing && unsupported.length === 0 && !!summary.trim();
-  const canSend = targetReady && !drafting && !busy
-    // The text of one source with the attachments of another would not belong together.
-    && draftOf === sourceKey(toExisting, reportId);
+  // The text of one source with the attachments of another would not belong together.
+  const wrongSource = !drafting && draftOf !== sourceKey(toExisting, reportId);
+  const canSend = targetReady && !drafting && !busy && !wrongSource;
 
   const textLabel = toExisting ? 'Comment' : 'Description';
   const draftingText = drafting ? (reportId ? 'Preparing the report and its charts…' : 'Collecting the data of this run…') : null;
@@ -370,9 +370,9 @@ export function CreateJiraIssueDialog({
                 ))}
               </FormGroup>
             </Box>}
-            {stale && (
+            {(stale || wrongSource) && (
               <Alert severity="info" action={<Button color="inherit" size="small" onClick={() => void loadDraft(include, reportId)}>Rebuild</Button>}>
-                Your edits are kept. Rebuild the text to apply the new selection; that replaces your edits.{draftOf !== sourceKey(toExisting, reportId) && ' You need to do this before you can continue.'}
+                {edited ? 'Your edits are kept. Rebuild the text to apply the new selection; that replaces your edits.' : 'The text does not match your selection yet. Rebuild it.'}{wrongSource && ' You need to do this before you can continue.'}
               </Alert>
             )}
             {!toExisting && <TextField

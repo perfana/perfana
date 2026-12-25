@@ -194,6 +194,35 @@ describe('Jira issues on a test run', () => {
     await waitFor(() => expect(screen.getAllByText(/PERF-9 · In Progress/)).toHaveLength(1));
   });
 
+  it('offers Rebuild after the text could not be written, also when the user typed one', async () => {
+    api.draftJiraIssue.mockRejectedValueOnce(new Error('renderer down'));
+    page();
+    fireEvent.click(screen.getByText('open report'));
+    expect(await screen.findByText('renderer down')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Mine' } });
+    expect(screen.getByText(/You need to do this before you can continue/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Rebuild' }));
+    await waitFor(() => expect(screen.getByLabelText('Description')).toHaveValue('Draft text'));
+    expect(screen.queryByRole('button', { name: 'Rebuild' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Create issue' })).toBeEnabled();
+  });
+
+  it('offers Rebuild when the text of another source arrives after switching back', async () => {
+    page();
+    fireEvent.click(screen.getByText('open'));
+    await waitFor(() => expect(screen.getByLabelText('Description')).toHaveValue('Draft text'));
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Mine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Existing issue' }));
+    let arrive: (d: object) => void = () => undefined;
+    api.draftJiraIssue.mockReturnValueOnce(new Promise((resolve) => { arrive = resolve; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rebuild' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New issue' }));
+    await act(async () => arrive({ summary: 's', description: 'A comment' }));
+    expect(screen.getByRole('button', { name: 'Create issue' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Rebuild' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create issue' })).toBeEnabled());
+  });
+
   it('writes the text again for the other kind of target, unless it was edited', async () => {
     page();
     fireEvent.click(screen.getByText('open'));

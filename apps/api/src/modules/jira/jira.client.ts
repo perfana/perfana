@@ -23,7 +23,8 @@ export interface JiraRequestOptions {
 }
 
 export class JiraError extends Error {
-  constructor(message: string, readonly status?: number) {
+  /** `unanswered`: the request went out but no usable answer came back, so Jira may have carried it out. */
+  constructor(message: string, readonly status?: number, readonly unanswered = false) {
     super(message);
     this.name = 'JiraError';
   }
@@ -45,7 +46,7 @@ const authorization = (c: JiraConnection): string =>
     : `Bearer ${c.apiToken}`;
 
 /** Scoped tokens answer 401 on the site URL and only work through the gateway. */
-const apiRoot = (c: JiraConnection): string =>
+export const apiRoot = (c: Pick<JiraConnection, 'baseUrl' | 'deployment' | 'cloudId'>): string =>
   c.deployment === 'cloud' && c.cloudId ? `https://api.atlassian.com/ex/jira/${encodeURIComponent(c.cloudId)}` : c.baseUrl;
 
 /** Browser address of an issue: always the site, never the gateway or a URL Jira answered with. */
@@ -87,20 +88,31 @@ async function call<T>(c: JiraConnection, path: string, opts: JiraRequestOptions
     ({ status, ok } = res);
     text = await res.text();
   } catch (err) {
-    throw new JiraError(guardRefusal(err, url) ?? `Could not reach Jira at ${new URL(url).host}: ${describeFetchError(err)}`);
+    const refused = guardRefusal(err, url);
+    throw new JiraError(refused ?? `Could not reach Jira at ${new URL(url).host}: ${describeFetchError(err)}`, undefined, !refused);
   }
   if (!ok) {
     const reason = reasonOf(text);
     if (status === 401) throw new JiraError('Jira rejected the credentials (401)', 401);
     if (status === 403) throw new JiraError(`The Jira account lacks permission for this (403)${reason ? `: ${reason}` : ''}`, 403);
-    throw new JiraError(reason ? `Jira refused this: ${reason}` : `Jira answered HTTP ${status} to ${method} ${path.split('?')[0]}`, status);
+    throw new JiraError(reason ? `Jira refused this: ${reason}` : `Jira answered HTTP ${status} to ${method} ${path.split('?')[0]}`, status, status >= 500);
   }
   if (status === 204) return undefined as T;
   try {
     return JSON.parse(text) as T;
   } catch {
     // An SSO login page or a proxy's error page answers 200 with HTML.
-    throw new JiraError(`Jira answered with something other than JSON. Is ${c.baseUrl} the Jira base URL?`);
+    throw new JiraError(`Jira answered with something other than JSON. Is ${c.baseUrl} the Jira base URL?`, undefined, true);
+  }
+}
+
+/** For a call that must not be repeated blindly: a timeout says nothing about whether Jira did it. */
+async function once<T>(what: string, request: Promise<T>): Promise<T> {
+  try {
+    return await request;
+  } catch (err) {
+    if (!(err instanceof JiraError) || !err.unanswered) throw err;
+    throw new JiraError(`Jira gave no usable answer, so ${what} may exist already. Check in Jira before you try again. (${err.message})`, err.status, true);
   }
 }
 
@@ -193,7 +205,7 @@ export async function createJiraIssue(c: JiraConnection, issue: NewJiraIssue, op
       extra[key] = n;
     } else extra[key] = isStringList(f) ? given.flatMap((v) => v.split(/[\s,]+/)).filter(Boolean) : given[0];
   }
-  const created = await call<{ key?: string }>(c, '/issue', opts, {
+  const created = await once('the issue', call<{ key?: string }>(c, '/issue', opts, {
     fields: {
       ...extra,
       project: { key: issue.projectKey },
@@ -201,7 +213,7 @@ export async function createJiraIssue(c: JiraConnection, issue: NewJiraIssue, op
       summary: issue.summary,
       description: issue.description,
     },
-  });
+  }));
   if (!created?.key) throw new JiraError('Jira did not answer with an issue key; check in Jira whether the issue was created');
   return created.key;
 }
@@ -270,5 +282,5 @@ export async function searchJiraIssues(c: JiraConnection, projectKey: string, wo
 }
 
 export async function commentOnJiraIssue(c: JiraConnection, key: string, body: string, opts: JiraRequestOptions = {}): Promise<void> {
-  await call(c, `/issue/${encodeURIComponent(key)}/comment`, opts, { body });
+  await once('the comment', call(c, `/issue/${encodeURIComponent(key)}/comment`, opts, { body }));
 }

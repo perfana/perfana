@@ -19,10 +19,12 @@ import { ConfluenceRenderClient } from '../confluence/confluence-render.client';
 import { chartFilename, htmlToStorage } from '../confluence/storage-format';
 import { ErrorAnalysisRenderer } from '../reports/renderers/error-analysis-renderer';
 import { RegressionsRenderer } from '../reports/renderers/regressions-renderer';
+import { retentionNotice } from '../reports/renderers/retention-notice';
 import { SloRenderer } from '../reports/renderers/slo-renderer';
 import { ReportDataFetcherService } from '../reports/services/report-data-fetcher.service';
 import { ReportGenerationService } from '../reports/services/report-generation.service';
 import {
+  apiRoot,
   attachToJiraIssue,
   commentOnJiraIssue,
   createJiraIssue,
@@ -191,9 +193,9 @@ export class JiraService {
       username: dto.username === undefined ? entity.username : dto.username,
       apiToken: freshToken ? dto.apiToken! : entity.apiToken,
     });
-    // Never send a stored token to a host it was not entered for.
-    if (next.baseUrl !== before.baseUrl && !freshToken) {
-      throw new BadRequestException('Changing the Jira URL needs the token entered again');
+    // Never send a stored token to a host it was not entered for; a cloud id moves the requests to Atlassian's gateway.
+    if ((next.baseUrl !== before.baseUrl || apiRoot(next) !== apiRoot(before)) && !freshToken) {
+      throw new BadRequestException('Changing the Jira URL or Cloud ID needs the token entered again');
     }
     Object.assign(entity, next);
     if (dto.label !== undefined) entity.label = dto.label.trim();
@@ -285,17 +287,20 @@ export class JiraService {
         type: 'slo', order: 0, title: dto.asComment ? 'SLO results' : 'Failed SLOs', config: { failedOnly: !dto.asComment, showFailureDetails: true, maxItems: ISSUE_ROWS },
       }, run))) + more(shownSlos ?? 0, ISSUE_ROWS, dto.asComment ? 'SLOs' : 'failed SLOs'));
     }
-    if (has('regressions') && regressions?.regressions.length) {
+    // No result (null) is not the same as no regressions, so the section says so.
+    if (has('regressions') && (regressions === null || regressions?.regressions.length)) {
       sections.push(withoutGroupChips(wiki(await this.regressions.renderRegressionsSection({
         type: 'regressions', order: 0, title: 'Regressions', config: { largestFirst: true, maxItems: ISSUE_ROWS },
-      }, run))).replace(/^h3\. Regressions\n/m, '') + more(regressions.regressions.length, ISSUE_ROWS, 'regressions'));
+      }, run))).replace(/^h3\. Regressions\n/m, '') + more(regressions?.regressions.length ?? 0, ISSUE_ROWS, 'regressions'));
     }
-    if (has('errors')) {
+    const purged = has('errors') ? retentionNotice('error_analysis', run) : null;
+    if (purged) sections.push(`h2. Errors\n\n${purged.text}`);
+    else if (has('errors')) {
       const errors = withoutTiles(wiki(await this.errors.renderErrorAnalysisSection({
         type: 'error_analysis', order: 0, title: 'Errors', config: { includeChart: false, topN: ISSUE_ROWS },
       }, run)));
-      // Without a table there were no errors.
-      if (errors.includes('||')) sections.push(errors);
+      // Left out only when the run had none: a failed read must not look like that.
+      if (!errors.includes('No errors were recorded')) sections.push(errors);
     }
     const comments = has('comments') ? await this.data.getTestRunComments(run, null) : undefined;
     const previous = dto.asComment ? null : await this.data.getPreviousTestRun(run, { sloPassedOnly: true });
