@@ -27,14 +27,20 @@ import {
   DIFF_VIEW_SUMMARY_MAX_LENGTH,
   COMMENT_TAGS,
   COMMENT_CLIENT_REF_MAX_LENGTH,
+  COMMENT_MENTIONS_MAX,
   type CommentAuthorKind,
   type CommentCardKey,
+  type CommentMention,
   type CommentTag,
 } from '@perfana/shared/constants/comment-cards';
 
 const TAG_DESCRIPTION =
   'What the root comment is in an analysis: symptom, hypothesis, evidence, ruled-out, root-cause or action. ' +
   'Roots only (a tag on a reply is a 400).';
+
+const MENTIONS_DESCRIPTION =
+  'User ids (from `GET /test-runs/:id/comments/mentionable`) of the people the text names as `@name`. ' +
+  'One whose `@name` is not in the text is dropped; one who cannot see the run is a 400. Ignored for API keys and agents.';
 
 /** Most series a marker records; mirrors the web's LINK_WILDCARD_MAX_SERIES. */
 export const MARKER_MAX_SERIES = 50;
@@ -375,6 +381,14 @@ export class CreateCommentDto {
   @IsString()
   @Length(1, COMMENT_CLIENT_REF_MAX_LENGTH)
   clientRef?: string;
+
+  @ApiPropertyOptional({ type: [String], maxItems: COMMENT_MENTIONS_MAX, description: MENTIONS_DESCRIPTION })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(COMMENT_MENTIONS_MAX)
+  @IsString({ each: true })
+  @Length(1, 255, { each: true })
+  mentionedUserIds?: string[];
 }
 
 /**
@@ -398,6 +412,14 @@ export class UpdateCommentDto {
   @IsOptional()
   @IsIn(COMMENT_TAGS as readonly string[] as string[])
   tag?: CommentTag | null;
+
+  @ApiPropertyOptional({ type: [String], maxItems: COMMENT_MENTIONS_MAX, description: MENTIONS_DESCRIPTION })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(COMMENT_MENTIONS_MAX)
+  @IsString({ each: true })
+  @Length(1, 255, { each: true })
+  mentionedUserIds?: string[];
 }
 
 /** A reply addressed by its root's id (`POST /comments/:id/replies`). */
@@ -412,6 +434,14 @@ export class ReplyCommentDto {
   @IsString()
   @Length(1, COMMENT_CLIENT_REF_MAX_LENGTH)
   clientRef?: string;
+
+  @ApiPropertyOptional({ type: [String], maxItems: COMMENT_MENTIONS_MAX, description: MENTIONS_DESCRIPTION })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(COMMENT_MENTIONS_MAX)
+  @IsString({ each: true })
+  @Length(1, 255, { each: true })
+  mentionedUserIds?: string[];
 }
 
 export class MarkSeenDto {
@@ -430,6 +460,8 @@ export interface CommentResponse {
   itemLabel: string | null;
   /** null when the comment was deleted. */
   body: string | null;
+  /** The people the text names with `@`; empty when the comment was deleted. */
+  mentions: CommentMention[];
   deleted: boolean;
   authorId: string;
   authorName: string;

@@ -9,6 +9,9 @@ export interface SystemHealth {
 const GOOD_FROM = 80;
 const WARNING_FROM = 50;
 
+export const healthState = (rate: number): 'good' | 'warning' | 'bad' =>
+  rate >= GOOD_FROM ? 'good' : rate >= WARNING_FROM ? 'warning' : 'bad';
+
 /** The share of the runs on the card that passed. Runs without a pass or fail do not count. */
 export function summarizeHealth(workloads: SystemWorkload[]): SystemHealth {
   const runs = workloads.flatMap((w) => w.runs);
@@ -22,7 +25,7 @@ export function summarizeHealth(workloads: SystemWorkload[]): SystemHealth {
   // Rounded down, so that 100% means every run passed.
   const rate = Math.floor((passed / total) * 100);
   return {
-    state: rate >= GOOD_FROM ? 'good' : rate >= WARNING_FROM ? 'warning' : 'bad',
+    state: healthState(rate),
     text: total === 1 ? `The only test run with a result ${passed ? 'passed' : 'failed'}` : `${rate}% of the latest ${total} test runs passed`,
   };
 }

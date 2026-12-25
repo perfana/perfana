@@ -9,7 +9,6 @@ import {
   Divider,
   IconButton,
   Skeleton,
-  TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -18,12 +17,13 @@ import CloseIcon from '@mui/icons-material/Close';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import { COMMENT_BODY_MAX_LENGTH, describeConfigCommentView, describeDiffCommentView, type CommentCardKey, type CommentTag } from '@perfana/shared/constants/comment-cards';
+import { COMMENT_BODY_MAX_LENGTH, describeConfigCommentView, describeDiffCommentView, type CommentCardKey, type CommentMention, type CommentTag } from '@perfana/shared/constants/comment-cards';
 import { useAuth } from '@/contexts/auth-context';
 import {
   deleteComment,
   editComment,
   fetchCommentThreads,
+  fetchMentionable,
   formatCommentTime,
   formatMarkerTime,
   markCommentsSeen,
@@ -41,6 +41,8 @@ import { AddToStoryMenu } from '../stories/AddToStoryMenu';
 import { useOpenStory } from '../stories/StoriesPanel';
 import { StoryChips } from './run-comments/CommentRow';
 import CommentAuthor from './CommentAuthor';
+import { CommentBody, mentionedIds } from './mentions';
+import { MentionTextField } from './MentionTextField';
 
 /** Cards whose single thread opens (and focuses its item) as soon as the comments open. */
 const AUTO_OPEN_SINGLE_THREAD = new Set<CommentCardKey>(['distributed-tracing']);
@@ -80,6 +82,7 @@ function Composer({
   placeholder,
   submitLabel,
   initial = '',
+  mentions,
   autoFocus,
   withTag,
   initialTag = null,
@@ -89,14 +92,26 @@ function Composer({
   placeholder: string;
   submitLabel: string;
   initial?: string;
+  /** The people `initial` already names. */
+  mentions?: CommentMention[];
   autoFocus?: boolean;
   /** Offer the analysis tag picker: new roots, and a root's edit mode. Never a reply. */
   withTag?: boolean;
   initialTag?: CommentTag | null;
-  onSubmit: (body: string, tag: CommentTag | null) => Promise<void>;
+  onSubmit: (body: string, tag: CommentTag | null, mentionedUserIds: string[] | undefined) => Promise<void>;
   onCancel?: () => void;
 }) {
+  const runId = useComments()?.runId;
   const [text, setText] = useState(initial);
+  const [people, setPeople] = useState<CommentMention[]>(mentions ?? []);
+  const peopleRequested = useRef(false);
+  const loadPeople = () => {
+    if (peopleRequested.current || !runId) return;
+    peopleRequested.current = true;
+    fetchMentionable(runId).then(setPeople).catch(() => {
+      peopleRequested.current = false; // the next `@` tries again
+    });
+  };
   const [tag, setTag] = useState<CommentTag | null>(initialTag);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +121,8 @@ function Composer({
     setBusy(true);
     setError(null);
     try {
-      await onSubmit(trimmed, withTag ? tag : null);
+      const ids = mentionedIds(trimmed, people);
+      await onSubmit(trimmed, withTag ? tag : null, ids.length > 0 ? ids : undefined);
       setText('');
       setTag(initialTag);
     } catch (e) {
@@ -117,9 +133,11 @@ function Composer({
   };
   return (
     <Box>
-      <TextField
-        value={text}
-        onChange={(e) => setText(e.target.value)}
+      <MentionTextField
+        text={text}
+        onText={setText}
+        people={people}
+        onMentionStart={loadPeople}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit();
           if (e.key === 'Escape' && onCancel) {
@@ -182,7 +200,7 @@ function CommentItem({
   canDelete: boolean;
   /** A root: its edit mode also edits the tag (author only, like the text). */
   taggable?: boolean;
-  onEdit: (body: string, tag: CommentTag | null) => Promise<void>;
+  onEdit: (body: string, tag: CommentTag | null, mentionedUserIds: string[] | undefined) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
@@ -215,11 +233,12 @@ function CommentItem({
             placeholder="Edit comment"
             submitLabel="Save"
             initial={comment.body ?? ''}
+            mentions={comment.mentions}
             autoFocus
             withTag={taggable}
             initialTag={comment.tag}
-            onSubmit={async (body, tag) => {
-              await onEdit(body, tag);
+            onSubmit={async (body, tag, mentioned) => {
+              await onEdit(body, tag, mentioned);
               setEditing(false);
             }}
             onCancel={() => setEditing(false)}
@@ -227,7 +246,7 @@ function CommentItem({
         </Box>
       ) : (
         <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', mt: 0.25 }}>
-          {comment.body}
+          <CommentBody comment={comment} />
         </Typography>
       )}
       {canDelete && !editing && (
@@ -272,7 +291,7 @@ function MarkerComposer({
   runStart?: string | null;
   onMove: (time: string) => void;
   onCancel: () => void;
-  onSubmit: (body: string, tag: CommentTag | null) => Promise<void>;
+  onSubmit: (body: string, tag: CommentTag | null, mentionedUserIds: string[] | undefined) => Promise<void>;
 }) {
   const i = draft.steps.indexOf(draft.time);
   const at = formatMarkerTime(draft.time, runStart);
@@ -556,10 +575,10 @@ export default function CommentsDrawer() {
             runStart={runStart}
             onMove={ctx.moveMarker}
             onCancel={ctx.cancelMarker}
-            onSubmit={async (body, tag) => {
+            onSubmit={async (body, tag, mentioned) => {
               let c: RunComment;
               try {
-                c = await postMarker(runId, body, draft.time, draft.capture(), tag);
+                c = await postMarker(runId, body, draft.time, draft.capture(), tag, mentioned);
               } catch (e) {
                 // An older API saved it as a plain comment: list it, so a retry is not mistaken for a lost post.
                 const saved = (e as { saved?: RunComment }).saved;
@@ -578,7 +597,7 @@ export default function CommentsDrawer() {
           submitLabel="Comment"
           autoFocus={Boolean(anchor) || threads?.length === 0}
           withTag
-          onSubmit={async (body, tag) => {
+          onSubmit={async (body, tag, mentioned) => {
             // The card's view goes with a new root (Graphs, Trends, Compare), so it can be restored.
             // The view is an extra: one that cannot be read, or that the server refuses, never
             // stops the comment itself from posting.
@@ -589,11 +608,11 @@ export default function CommentsDrawer() {
               view = undefined;
             }
             const where = anchor ? { itemKey: anchor.itemKey, itemLabel: anchor.itemLabel } : undefined;
-            const c = await postComment(runId, card, body, undefined, where, view, tag).catch((e: unknown) => {
+            const c = await postComment(runId, card, body, undefined, where, view, tag, mentioned).catch((e: unknown) => {
               // A view the server will not store never costs the comment: a shape it refuses names
               // chartContext, and an API older than this client refuses a card's view outright
               // ("... records a view"), which is how the diff-tab views meet an API deployed later.
-              if (view && e instanceof Error && /chartContext|records a view/.test(e.message)) return postComment(runId, card, body, undefined, where, undefined, tag);
+              if (view && e instanceof Error && /chartContext|records a view/.test(e.message)) return postComment(runId, card, body, undefined, where, undefined, tag, mentioned);
               throw e;
             });
             upsert(c);
@@ -675,7 +694,7 @@ export default function CommentsDrawer() {
                     color="text.secondary"
                     sx={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}
                   >
-                    {t.deleted ? 'Comment deleted' : t.body}
+                    {t.deleted ? 'Comment deleted' : <CommentBody comment={t} />}
                   </Typography>
                   {t.replies.length > 0 && (
                     <Typography variant="caption" color="text.secondary">
@@ -703,7 +722,7 @@ export default function CommentsDrawer() {
                     taggable
                     stories={t.stories}
                     // The tag goes only when it changed, so a text edit never resends it.
-                    onEdit={async (body, tag) => upsert(await editComment(t.id, body, tag !== t.tag ? tag : undefined))}
+                    onEdit={async (body, tag, mentioned) => upsert(await editComment(t.id, body, tag !== t.tag ? tag : undefined, mentioned))}
                     onDelete={() => remove(t)}
                   />
                   {t.chartContext && isFactView(t.chartContext) && <ViewLine thread={t} onRestore={() => ctx.restoreView(t)} />}
@@ -715,7 +734,7 @@ export default function CommentsDrawer() {
                         isNew={isNew(r)}
                         mine={r.authorId === me}
                         canDelete={canModerate || r.authorId === me}
-                        onEdit={async (body) => upsert(await editComment(r.id, body))}
+                        onEdit={async (body, _tag, mentioned) => upsert(await editComment(r.id, body, undefined, mentioned))}
                         onDelete={() => remove(r)}
                       />
                     ))}
@@ -725,7 +744,7 @@ export default function CommentsDrawer() {
                       <Composer
                         placeholder="Reply…"
                         submitLabel="Reply"
-                        onSubmit={async (body) => upsert(await postComment(runId, card, body, t.id))}
+                        onSubmit={async (body, _tag, mentioned) => upsert(await postComment(runId, card, body, t.id, undefined, undefined, undefined, mentioned))}
                       />
                       <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 0.5 }}>
                         <AddToStoryMenu commentId={t.id} />

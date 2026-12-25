@@ -33,6 +33,7 @@ jest.mock('@/lib/test-run-comments', () => ({
   fetchCommentCounts: jest.fn(),
   fetchCommentItemCounts: jest.fn().mockResolvedValue({}),
   fetchCommentThreads: jest.fn(),
+  fetchMentionable: jest.fn(),
   markCommentsSeen: jest.fn(),
   postComment: jest.fn(),
   postMarker: jest.fn(),
@@ -280,7 +281,7 @@ it('a comment started from a row is posted with that row as its anchor', async (
   expect(screen.getByText('Heap Usage SLO', { selector: 'span' })).toBeInTheDocument();
   fireEvent.change(box, { target: { value: 'margin is 8%' } });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Comment' })));
-  expect(mocked.postComment).toHaveBeenCalledWith('run', 'slo', 'margin is 8%', undefined, { itemKey: 'row-7', itemLabel: 'Heap Usage SLO' }, undefined, null);
+  expect(mocked.postComment).toHaveBeenCalledWith('run', 'slo', 'margin is 8%', undefined, { itemKey: 'row-7', itemLabel: 'Heap Usage SLO' }, undefined, null, undefined);
   // The author is already at the row: posting must not yank the page to it again.
   expect(onFocus).not.toHaveBeenCalled();
 });
@@ -568,7 +569,7 @@ describe('placing a graph marker', () => {
     setView(view);
     fireEvent.change(screen.getByLabelText(/^Describe what happens at .*\(\+0:00\)/), { target: { value: 'GC pause' } });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Place marker' })));
-    expect(mocked.postMarker).toHaveBeenCalledWith('run', 'GC pause', steps[0], view, null);
+    expect(mocked.postMarker).toHaveBeenCalledWith('run', 'GC pause', steps[0], view, null, undefined);
     expect(screen.getByTestId('draft')).toHaveTextContent('none');
     expect(screen.getByLabelText('New comment on this card…')).toBeInTheDocument();
   });
@@ -852,14 +853,14 @@ describe('comment views on Graphs, Trends and Compare', () => {
 
   it("posts a root comment with its card's current view", async () => {
     await post('trends', trendsView);
-    expect(mocked.postComment).toHaveBeenCalledWith('run', 'trends', 'p95 creeping up', undefined, undefined, trendsView, null);
+    expect(mocked.postComment).toHaveBeenCalledWith('run', 'trends', 'p95 creeping up', undefined, undefined, trendsView, null, undefined);
   });
 
   it('posts the comment without its view when the server refuses the view', async () => {
     mocked.postComment.mockRejectedValueOnce(new Error('Posting comment failed (400): chartContext.customRange must run forwards'));
     await post('trends', trendsView);
     expect(mocked.postComment).toHaveBeenCalledTimes(2);
-    expect(mocked.postComment).toHaveBeenLastCalledWith('run', 'trends', 'p95 creeping up', undefined, undefined, undefined, null);
+    expect(mocked.postComment).toHaveBeenLastCalledWith('run', 'trends', 'p95 creeping up', undefined, undefined, undefined, null, undefined);
   });
 
   // Value: protects=a diff-tab comment still posts against an API older than the web app; fails_when=the
@@ -869,12 +870,12 @@ describe('comment views on Graphs, Trends and Compare', () => {
     mocked.postComment.mockRejectedValueOnce(new Error('Posting comment failed (400): Only a root comment on Graphs, Trends, Compare or a Configuration item records a view'));
     await post('trends', trendsView);
     expect(mocked.postComment).toHaveBeenCalledTimes(2);
-    expect(mocked.postComment).toHaveBeenLastCalledWith('run', 'trends', 'p95 creeping up', undefined, undefined, undefined, null);
+    expect(mocked.postComment).toHaveBeenLastCalledWith('run', 'trends', 'p95 creeping up', undefined, undefined, undefined, null, undefined);
   });
 
   it('posts no view when the card has nothing to record', async () => {
     await post('compare', null);
-    expect(mocked.postComment).toHaveBeenCalledWith('run', 'compare', 'p95 creeping up', undefined, undefined, undefined, null);
+    expect(mocked.postComment).toHaveBeenCalledWith('run', 'compare', 'p95 creeping up', undefined, undefined, undefined, null, undefined);
   });
 
   it('describes each kind of view', () => {
@@ -954,7 +955,7 @@ describe('comment views on Configuration items', () => {
     fireEvent.change(await screen.findByLabelText('Comment on heap.max…'), { target: { value: 'heap shrank' } });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Comment' })));
     expect(capture).toHaveBeenCalledWith('config:heap.max');
-    expect(mocked.postComment).toHaveBeenCalledWith('run', 'config', 'heap shrank', undefined, { itemKey: 'config:heap.max', itemLabel: 'heap.max' }, view, null);
+    expect(mocked.postComment).toHaveBeenCalledWith('run', 'config', 'heap shrank', undefined, { itemKey: 'config:heap.max', itemLabel: 'heap.max' }, view, null, undefined);
   });
 
   it('shows the comparison under the comment, and Restore view asks the Configuration card to replay it', async () => {
@@ -990,4 +991,26 @@ describe('comment views on Configuration items', () => {
     expect(screen.getByTestId('req')).toHaveTextContent('config:k1');
     expect(reveal).toHaveBeenCalledWith('configExpanded');
   });
+});
+
+// Value: protects=picking a person after `@` sends their id with the reply, and Enter picks rather
+// than posts; fails_when=the composer drops the ids, or the picker stops taking the key first.
+it('mentions a person picked from the list', async () => {
+  mocked.fetchCommentCounts.mockResolvedValue({ slo: { total: 0, unread: 0 } });
+  mocked.fetchCommentThreads.mockResolvedValue({ threads: [], lastSeenAt: null });
+  mocked.fetchMentionable.mockResolvedValue([{ id: 'u1', name: 'Anna Berg' }, { id: 'u2', name: 'Mark Vos' }]);
+  mocked.postComment.mockResolvedValue(comment({ id: 'n', cardKey: 'slo' }));
+  renderPage();
+  fireEvent.click(screen.getByTestId('card-comments-slo'));
+  const box = (await screen.findByPlaceholderText('New comment on this card…')) as HTMLTextAreaElement;
+  // Opening the comments moves the focus to their title, which would close the list.
+  await waitFor(() => expect(screen.getByRole('heading', { name: /Comments/ })).toHaveFocus());
+  fireEvent.change(box, { target: { value: 'look @ma', selectionStart: 8 } });
+  expect(await screen.findByRole('option', { name: 'Mark Vos' })).toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: 'Anna Berg' })).not.toBeInTheDocument();
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await waitFor(() => expect(box.value).toBe('look @Mark Vos '));
+  expect(mocked.postComment).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
+  await waitFor(() => expect(mocked.postComment).toHaveBeenCalledWith('run', 'slo', 'look @Mark Vos', undefined, undefined, undefined, null, ['u2']));
 });

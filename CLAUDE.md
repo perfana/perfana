@@ -479,6 +479,8 @@ Symptom index. Each entry names the cause and points at the file that explains i
 
 85. **A re-window, start/end-time edit or force re-fetch answers 409 naming data retention, or a run's graphs and Error Analysis are empty while its statistics and SLO results are intact** → the run started before `SAMPLES_RETENTION_DAYS` / `METRICS_RETENTION_DAYS` and the worker's `DataRetentionManager` dropped its raw rows (`test_runs.samples_purged_at` / `metrics_purged_at` say when). Working as designed since v0.2.97.130: there is nothing left to re-derive from, and the worker would skip the job anyway. Re-evaluate still works against stored statistics. A bulk analysis-window apply lists such runs as "past data retention" rather than failing. The marks are never cleared, even if retention is switched off again. See the `SAMPLES_RETENTION_DAYS` entry above.
 
+86. **Every comment read fails with `column "mentions" does not exist`, and Home says "Could not load what needs your attention", right after a deploy** → the API reached v0.2.97.197 before migration 1867 ran, the same shape as #77. Run the migration; nothing in the data is wrong. If instead the `@` list in a comment stays empty, the API cannot read the Keycloak user directory (`KEYCLOAK_ADMIN_CLIENT_ID` / `KEYCLOAK_ADMIN_CLIENT_SECRET`), or nobody else can see the run.
+
 ## Health Stack
 
 - typecheck: turbo run type-check

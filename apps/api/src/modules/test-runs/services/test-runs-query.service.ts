@@ -21,6 +21,8 @@ export {
   DashboardStatistics,
   RecentFailure,
   SystemSummary,
+  AttentionSummary,
+  ReportingSummary,
   TransactionStats,
   TransactionPercentiles,
   SamplerStats,
@@ -40,6 +42,8 @@ import {
   DashboardStatistics,
   RecentFailure,
   SystemSummary,
+  AttentionSummary,
+  ReportingSummary,
   TransactionStats,
   TransactionPercentiles,
   SamplerStats,
@@ -253,6 +257,18 @@ export class TestRunsQueryService {
 
   async recordTestRunView(userId: string, testRunId: string): Promise<void> {
     return this.dashboardService.recordView(userId, testRunId);
+  }
+
+  async getAttention(userId: string, roles: string[], organizationId?: string): Promise<AttentionSummary> {
+    const { orgIds, isAdmin } = await this.resolveOrganizationIds(userId, roles, organizationId);
+    const userTeamIds = await this.resolveTeamIds(userId, roles);
+    return this.dashboardService.getAttention(isAdmin, orgIds, userTeamIds, userId);
+  }
+
+  async getReportingSummary(userId: string, roles: string[], organizationId?: string): Promise<ReportingSummary> {
+    const { orgIds, isAdmin } = await this.resolveOrganizationIds(userId, roles, organizationId);
+    const userTeamIds = await this.resolveTeamIds(userId, roles);
+    return this.dashboardService.getReportingSummary(isAdmin, orgIds, userTeamIds);
   }
 
   async getDashboardSystemsSummary(userId: string, roles: string[], organizationId?: string): Promise<SystemSummary[]> {

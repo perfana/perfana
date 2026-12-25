@@ -69,6 +69,9 @@ jest.mock('@/contexts/auth-context', () => ({
   useAuth: () => mockUseAuth(),
 }));
 
+const mockUseAttention = jest.fn(() => ({ count: 0, enabled: true }));
+jest.mock('@/hooks/useAttention', () => ({ useAttention: () => mockUseAttention(), useAttentionRefresh: jest.fn() }));
+
 // Mock organization context (OrganizationSelector uses useOrganizationContext)
 jest.mock('@/lib/contexts/organization-context', () => ({
   useOrganizationContext: () => ({
@@ -544,5 +547,16 @@ describe('Sidebar', () => {
       const selectedLink = screen.getByRole('link', { name: /test runs/i });
       expect(selectedLink).toHaveClass('Mui-selected');
     });
+  });
+});
+
+describe('Home badge', () => {
+  it('shows how many items need attention', () => {
+    mockPathname.mockReturnValue('/');
+    mockUseSidebar.mockReturnValue({ isOpen: true, isMobile: false, close: mockClose, toggle: mockToggle });
+    mockUseAuth.mockReturnValue({ user: null, logout: mockLogout, hasRole: () => false, hasAnyRole: () => false });
+    mockUseAttention.mockReturnValue({ count: 120, enabled: true });
+    render(<Sidebar />);
+    expect(screen.getByLabelText('120 need your attention')).toHaveTextContent('99+');
   });
 });

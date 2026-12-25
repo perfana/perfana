@@ -26,7 +26,6 @@ import {
   Tooltip,
 } from '@mui/material'
 import {
-  Home,
   RocketLaunch,
   Storage,
   Cable,
@@ -48,6 +47,7 @@ import {
 } from '@mui/icons-material'
 import { ThemePreference } from '@/contexts/theme-context'
 import { GLOBAL_ADMIN_ROLES } from '@/lib/constants/roles'
+import { HomeIcon } from './HomeIcon'
 import { OrganizationSelector } from './OrganizationSelector'
 import { fetchAuditCapabilities } from '@/lib/audit-api'
 import { env } from '@/lib/env'
@@ -76,7 +76,7 @@ const getNavigationItems = (
     {
       title: 'Overview',
       items: [
-        { href: '/', label: 'Home', icon: <Home /> },
+        { href: '/', label: 'Home', icon: <HomeIcon /> },
         { href: '/systems', label: 'Systems Under Test', icon: <Storage /> },
         { href: '/test-runs', label: 'Test Runs', icon: <RocketLaunch /> },
       ]

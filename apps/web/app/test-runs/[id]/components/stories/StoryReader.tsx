@@ -22,6 +22,7 @@ import { CommentTagChip } from '../comments/CommentTagChip';
 import { firstLine, isTypingTarget, stepWhere, tagOf } from './story-format';
 import { AI_DRAFT_LABEL, StoryAuthorLine } from './StoryAuthorLine';
 import CommentAuthor from '../comments/CommentAuthor';
+import { CommentBody } from '../comments/mentions';
 
 /** How long a revealed card gets to appear before the bar says it is not on this run. */
 const CARD_PRESENCE_TIMEOUT_MS = 1500;
@@ -413,7 +414,7 @@ function StepBar({
               ...(expanded ? {} : { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }),
             }}
           >
-            {c.body}
+            <CommentBody comment={c} />
           </Typography>
         )}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
