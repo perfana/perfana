@@ -810,6 +810,20 @@ tool(
   safeTool((args) => getLogAnalysis(client, PERFANA_WEB_URL, args)),
 );
 
+// ─── In-app agent only: the organization's own skills, listed by id in the chat's instructions ──
+
+if (process.env.PERFANA_AGENT_SKILLS === '1') {
+  tool(
+    'load_skill',
+    'Load the full text of one of this organization\'s skills, by the id listed under "Skills of this organization" in your instructions. Follow it for the current question.',
+    { skillId: z.string().uuid().describe('The skill id from your instructions') },
+    safeTool(async ({ skillId }) => {
+      const skill = await client.getAgentSkill(skillId);
+      return { content: [{ type: 'text', text: `# ${skill.name}\n\n${skill.content}` }] };
+    }),
+  );
+}
+
 // ─── Skills (SEP-2640): playbooks for using these tools, read by clients that support the extension ──
 
 const skills = await loadSkills(fileURLToPath(new URL('../skills', import.meta.url)), { prefix: 'perfana' });

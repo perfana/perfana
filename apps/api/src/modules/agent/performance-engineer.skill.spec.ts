@@ -20,6 +20,28 @@ describe('PERFORMANCE_ENGINEER_SKILL trace tools', () => {
   });
 });
 
+describe('buildAgentInstructions with skills', () => {
+  const ctx = { testRunId: 'run-1', webUrl: 'https://x', today: new Date('2026-12-25') };
+
+  it('uses the built-in skill and mentions no load_skill list when the organization has none', () => {
+    const text = buildAgentInstructions({ ...ctx, skills: { custom: [] } });
+    expect(text.startsWith(PERFORMANCE_ENGINEER_SKILL)).toBe(true);
+    expect(text).not.toContain('## Skills of this organization');
+  });
+
+  it("replaces the built-in skill with the organization's version and keeps the fixed rules after it", () => {
+    const text = buildAgentInstructions({ ...ctx, skills: { base: 'Follow the log lines.', custom: [] } });
+    expect(text).not.toContain('You are a senior performance engineer');
+    expect(text.indexOf('## Rules that always apply')).toBeGreaterThan(text.indexOf('Follow the log lines.'));
+    expect(text).toContain('test run "run-1"');
+  });
+
+  it('lists each skill on one line by id and description, without its content', () => {
+    const text = buildAgentInstructions({ ...ctx, skills: { custom: [{ id: 'id-1', name: 'Checkout', description: 'When asked\nabout checkout' }] } });
+    expect(text).toContain('- Checkout (id id-1): When asked about checkout');
+  });
+});
+
 describe('withViewState', () => {
   const messages = [
     { id: '1', role: 'user', parts: [{ type: 'text', text: 'first' }] },

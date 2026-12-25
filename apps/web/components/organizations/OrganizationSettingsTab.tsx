@@ -19,6 +19,7 @@ import { REPORT_LANGUAGES, REPORT_LANGUAGE_LABELS, type ReportLanguage } from '@
 import { Save, Delete } from '@mui/icons-material';
 import { Organization } from '@/lib/api/organizations';
 import { AgentSettingsSection } from './AgentSettingsSection';
+import { AgentSkillsSection } from './AgentSkillsSection';
 import {
   useUpdateOrganization,
   useDeleteOrganization,
@@ -171,6 +172,7 @@ export function OrganizationSettingsTab({
         AI agent
       </Typography>
       <AgentSettingsSection organizationId={organization.id} />
+      <AgentSkillsSection organizationId={organization.id} />
 
       <Divider sx={{ my: 4 }} />
 

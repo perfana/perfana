@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.195] - 2026-12-25
+
+### Added
+- **Skills for Ask Perfana.** Under the organization's **Settings → AI agent → Skills**, an organization admin can edit the built-in performance engineer skill and add up to 20 skills of their own. An edited built-in skill replaces Perfana's version in every chat of the organization. **Load Perfana's version** puts it back, and the page says when Perfana's version has changed since yours was saved. The agent loads one of your own skills when its **When to use it** text fits the question, or when you name it. A skill gives the agent no extra access, and the agent cannot change skills. Changes are in the audit log.
+
+### Database
+- Migration 1865 creates `agent_skills`. Run it before the API, or every Ask Perfana chat fails until it lands.
+
 ## [0.2.97.194] - 2026-12-25
 
 ### Added

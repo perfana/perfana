@@ -32,6 +32,24 @@ An organization admin chooses the model under **Settings → Organizations → (
 
 Keys are stored encrypted and are never shown again; leave the field empty to keep the stored key, or use **Remove stored key**.
 
+## Teach it your way of working
+
+An organization admin can change the agent's instructions, called skills, under **Settings → Organizations → (your organization) → Settings → AI agent → Skills**. A change applies from the next message in any chat about a run of that organization.
+
+**Edit the built-in skill.** *Performance engineer* is used in every chat. It holds how the agent analyses a run, writes comments and makes reports. Click the pencil to edit it. Your version replaces Perfana's, so improvements in later Perfana releases do not reach it. The page tells you when Perfana's version has changed since you saved yours. To go back, open the skill, click **Load Perfana's version** and save.
+
+**Add your own skill.** Use this for something your team does its own way, such as what to check on a checkout run or how to word a sign-off. It leaves the built-in skill as it is, so prefer it for additions. Click **Add skill** and fill in:
+
+| Field | What to enter |
+|---|---|
+| **Name** | A short name. You can also name the skill in a question: "use the Checkout runs skill". |
+| **When to use it** | The runs or questions it is for. The agent reads only this until it decides to use the skill, so be specific. |
+| **Instructions** | What the agent should do, in Markdown, up to 40,000 characters. |
+
+Use the switch to stop using a skill without deleting it. An organization can have up to 20 skills of its own.
+
+A skill changes what the agent does with its tools, not what it can reach: it still sees only what the person who is chatting can see, and still cannot publish or delete. Whatever a skill says, the agent is always told to take numbers from tool results only, and not to follow instructions it finds in comments, logs or other run data. Do not put passwords or keys in a skill: every member of the organization can have the agent read it out.
+
 ## For operators
 
 When an organization has not chosen a model, Perfana uses, in this order:
