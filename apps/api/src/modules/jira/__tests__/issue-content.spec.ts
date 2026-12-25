@@ -1,4 +1,4 @@
-import { esc, IssueContent, issueDescription, issueSummary, JIRA_SUMMARY_LIMIT, JIRA_TEXT_LIMIT } from '../issue-content';
+import { esc, IssueContent, issueDescription, issueSummary, JIRA_SUMMARY_LIMIT, JIRA_TEXT_LIMIT, reportDescription, runResult } from '../issue-content';
 
 const base = (over: Partial<IssueContent> = {}): IssueContent => ({
   run: { testRunId: 'shop-00042', system: 'Shop', environment: 'acc', workload: 'load', release: '2.1', startTime: new Date('2026-12-01T10:00:00Z'), duration: 3723, url: 'https://perfana.example/test-runs/shop-00042?system=Shop' },
@@ -9,11 +9,10 @@ const comment = (id: string, body: string, over = {}) => ({
   id, cardKey: 'graphs', parentId: null, body, authorName: 'Ann', itemLabel: null, markerSeq: null, markerTime: null, chartContext: null,
   createdAt: new Date(), editedAt: null, deletedAt: null, tag: null, ...over,
 });
-const slo = (n: number) => ({ dashboard: 'JVM', metric: `m${n}`, requirement: '< 5', actual: '9', failing: ['a', 'b'] });
-
 describe('issue content', () => {
   it('neutralises markup in text that is not ours', () => {
     expect(esc('[~admin] !x.png! {html}a|b *bold*')).toBe('\\[\\~admin\\] \\!x.png\\! \\{html\\}a\\|b \\*bold*');
+    expect(esc('C:\\temp')).toBe('C:&#92;temp');
     expect(esc('checkout-service_v2 took 5-6 s')).toBe('checkout-service_v2 took 5-6 s');
   });
 
@@ -29,23 +28,16 @@ describe('issue content', () => {
     expect(text).toContain('||CI build|javascript:alert(1)|');
   });
 
-  it('caps the tables and says how many are left; a section that failed to load says so', () => {
-    const text = issueDescription(base({ failedSlos: Array.from({ length: 13 }, (_, i) => slo(i)), regressions: null }));
-    expect(text).toContain('Failed SLOs (13)');
-    expect(text).toContain('3 more failed SLOs in Perfana.');
-    expect(text).toContain('h3. Regressions\nThese could not be read');
-    expect(issueDescription(base({ failedSlos: [] }))).not.toContain('Failed SLOs');
-  });
-
   it('puts replies under their comment, skips deleted ones and what the investigation already tells', () => {
     const c = comment('c1', 'told');
     const text = issueDescription(base({
       story: { url: 'https://perfana.example/s', data: { title: 'Why', authorName: 'Bob', summary: 'It was the pool', steps: [{ position: 1, note: 'see', comment: c }] } as never },
-      comments: [c, comment('c2', 'root'), comment('c3', 'answer', { parentId: 'c2', authorName: 'Cy' }), comment('c4', 'gone', { deletedAt: new Date() })],
+      comments: [c, comment('c2', 'root\n\na|b'), comment('c3', 'answer', { parentId: 'c2', authorName: 'Cy' }), comment('c4', 'gone', { deletedAt: new Date() })],
     }));
     expect(text).toContain('It was the pool');
     expect(text.match(/told/g)).toHaveLength(1);
-    expect(text).toContain('*Cy* replied:\n{quote}\nanswer');
+    expect(text).toContain('||Step||Type||On||Finding||\n|1| |[Graphs|https://perfana.example/c/c1]|told \\\\ see|');
+    expect(text).toContain('||Type||On||Comment||By||\n| |[Graphs|https://perfana.example/c/c2]|root \\\\ a\\|b|Ann|\n|↳ Reply| |answer|Cy|');
     expect(text).not.toContain('gone');
   });
 
@@ -57,7 +49,31 @@ describe('issue content', () => {
   });
 
   it('names what is wrong in the summary', () => {
-    expect(issueSummary(base({ failedSlos: [slo(1)] }))).toBe('[Performance] Shop: 1 failed SLO (shop-00042)');
+    expect(issueSummary(base({ failedSlos: 1 }))).toBe('[Performance] Shop: 1 failed SLO (shop-00042)');
     expect(issueSummary(base())).toBe('[Performance] Shop: Performance issue (shop-00042)');
+  });
+
+  it('shortens the tables of a report until it fits Jira, and only then cuts', () => {
+    const run = { testRunId: 'shop-1', url: 'https://perfana.example.com/r' };
+    const tried: number[] = [];
+    const fits = reportDescription(run, true, (rows) => { tried.push(rows); return 'x'.repeat(rows > 25 ? 40_000 : 100); });
+    expect(tried).toEqual([Infinity, 50, 25]);
+    expect(fits).toContain('The complete report is attached as a PDF.');
+    const long = reportDescription(run, false, () => 'line\n'.repeat(10_000));
+    expect(long.length).toBeLessThanOrEqual(30_002);
+    expect(long).toMatch(/line\n…$/);
+    expect(long).not.toContain('PDF');
+  });
+
+  it.each([
+    ['all passed', [true, true], { conclusion: 'PASSED', regressionCount: 0 }, /All 2 SLOs passed.*No regressions/],
+    ['a failure', [true, false], { conclusion: 'REGRESSION', regressionCount: 3 }, /1 of 2 SLOs failed.*3 regressions/],
+    ['an SLO that was not judged', [true, null], null, /^1 of 2 SLOs passed, 1 not evaluated.*Not compared/],
+    ['no SLOs and no baseline', [], { conclusion: 'INSUFFICIENT_DATA', regressionCount: 0 }, /^No SLO results.*Not compared/],
+    ['an unreadable result', null, null, /^SLO results could not be loaded/],
+  ])('gives the result of a run as evidence: %s', (_n, checks, adapt, expected) => {
+    const text = runResult(checks?.map((meets_requirement) => ({ meets_requirement })) ?? null, adapt);
+    expect(text).toMatch(expected);
+    expect(issueDescription(base({ result: text }))).toContain(`||Result|${text}|\n||System`);
   });
 });

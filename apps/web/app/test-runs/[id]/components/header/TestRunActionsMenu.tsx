@@ -14,7 +14,7 @@ import {
   Tooltip,
   Divider,
 } from '@mui/material';
-import { MoreVert, Sync, PlaylistAddCheck, Delete as DeleteIcon, Flag, LayersClear, BugReport } from '@mui/icons-material';
+import { MoreVert, Sync, PlaylistAddCheck, Delete as DeleteIcon, Flag, LayersClear, BugReport, AddLink } from '@mui/icons-material';
 import { useRouter } from 'next/navigation';
 import { authenticatedFetch } from '@/lib/api';
 import { TestRun } from '@/types/test-runs';
@@ -418,6 +418,18 @@ export default function TestRunActionsMenu({
             <MenuItem onClick={() => { handleClose(); jira.openCreate(); }}>
               <BugReport sx={{ mr: 1.5, fontSize: '1.2rem' }} />
               Create Jira issue
+            </MenuItem>
+          </RequiresPermission>
+        )}
+        {jira?.configured && (
+          <RequiresPermission
+            action="test-run:update"
+            orgId={testRun.organizationId ?? testRun.organization_id}
+            disabledReason="You need permission to update this test run"
+          >
+            <MenuItem onClick={() => { handleClose(); jira.openCreate({ existing: true }); }}>
+              <AddLink sx={{ mr: 1.5, fontSize: '1.2rem' }} />
+              Add to existing Jira issue
             </MenuItem>
           </RequiresPermission>
         )}

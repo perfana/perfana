@@ -1,9 +1,13 @@
-import { BadRequestException, ForbiddenException, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { JiraConfig } from '../../../entities';
 import { JiraService } from '../jira.service';
 import * as client from '../jira.client';
 
-jest.mock('../jira.client', () => ({ ...jest.requireActual('../jira.client'), createJiraIssue: jest.fn(), jiraIssueStatus: jest.fn() }));
+jest.mock('../jira.client', () => ({ ...jest.requireActual('../jira.client'), createJiraIssue: jest.fn(), jiraIssueStatus: jest.fn(), attachToJiraIssue: jest.fn(), updateJiraDescription: jest.fn(), jiraIssue: jest.fn(), commentOnJiraIssue: jest.fn() }));
+const lookUp = client.jiraIssue as jest.Mock;
+const comment = client.commentOnJiraIssue as jest.Mock;
+const attach = client.attachToJiraIssue as jest.Mock;
+const update = client.updateJiraDescription as jest.Mock;
 const createIssue = client.createJiraIssue as jest.Mock;
 const issueStatus = client.jiraIssueStatus as jest.Mock;
 
@@ -14,9 +18,9 @@ const config = (over = {}) => Object.assign(new JiraConfig(), {
 const user = { userId: 'u1', roles: ['user'], organizations: [], teams: [], displayName: 'Ann {html} [x]' };
 const dto = { configId: 'cfg', projectKey: 'perf', issueTypeId: '1', summary: 'Slow', description: 'text' };
 
-function setup({ caps = ['test-run:update', 'integration:jira:update'], cfg = config(), story = {} as object, allowed = true } = {}) {
+function setup({ caps = ['test-run:update', 'integration:jira:update'], cfg = config(), story = {} as object, report = {} as object, allowed = true } = {}) {
   const configRepo = { findOne: jest.fn().mockResolvedValue(cfg), save: jest.fn(async (x) => x) };
-  const issueRepo = { create: (x: object) => x, save: jest.fn(async (x) => ({ id: 'i1', ...x })), find: jest.fn().mockResolvedValue([]) };
+  const issueRepo = { create: (x: object) => x, save: jest.fn(async (x) => ({ id: 'i1', ...x })), find: jest.fn().mockResolvedValue([]), findOne: jest.fn().mockResolvedValue(null) };
   const runRepo = { findOne: jest.fn().mockResolvedValue({ id: 'run-uuid', testRunId: 'shop-1', systemUnderTest: { name: 'Shop', organization_id: 'org-a' } }) };
   const authz = {
     getCapabilities: jest.fn().mockResolvedValue(caps), getAccessibleOrganizations: jest.fn().mockResolvedValue(['org-a']),
@@ -28,13 +32,15 @@ function setup({ caps = ['test-run:update', 'integration:jira:update'], cfg = co
     { resolve: jest.fn().mockResolvedValue(null) } as never,
     { resolveRun: jest.fn().mockResolvedValue({ id: 'run-uuid', organizationId: 'org-a', teamId: null }) } as never,
     { get: jest.fn().mockResolvedValue({ id: 's1', testRunId: 'run-uuid', status: 'published', ...story }) } as never,
-    {} as never, {} as never,
+    {} as never, {} as never, {} as never, {} as never,
+    { findById: jest.fn().mockResolvedValue({ id: 'r1', name: 'Week 1/2', test_run_id: 'run-uuid', html_content: '<p>', pdf_data: Buffer.from('PDF'), ...report }) } as never,
+    { render: jest.fn().mockResolvedValue({ html: '<p>Slow</p><img data-confluence-chart="0" />', images: ['QQ==', 'Qg=='] }) } as never,
   );
   return { service, configRepo, issueRepo, audit };
 }
 
 describe('JiraService', () => {
-  beforeEach(() => { createIssue.mockReset().mockResolvedValue('PERF-1'); issueStatus.mockReset(); });
+  beforeEach(() => { createIssue.mockReset().mockResolvedValue('PERF-1'); attach.mockReset(); update.mockReset(); comment.mockReset(); lookUp.mockReset().mockResolvedValue({ key: 'PERF-9', summary: 'Pool too small', status: { name: 'Done', category: 'done' } }); issueStatus.mockReset(); });
 
   it('creates the issue, names the user without markup, links it to the run and audits it', async () => {
     const { service, issueRepo, audit } = setup();
@@ -53,6 +59,8 @@ describe('JiraService', () => {
     ['a connection the user cannot see', { allowed: false }, user, dto, NotFoundException],
     ['a draft investigation', { story: { status: 'draft' } }, user, { ...dto, storyId: 's1' }, BadRequestException],
     ["another run's investigation", { story: { testRunId: 'other' } }, user, { ...dto, storyId: 's1' }, NotFoundException],
+    ["another run's report", { report: { test_run_id: 'other' } }, user, { ...dto, reportId: 'r1' }, NotFoundException],
+    ['a report that is not ready', { report: { html_content: null } }, user, { ...dto, reportId: 'r1' }, ConflictException],
   ])('refuses %s before calling Jira', async (_name, opts, ctx, body, error) => {
     await expect(setup(opts as never).service.createIssue('shop-1', body, ctx as never)).rejects.toThrow(error);
     expect(createIssue).not.toHaveBeenCalled();
@@ -84,5 +92,81 @@ describe('JiraService', () => {
     expect(configRepo.save).not.toHaveBeenCalled();
     await service.updateConfig('cfg', { label: 'New', apiToken: '[MASKED]' }, 'u1', []);
     expect(configRepo.save.mock.calls[0][0]).toMatchObject({ label: 'New', apiToken: 'secret' });
+  });
+
+  it('drafts from a report', async () => {
+    const draft = await setup().service.draft('shop-1', { include: [], reportId: 'r1' }, user as never, 'https://perfana.example.com');
+    expect(draft.summary).toBe('[Performance] Week 1/2 (shop-1)');
+    expect(draft.description).toMatch(/attached as a PDF\.\n\nSlow\n\n!chart-001\.png\|width=800!$/);
+  });
+
+  it.each([['datacenter', 0], ['cloud', 1]])('attaches the charts the text names and the PDF; %s saves the text again %i time(s)', async (deployment, saves) => {
+    const { service } = setup({ cfg: config({ deployment }) });
+    const issue = await service.createIssue('shop-1', { ...dto, description: 'see !chart-002.png|width=800!', reportId: 'r1' }, user);
+    expect(attach.mock.calls.map((c) => c[2].map((f: { filename: string }) => f.filename))).toEqual([['chart-002.png'], ['Week 1-2.pdf']]);
+    expect(update).toHaveBeenCalledTimes(saves);
+    expect(issue.warning).toBeUndefined();
+  });
+
+  it('keeps the issue and warns when a file is refused', async () => {
+    attach.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new client.JiraError('too large'));
+    const issue = await setup().service.createIssue('shop-1', { ...dto, description: '!chart-001.png!', reportId: 'r1' }, user);
+    expect(issue).toMatchObject({ key: 'PERF-1', warning: 'The PDF may be missing from the issue: too large.' });
+  });
+
+  describe('an existing issue', () => {
+    const link = { configId: 'cfg', issue: 'perf-9', comment: 'solved' };
+
+    it('places the comment, names the user, and links the run to it', async () => {
+      const { service, issueRepo, audit } = setup();
+      const issue = await service.linkIssue('shop-1', link, user);
+      expect(lookUp.mock.calls[0][1]).toBe('PERF-9');
+      expect(comment.mock.calls[0].slice(1, 3)).toEqual(['PERF-9', 'solved\n\n----\nPosted from Perfana by Ann html x.']);
+      expect(issueRepo.save).toHaveBeenCalledWith(expect.objectContaining({ testRunId: 'run-uuid', issueKey: 'PERF-9', summary: 'Pool too small' }));
+      expect(audit.logCreate).toHaveBeenCalled();
+      expect(issue).toMatchObject({ key: 'PERF-9', status: { name: 'Done' } });
+      expect(createIssue).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the in-app agent', {}, { ...user, viaAgent: true }, link, ForbiddenException],
+      ['an API key', {}, { ...user, userId: 'api-key:k1' }, link, ForbiddenException],
+      ['a user who may not update the run', { caps: [] }, user, link, ForbiddenException],
+      ['a connection of another organization', { cfg: config({ organizationId: 'org-b' }) }, user, link, BadRequestException],
+      ['the address of another Jira', {}, user, { ...link, issue: 'https://other.example.com/browse/PERF-9' }, BadRequestException],
+      ['something that is no key', {}, user, { ...link, issue: '../PERF-9' }, BadRequestException],
+      ["another run's report", { report: { test_run_id: 'other' } }, user, { ...link, reportId: 'r1' }, NotFoundException],
+    ])('refuses %s before Jira hears of it', async (_n, opts, ctx, body, error) => {
+      await expect(setup(opts).service.linkIssue('shop-1', body, ctx)).rejects.toThrow(error as never);
+      expect(lookUp).not.toHaveBeenCalled();
+      expect(comment).not.toHaveBeenCalled();
+    });
+
+    it.each(['https://jira.example.com/browse/PERF-9?focusedId=1', 'https://jira.example.com/secure/RapidBoard.jspa?rapidView=1&selectedIssue=PERF-9'])('takes the address %s', async (issue) => {
+      await setup().service.findIssue('cfg', issue, 'u1', ['user']);
+      expect(lookUp.mock.calls[0][1]).toBe('PERF-9');
+    });
+
+    it('does not comment twice for the same run', async () => {
+      const { service, issueRepo } = setup();
+      issueRepo.findOne.mockResolvedValue({ id: 'i0' });
+      await expect(service.linkIssue('shop-1', link, user)).rejects.toThrow(ConflictException);
+      expect(comment).not.toHaveBeenCalled();
+    });
+
+    it('attaches the charts before the comment, under names no earlier report used', async () => {
+      attach.mockImplementation(async () => { expect(comment).not.toHaveBeenCalled(); });
+      await setup({ report: { id: 'abcdef12-0000' }, cfg: config({ deployment: 'cloud' }) }).service.linkIssue('shop-1', { ...link, comment: '!chart-001.png|width=800!', reportId: 'r1' }, user);
+      expect(attach.mock.calls[0][2][0].filename).toBe('chart-abcdef12-001.png');
+      expect(comment.mock.calls[0][2]).toContain('!chart-abcdef12-001.png|width=800!');
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('does not link the run when Jira refuses the comment', async () => {
+      comment.mockRejectedValue(new client.JiraError('no permission'));
+      const { service, issueRepo } = setup();
+      await expect(service.linkIssue('shop-1', link, user)).rejects.toThrow('no permission');
+      expect(issueRepo.save).not.toHaveBeenCalled();
+    });
   });
 });

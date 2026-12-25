@@ -50,6 +50,19 @@ export interface LinkedJiraIssue {
   createdAt: string;
   /** Null when Jira could not be asked. `category` is Jira's own: new, indeterminate or done. */
   status: { name: string; category: string | null } | null;
+  /** Only on a just created issue: charts or the PDF that did not arrive. */
+  warning?: string;
+}
+
+export type FoundJiraIssue = Pick<LinkedJiraIssue, 'key' | 'summary' | 'status'>;
+
+export interface JiraIssueLink {
+  configId: string;
+  /** Key, or the address of the issue in Jira. */
+  issue: string;
+  comment: string;
+  storyId?: string;
+  reportId?: string;
 }
 
 export interface NewJiraIssue {
@@ -59,6 +72,8 @@ export interface NewJiraIssue {
   summary: string;
   description: string;
   storyId?: string;
+  /** The report the description was made from; its charts and PDF are attached. */
+  reportId?: string;
   fields?: Record<string, string | string[]>;
 }
 
@@ -102,11 +117,18 @@ export const fetchJiraCreateMeta = (id: string, projectKey?: string, issueTypeId
   return call<JiraCreateMeta>(`/jira/configs/${id}/create-meta${query ? `?${query}` : ''}`, 'Failed to read the project from Jira');
 };
 
-export const draftJiraIssue = (runId: string, include: JiraIssueSection[], storyId?: string) =>
-  call<{ summary: string; description: string }>(`/jira/test-runs/${encodeURIComponent(runId)}/draft`, 'Failed to prepare the issue', 'POST', { include, storyId });
+export const draftJiraIssue = (runId: string, include: JiraIssueSection[], from: { storyId?: string; reportId?: string; asComment?: boolean } = {}) =>
+  call<{ summary: string; description: string }>(`/jira/test-runs/${encodeURIComponent(runId)}/draft`, 'Failed to prepare the issue', 'POST', { include, ...from });
 
 export const createJiraIssue = (runId: string, issue: NewJiraIssue) =>
   call<LinkedJiraIssue>(`/jira/test-runs/${encodeURIComponent(runId)}/issues`, 'Creating the Jira issue failed', 'POST', issue);
+
+/** Looks an existing issue up by key or address. */
+export const findJiraIssue = (configId: string, issue: string) =>
+  call<FoundJiraIssue>(`/jira/configs/${configId}/issue?issue=${encodeURIComponent(issue)}`, 'Failed to find the issue in Jira');
+
+export const linkJiraIssue = (runId: string, link: JiraIssueLink) =>
+  call<LinkedJiraIssue>(`/jira/test-runs/${encodeURIComponent(runId)}/issues/link`, 'Linking the Jira issue failed', 'POST', link);
 
 export const fetchJiraIssues = (runId: string) =>
   call<LinkedJiraIssue[]>(`/jira/test-runs/${encodeURIComponent(runId)}/issues`, 'Failed to fetch the Jira issues');

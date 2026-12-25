@@ -7,14 +7,22 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { fetchJiraConfigs, fetchJiraIssues, safeJiraHref, type LinkedJiraIssue } from '@/lib/jira';
 import { CreateJiraIssueDialog } from './CreateJiraIssueDialog';
 
+/** What the issue is made from; nothing means the run's own key data. */
+export interface JiraIssueSource {
+  story?: { id: string; title: string };
+  report?: { id: string; name: string };
+  /** Start with adding the run to an issue that exists already. */
+  existing?: boolean;
+}
+
 interface JiraIssuesValue {
   issues: LinkedJiraIssue[];
   /** Whether the run's organization has a Jira connection; without one nothing offers to create an issue. */
   configured: boolean;
   /** Whether the user may create an issue for this run (test-run:update in its organization). */
   canCreate: boolean;
-  /** Open the create dialog, for the run or for one of its published investigations. */
-  openCreate: (story?: { id: string; title: string }) => void;
+  /** Open the dialog, for the run, one of its published investigations or one of its reports. */
+  openCreate: (source?: JiraIssueSource) => void;
 }
 
 const JiraIssuesContext = createContext<JiraIssuesValue | null>(null);
@@ -26,7 +34,7 @@ export const useJiraIssues = () => useContext(JiraIssuesContext);
 export function JiraIssuesProvider({ runId, organizationId, children }: { runId: string; organizationId?: string; children: React.ReactNode }) {
   const [issues, setIssues] = useState<LinkedJiraIssue[]>([]);
   const [configured, setConfigured] = useState(false);
-  const [target, setTarget] = useState<{ story?: { id: string; title: string } } | null>(null);
+  const [target, setTarget] = useState<JiraIssueSource | null>(null);
   const { can } = usePermissions();
   const canCreate = can('test-run:update', { organizationId });
 
@@ -45,7 +53,7 @@ export function JiraIssuesProvider({ runId, organizationId, children }: { runId:
     return () => { live = false; };
   }, [organizationId]);
 
-  const openCreate = useCallback((story?: { id: string; title: string }) => setTarget({ story }), []);
+  const openCreate = useCallback((source: JiraIssueSource = {}) => setTarget(source), []);
   const value = useMemo(() => ({ issues, configured, canCreate, openCreate }), [issues, configured, canCreate, openCreate]);
 
   return (
@@ -56,6 +64,8 @@ export function JiraIssuesProvider({ runId, organizationId, children }: { runId:
           runId={runId}
           organizationId={organizationId}
           story={target.story}
+          report={target.report}
+          startWithExisting={target.existing}
           existing={issues}
           onClose={() => setTarget(null)}
           onCreated={(issue) => setIssues((list) => [issue, ...list])}
@@ -73,7 +83,7 @@ export function JiraIssueChips({ storyId }: { storyId?: string }) {
   return (
     <>
       {issues.map((issue) => (
-        <Tooltip key={issue.id} describeChild title={`${issue.summary}. Created by ${issue.createdByName}${issue.status ? '' : '. Status not available'}`}>
+        <Tooltip key={issue.id} describeChild title={`${issue.summary}. Added by ${issue.createdByName}${issue.status ? '' : '. Status not available'}`}>
           <Chip
             size="small"
             variant="outlined"

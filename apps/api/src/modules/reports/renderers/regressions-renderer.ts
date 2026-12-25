@@ -68,6 +68,12 @@ export class RegressionsRenderer {
       `;
     }
 
+    // A Jira issue shows a few rows, so the largest changes first; a report keeps the fetcher's order.
+    const change = (m: RegressionsMetric): number => Math.abs(m.differencePercent ?? 0);
+    const regressions = config.largestFirst === true
+      ? [...data.regressions].sort((a, b) => change(b) - change(a))
+      : data.regressions;
+
     // The counts ARE the verdict, so no status pill repeating them — except when ADAPT
     // reached no verdict at all (skipped, insufficient data, …), where the reason is the
     // only thing worth putting in the header. The total-metric count is gone: it counted
@@ -91,7 +97,7 @@ export class RegressionsRenderer {
         ${sectionText(text)}
 
         <!-- Regressions Table -->
-        ${data.regressions.length > 0 ? this.renderMetricsTable(data.regressions.slice(0, maxRows), t('Regressions')) : ''}
+        ${data.regressions.length > 0 ? this.renderMetricsTable(regressions.slice(0, maxRows), t('Regressions')) : ''}
 
         <!-- Improvements Table (optional) -->
         ${showImprovements && data.improvements.length > 0

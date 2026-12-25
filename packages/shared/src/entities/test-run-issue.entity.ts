@@ -1,6 +1,6 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index } from 'typeorm';
 
-/** A Jira issue created from a test run (migration 1866). Its status is read from Jira, never stored. */
+/** A Jira issue created from or linked to a test run (migration 1866). Its status is read from Jira, never stored. */
 @Entity('test_run_issues')
 @Index('idx_test_run_issues_run', ['testRunId', 'createdAt'])
 export class TestRunIssue {

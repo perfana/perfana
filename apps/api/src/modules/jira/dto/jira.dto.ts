@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType, PartialType, PickType } from '@nestjs/swagger';
 import { ArrayUnique, IsArray, IsBoolean, IsIn, IsNotEmpty, IsObject, IsOptional, IsString, IsUrl, IsUUID, Matches, MaxLength } from 'class-validator';
 import { ISSUE_SECTIONS, IssueSection, JIRA_SUMMARY_LIMIT, JIRA_TEXT_LIMIT } from '../issue-content';
 
@@ -55,6 +55,14 @@ export class DraftJiraIssueDto {
   @ApiPropertyOptional({ description: 'A published investigation on this run to build the issue from' })
   @IsOptional() @IsUUID()
   storyId?: string;
+
+  @ApiPropertyOptional({ description: 'A generated report of this run to use as the description instead of the sections in `include`' })
+  @IsOptional() @IsUUID()
+  reportId?: string;
+
+  @ApiPropertyOptional({ description: 'Write a comment for an existing issue: it opens with the result of the run, and lists passed SLOs too' })
+  @IsOptional() @IsBoolean()
+  asComment?: boolean;
 }
 
 export class CreateJiraIssueDto {
@@ -76,7 +84,21 @@ export class CreateJiraIssueDto {
   @ApiPropertyOptional() @IsOptional() @IsUUID()
   storyId?: string;
 
+  @ApiPropertyOptional({ description: 'The report the description was made from: the charts the description names, and the report PDF, are attached' })
+  @IsOptional() @IsUUID()
+  reportId?: string;
+
   @ApiPropertyOptional({ description: 'Values for the required fields create-meta names, by field key; option fields take option ids' })
   @IsOptional() @IsObject()
   fields?: Record<string, string | string[]>;
+}
+
+export class LinkJiraIssueDto extends PickType(CreateJiraIssueDto, ['configId', 'storyId', 'reportId'] as const) {
+  @ApiProperty({ description: 'Key of the issue, or its address in the Jira of the connection', example: 'PERF-123' })
+  @IsString() @IsNotEmpty() @MaxLength(1000)
+  issue!: string;
+
+  @ApiProperty({ description: 'The comment to place on the issue, as Jira wiki markup' })
+  @IsString() @IsNotEmpty() @MaxLength(JIRA_TEXT_LIMIT)
+  comment!: string;
 }

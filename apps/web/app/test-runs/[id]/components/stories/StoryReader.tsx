@@ -271,7 +271,7 @@ export default function StoryReader() {
         <DialogActions>
           {jira?.configured && jira.canCreate && story.status === 'published' && (
             // Leaves the reader first: two stacked dialogs would both answer Escape.
-            <Button onClick={() => { exit(); jira.openCreate({ id: story.id, title: story.title }); }} sx={{ mr: 'auto' }}>Create Jira issue</Button>
+            <Button onClick={() => { exit(); jira.openCreate({ story: { id: story.id, title: story.title } }); }} sx={{ mr: 'auto' }}>Create Jira issue</Button>
           )}
           <Button onClick={() => go(count)} disabled={count === 0}>‹ Last step</Button>
           <Button variant="contained" onClick={exit}>Exit investigation</Button>

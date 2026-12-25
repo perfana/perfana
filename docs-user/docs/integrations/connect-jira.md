@@ -1,6 +1,6 @@
 # Connect Jira
 
-Connect Jira so you can create an issue from a test run or an investigation. The issue carries what a developer needs to start: the run's details, the failed SLOs, regressions, errors and comments, and links back to Perfana. The test run shows its issues with their current Jira status.
+Connect Jira so you can create an issue from a test run or an investigation, or add a test run to an issue that exists already. The issue carries what a developer needs to start: the run's details, the failed SLOs, regressions, errors and comments, and links back to Perfana. The test run shows its issues with their current Jira status.
 
 Your organization uses one Jira account for this. That account is the reporter of every issue; the issue text says which Perfana user created it.
 
@@ -11,7 +11,9 @@ Your organization uses one Jira account for this. That account is the reporter o
 - Have a token for a shared account that can **create issues** in the project:
   - **Data Center**: a personal access token. In Jira, click your avatar → **Profile** → **Personal Access Tokens** → **Create token**.
   - **Cloud, normal account**: the account's email address and an API token without scopes from **id.atlassian.com → Security → API tokens**.
-  - **Cloud, service account**: a token with scopes that let it read projects and issues and create issues (`read:jira-work` and `write:jira-work`), and your site's **Cloud ID**. To find the ID, open `https://your-site.atlassian.net/_edge/tenant_info`.
+  - **Cloud, service account**: a token with scopes that let it read projects and issues, create issues and add comments (`read:jira-work` and `write:jira-work`), and your site's **Cloud ID**. To find the ID, open `https://your-site.atlassian.net/_edge/tenant_info`.
+- To add test runs to existing issues, the account also needs the **Add Comments** permission in the projects those issues are in.
+- To put reports in issues, the account also needs the **Create Attachments** permission in the project, and on Cloud the **Edit Issues** permission.
 - Have the **project key** issues go into by default, for example `PERF`. It is the part before the number in an issue key.
 
 If your Jira has an internal address, your Perfana administrator must first add its host to [`INTEGRATION_ALLOWED_HOSTS`](../operate/configuration.md).
@@ -35,7 +37,7 @@ If your Jira has an internal address, your Perfana administrator must first add 
 
 1. Open the test run, click the actions menu (**⋮**) at the top right and choose **Create Jira issue**.
 2. Check the **Connection**, **Project key** and **Issue type**. If the project requires other fields, they appear below.
-3. Under **Include**, choose what goes into the description: **Failed SLOs**, **Regressions**, **Errors** and **Comments**. Each list holds at most 10 rows; the rest is in Perfana.
+3. Under **Include**, choose what goes into the description: **Failed SLOs**, **Regressions**, **Errors** and **Comments**. They arrive as tables, laid out like the same sections of a report. Each table holds at most 10 rows, the largest regressions first; the rest is in Perfana. In the dialog the tables show as Jira markup (`||` and `|`).
 4. Read the **Summary** and **Description** and change what you like. The description uses Jira's text formatting.
     If you change the selection after editing, your edits are kept. Click **Rebuild** to write the text again.
 5. Click **Create issue**.
@@ -43,9 +45,38 @@ If your Jira has an internal address, your Perfana administrator must first add 
 !!! warning "Check for sensitive data"
     Everyone who can see the Jira project can read the issue, also people without access to Perfana. Comments may hold names, hosts or other details.
 
+## Create an issue from a report
+
+1. On the test run's **Reporting** tab, open the **Reports** card, click the share icon of the report and choose **Create Jira issue**.
+    You can also start from the test run's actions menu and pick the report under **Description from**.
+2. Read the text and change what you like. The whole report is in it. A line such as `!chart-001.png|width=800!` is a chart: remove the line and that chart is left out.
+3. Click **Create issue**.
+    Perfana attaches the charts, and the PDF when the report has one.
+
+Jira limits the length of a description. For a long report Perfana shortens the tables and says how many rows are left out; a report that is still too long is cut at the end. The attached PDF is always complete.
+
+If the issue was created but the charts or the PDF did not arrive, the dialog says so. Attach them in Jira; do not create the issue again.
+
+## Add a test run to an existing issue
+
+Use this to show that an issue is solved, or that it is still there: Perfana places a comment with the run's results on the issue, and links the issue to the test run.
+
+1. Open the test run, click the actions menu (**⋮**) and choose **Add to existing Jira issue**.
+2. Enter the **Issue key or address**, for example `PERF-123`, and press Enter.
+    Perfana shows the summary and status of the issue, so you can check it is the right one. The issue can be in any project the Jira account can see.
+3. Choose what goes into the comment. It opens with the result: how many SLOs passed and whether there were regressions. **SLO results** lists the passed SLOs too, at most 10 rows with failed ones first. Under **Comment from** you can pick a report instead.
+4. Read the **Comment** and change what you like, for example to say what was fixed.
+5. Click **Add to issue**.
+
+An SLO that was not evaluated is not counted as passed. A run that was not compared with earlier runs says so.
+
+Perfana does not change the status of the issue; close it in Jira. A test run can be added to the same issue once.
+
+## Create an issue from an investigation
+
 To create an issue from an investigation, publish the investigation, open it, go to its conclusion and click **Create Jira issue**. The issue then starts with the conclusion and the steps. Comments that are already a step are not repeated.
 
-**Create Jira issue** is there only when your organization has a Jira connection. You must be able to update the test run. The Perfana agent and API keys cannot create issues.
+**Create Jira issue** is there only when your organization has a Jira connection. You must be able to update the test run. The Perfana agent and API keys cannot create issues or add to them. The same goes for **Add to existing Jira issue**.
 
 ## See the issues of a test run
 
@@ -57,6 +88,9 @@ Perfana reads the status when you open the page, so a new issue shows it after a
 
 - *Jira rejected the credentials (401)*: the token is wrong or expired, or on Cloud the email does not belong to the token. A token with scopes only works with the **Cloud ID** filled in.
 - *The Jira account lacks permission (403)*, or *this account may not create issues there*: ask the project administrator for the **Create Issues** permission.
+- *Jira refused this: Issue Does Not Exist*: the key is wrong, or the Jira account may not see that issue.
+- *The comment is on …, but Perfana could not link the issue*: the comment was placed. Do not add the run again.
+- *The charts may be missing from the issue* or *The PDF may be missing from the issue*: the account lacks the **Create Attachments** permission (on Cloud also **Edit Issues**), or the file is larger than Jira allows.
 - *Jira requires the field … which Perfana cannot fill in*: the project requires a kind of field Perfana does not support, such as a user. Pick another issue type, or make the field optional in Jira.
 - *… is a private or internal address*: your Perfana administrator must allow the host. See `INTEGRATION_ALLOWED_HOSTS` in [Configuration](../operate/configuration.md).
 - *Jira answered with something other than JSON*: the URL points at a login page or a proxy, not at Jira itself. Check the path, for example `/jira`.

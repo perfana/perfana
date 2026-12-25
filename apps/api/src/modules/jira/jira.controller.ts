@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPi
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
 import { JiraService } from './jira.service';
-import { CreateJiraConfigDto, CreateJiraIssueDto, DraftJiraIssueDto, TestJiraConnectionDto, UpdateJiraConfigDto } from './dto/jira.dto';
+import { CreateJiraConfigDto, CreateJiraIssueDto, DraftJiraIssueDto, LinkJiraIssueDto, TestJiraConnectionDto, UpdateJiraConfigDto } from './dto/jira.dto';
 
 @ApiTags('jira')
 @ApiBearerAuth()
@@ -70,6 +70,14 @@ export class JiraController {
     return this.jira.createMeta(id, ctx.userId, ctx.roles, projectKey, issueTypeId);
   }
 
+  @Get('configs/:id/issue')
+  @ApiOperation({ summary: 'Look up an existing issue, to confirm it before linking a test run to it' })
+  @ApiQuery({ name: 'issue', description: 'Issue key, or its address in this Jira' })
+  @ApiResponse({ status: 400, description: 'Not an issue key, an address of another Jira, or an issue Jira does not show this account' })
+  findIssue(@Param('id', ParseUUIDPipe) id: string, @Query('issue') issue: string, @UserCtx() ctx: UserContext) {
+    return this.jira.findIssue(id, String(issue ?? ''), ctx.userId, ctx.roles);
+  }
+
   @Post('test-runs/:id/draft')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Propose a summary and description for an issue about a test run', description: '`:id` is the run uuid or its test_run_id. Nothing is sent to Jira.' })
@@ -78,7 +86,7 @@ export class JiraController {
   }
 
   @Get('test-runs/:id/issues')
-  @ApiOperation({ summary: 'Jira issues created from a test run, with their current status in Jira' })
+  @ApiOperation({ summary: 'Jira issues created from or linked to a test run, with their current status in Jira' })
   listIssues(@Param('id') id: string, @UserCtx() ctx: UserContext) {
     return this.jira.listIssues(id, ctx);
   }
@@ -89,5 +97,14 @@ export class JiraController {
   @ApiResponse({ status: 403, description: 'Needs test-run:update; refused for the in-app agent' })
   createIssue(@Param('id') id: string, @Body() dto: CreateJiraIssueDto, @UserCtx() ctx: UserContext) {
     return this.jira.createIssue(id, dto, ctx);
+  }
+
+  @Post('test-runs/:id/issues/link')
+  @ApiOperation({ summary: 'Link a test run to an existing Jira issue and place a comment about the run on it' })
+  @ApiResponse({ status: 400, description: 'Jira does not know the issue or refused the comment, or the connection belongs to another organization' })
+  @ApiResponse({ status: 403, description: 'Needs test-run:update; refused for the in-app agent' })
+  @ApiResponse({ status: 409, description: 'The run is already linked to this issue; nothing was sent' })
+  linkIssue(@Param('id') id: string, @Body() dto: LinkJiraIssueDto, @UserCtx() ctx: UserContext) {
+    return this.jira.linkIssue(id, dto, ctx);
   }
 }

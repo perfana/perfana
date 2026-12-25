@@ -1,8 +1,8 @@
-import { BadRequestException, ForbiddenException, Injectable, InternalServerErrorException, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, InternalServerErrorException, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { OwnedResource } from '@perfana/shared';
-import { JiraConfig, TestRun, TestRunIssue } from '../../entities';
+import { GeneratedReport, JiraConfig, TestRun, TestRunIssue } from '../../entities';
 import type { UserContext } from '../../common/decorators/user-context.decorator';
 import { withRequestEm } from '../../common/db/request-em';
 import { AuthorizationService } from '../../common/services/authorization.service';
@@ -15,23 +15,35 @@ import { StoriesService } from '../comments/stories.service';
 import type { StoryResponse } from '../comments/dto/story.dto';
 import { testRunLink } from '../notifications/message-builders/test-run-link';
 import { ProxyResolverService } from '../proxy/proxy-resolver.service';
+import { ConfluenceRenderClient } from '../confluence/confluence-render.client';
+import { chartFilename, htmlToStorage } from '../confluence/storage-format';
+import { ErrorAnalysisRenderer } from '../reports/renderers/error-analysis-renderer';
+import { RegressionsRenderer } from '../reports/renderers/regressions-renderer';
 import { SloRenderer } from '../reports/renderers/slo-renderer';
 import { ReportDataFetcherService } from '../reports/services/report-data-fetcher.service';
+import { ReportGenerationService } from '../reports/services/report-generation.service';
 import {
+  attachToJiraIssue,
+  commentOnJiraIssue,
   createJiraIssue,
   issueUrl,
+  JiraAttachment,
   JiraConnection,
   JiraError,
   jiraIssueStatus,
+  JiraIssue,
+  jiraIssue,
   JiraIssueStatus,
   jiraIssueTypes,
   jiraProjectName,
   JiraRequestOptions,
   JiraRequiredField,
   jiraRequiredFields,
+  updateJiraDescription,
 } from './jira.client';
-import { IssueContent, issueDescription, issueSummary, JIRA_TEXT_LIMIT } from './issue-content';
-import { CreateJiraConfigDto, CreateJiraIssueDto, DraftJiraIssueDto, TestJiraConnectionDto, UpdateJiraConfigDto } from './dto/jira.dto';
+import { IssueContent, issueDescription, ISSUE_ROWS, issueSummary, JIRA_TEXT_LIMIT, more, reportDescription, reportSummary, runResult } from './issue-content';
+import { storageToWiki, withoutGroupChips, withoutTiles } from './storage-to-wiki';
+import { CreateJiraConfigDto, CreateJiraIssueDto, DraftJiraIssueDto, LinkJiraIssueDto, TestJiraConnectionDto, UpdateJiraConfigDto } from './dto/jira.dto';
 
 const MASK = '[MASKED]';
 /** Status is read per issue when the run page opens; older links beyond this show without one. */
@@ -56,9 +68,31 @@ export interface LinkedJiraIssue {
   createdAt: Date;
   /** Null when Jira could not be asked, or no longer knows the issue. */
   status: JiraIssueStatus | null;
+  /** Only when just created: what did not arrive in Jira. */
+  warning?: string;
 }
 
 const errMsg = (err: unknown): string => (err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'Unknown error');
+
+const nameOf = (ctx: UserContext): string => (ctx.displayName ?? 'a Perfana user').slice(0, 255);
+
+/** The key in what the user entered: a key, or an address in the connection's own Jira (issue page or board). */
+function issueKeyOf(config: Pick<JiraConfig, 'baseUrl'>, input: string): string {
+  let key: string | undefined = input.trim();
+  if (/^https?:/i.test(key)) {
+    let url: URL;
+    try {
+      url = new URL(key);
+    } catch {
+      throw new BadRequestException('That is not a valid address');
+    }
+    if (url.host !== new URL(config.baseUrl).host) throw new BadRequestException(`That address is not in the Jira of this connection (${new URL(config.baseUrl).host})`);
+    key = url.searchParams.get('selectedIssue') ?? /\/browse\/([^/]+)/.exec(url.pathname)?.[1];
+  }
+  key = key?.toUpperCase() ?? '';
+  if (!/^[A-Z][A-Z0-9_]*-\d+$/.test(key)) throw new BadRequestException('Enter an issue key such as PERF-123, or the address of the issue');
+  return key;
+}
 
 /**
  * Jira connections (org-owned, integration:jira:* capabilities) and creating an issue from a test
@@ -84,6 +118,10 @@ export class JiraService {
     private readonly stories: StoriesService,
     private readonly data: ReportDataFetcherService,
     private readonly slo: SloRenderer,
+    private readonly regressions: RegressionsRenderer,
+    private readonly errors: ErrorAnalysisRenderer,
+    private readonly reports: ReportGenerationService,
+    private readonly renderer: ConfluenceRenderClient,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -201,15 +239,47 @@ export class JiraService {
         testRunId: r.testRunId, systemName: run.systemUnderTest?.name ?? '', environment: r.testEnvironment, workload: r.workload,
         organizationId: run.systemUnderTest?.organization_id,
       }, extra);
+    if (dto.reportId) {
+      const report = await this.loadReport(dto.reportId, run.id, ctx);
+      const { storage } = htmlToStorage((await this.renderer.render(report.id)).html);
+      return {
+        summary: reportSummary(report.name, run.testRunId),
+        description: reportDescription({ testRunId: run.testRunId, url: urlOf(run) }, !!report.pdf_data, (rows) => storageToWiki(storage, rows)),
+      };
+    }
     const has = (s: DraftJiraIssueDto['include'][number]): boolean => dto.include.includes(s);
 
     // The run is authorized above, so the report queries run as the report job does (no user).
     // One at a time: inside the request transaction they share a connection anyway.
-    const checks = has('slos') ? await this.data.getSloCheckResults(run.testRunId) : undefined;
-    const regressions = has('regressions') ? await this.data.getRegressionsData(run.testRunId) : undefined;
-    const errors = has('errors') ? await this.data.getErrorAnalysis(run, [], true) : undefined;
+    const checks = has('slos') || dto.asComment ? await this.data.getSloCheckResults(run.testRunId) : undefined;
+    const regressions = has('regressions') || dto.asComment ? await this.data.getRegressionsData(run.testRunId) : undefined;
+    const failedSlos = checks?.filter((c) => c.meets_requirement === false).length;
+    // The report's own sections through the Confluence writer, so an issue shows the tables a report does.
+    // ponytail: a renderer reads its data again; hand it the rows above if a draft gets slow.
+    const wiki = (html: string): string => storageToWiki(htmlToStorage(html).storage);
+    const sections: string[] = [];
+    // A failed read (null) is rendered too: the section then says it is incomplete.
+    // A comment shows the SLOs that passed too: they are the evidence.
+    const shownSlos = dto.asComment ? checks?.length : failedSlos;
+    if (has('slos') && (checks === null || shownSlos)) {
+      sections.push(withoutTiles(wiki(await this.slo.renderSloSection({
+        type: 'slo', order: 0, title: dto.asComment ? 'SLO results' : 'Failed SLOs', config: { failedOnly: !dto.asComment, showFailureDetails: true, maxItems: ISSUE_ROWS },
+      }, run))) + more(shownSlos ?? 0, ISSUE_ROWS, dto.asComment ? 'SLOs' : 'failed SLOs'));
+    }
+    if (has('regressions') && regressions?.regressions.length) {
+      sections.push(withoutGroupChips(wiki(await this.regressions.renderRegressionsSection({
+        type: 'regressions', order: 0, title: 'Regressions', config: { largestFirst: true, maxItems: ISSUE_ROWS },
+      }, run))).replace(/^h3\. Regressions\n/m, '') + more(regressions.regressions.length, ISSUE_ROWS, 'regressions'));
+    }
+    if (has('errors')) {
+      const errors = withoutTiles(wiki(await this.errors.renderErrorAnalysisSection({
+        type: 'error_analysis', order: 0, title: 'Errors', config: { includeChart: false, topN: ISSUE_ROWS },
+      }, run)));
+      // Without a table there were no errors.
+      if (errors.includes('||')) sections.push(errors);
+    }
     const comments = has('comments') ? await this.data.getTestRunComments(run, null) : undefined;
-    const previous = await this.data.getPreviousTestRun(run, { sloPassedOnly: true });
+    const previous = dto.asComment ? null : await this.data.getPreviousTestRun(run, { sloPassedOnly: true });
 
     const content: IssueContent = {
       run: {
@@ -223,12 +293,12 @@ export class JiraService {
         ciUrl: run.ciBuildResultsUrl,
         url: urlOf(run),
       },
+      ...(dto.asComment ? { result: runResult(checks ?? null, regressions ?? null) } : {}),
       lastPassed: previous ? { testRunId: previous.testRunId, release: previous.applicationRelease, url: urlOf(previous) } : null,
       story: story ? { data: story, url: urlOf(run, { story: story.id }) } : null,
-      failedSlos: checks && checks.filter((c) => c.meets_requirement === false).map((c) => this.slo.describeCheck(c)),
-      // Null here is a run without an ADAPT verdict, not a failed read.
-      regressions: regressions?.regressions,
-      errors,
+      failedSlos,
+      regressions: regressions?.regressions.length,
+      sections,
       comments,
       commentUrl: (c) => urlOf(run, { card: c.cardKey, comment: c.id }),
     };
@@ -236,47 +306,84 @@ export class JiraService {
   }
 
   async createIssue(runId: string, dto: CreateJiraIssueDto, ctx: UserContext): Promise<LinkedJiraIssue> {
-    if (ctx.viaAgent) throw new ForbiddenException('The Perfana agent cannot create Jira issues; a person has to');
-    const run = await this.loadRun(runId, ctx, true);
-    const story = dto.storyId ? await this.loadStory(dto.storyId, run.id, ctx) : null;
-    const config = await this.loadConfig(dto.configId, ctx.userId, ctx.roles);
-    const organizationId = run.systemUnderTest!.organization_id;
-    if (config.organizationId !== organizationId) {
-      throw new BadRequestException('That Jira connection belongs to another organization than this test run');
-    }
+    const { run, story, config } = await this.loadForSending(runId, dto, ctx);
     const summary = dto.summary.replace(/\s+/g, ' ').trim();
     if (!summary) throw new BadRequestException('The issue needs a summary');
 
-    const createdByName = (ctx.displayName ?? 'a Perfana user').slice(0, 255);
-    // Markup characters are dropped rather than escaped: a name has no use for them.
-    const footer = `\n\n----\nCreated from Perfana by ${createdByName.replace(/[^\p{L}\p{N} .,'@-]/gu, '')}.`;
-    if (dto.description.length + footer.length > JIRA_TEXT_LIMIT) throw new BadRequestException('The description is too long for Jira; shorten it');
-
+    const description = this.signed(dto.description, 'Created', ctx);
+    // Before the issue exists: a report that cannot be rendered then leaves nothing behind in Jira.
+    const files = dto.reportId ? await this.reportFiles(await this.loadReport(dto.reportId, run.id, ctx), dto.description) : [];
+    const opts = await this.requestOptions(config);
     let key: string;
     try {
       key = await createJiraIssue(config, {
-        projectKey: dto.projectKey.toUpperCase(), issueTypeId: dto.issueTypeId, summary, description: dto.description + footer, fields: this.checkFields(dto.fields),
-      }, await this.requestOptions(config));
+        projectKey: dto.projectKey.toUpperCase(), issueTypeId: dto.issueTypeId, summary, description, fields: this.checkFields(dto.fields),
+      }, opts);
     } catch (err) {
       throw this.toHttp(err);
     }
-    const url = issueUrl(config, key);
     this.logger.log(`Created Jira issue ${key} from test run ${run.id} via connection ${config.id}`);
+    const warning = files.length ? await this.attach(config, key, files, description, opts) : undefined;
     try {
-      const saved = await withRequestEm(this.issueRepo).save(this.issueRepo.create({
-        testRunId: run.id, storyId: story?.id ?? null, jiraConfigId: config.id, issueKey: key, issueUrl: url, summary,
-        organizationId, teamId: run.teamId ?? run.systemUnderTest!.team_id ?? null, createdBy: ctx.userId, createdByName,
-      }));
-      this.auditService.logCreate(saved as unknown as OwnedResource, { organizationIdOverride: organizationId });
-      return this.toLinked(saved, null);
+      return { ...this.toLinked(await this.saveLink(run, story, config, key, summary, ctx), null), ...(warning ? { warning } : {}) };
     } catch (err) {
       // The issue exists by now. Say so, or the user retries and creates a second one.
       this.logger.error(`Jira issue ${key} was created but not linked to test run ${run.id}: ${errMsg(err)}`);
-      throw new InternalServerErrorException(`${key} was created in Jira (${url}), but Perfana could not link it to this test run. Do not create it again.`);
+      throw new InternalServerErrorException(`${key} was created in Jira (${issueUrl(config, key)}), but Perfana could not link it to this test run. Do not create it again.`);
     }
   }
 
-  /** Issues created from the run, newest first, each with its status in Jira right now. */
+  /** An existing issue by key or address, so the user sees which one it is before anything is placed on it. */
+  async findIssue(configId: string, issue: string, userId: string, roles: string[]): Promise<JiraIssue> {
+    const config = await this.loadConfig(configId, userId, roles);
+    await this.requireRunUpdate(userId, roles, config.organizationId, null);
+    try {
+      return await jiraIssue(config, issueKeyOf(config, issue), await this.requestOptions(config));
+    } catch (err) {
+      throw this.toHttp(err);
+    }
+  }
+
+  /** Links the run to an issue that exists already, with a comment on it: evidence that it is solved, or still there. */
+  async linkIssue(runId: string, dto: LinkJiraIssueDto, ctx: UserContext): Promise<LinkedJiraIssue> {
+    const { run, story, config } = await this.loadForSending(runId, dto, ctx);
+    const wanted = issueKeyOf(config, dto.issue);
+    let comment = this.signed(dto.comment, 'Posted', ctx);
+    let files: JiraAttachment[] = [];
+    if (dto.reportId) {
+      const report = await this.loadReport(dto.reportId, run.id, ctx);
+      files = await this.reportFiles(report, comment);
+      // The issue may hold a chart-001.png of an earlier report already, and Jira would show that one.
+      const own = (name: string): string => name.replace(/^chart-/, `chart-${report.id.slice(0, 8)}-`);
+      for (const f of files.filter((x) => x.contentType === 'image/png')) {
+        comment = comment.replaceAll(`!${f.filename}`, `!${own(f.filename)}`);
+        f.filename = own(f.filename);
+      }
+      if (comment.length > JIRA_TEXT_LIMIT) throw new BadRequestException('The text is too long for Jira; shorten it');
+    }
+    const opts = await this.requestOptions(config);
+    let issue: JiraIssue;
+    let warning: string | undefined;
+    try {
+      issue = await jiraIssue(config, wanted, opts);
+      const linked = await withRequestEm(this.issueRepo).findOne({ where: { testRunId: run.id, issueUrl: issueUrl(config, issue.key) } });
+      if (linked) throw new ConflictException(`This test run is already linked to ${issue.key}`);
+      // Files first: Jira Cloud leaves an image blank when its file comes after the text (JRACLOUD-97869).
+      if (files.length) warning = await this.attach(config, issue.key, files, null, opts);
+      await commentOnJiraIssue(config, issue.key, comment, opts);
+    } catch (err) {
+      throw this.toHttp(err);
+    }
+    this.logger.log(`Linked test run ${run.id} to Jira issue ${issue.key} via connection ${config.id}`);
+    try {
+      return { ...this.toLinked(await this.saveLink(run, story, config, issue.key, issue.summary, ctx), issue.status), ...(warning ? { warning } : {}) };
+    } catch (err) {
+      this.logger.error(`Commented on Jira issue ${issue.key} but could not link it to test run ${run.id}: ${errMsg(err)}`);
+      throw new InternalServerErrorException(`The comment is on ${issue.key}, but Perfana could not link the issue to this test run. Do not post it again.`);
+    }
+  }
+
+  /** Issues created from or linked to the run, newest first, each with its status in Jira right now. */
   async listIssues(runId: string, ctx: UserContext): Promise<LinkedJiraIssue[]> {
     const run = await this.loadRun(runId, ctx, false);
     const rows = await withRequestEm(this.issueRepo).find({ where: { testRunId: run.id }, order: { createdAt: 'DESC' } });
@@ -302,6 +409,36 @@ export class JiraService {
   // Helpers
   // ---------------------------------------------------------------------------
 
+  /** Everything that must hold before the run's data goes to Jira. */
+  private async loadForSending(runId: string, dto: { configId: string; storyId?: string }, ctx: UserContext) {
+    if (ctx.viaAgent) throw new ForbiddenException('The Perfana agent cannot create or change Jira issues; a person has to');
+    const run = await this.loadRun(runId, ctx, true);
+    const story = dto.storyId ? await this.loadStory(dto.storyId, run.id, ctx) : null;
+    const config = await this.loadConfig(dto.configId, ctx.userId, ctx.roles);
+    if (config.organizationId !== run.systemUnderTest!.organization_id) {
+      throw new BadRequestException('That Jira connection belongs to another organization than this test run');
+    }
+    return { run, story, config };
+  }
+
+  /** The text with who sent it, since Jira shows the shared account. */
+  private signed(text: string, verb: 'Created' | 'Posted', ctx: UserContext): string {
+    // Markup characters are dropped rather than escaped: a name has no use for them.
+    const full = `${text}\n\n----\n${verb} from Perfana by ${nameOf(ctx).replace(/[^\p{L}\p{N} .,'@-]/gu, '')}.`;
+    if (full.length > JIRA_TEXT_LIMIT) throw new BadRequestException('The text is too long for Jira; shorten it');
+    return full;
+  }
+
+  private async saveLink(run: TestRun, story: StoryResponse | null, config: JiraConfig, key: string, summary: string, ctx: UserContext): Promise<TestRunIssue> {
+    const organizationId = run.systemUnderTest!.organization_id;
+    const saved = await withRequestEm(this.issueRepo).save(this.issueRepo.create({
+      testRunId: run.id, storyId: story?.id ?? null, jiraConfigId: config.id, issueKey: key, issueUrl: issueUrl(config, key), summary: summary.slice(0, 255),
+      organizationId, teamId: run.teamId ?? run.systemUnderTest!.team_id ?? null, createdBy: ctx.userId, createdByName: nameOf(ctx),
+    }));
+    this.auditService.logCreate(saved as unknown as OwnedResource, { organizationIdOverride: organizationId });
+    return saved;
+  }
+
   private toLinked(r: TestRunIssue, status: JiraIssueStatus | null): LinkedJiraIssue {
     return { id: r.id, key: r.issueKey, url: r.issueUrl, summary: r.summary, storyId: r.storyId, createdByName: r.createdByName, createdAt: r.createdAt, status };
   }
@@ -325,11 +462,47 @@ export class JiraService {
     return story;
   }
 
+  private async loadReport(reportId: string, runUuid: string, ctx: UserContext): Promise<GeneratedReport> {
+    const report = await this.reports.findById(reportId, ctx.userId, ctx.roles);
+    if (report.test_run_id !== runUuid) throw new NotFoundException('Report not found on this test run');
+    if (!report.html_content) throw new ConflictException('The report is not ready yet; wait until it has been generated');
+    return report;
+  }
+
+  /** The charts the description still names, and the report as a PDF when it has one. */
+  private async reportFiles(report: GeneratedReport, description: string): Promise<JiraAttachment[]> {
+    const { images } = await this.renderer.render(report.id);
+    const charts = images
+      .map((data, i) => ({ filename: chartFilename(i), data: Buffer.from(data ?? '', 'base64'), contentType: 'image/png' }))
+      .filter((f) => f.data.length && description.includes(`!${f.filename}`));
+    const name = report.name.replace(/[^\p{L}\p{N} ._-]+/gu, '-').slice(0, 150).trim() || 'report';
+    return [...charts, ...(report.pdf_data ? [{ filename: `${name}.pdf`, data: report.pdf_data, contentType: 'application/pdf' }] : [])];
+  }
+
+  /** The issue exists by now, so a failure is a warning on it and never an error the user would retry. */
+  private async attach(config: JiraConfig, key: string, files: JiraAttachment[], description: string | null, opts: JiraRequestOptions): Promise<string | undefined> {
+    const charts = files.filter((f) => f.contentType === 'image/png');
+    const failed: string[] = [];
+    // Apart from each other: a PDF over Jira's size limit must not cost the charts.
+    for (const [what, list] of [['charts', charts], ['PDF', files.filter((f) => !charts.includes(f))]] as const) {
+      if (!list.length) continue;
+      try {
+        await attachToJiraIssue(config, key, list, opts);
+        // Jira Cloud leaves an image blank when its file came after the text (JRACLOUD-97869), so the text is saved again.
+        if (what === 'charts' && description !== null && config.deployment === 'cloud') await updateJiraDescription(config, key, description, opts);
+      } catch (err) {
+        this.logger.warn(`Attaching the ${what} to Jira issue ${key} failed: ${errMsg(err)}`);
+        failed.push(`The ${what} may be missing from the issue: ${errMsg(err)}.`);
+      }
+    }
+    return failed.join(' ') || undefined;
+  }
+
   /** People only: an API key has no capabilities to check, and this acts through the shared Jira account. */
   private async requireRunUpdate(userId: string, roles: string[], organizationId: string, teamId: string | null): Promise<void> {
-    if (userId.startsWith('api-key:')) throw new ForbiddenException('API keys cannot create Jira issues; a signed-in user has to');
+    if (userId.startsWith('api-key:')) throw new ForbiddenException('API keys cannot create or change Jira issues; a signed-in user has to');
     const caps = await this.authzService.getCapabilities(userId, roles, organizationId, teamId);
-    if (!caps.includes(Capability.TestRunUpdate)) throw new ForbiddenException('You do not have permission to create Jira issues for this test run');
+    if (!caps.includes(Capability.TestRunUpdate)) throw new ForbiddenException('You do not have permission to create or change Jira issues for this test run');
   }
 
   private async targetOrg(requested: string | undefined, userId: string, roles: string[]): Promise<string> {

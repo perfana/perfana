@@ -3,12 +3,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert, Box, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
-  FormControlLabel, FormGroup, Link, MenuItem, TextField, Typography,
+  FormControlLabel, FormGroup, Link, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
 import {
-  createJiraIssue, draftJiraIssue, fetchJiraConfigs, fetchJiraCreateMeta, safeJiraHref,
+  createJiraIssue, draftJiraIssue, fetchJiraConfigs, fetchJiraCreateMeta, findJiraIssue, linkJiraIssue, safeJiraHref,
+  type FoundJiraIssue,
   type JiraConfig, type JiraCreateMeta, type JiraIssueSection, type LinkedJiraIssue,
 } from '@/lib/jira';
+import { isCompletedStatus, listReports } from '@/lib/api/reports';
 import { getErrorMessage } from '@/lib/errors';
 
 const SECTIONS: Array<{ key: JiraIssueSection; label: string }> = [
@@ -19,13 +21,15 @@ const SECTIONS: Array<{ key: JiraIssueSection; label: string }> = [
 ];
 
 /**
- * Creates a Jira issue from a test run. The API writes the first version of the text; what is in
- * the fields when the user presses Create is what goes to Jira.
+ * Creates a Jira issue from a test run, or adds the run to an existing one as a comment. The API writes the first version of the text; what is in
+ * the fields when the user confirms is what goes to Jira.
  */
 export function CreateJiraIssueDialog({
   runId,
   organizationId,
   story,
+  report,
+  startWithExisting = false,
   existing,
   onClose,
   onCreated,
@@ -33,10 +37,19 @@ export function CreateJiraIssueDialog({
   runId: string;
   organizationId?: string;
   story?: { id: string; title: string };
+  /** The report to start with; the user can still pick another, or the run's key data. */
+  report?: { id: string; name: string };
+  startWithExisting?: boolean;
   existing: LinkedJiraIssue[];
   onClose: () => void;
   onCreated: (issue: LinkedJiraIssue) => void;
 }) {
+  /** Whether the run goes to an existing issue, as a comment, instead of into a new one. */
+  const [toExisting, setToExisting] = useState(startWithExisting);
+  const [issueRef, setIssueRef] = useState('');
+  const [found, setFound] = useState<FoundJiraIssue | null>(null);
+  const [findError, setFindError] = useState<string | null>(null);
+  const [finding, setFinding] = useState(false);
   const [configs, setConfigs] = useState<JiraConfig[] | null>(null);
   const [configId, setConfigId] = useState('');
   const [projectKey, setProjectKey] = useState('');
@@ -44,7 +57,11 @@ export function CreateJiraIssueDialog({
   const [metaError, setMetaError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string | string[]>>({});
   // An investigation already tells which comments matter, so the rest start left out.
-  const [include, setInclude] = useState<JiraIssueSection[]>(story ? ['slos', 'regressions', 'errors'] : ['slos', 'regressions', 'errors', 'comments']);
+  const [include, setInclude] = useState<JiraIssueSection[]>(story || startWithExisting ? ['slos', 'regressions', 'errors'] : ['slos', 'regressions', 'errors', 'comments']);
+  const [reports, setReports] = useState<Array<{ id: string; name: string }>>(report ? [report] : []);
+  // '' means the run's own key data.
+  const [reportId, setReportId] = useState(report?.id ?? '');
+  const [draftOf, setDraftOf] = useState<string | null>(null);
   const [summary, setSummary] = useState('');
   const [description, setDescription] = useState('');
   const [drafting, setDrafting] = useState(true);
@@ -56,17 +73,21 @@ export function CreateJiraIssueDialog({
   const [existingAtOpen] = useState(existing);
   const draftSeq = useRef(0);
   const metaSeq = useRef(0);
+  const findSeq = useRef(0);
+  const sourceKey = (existingIssue: boolean, fromReport: string) => `${existingIssue}:${fromReport}`;
 
-  const loadDraft = async (sections: JiraIssueSection[]) => {
+  const loadDraft = async (sections: JiraIssueSection[], fromReport: string, asComment = toExisting) => {
     const seq = ++draftSeq.current;
     setDrafting(true);
     setStale(false);
+    setError(null);
     try {
-      const draft = await draftJiraIssue(runId, sections, story?.id);
+      const draft = await draftJiraIssue(runId, sections, { ...(fromReport ? { reportId: fromReport } : { storyId: story?.id }), ...(asComment ? { asComment } : {}) });
       if (seq !== draftSeq.current) return;
       setSummary(draft.summary);
       setDescription(draft.description);
       setEdited(false);
+      setDraftOf(sourceKey(asComment, fromReport));
     } catch (err) {
       if (seq === draftSeq.current) setError(getErrorMessage(err));
     } finally {
@@ -87,7 +108,30 @@ export function CreateJiraIssueDialog({
     }
   };
 
+  const forgetIssue = () => {
+    findSeq.current++;
+    setFound(null);
+    setFindError(null);
+    setFinding(false);
+  };
+
+  const find = async () => {
+    if (!issueRef.trim() || found || finding) return;
+    const seq = ++findSeq.current;
+    setFinding(true);
+    setFindError(null);
+    try {
+      const issue = await findJiraIssue(configId, issueRef.trim());
+      if (seq === findSeq.current) setFound(issue);
+    } catch (err) {
+      if (seq === findSeq.current) setFindError(getErrorMessage(err));
+    } finally {
+      if (seq === findSeq.current) setFinding(false);
+    }
+  };
+
   const pickConfig = (config: JiraConfig) => {
+    forgetIssue();
     setConfigId(config.id);
     setProjectKey(config.projectKey);
     void loadMeta(config.id, config.projectKey);
@@ -101,9 +145,19 @@ export function CreateJiraIssueDialog({
         setConfigs(list);
         if (!list[0]) return;
         pickConfig(list[0]);
-        void loadDraft(include);
+        void loadDraft(include, reportId);
       })
       .catch((err) => { if (live) { setConfigs([]); setError(getErrorMessage(err)); } });
+    if (!story) {
+      // Without the list the run's key data is still there to use.
+      listReports(runId, { limit: 50 })
+        .then(({ items }) => {
+          if (!live) return;
+          const ready = items.filter((r) => isCompletedStatus(r.status)).map(({ id, name }) => ({ id, name }));
+          setReports(report && !ready.some((r) => r.id === report.id) ? [report, ...ready] : ready);
+        })
+        .catch(() => undefined);
+    }
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening; the dialog unmounts on close
   }, []);
@@ -112,23 +166,41 @@ export function CreateJiraIssueDialog({
     const next = include.includes(key) ? include.filter((k) => k !== key) : [...include, key];
     setInclude(next);
     if (edited) setStale(true); // never overwrite what the user typed
-    else void loadDraft(next);
+    else void loadDraft(next, reportId);
+  };
+
+  const pickReport = (id: string) => {
+    setReportId(id);
+    if (edited) setStale(sourceKey(toExisting, id) !== draftOf);
+    else void loadDraft(include, id);
+  };
+
+  const pickTarget = (existingIssue: boolean) => {
+    setToExisting(existingIssue);
+    setError(null);
+    if (edited) setStale(sourceKey(existingIssue, reportId) !== draftOf);
+    else void loadDraft(include, reportId, existingIssue);
   };
 
   const unsupported = meta?.fields.filter((f) => f.kind === 'unsupported') ?? [];
   const missing = meta?.fields.some((f) => f.kind !== 'unsupported' && !(fields[f.key]?.length)) ?? true;
   const projectChanged = !!meta && projectKey.trim().toUpperCase() !== meta.projectKey;
-  const canCreate = !!meta?.issueTypeId && !projectChanged && !missing && unsupported.length === 0 && !!summary.trim() && !drafting && !busy;
+  const linkedAlready = !!found && existingAtOpen.some((i) => i.key === found.key);
+  const targetReady = toExisting
+    ? !!found && !linkedAlready && !!description.trim()
+    : !!meta?.issueTypeId && !projectChanged && !missing && unsupported.length === 0 && !!summary.trim();
+  const canSend = targetReady && !drafting && !busy
+    // The text of one source with the attachments of another would not belong together.
+    && draftOf === sourceKey(toExisting, reportId);
 
-  const create = async () => {
-    if (!meta?.issueTypeId) return;
+  const send = async () => {
     setBusy(true);
     setError(null);
     try {
-      const issue = await createJiraIssue(runId, {
-        configId, projectKey: meta.projectKey, issueTypeId: meta.issueTypeId, summary: summary.trim(), description,
-        ...(story ? { storyId: story.id } : {}), fields,
-      });
+      const from = { ...(story ? { storyId: story.id } : {}), ...(reportId ? { reportId } : {}) };
+      const issue = toExisting
+        ? await linkJiraIssue(runId, { configId, issue: found!.key, comment: description, ...from })
+        : await createJiraIssue(runId, { configId, projectKey: meta!.projectKey, issueTypeId: meta!.issueTypeId!, summary: summary.trim(), description, ...from, fields });
       setCreated(issue);
       onCreated(issue);
     } catch (err) {
@@ -144,7 +216,7 @@ export function CreateJiraIssueDialog({
 
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth="md" fullWidth aria-labelledby="jira-issue-title">
-      <DialogTitle id="jira-issue-title">{story ? `Create Jira issue from "${story.title}"` : 'Create Jira issue'}</DialogTitle>
+      <DialogTitle id="jira-issue-title">{toExisting ? 'Add to existing Jira issue' : 'Create Jira issue'}{story ? ` from "${story.title}"` : ''}</DialogTitle>
       <DialogContent>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {configs === null && <Box sx={{ py: 3, textAlign: 'center' }}><CircularProgress size={24} aria-label="Loading" /></Box>}
@@ -155,12 +227,20 @@ export function CreateJiraIssueDialog({
         )}
         {created && (
           <Alert severity="success">
-            Created {created.key}.{' '}
+            {toExisting ? `Added this test run to ${created.key}.` : `Created ${created.key}.`}{' '}
             {safeJiraHref(created.url) && <Link href={safeJiraHref(created.url)} target="_blank" rel="noopener noreferrer">Open it in Jira</Link>}
           </Alert>
         )}
+        {created?.warning && <Alert severity="warning" sx={{ mt: 2 }}>{created.warning}</Alert>}
         {configs && configs.length > 0 && !created && (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
+            <ToggleButtonGroup
+              exclusive size="small" color="primary" value={toExisting} disabled={busy} aria-label="Where the test run goes"
+              onChange={(_, v: boolean | null) => { if (v !== null) pickTarget(v); }}
+            >
+              <ToggleButton value={false}>New issue</ToggleButton>
+              <ToggleButton value={true}>Existing issue</ToggleButton>
+            </ToggleButtonGroup>
             {existingAtOpen.length > 0 && (
               <Alert severity="info">
                 This test run already has {existingAtOpen.map((i, n) => (
@@ -175,20 +255,37 @@ export function CreateJiraIssueDialog({
               >
                 {configs.map((c) => <MenuItem key={c.id} value={c.id}>{c.label}</MenuItem>)}
               </TextField>
-              <TextField
+              {toExisting && (
+                <TextField
+                  label="Issue key or address" value={issueRef} disabled={busy} required autoFocus placeholder="PERF-123"
+                  onChange={(e) => { setIssueRef(e.target.value); forgetIssue(); }}
+                  onBlur={() => void find()}
+                  onKeyDown={(e) => { if (e.key === 'Enter') void find(); }}
+                  error={!!findError}
+                  helperText={finding ? 'Looking it up in Jira…' : (findError ?? (found ? undefined : 'Press Enter to look it up'))}
+                />
+              )}
+              {!toExisting && <TextField
                 label="Project key" value={projectKey} disabled={busy}
                 onChange={(e) => setProjectKey(e.target.value)}
                 onBlur={reloadProject}
                 onKeyDown={(e) => { if (e.key === 'Enter') reloadProject(); }}
-              />
-              <TextField
+              />}
+              {!toExisting && <TextField
                 select label="Issue type" value={meta?.issueTypeId ?? ''} disabled={busy || !meta}
                 onChange={(e) => void loadMeta(configId, meta!.projectKey, e.target.value)}
                 helperText={!meta && !metaError ? 'Loading from Jira…' : undefined}
               >
                 {(meta?.issueTypes ?? []).map((t) => <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>)}
-              </TextField>
+              </TextField>}
             </Box>
+            {toExisting && found && (
+              <Alert severity={linkedAlready ? 'warning' : 'success'} role="status">
+                {found.key}: {found.summary}{found.status && ` (${found.status.name})`}
+                {linkedAlready && '. This test run is already linked to it.'}
+              </Alert>
+            )}
+            {!toExisting && <>
             {metaError && <Alert severity="error">{metaError}</Alert>}
             {meta && meta.issueTypes.length === 0 && <Alert severity="error">The Jira account may not create issues in {meta.projectKey}.</Alert>}
             {unsupported.length > 0 && (
@@ -216,28 +313,40 @@ export function CreateJiraIssueDialog({
                 </TextField>
               );
             })}
-            <Box>
+            </>}
+            {reports.length > 0 && (
+              <TextField
+                select label={toExisting ? 'Comment from' : 'Description from'} value={reportId} disabled={busy}
+                onChange={(e) => pickReport(e.target.value)}
+                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+                helperText={reportId ? 'The whole report, with its charts. The PDF is attached when there is one.' : undefined}
+              >
+                <MenuItem value="">Key data of this test run</MenuItem>
+                {reports.map((r) => <MenuItem key={r.id} value={r.id}>Report: {r.name}</MenuItem>)}
+              </TextField>
+            )}
+            {!reportId && <Box>
               <Typography variant="subtitle2" id="jira-include">Include</Typography>
               <FormGroup row aria-labelledby="jira-include">
                 {SECTIONS.map((s) => (
-                  <FormControlLabel key={s.key} label={s.label} control={<Checkbox size="small" checked={include.includes(s.key)} onChange={() => toggle(s.key)} disabled={busy} />} />
+                  <FormControlLabel key={s.key} label={s.key === 'slos' && toExisting ? 'SLO results' : s.label} control={<Checkbox size="small" checked={include.includes(s.key)} onChange={() => toggle(s.key)} disabled={busy} />} />
                 ))}
               </FormGroup>
-            </Box>
+            </Box>}
             {stale && (
-              <Alert severity="info" action={<Button color="inherit" size="small" onClick={() => void loadDraft(include)}>Rebuild</Button>}>
-                Your edits are kept. Rebuild the text to apply the new selection; that replaces your edits.
+              <Alert severity="info" action={<Button color="inherit" size="small" onClick={() => void loadDraft(include, reportId)}>Rebuild</Button>}>
+                Your edits are kept. Rebuild the text to apply the new selection; that replaces your edits.{draftOf !== sourceKey(toExisting, reportId) && ' You need to do this before you can continue.'}
               </Alert>
             )}
-            <TextField
+            {!toExisting && <TextField
               label="Summary" value={summary} disabled={busy || drafting} required
               onChange={(e) => { setSummary(e.target.value); setEdited(true); }}
               slotProps={{ htmlInput: { maxLength: 255 } }}
-            />
+            />}
             <TextField
-              label="Description" value={description} disabled={busy || drafting} multiline minRows={10} maxRows={20}
+              label={toExisting ? 'Comment' : 'Description'} value={description} disabled={busy || drafting} multiline minRows={10} maxRows={20}
               onChange={(e) => { setDescription(e.target.value); setEdited(true); }}
-              helperText={drafting ? 'Collecting the data of this run…' : 'Jira text formatting. Your name is added at the end.'}
+              helperText={drafting ? (reportId ? 'Preparing the report and its charts…' : 'Collecting the data of this run…') : 'Jira text formatting. Your name is added at the end.'}
               slotProps={{ input: { sx: { fontFamily: 'monospace', fontSize: 13 } } }}
             />
             <Typography variant="body2" color="text.secondary">
@@ -249,8 +358,8 @@ export function CreateJiraIssueDialog({
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>{created ? 'Close' : 'Cancel'}</Button>
         {!created && (configs?.length ?? 0) > 0 && (
-          <Button variant="contained" onClick={create} disabled={!canCreate} startIcon={busy ? <CircularProgress size={14} color="inherit" /> : undefined}>
-            Create issue
+          <Button variant="contained" onClick={send} disabled={!canSend} startIcon={busy ? <CircularProgress size={14} color="inherit" /> : undefined}>
+            {toExisting ? 'Add to issue' : 'Create issue'}
           </Button>
         )}
       </DialogActions>

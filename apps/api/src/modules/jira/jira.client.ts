@@ -3,7 +3,7 @@ import type { JiraDeployment } from '@perfana/shared/entities';
 import { guardRefusal } from '../../common/security/guarded-fetch';
 
 /**
- * The few Jira REST calls creating an issue needs. All of them are API v2 on both deployments: v2
+ * The few Jira REST calls creating an issue or commenting on one needs. All of them are API v2 on both deployments: v2
  * takes the description as wiki markup on Cloud and Data Center alike, where v3 (Cloud only) wants
  * Atlassian Document Format. Data Center needs 8.14+ (personal access tokens).
  */
@@ -62,9 +62,10 @@ function reasonOf(body: string): string | undefined {
   }
 }
 
-async function call<T>(c: JiraConnection, path: string, opts: JiraRequestOptions, body?: unknown): Promise<T> {
+interface RawBody { type: string; data: Buffer }
+
+async function call<T>(c: JiraConnection, path: string, opts: JiraRequestOptions, body?: unknown, raw?: RawBody, method = body === undefined && !raw ? 'GET' : 'POST'): Promise<T> {
   const url = `${apiRoot(c)}/rest/api/2${path}`;
-  const method = body === undefined ? 'GET' : 'POST';
   let status: number;
   let ok: boolean;
   let text: string;
@@ -74,9 +75,10 @@ async function call<T>(c: JiraConnection, path: string, opts: JiraRequestOptions
       headers: {
         Authorization: authorization(c),
         Accept: 'application/json',
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        // Jira's XSRF check refuses an upload without the second header.
+        ...(raw ? { 'Content-Type': raw.type, 'X-Atlassian-Token': 'no-check' } : body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(raw ? { body: raw.data } : body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
       // Never follow a redirect: the token must only ever reach the configured host.
       redirect: 'error',
@@ -93,6 +95,7 @@ async function call<T>(c: JiraConnection, path: string, opts: JiraRequestOptions
     if (status === 403) throw new JiraError(`The Jira account lacks permission for this (403)${reason ? `: ${reason}` : ''}`, 403);
     throw new JiraError(reason ? `Jira refused this: ${reason}` : `Jira answered HTTP ${status} to ${method} ${path.split('?')[0]}`, status);
   }
+  if (status === 204) return undefined as T;
   try {
     return JSON.parse(text) as T;
   } catch {
@@ -203,14 +206,56 @@ export async function createJiraIssue(c: JiraConnection, issue: NewJiraIssue, op
   return created.key;
 }
 
+export interface JiraAttachment {
+  filename: string;
+  data: Buffer;
+  contentType: string;
+}
+
+// Keep one upload well under a proxy's body limit.
+const FILES_PER_REQUEST = 10;
+
+export async function attachToJiraIssue(c: JiraConnection, key: string, files: JiraAttachment[], opts: JiraRequestOptions = {}): Promise<void> {
+  for (let i = 0; i < files.length; i += FILES_PER_REQUEST) {
+    const form = new FormData();
+    for (const f of files.slice(i, i + FILES_PER_REQUEST)) form.append('file', new Blob([new Uint8Array(f.data)], { type: f.contentType }), f.filename);
+    // Serialised here: the guarded fetch comes from the undici package and does not know Node's own FormData.
+    const encoded = new Response(form);
+    await call(c, `/issue/${encodeURIComponent(key)}/attachments`, { ...opts, timeoutMs: 120_000 }, undefined,
+      { type: encoded.headers.get('content-type')!, data: Buffer.from(await encoded.arrayBuffer()) });
+  }
+}
+
+export async function updateJiraDescription(c: JiraConnection, key: string, description: string, opts: JiraRequestOptions = {}): Promise<void> {
+  await call(c, `/issue/${encodeURIComponent(key)}`, opts, { fields: { description } }, undefined, 'PUT');
+}
+
 export interface JiraIssueStatus {
   name: string;
   /** Jira's status category: `new`, `indeterminate` or `done`. */
   category: string | null;
 }
 
+interface IssueFields { summary?: string; status?: { name?: string; statusCategory?: { key?: string } } }
+
+const statusOf = (s: IssueFields['status']): JiraIssueStatus | null => (s?.name ? { name: s.name, category: s.statusCategory?.key ?? null } : null);
+
 export async function jiraIssueStatus(c: JiraConnection, key: string, opts: JiraRequestOptions = {}): Promise<JiraIssueStatus | null> {
-  const res = await call<{ fields?: { status?: { name?: string; statusCategory?: { key?: string } } } }>(c, `/issue/${encodeURIComponent(key)}?fields=status`, opts);
-  const s = res.fields?.status;
-  return s?.name ? { name: s.name, category: s.statusCategory?.key ?? null } : null;
+  return statusOf((await call<{ fields?: IssueFields }>(c, `/issue/${encodeURIComponent(key)}?fields=status`, opts)).fields?.status);
+}
+
+export interface JiraIssue {
+  key: string;
+  summary: string;
+  status: JiraIssueStatus | null;
+}
+
+/** The key Jira answers with can differ from the one asked for: a moved issue still answers to its old key. */
+export async function jiraIssue(c: JiraConnection, key: string, opts: JiraRequestOptions = {}): Promise<JiraIssue> {
+  const res = await call<{ key?: string; fields?: IssueFields }>(c, `/issue/${encodeURIComponent(key)}?fields=summary,status`, opts);
+  return { key: res.key ?? key, summary: res.fields?.summary ?? '', status: statusOf(res.fields?.status) };
+}
+
+export async function commentOnJiraIssue(c: JiraConnection, key: string, body: string, opts: JiraRequestOptions = {}): Promise<void> {
+  await call(c, `/issue/${encodeURIComponent(key)}/comment`, opts, { body });
 }

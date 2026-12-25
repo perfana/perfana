@@ -1,4 +1,4 @@
-import { createJiraIssue, issueUrl, JiraConnection, jiraIssueTypes, jiraRequiredFields } from '../jira.client';
+import { attachToJiraIssue, commentOnJiraIssue, createJiraIssue, issueUrl, JiraConnection, jiraIssue, jiraIssueTypes, jiraRequiredFields, updateJiraDescription } from '../jira.client';
 
 const DC: JiraConnection = { baseUrl: 'https://jira.example.com/jira', deployment: 'datacenter', apiToken: 'pat' };
 const ISSUE = { projectKey: 'PERF', issueTypeId: '1', summary: 's', description: 'd' };
@@ -71,5 +71,28 @@ describe('jira client', () => {
     const refused = fakeJira({ body: { fields: [] } }, { status: 400, body: { errorMessages: [], errors: { summary: 'too long' } } });
     await expect(createJiraIssue(DC, ISSUE, refused.opts)).rejects.toThrow('summary: too long');
     await expect(jiraIssueTypes(DC, 'PERF', fakeJira({ body: '<html>' }).opts)).rejects.toThrow('other than JSON');
+  });
+
+  it('uploads files as multipart in batches, and accepts the empty answer to an update', async () => {
+    const { calls, opts } = fakeJira({ body: [] }, { body: [] });
+    const files = Array.from({ length: 11 }, (_, i) => ({ filename: `chart-${i}.png`, data: Buffer.from('PNG'), contentType: 'image/png' }));
+    await attachToJiraIssue(DC, 'PERF-1', files, opts);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.url).toMatch(/\/issue\/PERF-1\/attachments$/);
+    expect(calls[0]!.init.headers['X-Atlassian-Token']).toBe('no-check');
+    expect(calls[0]!.init.headers['Content-Type']).toMatch(/^multipart\/form-data; boundary=/);
+    expect(String(calls[1]!.init.body)).toContain('name="file"; filename="chart-10.png"');
+
+    const put = jest.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    await updateJiraDescription(DC, 'PERF-1', 'text', { fetchImpl: put });
+    expect(put.mock.calls[0][1]).toMatchObject({ method: 'PUT', body: '{"fields":{"description":"text"}}' });
+  });
+
+  it('reads an issue under the key Jira knows it by now, and comments on it', async () => {
+    const { calls, opts } = fakeJira({ body: { key: 'NEW-7', fields: { summary: 'Slow', status: { name: 'Done', statusCategory: { key: 'done' } } } } }, { status: 201, body: { id: '1' } });
+    expect(await jiraIssue(DC, 'OLD-7', opts)).toEqual({ key: 'NEW-7', summary: 'Slow', status: { name: 'Done', category: 'done' } });
+    await commentOnJiraIssue(DC, 'NEW-7', 'solved', opts);
+    expect(calls[1]!.url).toMatch(/\/issue\/NEW-7\/comment$/);
+    expect(calls[1]!.init.body).toBe('{"body":"solved"}');
   });
 });
