@@ -51,8 +51,9 @@ The [tabs](#configuration-tabs) are listed below.
 
 ### What a card shows
 
-- **The latest result**: in how many workloads the latest completed run passed or failed. A workload here is one combination of environment and workload. Workloads that failed are named, with a link to that run.
-- **The last 10 completed runs** of the system, the newest on the right: green passed, red with a cross failed, orange with an exclamation mark invalid, grey no result.
+- **The latest result**: in how many workloads the latest completed run passed or failed. A workload here is one combination of environment and workload.
+- **The last 8 runs of each workload**, the latest on the right: green passed, red with a cross failed, orange with an exclamation mark invalid, grey with a dash no result, blue with dots in progress. Each workload has its own row, so runs above each other are not from the same moment. Under its name are the version and age of its latest run; the name opens the latest finished run. With more than 6 workloads the failing ones come first, and **Show all** shows the rest.
+- **The details of a run**: rest the pointer on a run to see its version, SLO and anomaly detection results, start, end, duration, annotations and tags, with a link to the CI build. Click the run to keep the details open. Runs of another version fade, and the details say how many runs of this version failed.
 - **Failed runs to review**: failed runs of the last 30 days that you have not opened. The link opens the newest one, and opening a run takes it off the count.
 - **Unread comments**: comments by others in the last 30 days that you have not read. The link opens the run with the newest one.
 - **Running**: how many test runs are in progress.

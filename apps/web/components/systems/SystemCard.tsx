@@ -13,18 +13,9 @@ import {
   StarBorder,
 } from '@mui/icons-material';
 import { formatDistanceToNow } from 'date-fns';
-import type { SystemRunRef, SystemRunResult, SystemSummary } from '@/lib/api';
-import { summarizeRecentRuns, summarizeWorkloads } from './system-summary';
-
-const MAX_FAILING_WORKLOADS = 3;
-
-const RESULT_STYLE: Record<SystemRunResult, { label: string; color: string; mark: string }> = {
-  passed: { label: 'Passed', color: 'success.main', mark: '' },
-  failed: { label: 'Failed', color: 'error.main', mark: '✕' },
-  invalid: { label: 'Invalid', color: 'warning.main', mark: '!' },
-  none: { label: 'No result', color: 'text.disabled', mark: '' },
-  running: { label: 'Running', color: 'info.main', mark: '' },
-};
+import type { SystemRunRef, SystemSummary } from '@/lib/api';
+import { summarizeWorkloads } from './system-summary';
+import { WorkloadLanes } from './WorkloadLanes';
 
 const HEADLINE_STYLE = {
   failed: { color: 'readable.error', Icon: CancelOutlined },
@@ -54,7 +45,6 @@ export function SystemCard({ system, organizationId, isPinned, onTogglePin }: Sy
 
   const headline = summarizeWorkloads(system.workloads);
   const { color: headlineColor, Icon: HeadlineIcon } = HEADLINE_STYLE[headline.state];
-  const failing = system.workloads.filter((w) => w.result === 'failed');
   const { unreviewedFailures, unreadComments } = system;
 
   return (
@@ -105,71 +95,18 @@ export function SystemCard({ system, organizationId, isPinned, onTogglePin }: Sy
         </Tooltip>
       </Box>
 
-      <Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: headlineColor }}>
-          <HeadlineIcon sx={{ fontSize: 18 }} />
-          <Typography variant="body2" fontWeight={600}>
-            {headline.text}
-          </Typography>
-          {system.runningCount > 0 && (
-            <Chip size="small" color="info" variant="outlined" label={`${system.runningCount} running`} sx={{ ml: 'auto' }} />
-          )}
-        </Box>
-        {failing.length > 0 && (
-          <Box component="ul" aria-label="Failing workloads" sx={{ m: 0, mt: 0.5, p: 0, pl: 3, listStyle: 'none' }}>
-            {failing.slice(0, MAX_FAILING_WORKLOADS).map((w) => (
-              <Typography component="li" variant="body2" noWrap key={`${w.environment}/${w.workload}`}>
-                <Link component={NextLink} href={runHref(w)} color="text.primary" underline="hover">
-                  {w.environment} / {w.workload}
-                </Link>{' '}
-                <Typography component="span" variant="caption" color="text.secondary">
-                  {formatDistanceToNow(new Date(w.createdAt), { addSuffix: true })}
-                </Typography>
-              </Typography>
-            ))}
-            {failing.length > MAX_FAILING_WORKLOADS && (
-              <Typography component="li" variant="caption" color="text.secondary">
-                and {failing.length - MAX_FAILING_WORKLOADS} more
-              </Typography>
-            )}
-          </Box>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: headlineColor }}>
+        <HeadlineIcon sx={{ fontSize: 18 }} />
+        <Typography variant="body2" fontWeight={600}>
+          {headline.text}
+        </Typography>
+        {system.runningCount > 0 && (
+          <Chip size="small" color="info" variant="outlined" label={`${system.runningCount} running`} sx={{ ml: 'auto' }} />
         )}
       </Box>
 
-      {system.recentRuns.length > 0 && (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          {/* Oldest first, so the latest run is on the right. */}
-          <Box role="img" aria-label={summarizeRecentRuns(system.recentRuns)} sx={{ display: 'flex', gap: '3px' }}>
-            {[...system.recentRuns].reverse().map((run) => {
-              const style = RESULT_STYLE[run.result];
-              return (
-                <Tooltip
-                  key={run.testRunId}
-                  title={`${style.label}: ${run.testRunId}, ${formatDistanceToNow(new Date(run.createdAt), { addSuffix: true })}`}
-                >
-                  <Box
-                    sx={{
-                      width: 14,
-                      height: 20,
-                      borderRadius: '3px',
-                      bgcolor: style.color,
-                      color: 'common.white',
-                      fontSize: 10,
-                      fontWeight: 700,
-                      lineHeight: '20px',
-                      textAlign: 'center',
-                    }}
-                  >
-                    {style.mark}
-                  </Box>
-                </Tooltip>
-              );
-            })}
-          </Box>
-          <Typography variant="caption" color="text.secondary" aria-hidden>
-            {summarizeRecentRuns(system.recentRuns)}
-          </Typography>
-        </Box>
+      {system.workloads.length > 0 && (
+        <WorkloadLanes workloads={system.workloads} versions={system.versions} runHref={runHref} />
       )}
 
       {system.testRunCount > 0 && (

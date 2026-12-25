@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.2.97.194] - 2026-12-25
 
 ### Added
-- **A Systems Under Test page with a card per system.** A card shows in how many workloads the latest run passed or failed, names the failing ones, and shows the last 10 runs. It also counts the failed runs of the last 30 days you have not opened and the comments you have not read, each with a link to the newest one. Search filters on name and description, and pinned systems come first. Each card links to the system's test runs and its configuration. `GET /test-runs/dashboard/systems-summary` returns the new data next to its existing fields.
+- **A Systems Under Test page with a card per system.** A card shows in how many workloads the latest run passed or failed, names the failing ones, and shows the last 8 runs of each workload. It also counts the failed runs of the last 30 days you have not opened and the comments you have not read, each with a link to the newest one. Search filters on name and description, and pinned systems come first. Each card links to the system's test runs and its configuration. `GET /test-runs/dashboard/systems-summary` returns the new data next to its existing fields.
 
 ### Changed
 - **Systems Under Test moved in the sidebar**, from **Configuration** to between **Home** and **Test Runs**. The page replaces the table that was there, and **Edit Config** is now **Configuration**.

@@ -1,14 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { SystemRunResult, SystemRunSummary, SystemSummary } from '@/lib/api';
+import type { SystemRunResult, SystemSummary, SystemWorkload } from '@/lib/api';
 import { SystemCard } from './SystemCard';
-import { arrangeSystems, summarizeRecentRuns, summarizeWorkloads } from './system-summary';
+import { arrangeSystems, summarizeWorkloads } from './system-summary';
 
-const run = (workload: string, result: SystemRunResult, testRunId = `${workload}-1`): SystemRunSummary => ({
+const run = (workload: string, result: SystemRunResult, testRunId = `${workload}-1`): SystemWorkload => ({
   testRunId,
   environment: 'acc',
   workload,
   result,
   createdAt: '2026-12-24T10:00:00.000Z',
+  runs: [],
 });
 
 const system = (over: Partial<SystemSummary> = {}): SystemSummary => ({
@@ -22,7 +23,7 @@ const system = (over: Partial<SystemSummary> = {}): SystemSummary => ({
   environmentCount: 1,
   runningCount: 0,
   workloads: [run('load', 'passed')],
-  recentRuns: [run('load', 'passed', 'load-2'), run('load', 'failed', 'load-1')],
+  versions: {},
   unreviewedFailures: { count: 0, latest: null },
   unreadComments: { count: 0, latest: null },
   ...over,
@@ -40,7 +41,7 @@ describe('SystemCard', () => {
     expect(screen.getByRole('link', { name: 'Configuration' })).toHaveAttribute('href', '/systems/s1/config');
   });
 
-  it('names the failing workloads and links to their latest run', () => {
+  it('links each workload to its latest run', () => {
     renderCard({ workloads: [run('load', 'passed'), run('stress', 'failed')] });
     expect(screen.getByText('Latest run failed in 1 of 2 workloads')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'acc / stress' })).toHaveAttribute(
@@ -75,7 +76,7 @@ describe('SystemCard', () => {
   });
 
   it('reads as no runs, not as zero percent, before the first run', () => {
-    renderCard({ testRunCount: 0, lastTestRun: null, workloads: [], recentRuns: [] });
+    renderCard({ testRunCount: 0, lastTestRun: null, workloads: [] });
     expect(screen.getByText('No test runs yet')).toBeInTheDocument();
     expect(screen.queryByText(/passed/)).not.toBeInTheDocument();
   });
@@ -90,14 +91,6 @@ describe('summarizeWorkloads', () => {
     [['running'], 'none', 'First run in progress'],
   ] as const)('%j', (results, state, text) => {
     expect(summarizeWorkloads(results.map((r, i) => run(`w${i}`, r)))).toEqual({ state, text });
-  });
-});
-
-describe('summarizeRecentRuns', () => {
-  it('does not report runs without a result as zero passed', () => {
-    expect(summarizeRecentRuns([run('a', 'none'), run('b', 'invalid')])).toBe('No result in the last 2 runs');
-    expect(summarizeRecentRuns([run('a', 'none'), run('b', 'failed')])).toBe('0 of the last 2 runs passed');
-    expect(summarizeRecentRuns([run('a', 'passed')])).toBe('1 of 1 run passed');
   });
 });
 

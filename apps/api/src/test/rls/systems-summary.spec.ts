@@ -37,13 +37,14 @@ describe('getDashboardSystemsSummary against a real database', () => {
   /** `age` in days; returns the run's uuid. */
   async function addRun(
     sut: string, org: string, name: string, env: string, workload: string, age: number,
-    { overall = null as boolean | null, valid = true, completed = true } = {},
+    { overall = null as boolean | null, valid = true, completed = true, version = null as string | null, annotations = null as string[] | null } = {},
   ): Promise<string> {
     const [row] = await ds.query(
       `INSERT INTO test_runs (test_run_id, system_under_test_id, test_environment, workload, organization_id,
-                              start_time, end_time, completed, valid, consolidated_result, created_at)
-       VALUES ($1, $2, $3, $4, $5, now(), now(), $6, $7, $8::jsonb, now() - make_interval(days => $9)) RETURNING id`,
-      [`${name}-${suffix}`, sut, env, workload, org, completed, valid, JSON.stringify({ overall }), age],
+                              start_time, end_time, completed, valid, consolidated_result, created_at,
+                              application_release, annotations)
+       VALUES ($1, $2, $3, $4, $5, now(), now(), $6, $7, $8::jsonb, now() - make_interval(days => $9), $10, $11) RETURNING id`,
+      [`${name}-${suffix}`, sut, env, workload, org, completed, valid, JSON.stringify({ overall }), age, version, annotations],
     );
     return row.id;
   }
@@ -80,15 +81,15 @@ describe('getDashboardSystemsSummary against a real database', () => {
     }
 
     // acc/load: failed, then passed, and a new run is going.
-    const opened = await addRun(shop, orgA, 'load-1', 'acc', 'load', 5, { overall: false });
-    const passed = await addRun(shop, orgA, 'load-2', 'acc', 'load', 4, { overall: true });
-    await addRun(shop, orgA, 'load-3', 'acc', 'load', 0, { completed: false });
+    const opened = await addRun(shop, orgA, 'load-1', 'acc', 'load', 5, { overall: false, version: '1.0' });
+    const passed = await addRun(shop, orgA, 'load-2', 'acc', 'load', 4, { overall: true, version: '1.1', annotations: ['Pool raised', ' '] });
+    await addRun(shop, orgA, 'load-3', 'acc', 'load', 0, { completed: false, version: '1.1' });
     // acc/stress: two failures nobody opened, and one outside the 30-day window.
     await addRun(shop, orgA, 'stress-0', 'acc', 'stress', 40, { overall: false });
     await addRun(shop, orgA, 'stress-1', 'acc', 'stress', 3, { overall: false });
-    await addRun(shop, orgA, 'stress-2', 'acc', 'stress', 2, { overall: false });
+    await addRun(shop, orgA, 'stress-2', 'acc', 'stress', 2, { overall: false, version: '1.1' });
     // prod/load: its stored verdict is a pass, but the run is invalid.
-    await addRun(shop, orgA, 'prod-1', 'prod', 'load', 1, { overall: true, valid: false });
+    await addRun(shop, orgA, 'prod-1', 'prod', 'load', 1, { overall: true, valid: false, version: '1.1' });
     await addRun(foreign, orgB, 'foreign-1', 'acc', 'load', 1, { overall: false });
 
     await ds.query(`INSERT INTO test_run_views (user_id, test_run_id) VALUES ($1, $2)`, [me, opened]);
@@ -135,11 +136,20 @@ describe('getDashboardSystemsSummary against a real database', () => {
     expect(s).toMatchObject({ environmentCount: 2, runningCount: 1, testRunCount: 7, description: 'spec', deletionStatus: null });
   });
 
-  it('lists completed runs newest first', async () => {
+  it('lists the runs of each workload newest first, the running one included', async () => {
     const s = (await summary(me)).get(shop)!;
-    expect(s.recentRuns.map((r) => r.testRunId.replace(`-${suffix}`, ''))).toEqual([
-      'prod-1', 'stress-2', 'stress-1', 'load-2', 'load-1', 'stress-0',
-    ]);
+    const names = s.workloads.map((w) => w.runs.map((r) => r.testRunId.replace(`-${suffix}`, '')));
+    expect(names).toEqual([['load-3', 'load-2', 'load-1'], ['stress-2', 'stress-1', 'stress-0'], ['prod-1']]);
+    expect(s.workloads[0].runs[0]).toMatchObject({ result: 'running', version: '1.1', annotations: [] });
+    expect(s.workloads[0].runs[1]).toMatchObject({ result: 'passed', version: '1.1', annotations: ['Pool raised'], aborted: false });
+    expect(s.workloads[1].runs[2].version).toBeNull();
+  });
+
+  it('counts verdicts per version over all workloads, without running and invalid runs', async () => {
+    expect((await summary(me)).get(shop)!.versions).toEqual({
+      '1.0': { passed: 0, failed: 1 },
+      '1.1': { passed: 1, failed: 1 },
+    });
   });
 
   it('counts failures this user has not opened, within 30 days', async () => {
@@ -157,6 +167,6 @@ describe('getDashboardSystemsSummary against a real database', () => {
   it('counts nothing per user without a user, and copes with a system without runs', async () => {
     const all = await summary(undefined);
     expect(all.get(shop)).toMatchObject({ unreviewedFailures: { count: 0, latest: null }, unreadComments: { count: 0, latest: null } });
-    expect(all.get(idle)).toMatchObject({ testRunCount: 0, workloads: [], recentRuns: [], lastTestRun: null });
+    expect(all.get(idle)).toMatchObject({ testRunCount: 0, workloads: [], versions: {}, lastTestRun: null });
   });
 });

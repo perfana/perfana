@@ -9,12 +9,37 @@ const RUN_REF_PROPERTIES = {
   workload: { type: 'string', example: 'loadTest' },
 };
 
-const RUN_SUMMARY_SCHEMA = {
+const RUN_SUMMARY_PROPERTIES = {
+  ...RUN_REF_PROPERTIES,
+  result: { type: 'string', enum: ['passed', 'failed', 'invalid', 'none', 'running'] },
+  createdAt: { type: 'string', example: '2025-01-15T10:00:00.000Z' },
+};
+
+const RUN_DETAIL_SCHEMA = {
   type: 'object',
   properties: {
-    ...RUN_REF_PROPERTIES,
-    result: { type: 'string', enum: ['passed', 'failed', 'invalid', 'none', 'running'] },
-    createdAt: { type: 'string', example: '2025-01-15T10:00:00.000Z' },
+    ...RUN_SUMMARY_PROPERTIES,
+    version: { type: 'string', nullable: true, example: '2.15.0' },
+    startTime: { type: 'string', nullable: true, example: '2025-01-15T09:30:00.000Z' },
+    endTime: { type: 'string', nullable: true, example: '2025-01-15T10:00:00.000Z' },
+    duration: { type: 'number', nullable: true, description: 'Seconds', example: 1804 },
+    plannedDuration: { type: 'number', nullable: true, description: 'Seconds', example: 1800 },
+    slo: { type: 'boolean', nullable: true, description: 'The SLO verdict; null when nothing judged the run' },
+    anomalyDetection: { type: 'boolean', nullable: true, description: 'The anomaly detection verdict; null when it did not judge the run' },
+    aborted: { type: 'boolean', example: false },
+    abortMessage: { type: 'string', nullable: true },
+    reasonsNotValid: { type: 'array', items: { type: 'string' } },
+    annotations: { type: 'array', items: { type: 'string' } },
+    tags: { type: 'array', items: { type: 'string' } },
+    ciBuildResultsUrl: { type: 'string', nullable: true },
+  },
+};
+
+const WORKLOAD_SCHEMA = {
+  type: 'object',
+  properties: {
+    ...RUN_SUMMARY_PROPERTIES,
+    runs: { type: 'array', description: 'The last 8 runs, running ones included, newest first', items: RUN_DETAIL_SCHEMA },
   },
 };
 
@@ -116,7 +141,7 @@ export class TestRunsDashboardController {
   @Get('dashboard/systems-summary')
   @ApiOperation({
     summary: 'Get systems under test with a summary of their runs',
-    description: 'Per system: test run counts, the latest run of every environment and workload, the last 10 completed runs, and the failed runs of the last 30 days and unread comments that the caller has not looked at.'
+    description: 'Per system: test run counts, the latest run and the last 8 runs of every environment and workload, the results per version, and the failed runs of the last 30 days and unread comments that the caller has not looked at.'
   })
   @ApiResponse({
     status: 200,
@@ -141,8 +166,12 @@ export class TestRunsDashboardController {
           deletionStatus: { type: 'string', nullable: true, enum: ['queued', 'deleting', 'failed'] },
           environmentCount: { type: 'number', example: 2 },
           runningCount: { type: 'number', example: 0 },
-          workloads: { type: 'array', description: 'The latest run per environment and workload', items: RUN_SUMMARY_SCHEMA },
-          recentRuns: { type: 'array', description: 'The last 10 completed runs, newest first', items: RUN_SUMMARY_SCHEMA },
+          workloads: { type: 'array', description: 'The latest run per environment and workload', items: WORKLOAD_SCHEMA },
+          versions: {
+            type: 'object',
+            description: 'Passed and failed counts over all runs of each version shown, by version',
+            additionalProperties: { type: 'object', properties: { passed: { type: 'number' }, failed: { type: 'number' } } }
+          },
           unreviewedFailures: ATTENTION_SCHEMA,
           unreadComments: ATTENTION_SCHEMA
         }

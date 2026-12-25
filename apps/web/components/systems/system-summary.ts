@@ -1,4 +1,4 @@
-import type { SystemRunSummary, SystemSummary } from '@/lib/api';
+import type { SystemRunDetail, SystemRunSummary, SystemSummary, SystemWorkload } from '@/lib/api';
 
 export interface SystemHeadline {
   state: 'failed' | 'passed' | 'none';
@@ -23,12 +23,38 @@ export function summarizeWorkloads(workloads: SystemRunSummary[]): SystemHeadlin
   };
 }
 
-export function summarizeRecentRuns(runs: SystemRunSummary[]): string {
-  if (!runs.some((r) => r.result === 'passed' || r.result === 'failed')) {
-    return runs.length === 1 ? 'No result in 1 run' : `No result in the last ${runs.length} runs`;
-  }
-  const passed = runs.filter((r) => r.result === 'passed').length;
-  return `${passed} of ${runs.length === 1 ? '1 run' : `the last ${runs.length} runs`} passed`;
+/** How all judged runs of a version did, over every environment and workload. */
+export function summarizeVersion(result: { passed: number; failed: number } | undefined): string {
+  if (!result) return '';
+  const total = result.passed + result.failed;
+  if (total === 0) return 'No results for this version yet';
+  if (total === 1) return `The only finished run of this version ${result.failed ? 'failed' : 'passed'}`;
+  return result.failed === 0
+    ? `All ${total} runs of this version passed`
+    : `${result.failed} of ${total} runs of this version failed`;
+}
+
+export const MAX_LANES = 6;
+
+/** All workloads in their own order, or the first `MAX_LANES` with the failing ones up front. */
+export function visibleWorkloads(workloads: SystemWorkload[], showAll: boolean): SystemWorkload[] {
+  if (showAll || workloads.length <= MAX_LANES) return workloads;
+  const failed = (w: SystemWorkload) => w.result === 'failed';
+  return [...workloads.filter(failed), ...workloads.filter((w) => !failed(w))].slice(0, MAX_LANES);
+}
+
+/** Runs share a version only when both have one; a run always belongs with itself. */
+export function sameVersion(a: SystemRunDetail, b: SystemRunDetail): boolean {
+  return a.testRunId === b.testRunId || (a.version !== null && a.version === b.version);
+}
+
+/** "14h ago": the lanes have no room for more. */
+export function shortAge(iso: string, now: number = Date.now()): string {
+  const minutes = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h ago`;
+  return `${Math.floor(minutes / (60 * 24))}d ago`;
 }
 
 /** Filter on name and description, then split into pinned and the rest, latest activity first. */

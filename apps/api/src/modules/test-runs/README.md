@@ -9,7 +9,7 @@ Domain module for the full lifecycle of a performance test run — from init thr
 | GET | `/test-runs` | Crud | Paginated list with org/role filtering |
 | GET | `/test-runs/dashboard/statistics` | Crud | Aggregate stats for dashboard (24h/7d/30d) |
 | GET | `/test-runs/dashboard/recent-failures` | Crud | Recent failed runs list |
-| GET | `/test-runs/dashboard/systems-summary` | Crud | Per system: run counts, latest run per workload, last 10 runs, the caller's unreviewed failures and unread comments |
+| GET | `/test-runs/dashboard/systems-summary` | Crud | Per system: run counts, last 8 runs per workload, results per version, the caller's unreviewed failures and unread comments |
 | GET | `/test-runs/:testRunId` | Crud | Single run; accepts `system+environment+workload` query params |
 | PUT | `/test-runs/:id/annotations` | Crud | Update annotation tags |
 | PUT | `/test-runs/:id/tags` | Crud | Update free-form tags |

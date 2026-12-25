@@ -152,10 +152,10 @@ export interface SystemSummary {
   deletionStatus: 'queued' | 'deleting' | 'failed' | null;
   environmentCount: number;
   runningCount: number;
-  /** The latest run of every environment and workload. */
-  workloads: SystemRunSummary[];
-  /** The last 10 completed runs, newest first. */
-  recentRuns: SystemRunSummary[];
+  /** The latest run of every environment and workload; a finished run wins over a running one. */
+  workloads: SystemWorkload[];
+  /** Verdicts over all runs of a version, for the versions that `workloads[].runs` show. */
+  versions: Record<string, { passed: number; failed: number }>;
   /** Failed runs of the last 30 days that this user has not opened. */
   unreviewedFailures: SystemAttention;
   unreadComments: SystemAttention;
@@ -172,6 +172,29 @@ export interface SystemRunRef {
 export interface SystemRunSummary extends SystemRunRef {
   result: SystemRunResult;
   createdAt: string;
+}
+
+export interface SystemRunDetail extends SystemRunSummary {
+  version: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  /** Seconds. */
+  duration: number | null;
+  plannedDuration: number | null;
+  /** The SLO and anomaly detection verdicts; null when nothing judged the run. */
+  slo: boolean | null;
+  anomalyDetection: boolean | null;
+  aborted: boolean;
+  abortMessage: string | null;
+  reasonsNotValid: string[];
+  annotations: string[];
+  tags: string[];
+  ciBuildResultsUrl: string | null;
+}
+
+export interface SystemWorkload extends SystemRunSummary {
+  /** The last 8 runs, running ones included, newest first. */
+  runs: SystemRunDetail[];
 }
 
 export interface SystemAttention {
