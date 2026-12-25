@@ -2,6 +2,16 @@
 
 exports[`RLS policy coverage snapshot every owned-resource and policy-bearing table is RLS-snapshotted 1`] = `
 {
+  "agent_skills": {
+    "force": true,
+    "policies": [
+      "DELETE:rls_agent_skills_delete",
+      "INSERT:rls_agent_skills_insert",
+      "SELECT:rls_agent_skills_select",
+      "UPDATE:rls_agent_skills_update",
+    ],
+    "rls": true,
+  },
   "alert_tag_filters": {
     "force": false,
     "policies": [],

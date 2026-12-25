@@ -1,16 +1,18 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CommonModule } from '../../common/common.module';
-import { Organization } from '../../entities';
+import { AgentSkill, Organization } from '../../entities';
 import { AuditModule } from '../audit/audit.module';
 import { TestRunsModule } from '../test-runs/test-runs.module';
 import { AgentController } from './agent.controller';
 import { AgentService } from './agent.service';
+import { AgentSkillsController } from './agent-skills.controller';
+import { AgentSkillsService } from './agent-skills.service';
 
-/** The in-app AI agent ("Ask Perfana"): chat, status and per-organization model settings. */
+/** The in-app AI agent ("Ask Perfana"): chat, status, and per-organization model settings and skills. */
 @Module({
-  imports: [TypeOrmModule.forFeature([Organization]), CommonModule, AuditModule, TestRunsModule],
-  controllers: [AgentController],
-  providers: [AgentService],
+  imports: [TypeOrmModule.forFeature([Organization, AgentSkill]), CommonModule, AuditModule, TestRunsModule],
+  controllers: [AgentController, AgentSkillsController],
+  providers: [AgentService, AgentSkillsService],
 })
 export class AgentModule {}

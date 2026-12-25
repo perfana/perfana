@@ -41,6 +41,11 @@ export class PerfanaClient {
     return filtered.slice(0, limit);
   }
 
+  /** One of the organization's skills for the in-app agent. */
+  async getAgentSkill(skillId: string): Promise<{ name: string; content: string }> {
+    return this.get<{ name: string; content: string }>(`/agent/skills/${encodeURIComponent(skillId)}/content`);
+  }
+
   // ─── Transactions ──────────────────────────────────────────────────────────
 
   async getTransactionStats(
