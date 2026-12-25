@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.199] - 2026-12-25
+
+### Fixed
+- **The user guide coverage check passes again.** The **Jira** tab of a system's configuration was documented but not listed in `docs-user/coverage.yml`, so the check failed on every pull request touching the web app or the guide.
+
 ## [0.2.97.198] - 2026-12-25
 
 ### Added
