@@ -2,14 +2,13 @@
 
 import { Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { RefreshCw } from 'lucide-react';
 import { useDashboardData } from '@/hooks/useDashboardData';
 import { StatisticsCards } from '@/components/dashboard/StatisticsCards';
 import { AttentionSection } from '@/components/dashboard/AttentionSection';
 import { ManagementSection } from '@/components/dashboard/ManagementSection';
 import { TimePeriodSelector } from '@/components/dashboard/TimePeriodSelector';
 import { useOrganizationContext } from '@/lib/contexts/organization-context';
-import { Box, Tab, Tabs, Typography } from '@mui/material';
+import { Alert, Box, Button, Skeleton, Tab, Tabs, Typography } from '@mui/material';
 import { Business } from '@mui/icons-material';
 import { NoOrganizationMembership } from '@/components/NoOrganizationMembership';
 
@@ -63,63 +62,27 @@ function HomeTabs({ organizationId }: { organizationId: string | null }) {
         <Tab value="management" label="Management" id="home-tab-management" aria-controls="home-panel" />
       </Tabs>
       <div role="tabpanel" id="home-panel" aria-labelledby={`home-tab-${tab}`}>
-        {tab === 'management' ? <ManagementSection /> : <Overview organizationId={organizationId} />}
+        {tab === 'management' ? (
+          <>
+            <Statistics organizationId={organizationId} />
+            <ManagementSection />
+          </>
+        ) : (
+          <AttentionSection />
+        )}
       </div>
     </>
   );
 }
 
-function Overview({ organizationId }: { organizationId: string | null }) {
-  const {
-    statistics,
-    loading,
-    error,
-    timePeriod,
-    setTimePeriod,
-    customTimeRange,
-    setCustomTimeRange,
-    refresh,
-  } = useDashboardData({
-    organizationId,
-  });
-
-  if (loading && !statistics) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="text-center">
-          <div className="mb-4 inline-flex h-12 w-12 animate-spin items-center justify-center rounded-full border-4 border-border border-t-primary"></div>
-          <p className="text-muted-foreground">Loading dashboard...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="text-center">
-          <div className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
-            <span className="text-2xl">Warning</span>
-          </div>
-          <h2 className="mb-2 text-xl font-semibold text-foreground">Error Loading Dashboard</h2>
-          <p className="mb-4 text-muted-foreground">{error}</p>
-          <button
-            onClick={refresh}
-            className="inline-flex items-center rounded-lg bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90"
-          >
-            <RefreshCw className="mr-2 h-4 w-4" />
-            Retry
-          </button>
-        </div>
-      </div>
-    );
-  }
+/** The totals over the selected time period. */
+function Statistics({ organizationId }: { organizationId: string | null }) {
+  const { statistics, loading, error, timePeriod, setTimePeriod, customTimeRange, setCustomTimeRange, refresh } =
+    useDashboardData({ organizationId });
 
   return (
-    <>
-      {/* Statistics, over the selected time period */}
-      <div className="flex items-center justify-end mb-6">
-        {/* Time Period Selector */}
+    <Box component="section" aria-label="Statistics" sx={{ mb: 5 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 3 }}>
         <TimePeriodSelector
           value={timePeriod}
           onChange={setTimePeriod}
@@ -128,16 +91,16 @@ function Overview({ organizationId }: { organizationId: string | null }) {
           onApplyCustomRange={refresh}
           loading={loading}
         />
-      </div>
-
-      {/* Statistics Cards */}
-      {statistics && (
-        <section className="mb-8">
-          <StatisticsCards statistics={statistics} />
-        </section>
+      </Box>
+      {error ? (
+        <Alert severity="error" action={<Button size="small" color="inherit" onClick={refresh}>Retry</Button>}>
+          Could not load the statistics: {error}
+        </Alert>
+      ) : statistics ? (
+        <StatisticsCards statistics={statistics} />
+      ) : (
+        <Skeleton variant="rounded" height={180} />
       )}
-
-      <AttentionSection />
-    </>
+    </Box>
   );
 }

@@ -1,6 +1,10 @@
 # The Management tab
 
-The **Management** tab on **Home** answers two questions without opening a test run: is the latest version good, and which systems have trouble week after week. It covers the systems you can see in the selected organization. To share it, copy the address of the page: it opens on this tab.
+The **Management** tab on **Home** answers three questions without opening a test run: how many tests passed, is the latest version good, and which systems have trouble week after week. It covers the systems you can see in the selected organization. To share it, copy the address of the page: it opens on this tab.
+
+## Statistics
+
+The cards at the top count the test runs in the selected **Time Range**: total, passed, failed and active tests, and the share that met their SLOs. The time range applies to these cards only.
 
 ## Release scorecard
 
