@@ -10,7 +10,7 @@ jest.mock('@/lib/jira', () => ({
 const api = jest.requireMock('@/lib/jira');
 
 const issue = (over = {}) => ({ id: '1', key: 'PERF-1', url: 'https://jira.example.com/browse/PERF-1', summary: 'Slow', storyId: null, createdByName: 'Ann', createdAt: '', status: { name: 'In Progress', category: 'indeterminate' }, ...over });
-const Open = () => { const jira = useJiraIssues()!; return <button onClick={() => jira.openCreate()}>open</button>; };
+const Open = () => { const jira = useJiraIssues()!; return <><button onClick={() => jira.openCreate()}>open</button>{jira.configured && <span>configured</span>}</>; };
 const page = () => render(<JiraIssuesProvider runId="run-1" organizationId="org-a"><JiraIssueChips /><Open /></JiraIssuesProvider>);
 
 beforeEach(() => {
@@ -34,6 +34,18 @@ describe('Jira issues on a test run', () => {
     page();
     await waitFor(() => expect(api.fetchJiraIssues).toHaveBeenCalled());
     expect(await screen.findByText('open')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a connection', () => Promise.resolve([{ id: 'c1' }]), true],
+    ['no connection', () => Promise.resolve([]), false],
+    ['connections that cannot be read', () => Promise.reject(new Error('down')), false],
+  ])('with %s, offers to create an issue only when Jira is set up', async (_name, answer, shown) => {
+    api.fetchJiraConfigs.mockImplementation(answer);
+    page();
+    await waitFor(() => expect(api.fetchJiraConfigs).toHaveBeenCalledWith('org-a'));
+    if (shown) expect(await screen.findByText('configured')).toBeInTheDocument();
+    else expect(screen.queryByText('configured')).toBeNull();
   });
 
   it('creates what the user edited, keeps the edits when the selection changes, and shows the new issue', async () => {

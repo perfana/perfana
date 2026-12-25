@@ -4,11 +4,13 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { Chip, Tooltip } from '@mui/material';
 import BugReportOutlinedIcon from '@mui/icons-material/BugReportOutlined';
 import { usePermissions } from '@/hooks/usePermissions';
-import { fetchJiraIssues, safeJiraHref, type LinkedJiraIssue } from '@/lib/jira';
+import { fetchJiraConfigs, fetchJiraIssues, safeJiraHref, type LinkedJiraIssue } from '@/lib/jira';
 import { CreateJiraIssueDialog } from './CreateJiraIssueDialog';
 
 interface JiraIssuesValue {
   issues: LinkedJiraIssue[];
+  /** Whether the run's organization has a Jira connection; without one nothing offers to create an issue. */
+  configured: boolean;
   /** Whether the user may create an issue for this run (test-run:update in its organization). */
   canCreate: boolean;
   /** Open the create dialog, for the run or for one of its published investigations. */
@@ -23,6 +25,7 @@ export const useJiraIssues = () => useContext(JiraIssuesContext);
 /** The run's Jira issues and the one create dialog, shared by the header, the menu and the investigations. */
 export function JiraIssuesProvider({ runId, organizationId, children }: { runId: string; organizationId?: string; children: React.ReactNode }) {
   const [issues, setIssues] = useState<LinkedJiraIssue[]>([]);
+  const [configured, setConfigured] = useState(false);
   const [target, setTarget] = useState<{ story?: { id: string; title: string } } | null>(null);
   const { can } = usePermissions();
   const canCreate = can('test-run:update', { organizationId });
@@ -35,8 +38,15 @@ export function JiraIssuesProvider({ runId, organizationId, children }: { runId:
     return () => { live = false; };
   }, [runId]);
 
+  useEffect(() => {
+    let live = true;
+    setConfigured(false);
+    fetchJiraConfigs(organizationId).then((list) => { if (live) setConfigured(Array.isArray(list) && list.length > 0); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [organizationId]);
+
   const openCreate = useCallback((story?: { id: string; title: string }) => setTarget({ story }), []);
-  const value = useMemo(() => ({ issues, canCreate, openCreate }), [issues, canCreate, openCreate]);
+  const value = useMemo(() => ({ issues, configured, canCreate, openCreate }), [issues, configured, canCreate, openCreate]);
 
   return (
     <JiraIssuesContext.Provider value={value}>

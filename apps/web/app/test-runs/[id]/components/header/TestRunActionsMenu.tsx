@@ -409,7 +409,7 @@ export default function TestRunActionsMenu({
             )}
           </span>
         </Tooltip>
-        {jira && (
+        {jira?.configured && (
           <RequiresPermission
             action="test-run:update"
             orgId={testRun.organizationId ?? testRun.organization_id}

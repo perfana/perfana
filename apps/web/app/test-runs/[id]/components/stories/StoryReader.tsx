@@ -269,7 +269,7 @@ export default function StoryReader() {
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 2 }}><JiraIssueChips storyId={story.id} /></Box>
         </DialogContent>
         <DialogActions>
-          {jira?.canCreate && story.status === 'published' && (
+          {jira?.configured && jira.canCreate && story.status === 'published' && (
             // Leaves the reader first: two stacked dialogs would both answer Escape.
             <Button onClick={() => { exit(); jira.openCreate({ id: story.id, title: story.title }); }} sx={{ mr: 'auto' }}>Create Jira issue</Button>
           )}
