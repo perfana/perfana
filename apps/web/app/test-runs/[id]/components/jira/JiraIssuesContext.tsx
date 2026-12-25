@@ -62,13 +62,12 @@ export function JiraIssuesProvider({ runId, organizationId, children }: { runId:
       {target && (
         <CreateJiraIssueDialog
           runId={runId}
-          organizationId={organizationId}
           story={target.story}
           report={target.report}
           startWithExisting={target.existing}
           existing={issues}
           onClose={() => setTarget(null)}
-          onCreated={(issue) => setIssues((list) => [issue, ...list])}
+          onCreated={(issue) => setIssues((list) => [issue, ...list.filter((i) => i.id !== issue.id)])}
         />
       )}
     </JiraIssuesContext.Provider>

@@ -63,6 +63,10 @@ export const fetchConfluenceConfigs = (organizationId?: string | null) =>
     'Failed to fetch Confluence connections',
   );
 
+/** The connections a report can be published with; `spaceKey` is the space of its system, or else the connection's. */
+export const fetchConfluenceReportConfigs = (reportId: string) =>
+  call<ConfluenceConfig[]>(`/confluence/reports/${reportId}/configs`, 'Failed to fetch Confluence connections');
+
 export const createConfluenceConfig = (input: ConfluenceConfigInput) =>
   call<ConfluenceConfig>('/confluence/configs', 'Failed to create the Confluence connection', { method: 'POST', ...json(input) });
 

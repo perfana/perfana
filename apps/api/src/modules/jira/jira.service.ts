@@ -80,6 +80,10 @@ const SEARCH_MAX = 50;
 
 const nameOf = (ctx: UserContext): string => (ctx.displayName ?? 'a Perfana user').slice(0, 255);
 
+/** The project of the run's system for this connection, or else the connection's own. */
+const projectFor = (run: TestRun, config: Pick<JiraConfig, 'id' | 'projectKey'>): string =>
+  run.systemUnderTest?.jira_project_keys?.[config.id] ?? config.projectKey;
+
 /** The key in what the user entered: a key, or an address in the connection's own Jira (issue page or board). */
 function issueKeyOf(config: Pick<JiraConfig, 'baseUrl' | 'projectKey'>, input: string): string {
   let key: string | undefined = input.trim();
@@ -100,12 +104,12 @@ function issueKeyOf(config: Pick<JiraConfig, 'baseUrl' | 'projectKey'>, input: s
 }
 
 /**
- * Existing issues only in the connection's own project: the shared account may see projects the user may not,
+ * Existing issues only in the project of the system, or else of the connection: the shared account may see projects the user may not,
  * and looking an issue up shows its title.
  */
 function requireOwnProject(config: Pick<JiraConfig, 'projectKey'>, key: string): void {
   if (key.slice(0, key.lastIndexOf('-')).toUpperCase() !== config.projectKey.toUpperCase()) {
-    throw new BadRequestException(`This connection only adds test runs to issues in project ${config.projectKey}`);
+    throw new BadRequestException(`This test run can only be added to issues in project ${config.projectKey}`);
   }
 }
 
@@ -348,11 +352,17 @@ export class JiraService {
     }
   }
 
-  /** Issues of the connection's project to choose from: by key, start of a key, address or words of the title; the last changed without any. */
-  async searchIssues(configId: string, query: string, ctx: UserContext): Promise<JiraIssue[]> {
+  /** The connections this run can use, each with the project its system goes to. */
+  async listRunConfigs(runId: string, ctx: UserContext): Promise<MaskedJiraConfig[]> {
+    const run = await this.loadRun(runId, ctx, true);
+    const configs = await this.listConfigs(ctx.userId, ctx.roles, run.systemUnderTest!.organization_id);
+    return configs.map((c) => ({ ...c, projectKey: projectFor(run, c) }));
+  }
+
+  /** Issues of the run's project to choose from: by key, start of a key, address or words of the title; the last changed without any. */
+  async searchIssues(runId: string, configId: string, query: string, ctx: UserContext): Promise<JiraIssue[]> {
     if (ctx.viaAgent) throw new ForbiddenException('The Perfana agent cannot look up Jira issues; a person has to');
-    const config = await this.loadConfig(configId, ctx.userId, ctx.roles);
-    await this.requireRunUpdate(ctx.userId, ctx.roles, config.organizationId, null);
+    const config = await this.configFor(await this.loadRun(runId, ctx, true), configId, ctx);
     const text = query.trim().slice(0, 1000);
     const project = config.projectKey.toUpperCase();
     // "201" means PERF-201 and further.
@@ -394,10 +404,12 @@ export class JiraService {
     const opts = await this.requestOptions(config);
     let issue: JiraIssue;
     let warning: string | undefined;
+    let linked: TestRunIssue | null;
     try {
       issue = await this.existingIssue(config, wanted, opts);
-      const linked = await withRequestEm(this.issueRepo).findOne({ where: { testRunId: run.id, issueUrl: issueUrl(config, issue.key) } });
-      if (linked) throw new ConflictException(`This test run is already linked to ${issue.key}`);
+      linked = await withRequestEm(this.issueRepo).findOne({ where: { testRunId: run.id, issueUrl: issueUrl(config, issue.key) } });
+      // A report is worth sending to an issue made from this run; the run's own results are on it already.
+      if (linked && !dto.reportId) throw new ConflictException(`This test run is already linked to ${issue.key}`);
       // Files first: Jira Cloud leaves an image blank when its file comes after the text (JRACLOUD-97869).
       if (files.length) warning = await this.attach(config, issue.key, files, null, opts);
       await commentOnJiraIssue(config, issue.key, comment, opts);
@@ -405,6 +417,7 @@ export class JiraService {
       throw this.toHttp(err);
     }
     this.logger.log(`Linked test run ${run.id} to Jira issue ${issue.key} via connection ${config.id}`);
+    if (linked) return { ...this.toLinked(linked, issue.status), ...(warning ? { warning } : {}) };
     try {
       return { ...this.toLinked(await this.saveLink(run, story, config, issue.key, issue.summary, ctx), issue.status), ...(warning ? { warning } : {}) };
     } catch (err) {
@@ -451,11 +464,16 @@ export class JiraService {
     if (ctx.viaAgent) throw new ForbiddenException('The Perfana agent cannot create or change Jira issues; a person has to');
     const run = await this.loadRun(runId, ctx, true);
     const story = dto.storyId ? await this.loadStory(dto.storyId, run.id, ctx) : null;
-    const config = await this.loadConfig(dto.configId, ctx.userId, ctx.roles);
+    return { run, story, config: await this.configFor(run, dto.configId, ctx) };
+  }
+
+  /** The connection as this run uses it: a copy with the project of the run's system. Never save it. */
+  private async configFor(run: TestRun, configId: string, ctx: UserContext): Promise<JiraConfig> {
+    const config = await this.loadConfig(configId, ctx.userId, ctx.roles);
     if (config.organizationId !== run.systemUnderTest!.organization_id) {
       throw new BadRequestException('That Jira connection belongs to another organization than this test run');
     }
-    return { run, story, config };
+    return Object.assign(new JiraConfig(), config, { projectKey: projectFor(run, config) });
   }
 
   /** The text with who sent it, since Jira shows the shared account. */

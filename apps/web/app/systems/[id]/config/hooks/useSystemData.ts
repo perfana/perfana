@@ -11,8 +11,9 @@ import { fetchSplunkConfigs } from '@/lib/splunk';
 import { fetchLokiConfigs } from '@/lib/loki';
 import { fetchEsConfigs } from '@/lib/elasticsearch';
 import { fetchConfluenceConfigs } from '@/lib/confluence';
+import { fetchJiraConfigs } from '@/lib/jira';
 
-const TAB_IDS = ['grafana', 'slo', 'deep-links', 'dynatrace', 'tracing', 'pyroscope', 'splunk', 'loki', 'elasticsearch', 'confluence', 'notifications', 'alerts', 'templates', 'adapt-settings'] as const;
+const TAB_IDS = ['grafana', 'slo', 'deep-links', 'dynatrace', 'tracing', 'pyroscope', 'splunk', 'loki', 'elasticsearch', 'confluence', 'jira', 'notifications', 'alerts', 'templates', 'adapt-settings'] as const;
 export type TabId = (typeof TAB_IDS)[number];
 
 interface UseSystemDataProps {
@@ -44,6 +45,7 @@ interface UseSystemDataReturn {
   hasLoki: boolean;
   hasElasticsearch: boolean;
   hasConfluence: boolean;
+  hasJira: boolean;
 
   // Handlers
   handleEnvironmentChange: (environment: string) => void;
@@ -65,6 +67,7 @@ const TAB_NAME_MAPPING: { [key: string]: TabId } = {
   'Loki': 'loki',
   'Elasticsearch': 'elasticsearch',
   'Confluence': 'confluence',
+  'Jira': 'jira',
   'Notifications': 'notifications',
   'Alerts': 'alerts',
   'Reporting Templates': 'templates',
@@ -105,11 +108,12 @@ export function useSystemData({
   const [hasLoki, setHasLoki] = useState(false);
   const [hasElasticsearch, setHasElasticsearch] = useState(false);
   const [hasConfluence, setHasConfluence] = useState(false);
+  const [hasJira, setHasJira] = useState(false);
 
   // Fetch integration availability
   const fetchIntegrations = useCallback(async () => {
     try {
-      const [dynatraceConfigs, tracingInstances, pyroscopeInstances, splunkConfigs, confluenceConfigs, lokiConfigs, esConfigs] = await Promise.all([
+      const [dynatraceConfigs, tracingInstances, pyroscopeInstances, splunkConfigs, confluenceConfigs, lokiConfigs, esConfigs, jiraConfigs] = await Promise.all([
         fetchDynatraceConfigs().catch(() => []),
         fetchTracingInstances().catch(() => []),
         fetchPyroscopeInstances().catch(() => []),
@@ -117,10 +121,12 @@ export function useSystemData({
         fetchConfluenceConfigs().catch(() => []),
         fetchLokiConfigs().catch(() => []),
         fetchEsConfigs().catch(() => []),
+        fetchJiraConfigs().catch(() => []),
       ]);
       setHasLoki(lokiConfigs.length > 0);
       setHasElasticsearch(esConfigs.length > 0);
       setHasConfluence(confluenceConfigs.length > 0);
+      setHasJira(jiraConfigs.length > 0);
       setHasSplunk(splunkConfigs.length > 0);
       setHasDynatrace(dynatraceConfigs.length > 0);
       setHasTracing(tracingInstances.length > 0);
@@ -303,6 +309,7 @@ export function useSystemData({
     hasLoki,
     hasElasticsearch,
     hasConfluence,
+    hasJira,
     handleEnvironmentChange,
     handleWorkloadChange,
     handleTabChange,

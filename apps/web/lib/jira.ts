@@ -98,6 +98,10 @@ export const safeJiraHref = (url: string | null | undefined): string | undefined
 export const fetchJiraConfigs = (organizationId?: string | null) =>
   call<JiraConfig[]>(`/jira/configs${organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : ''}`, 'Failed to fetch Jira connections');
 
+/** The connections a run can use; `projectKey` is the project of its system, or else the connection's. */
+export const fetchJiraRunConfigs = (runId: string) =>
+  call<JiraConfig[]>(`/jira/test-runs/${encodeURIComponent(runId)}/configs`, 'Failed to fetch Jira connections');
+
 export const createJiraConfig = (input: JiraConfigInput) =>
   call<JiraConfig>('/jira/configs', 'Failed to create the Jira connection', 'POST', input);
 
@@ -124,8 +128,8 @@ export const createJiraIssue = (runId: string, issue: NewJiraIssue) =>
   call<LinkedJiraIssue>(`/jira/test-runs/${encodeURIComponent(runId)}/issues`, 'Creating the Jira issue failed', 'POST', issue);
 
 /** Existing issues by key, start of a key, address or words of the title; the last changed without a query. */
-export const searchJiraIssues = (configId: string, query: string) =>
-  call<FoundJiraIssue[]>(`/jira/configs/${configId}/issues?q=${encodeURIComponent(query)}`, 'Failed to search issues in Jira');
+export const searchJiraIssues = (runId: string, configId: string, query: string) =>
+  call<FoundJiraIssue[]>(`/jira/test-runs/${encodeURIComponent(runId)}/issues/search?configId=${configId}&q=${encodeURIComponent(query)}`, 'Failed to search issues in Jira');
 
 export const linkJiraIssue = (runId: string, link: JiraIssueLink) =>
   call<LinkedJiraIssue>(`/jira/test-runs/${encodeURIComponent(runId)}/issues/link`, 'Linking the Jira issue failed', 'POST', link);

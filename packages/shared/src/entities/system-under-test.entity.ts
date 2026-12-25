@@ -54,6 +54,14 @@ export class SystemUnderTest {
   @Column({ type: 'jsonb', default: () => "'{}'::jsonb", name: 'confluence_parent_pages' })
   confluence_parent_pages!: Record<string, string>;
 
+  /** Confluence connection id -> space key for this system's reports. Missing key = the connection's space. Migration 1868. */
+  @Column({ type: 'jsonb', default: () => "'{}'::jsonb", name: 'confluence_space_keys' })
+  confluence_space_keys!: Record<string, string>;
+
+  /** Jira connection id -> project key for this system's test runs. Missing key = the connection's project. Migration 1868. */
+  @Column({ type: 'jsonb', default: () => "'{}'::jsonb", name: 'jira_project_keys' })
+  jira_project_keys!: Record<string, string>;
+
   /**
    * Background-deletion state, mirroring `test_runs.deletion_status` and
    * `application_dashboards.deletion_status`: NULL when idle, `queued` before the job is

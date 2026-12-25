@@ -19,10 +19,10 @@ const config = (over = {}) => Object.assign(new JiraConfig(), {
 const user = { userId: 'u1', roles: ['user'], organizations: [], teams: [], displayName: 'Ann {html} [x]' };
 const dto = { configId: 'cfg', projectKey: 'perf', issueTypeId: '1', summary: 'Slow', description: 'text' };
 
-function setup({ caps = ['test-run:update', 'integration:jira:update'], cfg = config(), story = {} as object, report = {} as object, allowed = true } = {}) {
+function setup({ caps = ['test-run:update', 'integration:jira:update'], cfg = config(), story = {} as object, report = {} as object, allowed = true, projects = {} as Record<string, string> } = {}) {
   const configRepo = { findOne: jest.fn().mockResolvedValue(cfg), save: jest.fn(async (x) => x) };
   const issueRepo = { create: (x: object) => x, save: jest.fn(async (x) => ({ id: 'i1', ...x })), find: jest.fn().mockResolvedValue([]), findOne: jest.fn().mockResolvedValue(null) };
-  const runRepo = { findOne: jest.fn().mockResolvedValue({ id: 'run-uuid', testRunId: 'shop-1', systemUnderTest: { name: 'Shop', organization_id: 'org-a' } }) };
+  const runRepo = { findOne: jest.fn().mockResolvedValue({ id: 'run-uuid', testRunId: 'shop-1', systemUnderTest: { name: 'Shop', organization_id: 'org-a', jira_project_keys: projects } }) };
   const authz = {
     getCapabilities: jest.fn().mockResolvedValue(caps), getAccessibleOrganizations: jest.fn().mockResolvedValue(['org-a']),
     canAccessResource: jest.fn().mockResolvedValue({ allowed }), isGlobalAdmin: () => false,
@@ -145,14 +145,14 @@ describe('JiraService', () => {
     });
 
     it.each(['https://jira.example.com/browse/PERF-9?focusedId=1', 'https://jira.example.com/secure/RapidBoard.jspa?rapidView=1&selectedIssue=PERF-9'])('takes the address %s', async (issue) => {
-      await setup().service.searchIssues('cfg', issue, user);
+      await setup().service.searchIssues('shop-1', 'cfg', issue, user);
       expect(lookUp.mock.calls[0][1]).toBe('PERF-9');
     });
 
     it('shows and changes nothing of an issue that moved to another project', async () => {
       lookUp.mockResolvedValue({ key: 'HR-1', summary: 'Secret', status: null });
       const { service, issueRepo } = setup();
-      await expect(service.searchIssues('cfg', 'PERF-9', user)).rejects.toThrow('only adds test runs to issues in project PERF');
+      await expect(service.searchIssues('shop-1', 'cfg', 'PERF-9', user)).rejects.toThrow('only be added to issues in project PERF');
       await expect(service.linkIssue('shop-1', link, user)).rejects.toThrow(BadRequestException);
       expect(comment).not.toHaveBeenCalled();
       expect(issueRepo.save).not.toHaveBeenCalled();
@@ -165,17 +165,28 @@ describe('JiraService', () => {
       ['9', ['PERF-9', 'PERF-90'], []],
       ['pool small', ['PERF-90', 'PERF-8'], ['pool', 'small']],
     ])('searches "%s"', async (q, keys, words) => {
-      expect((await setup().service.searchIssues('cfg', q, user)).map((i) => i.key)).toEqual(keys);
+      expect((await setup().service.searchIssues('shop-1', 'cfg', q, user)).map((i) => i.key)).toEqual(keys);
       expect(search.mock.calls[0].slice(1, 3)).toEqual(['PERF', q ? words : ['']]);
     });
 
     it('still lists keys that start with what is typed when no issue has exactly that key', async () => {
       lookUp.mockRejectedValue(new client.JiraError('Issue Does Not Exist', 404));
-      expect((await setup().service.searchIssues('cfg', 'PERF-9', user)).map((i) => i.key)).toEqual(['PERF-90']);
+      expect((await setup().service.searchIssues('shop-1', 'cfg', 'PERF-9', user)).map((i) => i.key)).toEqual(['PERF-90']);
+    });
+
+    it("uses the project of the run's system instead of the connection's, and never saves it on the connection", async () => {
+      const { service, configRepo } = setup({ projects: { cfg: 'PAY', other: 'NO' } });
+      search.mockResolvedValue([{ key: 'PAY-3', summary: 'Slow', status: null }]);
+      expect((await service.searchIssues('shop-1', 'cfg', '', user)).map((i) => i.key)).toEqual(['PAY-3']);
+      expect(search.mock.calls[0][1]).toBe('PAY');
+      await expect(service.linkIssue('shop-1', link, user)).rejects.toThrow('only be added to issues in project PAY');
+      jest.spyOn(service, 'listConfigs').mockResolvedValue([config(), config({ id: 'c2' })] as never);
+      expect((await service.listRunConfigs('shop-1', user)).map((c) => c.projectKey)).toEqual(['PAY', 'PERF']);
+      expect(configRepo.save).not.toHaveBeenCalled();
     });
 
     it('does not look an issue up for the in-app agent', async () => {
-      await expect(setup().service.searchIssues('cfg', 'PERF-9', { ...user, viaAgent: true })).rejects.toThrow(ForbiddenException);
+      await expect(setup().service.searchIssues('shop-1', 'cfg', 'PERF-9', { ...user, viaAgent: true })).rejects.toThrow(ForbiddenException);
       expect(lookUp).not.toHaveBeenCalled();
     });
 
@@ -184,6 +195,14 @@ describe('JiraService', () => {
       issueRepo.findOne.mockResolvedValue({ id: 'i0' });
       await expect(service.linkIssue('shop-1', link, user)).rejects.toThrow(ConflictException);
       expect(comment).not.toHaveBeenCalled();
+    });
+
+    it('sends a report to an issue the run is linked to already, without a second link', async () => {
+      const { service, issueRepo } = setup({ report: { id: 'abcdef12-0000' } });
+      issueRepo.findOne.mockResolvedValue({ id: 'i0', issueKey: 'PERF-9' });
+      expect(await service.linkIssue('shop-1', { ...link, reportId: 'r1' }, user)).toMatchObject({ id: 'i0', key: 'PERF-9' });
+      expect(comment).toHaveBeenCalledTimes(1);
+      expect(issueRepo.save).not.toHaveBeenCalled();
     });
 
     it('attaches the charts before the comment, under names no earlier report used', async () => {

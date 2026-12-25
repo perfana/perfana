@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { Injectable, Logger, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -13,7 +14,7 @@ import { withRequestEm } from '../../common/db/request-em';
 import { CreateSystemUnderTestDto, UpdatePyroscopeConfigDto } from './dto';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { AuditService } from '../audit/audit.service';
-import { Capability } from '../../constants/capabilities.constants';
+import { Capability, CapabilityValue } from '../../constants/capabilities.constants';
 import { parsePagePath } from '../confluence/confluence.client';
 
 export interface SystemSummary {
@@ -33,6 +34,8 @@ export interface SystemSummary {
   pyroscope_instance_id?: string;
   pyroscope_configurations?: Array<{ application: string; profiler: string }>;
   confluence_parent_pages?: Record<string, string>;
+  confluence_space_keys?: Record<string, string>;
+  jira_project_keys?: Record<string, string>;
   alert_system_labels?: string[] | null;
   alert_environment_labels?: string[] | null;
   created_at: string;
@@ -51,6 +54,8 @@ export interface UpdateSystemUnderTestDto {
   team_id?: string | null;
   tracing_service?: string;
   confluence_parent_pages?: Record<string, string>;
+  confluence_space_keys?: Record<string, string>;
+  jira_project_keys?: Record<string, string>;
   alert_system_labels?: string[] | null;
   alert_environment_labels?: string[] | null;
 }
@@ -397,6 +402,8 @@ export class SystemsUnderTestService {
         pyroscope_instance_id: system.pyroscope_instance_id,
         pyroscope_configurations: system.pyroscope_configurations,
         confluence_parent_pages: system.confluence_parent_pages ?? {},
+        confluence_space_keys: system.confluence_space_keys ?? {},
+        jira_project_keys: system.jira_project_keys ?? {},
         alert_system_labels: system.alert_system_labels ?? [],
         alert_environment_labels: system.alert_environment_labels ?? [],
         created_at: system.created_at.toISOString(),
@@ -542,10 +549,12 @@ export class SystemsUnderTestService {
    * @param userId - The user ID for authorization and ownership tracking
    * @param isAdmin - Whether the caller is a global admin (resolved at controller boundary)
    *
+   * @param roles - The caller's roles; only needed to change a Jira project or Confluence space
+   *
    * Requires user to have access to the system's organization.
    * Updates the updated_by field with the current user.
    */
-  async update(id: string, updateDto: UpdateSystemUnderTestDto, userId: string, isAdmin: boolean): Promise<SystemUnderTestEntity> {
+  async update(id: string, updateDto: UpdateSystemUnderTestDto, userId: string, isAdmin: boolean, roles: string[] = []): Promise<SystemUnderTestEntity> {
     try {
       this.logger.debug(`update: id=${id}, userId=${userId}, isGlobalAdmin=${isAdmin}`);
 
@@ -583,6 +592,18 @@ export class SystemsUnderTestService {
 
       if (updateDto.confluence_parent_pages !== undefined) {
         updateData.confluence_parent_pages = normalizeConfluenceParentPages(updateDto.confluence_parent_pages ?? {}); // null clears the map
+      }
+
+      for (const [column, rule] of Object.entries(CONNECTION_KEYS) as Array<[keyof typeof CONNECTION_KEYS, ConnectionKeyRule]>) {
+        if (updateDto[column] === undefined) continue;
+        const next = normalizeConnectionKeys(column, updateDto[column] ?? {});
+        // The shared account may reach projects and spaces the user may not, so choosing one takes the
+        // right to manage the connection. Sending back what is stored does not.
+        if (!isAdmin && !isDeepStrictEqual(next, system[column] ?? {})) {
+          const caps = await this.authzService.getCapabilities(userId, roles, system.organization_id);
+          if (!caps.includes(rule.capability)) throw new ForbiddenException(`Only an organization administrator can change the ${rule.what} of a system`);
+        }
+        updateData[column] = next;
       }
 
       if (updateDto.alert_system_labels !== undefined) updateData.alert_system_labels = updateDto.alert_system_labels;
@@ -763,6 +784,33 @@ export function normalizeConfluenceParentPages(raw: Record<string, unknown>): Re
     if (titles.length > MAX_PAGE_PATH_LEVELS) throw new BadRequestException(`confluence_parent_pages: at most ${MAX_PAGE_PATH_LEVELS} levels`);
     if (titles.some((t) => t.length > 255)) throw new BadRequestException('confluence_parent_pages: a page title is at most 255 characters');
     out[configId.toLowerCase()] = titles.join(' / ');
+  }
+  return out;
+}
+
+interface ConnectionKeyRule {
+  pattern: RegExp;
+  what: string;
+  capability: CapabilityValue;
+}
+
+/** The maps of connection id -> key a system may set, with the key rules of the connections themselves. */
+const CONNECTION_KEYS = {
+  jira_project_keys: { pattern: /^[A-Za-z][A-Za-z0-9_]*$/, what: 'Jira project', capability: Capability.IntegrationJiraUpdate },
+  confluence_space_keys: { pattern: /^~?[A-Za-z0-9_-]+$/, what: 'Confluence space', capability: Capability.IntegrationConfluenceUpdate },
+} satisfies Record<string, ConnectionKeyRule>;
+
+/** Validates such a map. An empty key removes the entry; Jira project keys are upper case. */
+export function normalizeConnectionKeys(column: keyof typeof CONNECTION_KEYS, raw: Record<string, unknown>): Record<string, string> {
+  const { pattern, what } = CONNECTION_KEYS[column];
+  const out: Record<string, string> = {};
+  for (const [configId, value] of Object.entries(raw)) {
+    if (!UUID_RE.test(configId)) throw new BadRequestException(`${column}: "${configId}" is not a connection id`);
+    if (value !== null && typeof value !== 'string') throw new BadRequestException(`${column}: a key must be a string`);
+    const key = value?.trim();
+    if (!key) continue;
+    if (key.length > 255 || !pattern.test(key)) throw new BadRequestException(`"${key.slice(0, 40)}" is not a ${what} key; enter one such as PERF`);
+    out[configId.toLowerCase()] = column === 'jira_project_keys' ? key.toUpperCase() : key;
   }
   return out;
 }

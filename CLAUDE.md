@@ -482,6 +482,8 @@ Symptom index. Each entry names the cause and points at the file that explains i
 
 86. **Every comment read fails with `column "mentions" does not exist`, and Home says "Could not load what needs your attention", right after a deploy** → the API reached v0.2.97.197 before migration 1867 ran, the same shape as #77. Run the migration; nothing in the data is wrong. If instead the `@` list in a comment stays empty, the API cannot read the Keycloak user directory (`KEYCLOAK_ADMIN_CLIENT_ID` / `KEYCLOAK_ADMIN_CLIENT_SECRET`), or nobody else can see the run.
 
+87. **Every read of a system under test, and of a test run with its system, fails with `column "jira_project_keys" does not exist` (or `confluence_space_keys`) right after a deploy** → the services reached v0.2.97.198 before migration 1868 ran, the same shape as #77. Run the migration; nothing in the data is wrong.
+
 ## Health Stack
 
 - typecheck: turbo run type-check

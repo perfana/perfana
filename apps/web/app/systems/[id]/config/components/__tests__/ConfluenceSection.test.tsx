@@ -4,6 +4,8 @@ import { fetchConfluenceConfigs } from '@/lib/confluence';
 import { updateSystemUnderTest } from '@/lib/systems';
 
 jest.mock('@/lib/confluence', () => ({ fetchConfluenceConfigs: jest.fn() }));
+const can = jest.fn();
+jest.mock('@/hooks/usePermissions', () => ({ usePermissions: () => ({ can }) }));
 jest.mock('@/lib/systems', () => ({ updateSystemUnderTest: jest.fn() }));
 
 const CFG = '22222222-2222-2222-2222-222222222222';
@@ -17,6 +19,7 @@ const system = {
 };
 
 beforeEach(() => {
+  can.mockReset().mockReturnValue(true);
   (fetchConfluenceConfigs as jest.Mock).mockResolvedValue([
     { id: CFG, label: 'Wiki', spaceKey: 'PERF', parentPageId: '77' },
   ]);
@@ -27,7 +30,7 @@ it("lists the organization's connections and saves the path normalized, keeping 
   const onUpdate = jest.fn();
   render(<ConfluenceSection systemUnderTest={system} onUpdate={onUpdate} />);
 
-  const field = await screen.findByLabelText('Wiki (space PERF)');
+  const field = await screen.findByLabelText('Page path for Wiki');
   expect(fetchConfluenceConfigs).toHaveBeenCalledWith('org-1');
   const save = screen.getByRole('button', { name: /save/i });
   expect(save).toBeDisabled();
@@ -51,7 +54,7 @@ it('shows the error and keeps the form editable when the save is refused', async
   (updateSystemUnderTest as jest.Mock).mockRejectedValueOnce(new Error('confluence_parent_pages: at most 10 levels'));
   const onUpdate = jest.fn();
   render(<ConfluenceSection systemUnderTest={system} onUpdate={onUpdate} />);
-  fireEvent.change(await screen.findByLabelText('Wiki (space PERF)'), { target: { value: 'A / B' } });
+  fireEvent.change(await screen.findByLabelText('Page path for Wiki'), { target: { value: 'A / B' } });
   fireEvent.click(screen.getByRole('button', { name: /save/i }));
 
   expect(await screen.findByText('confluence_parent_pages: at most 10 levels')).toBeInTheDocument();
@@ -76,9 +79,24 @@ it.each([
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
 });
 
+it("saves a space of the system's own, and says where the path then starts", async () => {
+  render(<ConfluenceSection systemUnderTest={system} onUpdate={jest.fn()} />);
+  fireEvent.change(await screen.findByLabelText('Space key for Wiki'), { target: { value: ' PAY ' } });
+  expect(screen.getByText('Created at the root of space PAY')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /save/i }));
+  await waitFor(() => expect(updateSystemUnderTest).toHaveBeenCalledWith('sut-1', expect.objectContaining({ confluence_space_keys: { [CFG]: 'PAY' } })));
+});
+
+it('leaves the space to an administrator', async () => {
+  can.mockReturnValue(false);
+  render(<ConfluenceSection systemUnderTest={system} onUpdate={jest.fn()} />);
+  expect(await screen.findByLabelText('Space key for Wiki')).toBeDisabled();
+  expect(screen.getByLabelText('Page path for Wiki')).toBeEnabled();
+});
+
 it('clears an entry when the field is emptied', async () => {
   render(<ConfluenceSection systemUnderTest={system} onUpdate={jest.fn()} />);
-  fireEvent.change(await screen.findByLabelText('Wiki (space PERF)'), { target: { value: '  ' } });
+  fireEvent.change(await screen.findByLabelText('Page path for Wiki'), { target: { value: '  ' } });
   fireEvent.click(screen.getByRole('button', { name: /save/i }));
   await waitFor(() => expect(updateSystemUnderTest).toHaveBeenCalledWith('sut-1', { confluence_parent_pages: { [FOREIGN]: 'Kept' } }));
 });

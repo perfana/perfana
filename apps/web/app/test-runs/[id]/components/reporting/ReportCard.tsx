@@ -912,7 +912,17 @@ export function ReportCard({
               setShareMenu(null);
             }}
           >
-            <ListItemText primary="Create Jira issue" secondary="Puts the report in a new or existing issue, charts included" />
+            <ListItemText primary="Create Jira issue" secondary="Puts the report in a new issue, charts included" />
+          </MenuItem>
+        )}
+        {shareMenu && jira?.configured && jira.canCreate && isCompletedStatus(shareMenu.report.status) && (
+          <MenuItem
+            onClick={() => {
+              jira.openCreate({ report: { id: shareMenu.report.id, name: shareMenu.report.name }, existing: true });
+              setShareMenu(null);
+            }}
+          >
+            <ListItemText primary="Add to existing Jira issue" secondary="Places the report as a comment, charts included" />
           </MenuItem>
         )}
       </Menu>

@@ -60,6 +60,12 @@ export class ConfluenceController {
     return this.confluence.testSavedConnection(id, ctx.userId, ctx.roles);
   }
 
+  @Get('reports/:reportId/configs')
+  @ApiOperation({ summary: "The Confluence connections a report can be published with; spaceKey is the space of its system, or else the connection's own" })
+  listReportConfigs(@Param('reportId', ParseUUIDPipe) reportId: string, @UserCtx() ctx: UserContext) {
+    return this.confluence.listReportConfigs(reportId, ctx.userId, ctx.roles);
+  }
+
   @Post('reports/:reportId/publish')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

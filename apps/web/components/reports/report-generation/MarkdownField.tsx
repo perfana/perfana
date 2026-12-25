@@ -66,7 +66,28 @@ import { useReportConfigKeys } from './ReportVariablesProvider';
  * packages/shared/src/utils/__tests__/markdown.spec.ts.
  */
 
-const TOOLS = [
+interface Tool {
+  key: string;
+  title: string;
+  Icon: typeof FormatBoldIcon;
+  sample: string;
+  /** Goes on both sides of the selection. */
+  wrap?: string;
+  /** Goes before each selected line; `numbered` counts up instead of repeating it. */
+  prefix?: string;
+  numbered?: boolean;
+  /** What stands between the link text and its address, and after the address. */
+  link?: [between: string, end: string];
+}
+
+/** Another markup for the same editor, e.g. Jira's. It brings its own preview and has no report values to insert. */
+export interface FieldSyntax {
+  tools: Tool[];
+  blockMarker: RegExp;
+  preview: (value: string) => ReactNode;
+}
+
+const TOOLS: Tool[] = [
   { key: 'bold', title: 'Bold', Icon: FormatBoldIcon, wrap: '**', sample: 'bold text' },
   { key: 'italic', title: 'Italic', Icon: FormatItalicIcon, wrap: '*', sample: 'italic text' },
   { key: 'heading', title: 'Heading', Icon: TitleIcon, prefix: '## ', sample: 'Heading' },
@@ -82,12 +103,11 @@ const TOOLS = [
     title: 'Numbered list',
     Icon: FormatListNumberedIcon,
     prefix: '1. ',
+    numbered: true,
     sample: 'List item',
   },
-  { key: 'link', title: 'Link', Icon: LinkIcon, link: true, sample: 'link text' },
-] as const;
-
-type Tool = (typeof TOOLS)[number];
+  { key: 'link', title: 'Link', Icon: LinkIcon, link: ['](', ')'], sample: 'link text' },
+];
 
 // Clicking a block button twice should re-format the line, not stack markers on it.
 const EXISTING_BLOCK_MARKER = /^(#{1,6}\s+|[-*]\s+|\d+[.)]\s+)/;
@@ -152,6 +172,9 @@ interface MarkdownFieldProps {
   linkTargets?: { title: string; anchor: string }[];
   /** Controls that sit in the header beside the Edit / Preview toggle, e.g. font size. */
   toolbarExtra?: ReactNode;
+  /** Default: the report's markdown. */
+  syntax?: FieldSyntax;
+  disabled?: boolean;
 }
 
 export function MarkdownField({
@@ -167,6 +190,8 @@ export function MarkdownField({
   expandable = true,
   linkTargets,
   toolbarExtra,
+  syntax,
+  disabled = false,
 }: MarkdownFieldProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -198,7 +223,8 @@ export function MarkdownField({
     let caretStart: number;
     let caretEnd: number;
 
-    if ('prefix' in tool) {
+    if (tool.prefix) {
+      const { prefix } = tool;
       // Block markers apply to whole lines, so grow the selection to line boundaries.
       const lineStart = value.lastIndexOf('\n', selectionStart - 1) + 1;
       const nextBreak = value.indexOf('\n', selectionEnd);
@@ -211,31 +237,31 @@ export function MarkdownField({
       // so "click again to undo" means the same thing on Heading and the list
       // buttons as it does on Bold. Otherwise apply, replacing any other marker.
       const alreadyApplied = lines.every((line) =>
-        tool.key === 'numbers' ? /^\d+[.)]\s+/.test(line) : line.startsWith(tool.prefix),
+        tool.numbered ? /^\d+[.)]\s+/.test(line) : line.startsWith(prefix),
       );
 
       inserted = lines
         .map((line, index) => {
-          const bare = line.replace(EXISTING_BLOCK_MARKER, '');
+          const bare = line.replace(syntax?.blockMarker ?? EXISTING_BLOCK_MARKER, '');
           if (alreadyApplied) return bare;
-          const marker = tool.key === 'numbers' ? `${index + 1}. ` : tool.prefix;
+          const marker = tool.numbered ? `${index + 1}. ` : prefix;
           return `${marker}${bare}`;
         })
         .join('\n');
 
       caretStart = lineStart;
       caretEnd = lineStart + inserted.length;
-    } else if ('link' in tool) {
+    } else if (tool.link) {
       const selected = value.slice(selectionStart, selectionEnd) || tool.sample;
-      const prefix = `[${selected}](`;
+      const prefix = `[${selected}${tool.link[0]}`;
       before = value.slice(0, selectionStart);
       after = value.slice(selectionEnd);
-      inserted = `${prefix}${LINK_URL_PLACEHOLDER})`;
+      inserted = `${prefix}${LINK_URL_PLACEHOLDER}${tool.link[1]}`;
       // Land on the URL — it's the bit that always needs replacing.
       caretStart = selectionStart + prefix.length;
       caretEnd = caretStart + LINK_URL_PLACEHOLDER.length;
     } else {
-      const { wrap } = tool;
+      const { wrap = '' } = tool;
       const selected = value.slice(selectionStart, selectionEnd) || tool.sample;
 
       // Unwrap instead of stacking: a second Bold click on **p95** must not
@@ -350,11 +376,11 @@ export function MarkdownField({
   // Rendered only while previewing: the region is not mounted otherwise, and this
   // would otherwise run on every keystroke in the default Edit view.
   const previewHtml = useMemo(() => {
-    if (!previewing) return '';
+    if (!previewing || syntax) return '';
     return markdown
       ? renderMarkdown(value, { styled: false })
       : renderPlainText(value, { styled: false });
-  }, [previewing, markdown, value]);
+  }, [previewing, markdown, value, syntax]);
 
   const surface = (
     <Box
@@ -388,11 +414,12 @@ export function MarkdownField({
           bgcolor: 'action.hover',
         }}
       >
-        {markdown && !previewing && TOOLS.map((tool) => (
+        {markdown && !previewing && (syntax?.tools ?? TOOLS).map((tool) => (
           <Tooltip key={tool.key} title={tool.title} arrow>
             <IconButton
               size="small"
               aria-label={tool.title}
+              disabled={disabled}
               onClick={() => applyTool(tool)}
               // Keep the textarea selection alive — mousedown would blur it first.
               onMouseDown={(e) => e.preventDefault()}
@@ -439,7 +466,7 @@ export function MarkdownField({
           ))}
         </Menu>
 
-        {!previewing && (
+        {!previewing && !syntax && (
           <Tooltip title="Insert value" arrow>
             <IconButton
               size="small"
@@ -546,6 +573,7 @@ export function MarkdownField({
           ~650px form column, where two panes would each be ~40 characters wide. */}
       <InputBase
         inputRef={inputRef}
+        disabled={disabled}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
@@ -563,7 +591,12 @@ export function MarkdownField({
         }}
       />
 
-      {previewing && (
+      {previewing && syntax && (
+        <Box role="region" aria-label={`${label} preview`} aria-busy={disabled} tabIndex={0} sx={{ height: `calc(${expanded ? EXPANDED_ROWS : rows} * 1.4375em + 24px)`, overflow: 'auto', opacity: disabled ? 0.5 : 1 }}>
+          {syntax.preview(value)}
+        </Box>
+      )}
+      {previewing && !syntax && (
         <Box
           role="region"
           aria-label={`${label} preview`}

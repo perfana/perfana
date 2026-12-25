@@ -45,6 +45,13 @@ export interface ConfluencePublication {
 const errMsg = (err: unknown): string =>
   err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'Unknown error';
 
+/** The space of the report's system for this connection, or else the connection's. A parent page only exists in its own space. */
+function spaceFor(sut: SystemUnderTest | null, config: Pick<ConfluenceConfig, 'id' | 'spaceKey' | 'parentPageId'>): Pick<ConfluenceConfig, 'spaceKey' | 'parentPageId'> {
+  const own = sut?.confluence_space_keys?.[config.id];
+  if (!own || own.toLowerCase() === config.spaceKey.toLowerCase()) return { spaceKey: config.spaceKey, parentPageId: config.parentPageId };
+  return { spaceKey: own, parentPageId: null };
+}
+
 /**
  * Confluence connections (org-owned, integration:confluence:* capabilities) and publishing a
  * generated report to one. Docs: docs/reference/Features/Confluence Publishing.md.
@@ -79,6 +86,14 @@ export class ConfluenceService {
     if (orgIds !== null) qb.where('c.organization_id IN (:...orgIds)', { orgIds });
     if (organizationId) qb.andWhere('c.organization_id = :organizationId', { organizationId });
     return (await qb.getMany()).map((c) => this.mask(c));
+  }
+
+  /** The connections this report can be published with, each with the space its system goes to. */
+  async listReportConfigs(reportId: string, userId: string, roles: string[]): Promise<MaskedConfluenceConfig[]> {
+    const report = await this.reports.findById(reportId, userId, roles);
+    if (!report.test_run?.organizationId) return [];
+    const sut = await this.systemOf(report);
+    return (await this.listConfigs(userId, roles, report.test_run.organizationId)).map((c) => ({ ...c, ...spaceFor(sut, c) }));
   }
 
   async getConfig(id: string, userId: string, roles: string[]): Promise<MaskedConfluenceConfig> {
@@ -187,10 +202,13 @@ export class ConfluenceService {
     const report = await this.reports.findById(reportId, userId, roles);
     if (!report.html_content) throw new ConflictException('The report has no HTML yet; wait until it has been generated');
 
-    const config = await this.loadConfig(dto.configId, userId, roles);
-    if (config.organizationId !== report.test_run?.organizationId) {
+    const stored = await this.loadConfig(dto.configId, userId, roles);
+    if (stored.organizationId !== report.test_run?.organizationId) {
       throw new BadRequestException('That Confluence connection belongs to another organization than this report');
     }
+
+    const sut = await this.systemOf(report);
+    const config = Object.assign(new ConfluenceConfig(), stored, spaceFor(sut, stored)); // this publish only; never saved
 
     const testRunId = report.test_run?.testRunId ?? report.test_run_id;
     const title = dto.title?.trim() || (report.name.includes(testRunId) ? report.name : `${report.name} (${testRunId})`);
@@ -207,7 +225,7 @@ export class ConfluenceService {
     try {
       const page = await upsertPage(conn, {
         spaceKey: config.spaceKey,
-        resolveParentPageId: () => this.parentPageFor(conn, config, report.test_run?.systemUnderTestId, opts),
+        resolveParentPageId: () => this.parentPageFor(conn, config, sut, opts),
         existingPageId: report.confluence_config_id === config.id ? report.confluence_page_id : null,
         title,
         storage: banner + storage,
@@ -262,13 +280,17 @@ export class ConfluenceService {
     }
   }
 
+  private async systemOf(report: GeneratedReport): Promise<SystemUnderTest | null> {
+    const id = report.test_run?.systemUnderTestId;
+    return id ? withRequestEm(this.sutRepo).findOne({ where: { id }, select: ['id', 'confluence_parent_pages', 'confluence_space_keys'] }) : null;
+  }
+
   /**
    * The connection's parent page, or the system's page path below it when the system sets one for
    * this connection; missing levels are created. Only called when a page is created: a report
    * published before keeps its page where it is, and its republish never walks the path.
    */
-  private async parentPageFor(conn: ConfluenceConnection, config: ConfluenceConfig, sutId: string | undefined, opts: ConfluenceRequestOptions): Promise<string | null> {
-    const sut = sutId ? await withRequestEm(this.sutRepo).findOne({ where: { id: sutId }, select: ['id', 'confluence_parent_pages'] }) : null;
+  private async parentPageFor(conn: ConfluenceConnection, config: ConfluenceConfig, sut: SystemUnderTest | null, opts: ConfluenceRequestOptions): Promise<string | null> {
     const titles = parsePagePath(sut?.confluence_parent_pages?.[config.id]);
     if (titles.length === 0) return config.parentPageId ?? null;
     return ensurePagePath(conn, config.spaceKey, config.parentPageId, titles, opts);

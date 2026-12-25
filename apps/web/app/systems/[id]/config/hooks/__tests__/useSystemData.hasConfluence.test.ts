@@ -21,6 +21,7 @@ jest.mock('@/lib/dynatrace', () => ({ fetchDynatraceConfigs: jest.fn(async () =>
 jest.mock('@/lib/distributed-tracing', () => ({ fetchTracingInstances: jest.fn(async () => []) }));
 jest.mock('@/lib/pyroscope', () => ({ fetchPyroscopeInstances: jest.fn(async () => []) }));
 jest.mock('@/lib/splunk', () => ({ fetchSplunkConfigs: jest.fn(async () => []) }));
+jest.mock('@/lib/jira', () => ({ fetchJiraConfigs: jest.fn(async () => []) }));
 jest.mock('@/lib/confluence', () => ({ fetchConfluenceConfigs: jest.fn(async () => []) }));
 
 it('enables the Confluence tab only when a connection exists', async () => {

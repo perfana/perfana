@@ -60,6 +60,10 @@ Publishes a generated report as a Confluence page (v0.2.97.95, migration 1835). 
 8. Stamp `confluence_published_at` once the uploads succeed. A page recorded with no
    `confluence_published_at` (or an older one) is a publish whose upload failed.
 
+## Per-system space
+
+`systems_under_test.confluence_space_keys` (connection id to space key, migration 1868) replaces the connection's `space_key` for a system's reports. `spaceFor` drops the connection's parent page when the space differs, since that page is in the other space; the system's page path then starts at the root. Changing it needs `integration:confluence:update`, unlike the page path, because it picks another place the shared account can write. `GET /confluence/reports/:reportId/configs` lists a report's connections with the space that applies.
+
 ## Per-system parent pages
 
 `systems_under_test.confluence_parent_pages` (jsonb, default `{}`) maps a connection id to a page

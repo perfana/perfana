@@ -23,6 +23,7 @@ import {
   Description as DescriptionIcon,
   TuneRounded as TuneIcon,
   MenuBook as MenuBookIcon,
+  BugReport as BugReportIcon,
 } from '@mui/icons-material';
 import { useAuth } from '@/contexts/auth-context';
 import { RequiresPermission } from '@/components/auth/RequiresPermission';
@@ -47,6 +48,7 @@ import ElasticsearchSection from './components/ElasticsearchSection';
 import AlertFiltersSection from './components/AlertFiltersSection';
 import AlertLabelsSection from './components/AlertLabelsSection';
 import ConfluenceSection from './components/ConfluenceSection';
+import JiraSection from './components/JiraSection';
 import NotificationsSection from './components/NotificationsSection';
 import ReportingTemplatesSection from './components/ReportingTemplatesSection';
 import AdaptSettingsSection from './components/AdaptSettingsSection';
@@ -233,6 +235,7 @@ export default function SystemConfigurationPage() {
             {systemData.hasLoki && <Tab value="loki" icon={<ArticleIcon />} label="Loki" />}
             {systemData.hasElasticsearch && <Tab value="elasticsearch" icon={<ArticleIcon />} label="Elasticsearch" />}
             {systemData.hasConfluence && <Tab value="confluence" icon={<MenuBookIcon />} label="Confluence" />}
+            {systemData.hasJira && <Tab value="jira" icon={<BugReportIcon />} label="Jira" />}
             <Tab value="notifications" icon={<NotificationsIcon />} label="Notifications" />
             <Tab value="alerts" icon={<CampaignIcon />} label="Alerts" />
             <Tab value="templates" icon={<DescriptionIcon />} label="Reporting Templates" />
@@ -359,6 +362,9 @@ export default function SystemConfigurationPage() {
           )}
           {activeTab === 'confluence' && systemData.hasConfluence && (
             <ConfluenceSection systemUnderTest={system} onUpdate={systemData.setSystem} />
+          )}
+          {activeTab === 'jira' && systemData.hasJira && (
+            <JiraSection systemUnderTest={system} onUpdate={systemData.setSystem} />
           )}
           {activeTab === 'notifications' && (
             <NotificationsSection systemId={systemId} systemName={system.name} />

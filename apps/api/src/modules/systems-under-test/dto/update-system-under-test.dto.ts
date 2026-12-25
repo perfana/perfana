@@ -57,6 +57,30 @@ export class UpdateSystemUnderTestDto {
 
   @ApiPropertyOptional({
     description:
+      'Confluence space per connection: connection id -> space key. Replaces the whole map; an empty key removes the entry, ' +
+      "and the connection's own space is used again. Changing it needs integration:confluence:update.",
+    example: { '550e8400-e29b-41d4-a716-446655440000': 'PAY' },
+    type: 'object',
+    additionalProperties: { type: 'string' },
+  })
+  @IsOptional()
+  @IsObject()
+  confluence_space_keys?: Record<string, string>;
+
+  @ApiPropertyOptional({
+    description:
+      'Jira project per connection: connection id -> project key. New issues go there by default, and only its issues can be linked. ' +
+      "Replaces the whole map; an empty key removes the entry, and the connection's own project is used again. Changing it needs integration:jira:update.",
+    example: { '550e8400-e29b-41d4-a716-446655440000': 'PAY' },
+    type: 'object',
+    additionalProperties: { type: 'string' },
+  })
+  @IsOptional()
+  @IsObject()
+  jira_project_keys?: Record<string, string>;
+
+  @ApiPropertyOptional({
+    description:
       'Alert labels, beside system_under_test, that may name the system under test: of this system\'s test runs, ' +
       'or of an additionalSutMonitoring entry on them. Replaces the list; null or [] clears it.',
     type: [String],

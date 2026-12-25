@@ -44,6 +44,12 @@ The path is created below the connection's parent page (or at the space root if 
 
 A report that was published before keeps its page where it is; only reports published for the first time land under the new path.
 
+## Publish a system's reports in another space
+
+An organization administrator can give a system a space of its own on the same **Confluence** tab: enter the **Space key** and click **Save**. The page path is then created at the root of that space, since the connection's parent page is in another one. The Confluence account must be able to add pages there.
+
+A report that was published before gets a new page in the new space when you publish it again; the old page stays. Leave the field empty to go back to the connection's space.
+
 ## Publish a report
 
 1. Open the test run and expand the **Reports** card.
