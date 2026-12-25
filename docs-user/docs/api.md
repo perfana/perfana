@@ -233,7 +233,7 @@ These answer `409` for a run whose raw data was removed by [data retention](admi
 | `POST /api/jira/test-runs/{id}/issues` | Create the issue: `{ "configId", "projectKey", "issueTypeId", "summary", "description" }`. Returns its `key` and `url`. |
 | `GET /api/jira/test-runs/{id}/issues` | The run's issues and their status in Jira |
 
-`{id}` of a test run is its UUID or its test run id. See [Connect Jira](integrations/connect-jira.md).
+`{id}` of a test run is its UUID or its test run id. An API key can read the connections and a run's issues; the other calls need a signed-in user's token. See [Connect Jira](integrations/connect-jira.md).
 
 ## Manage API keys
 

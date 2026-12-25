@@ -140,6 +140,78 @@ export class TestRunsDashboardController {
     return this.testRunsService.getRecentFailures(ctx.userId, ctx.roles, limit, timePeriod, from, to, organizationId);
   }
 
+  @Get('dashboard/attention')
+  @ApiOperation({
+    summary: 'Get what the caller has not looked at',
+    description: 'Failed runs of the last 30 days the caller has not opened, and comments by others in the last 30 days they have not read, over every system they may see. `count` covers all of them; each list holds at most 50, newest first, comments that mention the caller before the rest.'
+  })
+  @ApiQuery({ name: 'organizationId', required: false, type: String })
+  @ApiResponse({
+    status: 200,
+    schema: {
+      type: 'object',
+      properties: {
+        unreviewedFailures: {
+          type: 'object',
+          properties: {
+            count: { type: 'number', example: 2 },
+            runs: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  ...RUN_REF_PROPERTIES,
+                  systemName: { type: 'string', example: 'PaymentService' },
+                  createdAt: { type: 'string', example: '2025-01-15T10:00:00.000Z' },
+                  slo: { type: 'boolean', nullable: true },
+                  anomalyDetection: { type: 'boolean', nullable: true },
+                },
+              },
+            },
+          },
+        },
+        unreadComments: {
+          type: 'object',
+          properties: {
+            count: { type: 'number', example: 3 },
+            mentions: { type: 'number', description: 'How many of them mention the caller', example: 1 },
+            comments: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  ...RUN_REF_PROPERTIES,
+                  systemName: { type: 'string', example: 'PaymentService' },
+                  card: { type: 'string', example: 'graphs' },
+                  body: { type: 'string', description: 'The first 300 characters' },
+                  authorName: { type: 'string' },
+                  authorKind: { type: 'string', enum: ['user', 'agent'] },
+                  createdAt: { type: 'string', example: '2025-01-15T10:00:00.000Z' },
+                  mentionsMe: { type: 'boolean' },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+  async getAttention(@UserCtx() ctx: UserContext, @Query('organizationId') organizationId?: string) {
+    return this.testRunsService.getAttention(ctx.userId, ctx.roles, organizationId);
+  }
+
+  @Get('dashboard/reporting')
+  @ApiOperation({
+    summary: 'Get pass rates per week and the newest version of every system',
+    description: 'Over every system the caller may see. `systems`: how many valid, finished runs passed and failed in each of the last 12 weeks (Mondays in UTC). `releases`: per system the version tested last, with its last run of every environment and workload, the last run before that of another version, response time, load and errors of both, and the workloads that ran in these weeks but not with this version.'
+  })
+  @ApiQuery({ name: 'organizationId', required: false, type: String })
+  @ApiResponse({ status: 200, description: 'Reporting summary retrieved successfully' })
+  async getReportingSummary(@UserCtx() ctx: UserContext, @Query('organizationId') organizationId?: string) {
+    return this.testRunsService.getReportingSummary(ctx.userId, ctx.roles, organizationId);
+  }
+
   @Get('dashboard/systems-summary')
   @ApiOperation({
     summary: 'Get systems under test with a summary of their runs',

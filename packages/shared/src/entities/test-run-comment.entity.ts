@@ -1,5 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
-import type { CommentAuthorKind, CommentTag } from '../constants/comment-cards';
+import type { CommentAuthorKind, CommentMention, CommentTag } from '../constants/comment-cards';
 
 /**
  * A comment on a card of the test-run details page (migration 1827; design:
@@ -80,6 +80,10 @@ export class TestRunComment {
    */
   @Column({ name: 'client_ref', type: 'varchar', length: 64, nullable: true })
   clientRef!: string | null;
+
+  /** People named with `@` in `body` (migration 1867). Emptied on soft delete, with the body. */
+  @Column({ name: 'mentions', type: 'jsonb', default: () => "'[]'::jsonb" })
+  mentions!: CommentMention[];
 
   @Column({ type: 'uuid', name: 'organization_id' })
   organizationId!: string;

@@ -14,7 +14,7 @@ Learn where everything lives so you can get to the task you want quickly.
     *Figure: the sidebar - Organization selector at the top, navigation grouped into Overview and Configuration.*
 2. Use the **Organization** selector at the top of the sidebar to set your active organization.
     The pages and data below update to show only that organization's content.
-3. Use the **Overview** group to monitor activity. It contains **Home** (KPIs and recently failed runs), **Systems Under Test** (a card per system with its latest results) and **Test Runs** (the full list of executions).
+3. Use the **Overview** group to monitor activity. It contains **Home** (a **What's new** tab when something needs your attention, and a [Reporting tab](reporting.md) with KPIs), **Systems Under Test** (a card per system with its latest results) and **Test Runs** (the full list of executions).
 4. Use the **Configuration** group to set things up. It contains **Integrations**, **Organizations**, **Teams**, **Settings**, **Profiles**, and **Audit Logs**.
     This is where you connect data sources and define what gets tested and measured.
 5. At the bottom of the sidebar, use the **theme toggle** to switch between Light, Dark, and Auto appearance.

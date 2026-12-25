@@ -53,6 +53,7 @@ describe('Agent comments against a real database', () => {
       { isOrganizationAdmin: jest.fn().mockResolvedValue(false), canViewTeamResources: jest.fn().mockResolvedValue({ allowed: true }) } as never,
       { emitCommentEvent: jest.fn() } as never,
       { logDelete: jest.fn() } as never,
+      { people: async () => [], resolve: async () => [] } as never,
     );
     for (const org of [orgA, orgB]) {
       await ds.query(`INSERT INTO organizations (id, name) VALUES ($1, $2)`, [org, `agent-comments-spec-${org.slice(0, 8)}`]);

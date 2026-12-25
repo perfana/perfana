@@ -247,7 +247,7 @@ export class JiraService {
     const summary = dto.summary.replace(/\s+/g, ' ').trim();
     if (!summary) throw new BadRequestException('The issue needs a summary');
 
-    const createdByName = (ctx.displayName ?? ctx.apiKeyDescription ?? 'a Perfana user').slice(0, 255);
+    const createdByName = (ctx.displayName ?? 'a Perfana user').slice(0, 255);
     // Markup characters are dropped rather than escaped: a name has no use for them.
     const footer = `\n\n----\nCreated from Perfana by ${createdByName.replace(/[^\p{L}\p{N} .,'@-]/gu, '')}.`;
     if (dto.description.length + footer.length > JIRA_TEXT_LIMIT) throw new BadRequestException('The description is too long for Jira; shorten it');
@@ -325,9 +325,9 @@ export class JiraService {
     return story;
   }
 
-  /** API keys have no membership row, so they are exempt here as in TestRunsMutationService. */
+  /** People only: an API key has no capabilities to check, and this acts through the shared Jira account. */
   private async requireRunUpdate(userId: string, roles: string[], organizationId: string, teamId: string | null): Promise<void> {
-    if (userId.startsWith('api-key:')) return;
+    if (userId.startsWith('api-key:')) throw new ForbiddenException('API keys cannot create Jira issues; a signed-in user has to');
     const caps = await this.authzService.getCapabilities(userId, roles, organizationId, teamId);
     if (!caps.includes(Capability.TestRunUpdate)) throw new ForbiddenException('You do not have permission to create Jira issues for this test run');
   }

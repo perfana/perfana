@@ -47,6 +47,7 @@ describe('JiraService', () => {
 
   it.each([
     ['the in-app agent', {}, { ...user, viaAgent: true }, dto, ForbiddenException],
+    ['an API key, whatever its roles', {}, { ...user, userId: 'api-key:k1', roles: ['comments:write'] }, dto, ForbiddenException],
     ['a user who may not update the run', { caps: [] }, user, dto, ForbiddenException],
     ['a connection of another organization', { cfg: config({ organizationId: 'org-b' }) }, user, dto, BadRequestException],
     ['a connection the user cannot see', { allowed: false }, user, dto, NotFoundException],

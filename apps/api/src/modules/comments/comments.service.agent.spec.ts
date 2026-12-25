@@ -36,7 +36,7 @@ function setup(opts: { existing?: Record<string, unknown> | null; count?: number
   };
   const dataSource = { transaction: (fn: (e: typeof em) => unknown) => fn(em), manager: em };
   const gateway = { emitCommentEvent: jest.fn() };
-  const service = new CommentsService(dataSource as never, {} as never, gateway as never, {} as never);
+  const service = new CommentsService(dataSource as never, {} as never, gateway as never, {} as never, { people: async () => [], resolve: async () => [] } as never);
   return { service, repo, em, saved, gateway };
 }
 

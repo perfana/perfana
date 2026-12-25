@@ -517,3 +517,72 @@ export interface Workload {
   };
   created_at: string;
 }
+
+/** Response time, load and errors of a run, over its analysis window and all its transactions. */
+export interface ReleaseFigures {
+  /** Milliseconds. */
+  p95: number;
+  /** Transactions per second; null when the run's length is unknown. */
+  throughput: number | null;
+  /** Percent. */
+  errorRate: number;
+}
+
+/** The last run of a system's newest version in one environment and workload. */
+export interface ReleaseWorkload extends SystemRunRef {
+  startTime: string;
+  result: SystemRunResult;
+  slo: boolean | null;
+  /** Metrics that regressed in this run; null when there was nothing to compare it with. */
+  regressions: number | null;
+  /** Regressions of earlier runs that this run still shows. */
+  openRegressions: number | null;
+  figures: ReleaseFigures | null;
+  /** The last run before it of another version. */
+  previous: { testRunId: string; version: string; figures: ReleaseFigures | null } | null;
+}
+
+/** The Home page's Reporting tab. */
+export interface ReportingSummary {
+  /** Mondays (UTC) as `YYYY-MM-DD`, oldest first; `systems[].weeks` follows them. */
+  weeks: string[];
+  /** `runs` also counts valid, finished runs without a verdict. */
+  systems: Array<{ id: string; name: string; weeks: Array<{ passed: number; failed: number; runs: number }> }>;
+  /** Per system with a version tested in these weeks, the latest tested first. */
+  releases: Array<{
+    systemId: string;
+    systemName: string;
+    version: string;
+    workloads: ReleaseWorkload[];
+    /** Workloads that ran in these weeks, but not with this version. */
+    untested: Array<{ environment: string; workload: string }>;
+  }>;
+}
+
+/** A failed run the caller has not opened, on the Home page. */
+export interface AttentionRun extends SystemRunRef {
+  systemName: string;
+  createdAt: string;
+  /** Verdicts; null when nothing judged the run. */
+  slo: boolean | null;
+  anomalyDetection: boolean | null;
+}
+
+/** A comment the caller has not read, on the Home page. */
+export interface AttentionComment extends SystemRunRef {
+  id: string;
+  systemName: string;
+  card: string;
+  /** The first 300 characters. */
+  body: string;
+  authorName: string;
+  authorKind: 'user' | 'agent';
+  createdAt: string;
+  mentionsMe: boolean;
+}
+
+/** What the caller has not looked at. The counts cover everything, the lists the newest ones. */
+export interface AttentionSummary {
+  unreviewedFailures: { count: number; runs: AttentionRun[] };
+  unreadComments: { count: number; mentions: number; comments: AttentionComment[] };
+}

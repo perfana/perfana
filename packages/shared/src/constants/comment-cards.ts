@@ -89,6 +89,15 @@ export const COMMENT_UNREAD_WINDOW_DAYS = 30;
 /** Maximum comment body length, mirrored by the table's CHECK. */
 export const COMMENT_BODY_MAX_LENGTH = 10_000;
 
+/** Someone a comment names with `@`: the user id, and the name as it stands in the text. */
+export interface CommentMention {
+  id: string;
+  name: string;
+}
+
+/** Most people one comment may mention. */
+export const COMMENT_MENTIONS_MAX = 20;
+
 /** Width of `test_run_comments.item_key`; a longer key is refused with a 400. */
 export const COMMENT_ITEM_KEY_MAX_LENGTH = 1024;
 

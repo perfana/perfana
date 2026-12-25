@@ -4,10 +4,10 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.2.97.196] - 2026-12-25
+## [0.2.97.198] - 2026-12-25
 
 ### Added
-- **Create a Jira issue from a test run.** Connect Jira Cloud or Data Center under **Integrations**, with one shared account per organization. **Create Jira issue** is in a run's actions menu and on the conclusion of a published investigation. The draft holds the run details, the last passing run, failed SLOs, regressions, errors, comments and links back to Perfana, and can be edited before it is sent. The dialog asks for the fields the Jira project requires. The run shows its issues with their Jira status. Creating one needs permission to update the run, the Perfana agent cannot do it, and the issue names the Perfana user who created it.
+- **Create a Jira issue from a test run.** Connect Jira Cloud or Data Center under **Integrations**, with one shared account per organization. **Create Jira issue** is in a run's actions menu and on the conclusion of a published investigation. The draft holds the run details, the last passing run, failed SLOs, regressions, errors, comments and links back to Perfana, and can be edited before it is sent. The dialog asks for the fields the Jira project requires. The run shows its issues with their Jira status. Creating one needs permission to update the run, the Perfana agent and API keys cannot do it, and the issue names the Perfana user who created it.
 - **`INTEGRATION_ALLOWED_HOSTS`** on the API lists hosts a Jira connection may use although they resolve to a private address. Unset by default, so a Jira on an internal address is refused until it is listed.
 
 ### Fixed
@@ -15,6 +15,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Database
 - Migration 1866 creates `jira_configs` and `test_run_issues`. Run it before the API; until it lands only the Jira routes fail.
+
+## [0.2.97.197] - 2026-12-25
+
+### Added
+- **Home shows what needs your attention.** The **What's new** tab lists the failed runs of the last 30 days you have not opened, with why they failed, and the comments you have not read, those that mention you first. A click opens the run, or the comment on its card. The list updates by itself. When there is nothing new the tab is not there, and Home opens on **Reporting**. `GET /test-runs/dashboard/attention` returns it.
+- **A Reporting tab on Home.** The statistics cards and their time range moved there. The release scorecard shows, per system, the version tested last: its result in every workload, how much faster or slower it is than the version before it and at what load, the regressions, and the workloads that were not tested with it. Below it, a table shows per system and week which share of the test runs passed, over the last 12 weeks. `/?tab=reporting` opens it, and `GET /test-runs/dashboard/reporting` returns it.
+- **A badge on Home in the sidebar** counts those runs and comments. It drops when you open a run or read a card's comments.
+- **Mention someone in a comment** by typing `@` and picking a name. Only people who can see the run are offered and accepted. `GET /test-runs/:id/comments/mentionable` lists them, and creating or editing a comment takes `mentionedUserIds`. Run migration 1867 before the API.
+
+### Changed
+- **Home's list of recently failed runs is replaced.** The new list covers the last 30 days and no longer follows the time range, which now applies to the statistics on the Reporting tab only.
 
 ## [0.2.97.195] - 2026-12-25
 

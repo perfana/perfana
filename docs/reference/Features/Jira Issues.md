@@ -14,7 +14,7 @@ Neither table is in the SUT export: a link names a connection that is not export
 ## Rules worth keeping
 
 - **One shared account per organization** reports every issue. The service appends "Created from Perfana by …" itself, so the caller cannot leave it out or forge it.
-- **Creating needs `test-run:update`** on the run, like publishing a report. The connection must belong to the run's organization. The in-app agent (`viaAgent`) is refused.
+- **Creating needs `test-run:update`** on the run, like publishing a report. The connection must belong to the run's organization. The in-app agent (`viaAgent`) and API keys are refused; a key may only list a run's issues.
 - **Only a published investigation** can be used: a draft may be private to its author.
 - **Draft, then create.** `POST …/draft` builds the text and stores nothing; `POST …/issues` sends what the user left in the fields.
 - **API v2 on both deployments.** v2 takes wiki markup everywhere; v3 is Cloud only and wants Atlassian Document Format. Text from Perfana goes through `esc` in `issue-content.ts`, or `[~user]` mentions somebody.

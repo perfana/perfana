@@ -45,7 +45,7 @@ If your Jira has an internal address, your Perfana administrator must first add 
 
 To create an issue from an investigation, publish the investigation, open it, go to its conclusion and click **Create Jira issue**. The issue then starts with the conclusion and the steps. Comments that are already a step are not repeated.
 
-You must be able to update the test run. The Perfana agent cannot create issues.
+You must be able to update the test run. The Perfana agent and API keys cannot create issues.
 
 ## See the issues of a test run
 

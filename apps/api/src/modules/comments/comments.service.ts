@@ -34,7 +34,9 @@ import {
   COMMENT_UNREAD_WINDOW_DAYS,
   jsonbSafeText,
   type CommentAuthorKind,
+  type CommentMention,
 } from '@perfana/shared/constants/comment-cards';
+import { mentionsInBody, MentionsService } from './mentions.service';
 import { anchorCard, loadAnchorRun, parseAnchor, resolveAnchor } from './comment-anchor.resolver';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,6 +45,8 @@ interface RunOwner {
   id: string;
   organizationId: string;
   teamId: string | null;
+  /** The system's own team, which decides who may see the run. */
+  sutTeamId: string | null;
 }
 
 /** The caller, as every route needs it. `orgIds` null = global admin. */
@@ -78,6 +82,7 @@ export class CommentsService {
     private readonly authzService: AuthorizationService,
     private readonly gateway: TestRunsGateway,
     private readonly auditService: AuditService,
+    private readonly mentions: MentionsService,
   ) {}
 
   /** Inside the request's RLS transaction when there is one, otherwise a fresh transaction. */
@@ -116,7 +121,13 @@ export class CommentsService {
         throw notFound;
       }
     }
-    return { id: run.id, organizationId: run.organization_id, teamId: run.team_id };
+    return { id: run.id, organizationId: run.organization_id, teamId: run.team_id, sutTeamId: run.sut_team_id ?? null };
+  }
+
+  /** The people the caller may mention on this run: everyone who can see it, except the caller. */
+  async mentionable(runIdOrTestRunId: string, caller: CommentCaller): Promise<CommentMention[]> {
+    const run = await this.resolveRun(runIdOrTestRunId, caller);
+    return (await this.mentions.people(run)).filter((p) => p.id !== caller.userId);
   }
 
   /**
@@ -261,14 +272,14 @@ export class CommentsService {
    */
   async replyTo(
     rootId: string,
-    dto: { body: string; clientRef?: string },
+    dto: { body: string; clientRef?: string; mentionedUserIds?: string[] },
     caller: CommentCaller,
   ): Promise<{ comment: CommentResponse; created: boolean }> {
     const root = await this.loadComment(rootId, caller);
     if (root.parentId) throw new BadRequestException('Reply to the root comment; threads are one level deep');
     return this.createOrReplay(
       root.testRunId,
-      { card: root.cardKey as CreateCommentDto['card'], parentId: root.id, body: dto.body, clientRef: dto.clientRef },
+      { card: root.cardKey as CreateCommentDto['card'], parentId: root.id, body: dto.body, clientRef: dto.clientRef, mentionedUserIds: dto.mentionedUserIds },
       caller,
     );
   }
@@ -370,6 +381,8 @@ export class CommentsService {
       }
       const repo = em.getRepository(TestRunComment);
       const isAgent = caller.authorKind === 'agent';
+      // Only people mention people: an agent's ids are ignored, as a user's clientRef is.
+      const mentions = isAgent ? [] : mentionsInBody(dto.body, await this.mentions.resolve(dto.mentionedUserIds, run));
       const row = repo.create({
         testRunId: run.id,
         cardKey: dto.card,
@@ -381,6 +394,7 @@ export class CommentsService {
         chartContext,
         tag: dto.tag ?? null,
         body: dto.body,
+        mentions,
         authorId: caller.userId,
         // Server-set from the principal, never from the request: an agent is named by its key.
         authorName: (caller.displayName || caller.userId).slice(0, 255),
@@ -426,6 +440,13 @@ export class CommentsService {
       if (dto.body !== undefined && dto.body !== comment.body) {
         comment.body = dto.body;
         comment.editedAt = new Date();
+        // Unread goes by `createdAt`, so a mention added here does not reach someone who has already
+        // read the card.
+        const added =
+          caller.authorKind === 'agent' || !dto.mentionedUserIds?.length
+            ? []
+            : await this.mentions.resolve(dto.mentionedUserIds, await this.resolveRun(comment.testRunId, caller, em));
+        comment.mentions = mentionsInBody(dto.body, [...(comment.mentions ?? []), ...added]);
       }
       if (dto.tag !== undefined) comment.tag = dto.tag;
       return em.getRepository(TestRunComment).save(comment);
@@ -466,6 +487,7 @@ export class CommentsService {
       if (comment.markerSeq !== null || hasReplies || inStory) {
         comment.deletedAt = new Date();
         comment.body = '';
+        comment.mentions = [];
         // The recorded view is the author's content too; the greyed pin needs only marker_seq/time.
         comment.chartContext = null;
         return { comment: await repo.save(comment), soft: true };
@@ -589,6 +611,7 @@ export function toResponse(row: TestRunComment): CommentResponse {
     itemKey: row.itemKey ?? null,
     itemLabel: row.itemLabel ?? null,
     body: deleted ? null : row.body,
+    mentions: deleted ? [] : (row.mentions ?? []),
     deleted,
     authorId: row.authorId,
     authorName: row.authorName,
