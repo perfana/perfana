@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { SystemRunResult, SystemSummary, SystemWorkload } from '@/lib/api';
+import type { SystemRunDetail, SystemRunResult, SystemSummary, SystemWorkload } from '@/lib/api';
 import { SystemCard } from './SystemCard';
-import { arrangeSystems, summarizeWorkloads } from './system-summary';
+import { arrangeSystems, describeHighlight, summarizeHealth } from './system-summary';
 
 const run = (workload: string, result: SystemRunResult, testRunId = `${workload}-1`): SystemWorkload => ({
   testRunId,
@@ -41,12 +41,11 @@ describe('SystemCard', () => {
     expect(screen.getByRole('link', { name: 'Configuration' })).toHaveAttribute('href', '/systems/s1/config');
   });
 
-  it('links each workload to its latest run', () => {
+  it('links each workload to its filtered test runs', () => {
     renderCard({ workloads: [run('load', 'passed'), run('stress', 'failed')] });
-    expect(screen.getByText('Latest run failed in 1 of 2 workloads')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'acc / stress' })).toHaveAttribute(
       'href',
-      '/test-runs/stress-1?system=Web+Shop&environment=acc&workload=stress&organizationId=org-1',
+      '/test-runs?system=Web+Shop&environment=acc&workload=stress',
     );
   });
 
@@ -55,8 +54,42 @@ describe('SystemCard', () => {
       unreviewedFailures: { count: 2, latest: run('stress', 'failed') },
       unreadComments: { count: 1, latest: run('load', 'passed') },
     });
-    expect(screen.getByRole('link', { name: /2 failed runs to review/ })).toHaveAttribute('href', expect.stringContaining('/test-runs/stress-1?'));
-    expect(screen.getByRole('link', { name: /1 unread comment$/ })).toHaveAttribute('href', expect.stringContaining('comments=next'));
+    expect(screen.getByText('2 failed runs to review')).toBeInTheDocument();
+    expect(screen.getByText('1 unread comment')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /to review|unread/ })).not.toBeInTheDocument();
+  });
+
+  it('highlights the runs behind a badge until it is clicked again', () => {
+    const detail = (testRunId: string, over: Partial<SystemRunDetail>) =>
+      ({ ...run('load', 'failed', testRunId), version: testRunId, annotations: [], tags: [], reasonsNotValid: [], unreviewed: false, unreadComments: 0, ...over }) as SystemRunDetail;
+    renderCard({
+      workloads: [{ ...run('load', 'failed'), runs: [detail('a', { unreviewed: true }), detail('b', { unreadComments: 2 })] }],
+      unreviewedFailures: { count: 3, latest: run('load', 'failed') },
+      unreadComments: { count: 2, latest: run('load', 'failed') },
+    });
+    const block = (version: string) => screen.getByRole('button', { name: new RegExp(`version ${version},`) });
+    const review = screen.getByRole('button', { name: /to review/ });
+    const unread = screen.getByRole('button', { name: /unread comments$/ , pressed: false });
+
+    fireEvent.click(review);
+    expect(review).toHaveAttribute('aria-pressed', 'true');
+    expect(block('a')).toHaveStyle({ opacity: 1 });
+    expect(block('b')).toHaveStyle({ opacity: 0.35 });
+    expect(screen.getByRole('status')).toHaveTextContent('Highlighted: 1 of 3 failed runs to review. The other 2 are older than the test runs shown');
+
+    fireEvent.click(unread);
+    expect(review).toHaveAttribute('aria-pressed', 'false');
+    expect(block('a')).toHaveStyle({ opacity: 0.35 });
+    expect(block('b')).toHaveStyle({ opacity: 1 });
+
+    fireEvent.click(unread);
+    expect(block('a')).toHaveStyle({ opacity: 1 });
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('says so when a badge counts only older runs', () => {
+    expect(describeHighlight([], 'unreviewed', 2)).toBe('All 2 failed runs to review are older than the test runs shown');
+    expect(describeHighlight([], 'unread', 1)).toBe('The unread comment is on test runs older than the ones shown');
   });
 
   it('hides the attention chips when there is nothing to look at', () => {
@@ -82,15 +115,27 @@ describe('SystemCard', () => {
   });
 });
 
-describe('summarizeWorkloads', () => {
-  it.each([
-    [['passed', 'passed'], 'passed', 'Latest run passed in all 2 workloads'],
-    [['passed', 'none'], 'passed', 'Latest run passed in 1 of 2 workloads'],
-    [['none', 'invalid'], 'none', 'Latest runs have no result'],
-    [['failed'], 'failed', 'Latest run failed'],
-    [['running'], 'none', 'First run in progress'],
-  ] as const)('%j', (results, state, text) => {
-    expect(summarizeWorkloads(results.map((r, i) => run(`w${i}`, r)))).toEqual({ state, text });
+describe('summarizeHealth', () => {
+  const lane = (results: SystemRunResult[]): SystemWorkload => ({
+    ...run('load', 'none'),
+    runs: results.map((result) => ({ result }) as SystemRunDetail),
+  });
+  const times = (n: number, result: SystemRunResult) => Array<SystemRunResult>(n).fill(result);
+
+  it.each<[string, SystemRunResult[][], string, string]>([
+    ['no runs', [], 'none', 'No test runs yet'],
+    ['all passed', [times(2, 'passed'), ['passed']], 'good', '100% of the latest 3 test runs passed'],
+    ['80%', [times(4, 'passed'), ['failed']], 'good', '80% of the latest 5 test runs passed'],
+    ['just under 80%', [[...times(15, 'passed'), ...times(4, 'failed')]], 'warning', '78% of the latest 19 test runs passed'],
+    ['50%', [['passed', 'failed']], 'warning', '50% of the latest 2 test runs passed'],
+    ['under 50%', [['passed', 'failed', 'failed']], 'bad', '33% of the latest 3 test runs passed'],
+    ['one failure in many', [[...times(299, 'passed'), 'failed']], 'good', '99% of the latest 300 test runs passed'],
+    ['runs without a verdict', [['running', 'none', 'invalid', 'passed', 'passed']], 'good', '100% of the latest 2 test runs passed'],
+    ['one result', [['failed', 'none']], 'bad', 'The only test run with a result failed'],
+    ['no results', [['none', 'invalid']], 'none', 'No results yet'],
+    ['first run', [['running']], 'none', 'First run in progress'],
+  ])('%s', (_name, lanes, state, text) => {
+    expect(summarizeHealth(lanes.map(lane))).toEqual({ state, text });
   });
 });
 

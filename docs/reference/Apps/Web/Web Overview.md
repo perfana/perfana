@@ -101,7 +101,7 @@ RootLayout
 - `TimePeriodSelector` — Time range filter
 
 ### Systems under test
-- `SystemCard` — One system: latest result per workload, what the user has not looked at
+- `SystemCard` — One system: pass rate of the latest runs, which also colours the card, what the user has not looked at
 - `WorkloadLanes` — The last 8 runs of each environment and workload in a `SystemCard`; hover or click a run for its details (`RunDetails`)
 
 ### Test Runs

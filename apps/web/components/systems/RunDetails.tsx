@@ -35,12 +35,14 @@ interface RunDetailsProps {
   run: SystemRunDetail;
   versionSummary: string;
   href: string;
+  /** Opens the run at its first unread comment. */
+  commentsHref: string;
   /** Kept open by a click: shows the close button instead of how to keep it open. */
   kept: boolean;
   onClose: () => void;
 }
 
-export function RunDetails({ run, versionSummary, href, kept, onClose }: RunDetailsProps) {
+export function RunDetails({ run, versionSummary, href, commentsHref, kept, onClose }: RunDetailsProps) {
   const running = run.result === 'running';
   const { label, color } = RESULT_STYLE[run.result];
   const slo = verdict(run.slo, running);
@@ -79,6 +81,23 @@ export function RunDetails({ run, versionSummary, href, kept, onClose }: RunDeta
           </Typography>
         </Box>
       </Box>
+
+      {(run.unreviewed || run.unreadComments > 0) && (
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', fontSize: 13, fontWeight: 500 }}>
+          {run.unreviewed && (
+            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+              <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'primary.main' }} />
+              Not reviewed: you have not opened this run
+            </Box>
+          )}
+          {run.unreadComments > 0 && (
+            <Link component={NextLink} href={commentsHref} underline="hover" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+              <ChatBubble sx={{ fontSize: 14 }} />
+              {run.unreadComments} unread comment{run.unreadComments === 1 ? '' : 's'}
+            </Link>
+          )}
+        </Box>
+      )}
 
       {run.aborted && run.abortMessage && (
         <Typography sx={{ fontSize: 13, color: 'readable.error', overflowWrap: 'anywhere' }}>Aborted: {run.abortMessage}</Typography>

@@ -22,6 +22,8 @@ const run = (testRunId: string, over: Partial<SystemRunDetail> = {}): SystemRunD
   annotations: [],
   tags: [],
   ciBuildResultsUrl: null,
+  unreviewed: false,
+  unreadComments: 0,
   ...over,
 });
 
@@ -45,7 +47,7 @@ const failed = run('load-2', {
 
 const renderLanes = (workloads: SystemWorkload[] = [lane('load', [failed, run('load-1')])]) =>
   render(
-    <WorkloadLanes workloads={workloads} versions={{ '1.1': { passed: 3, failed: 2 } }} runHref={(r) => `/test-runs/${r.testRunId}`} />,
+    <WorkloadLanes workloads={workloads} versions={{ '1.1': { passed: 3, failed: 2 } }} runHref={(r, extra) => `/test-runs/${r.testRunId}${extra ? `?${new URLSearchParams(extra)}` : ''}`} laneHref={() => '/test-runs'} highlight={null} />,
   );
 
 const wait = (ms: number) => act(() => void jest.advanceTimersByTime(ms));
@@ -111,6 +113,18 @@ describe('WorkloadLanes', () => {
     renderLanes([lane('load', [run('load-1', { ciBuildResultsUrl: 'javascript:alert(1)' })])]);
     fireEvent.click(passedRun());
     expect(screen.queryByRole('link', { name: 'CI build' })).not.toBeInTheDocument();
+  });
+
+  it('marks failures nobody opened and unread comments, and only those', () => {
+    renderLanes([lane('load', [{ ...failed, unreviewed: true, unreadComments: 2 }, run('load-1')])]);
+    expect(within(failedRun()).getByTestId('unreviewed-mark')).toBeInTheDocument();
+    expect(within(failedRun()).getByTestId('unread-mark')).toBeInTheDocument();
+    expect(failedRun()).toHaveAccessibleName(/not reviewed, 2 unread comments$/);
+    expect(passedRun()).toBeEmptyDOMElement();
+
+    fireEvent.click(failedRun());
+    expect(screen.getByText(/^Not reviewed/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '2 unread comments' })).toHaveAttribute('href', '/test-runs/load-2?comments=next');
   });
 
   it('shows a tag that is stored twice once', () => {

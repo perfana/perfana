@@ -21,12 +21,14 @@ import {
   SystemWorkload,
 } from '../types/test-run.types';
 import { COMMENT_UNREAD_WINDOW_DAYS } from '@perfana/shared/constants/comment-cards';
-import { unreadCommentsBySystem } from '../../comments/comment-unread.sql';
+import { commentCountsByRun, unreadCommentsBySystem } from '../../comments/comment-unread.sql';
 
 /** How many runs per environment and workload a system's card shows. */
 const RUNS_PER_WORKLOAD = 8;
 
 interface SystemRunRow {
+  id: string;
+  unreviewed: boolean;
   system_id: string;
   test_run_id: string;
   test_environment: string;
@@ -50,7 +52,12 @@ interface SystemRunRow {
   created_at: Date;
 }
 
-const RUN_COLUMNS = `tr.system_under_test_id AS system_id, tr.test_run_id, tr.test_environment, tr.workload,
+/** "Failed and not opened", as in getRecentFailures. $2 is the user. */
+const UNREVIEWED = `tr.consolidated_result->>'overall' = 'false'
+              AND tr.created_at > now() - make_interval(days => ${COMMENT_UNREAD_WINDOW_DAYS})
+              AND NOT EXISTS (SELECT 1 FROM test_run_views v WHERE v.test_run_id = tr.id AND v.user_id = $2)`;
+
+const RUN_COLUMNS = `tr.id, (${UNREVIEWED}) AS unreviewed, tr.system_under_test_id AS system_id, tr.test_run_id, tr.test_environment, tr.workload,
        tr.completed, tr.valid, tr.consolidated_result->>'overall' AS overall,
        tr.consolidated_result->>'meetsRequirement' AS slo, tr.consolidated_result->>'adaptTestRunOK' AS anomaly_detection,
        NULLIF(tr.application_release, '') AS version, tr.start_time, tr.end_time, tr.duration, tr.planned_duration,
@@ -67,7 +74,7 @@ const verdict = (value: string | null): boolean | null => (value === 'true' ? tr
 const iso = (value: Date | null): string | null => (value ? new Date(value).toISOString() : null);
 const texts = (values: string[] | null): string[] => (values ?? []).filter((v) => v?.trim());
 
-function toRunDetail(row: SystemRunRow): SystemRunDetail {
+function toRunDetail(row: SystemRunRow, unreadComments: number): SystemRunDetail {
   return {
     testRunId: row.test_run_id,
     environment: row.test_environment,
@@ -87,14 +94,16 @@ function toRunDetail(row: SystemRunRow): SystemRunDetail {
     annotations: texts(row.annotations),
     tags: texts(row.tags),
     ciBuildResultsUrl: row.ci_build_results_url,
+    unreviewed: row.unreviewed === true,
+    unreadComments,
   };
 }
 
 /** Rows must be ordered by system, environment and workload, then newest first. */
-function workloadsBySystem(rows: SystemRunRow[]): Map<string, SystemWorkload[]> {
+function workloadsBySystem(rows: SystemRunRow[], unreadComments: (runId: string) => number): Map<string, SystemWorkload[]> {
   const map = new Map<string, SystemWorkload[]>();
   for (const row of rows) {
-    const run = toRunDetail(row);
+    const run = toRunDetail(row, unreadComments(row.id));
     const workloads = map.get(row.system_id) ?? [];
     map.set(row.system_id, workloads);
     let current = workloads[workloads.length - 1];
@@ -536,7 +545,7 @@ export class TestRunsDashboardQueryService {
            LIMIT ${RUNS_PER_WORKLOAD}
         ) r
         ORDER BY r.system_id, r.test_environment, r.workload, r.created_at DESC`,
-      [systemIds],
+      [systemIds, userId ?? null],
     );
     // Counted over all runs of a version: the card shows only the last few of each workload.
     const shownVersions = [...new Set(workloadRows.flatMap(r => (r.version ? [r.version] : [])))];
@@ -558,7 +567,6 @@ export class TestRunsDashboardQueryService {
     for (const { system_id, version, passed, failed } of versionRows) {
       versions.set(system_id, { ...versions.get(system_id), [version]: { passed, failed } });
     }
-    // "Failed and not opened", as in getRecentFailures.
     const unreviewedRows: Array<{ system_id: string; count: number; latest: SystemRunRef }> = userId
       ? await db.query(
           `SELECT tr.system_under_test_id AS system_id,
@@ -567,17 +575,19 @@ export class TestRunsDashboardQueryService {
                              ORDER BY tr.created_at DESC))[1] AS latest
              FROM test_runs tr
             WHERE tr.system_under_test_id = ANY($1::uuid[])
-              AND tr.consolidated_result->>'overall' = 'false'
-              AND tr.created_at > now() - make_interval(days => ${COMMENT_UNREAD_WINDOW_DAYS})
-              AND NOT EXISTS (SELECT 1 FROM test_run_views v WHERE v.test_run_id = tr.id AND v.user_id = $2)
+              AND ${UNREVIEWED}
             GROUP BY tr.system_under_test_id`,
           [systemIds, userId],
         )
       : [];
     const unreadRows = userId ? await unreadCommentsBySystem(db, systemIds, userId) : [];
+    const runComments = userId ? await commentCountsByRun(db, workloadRows.map(r => r.id), userId) : null;
 
     return {
-      workloads: workloadsBySystem(workloadRows),
+      workloads: workloadsBySystem(
+        userId ? workloadRows : workloadRows.map(r => ({ ...r, unreviewed: false })),
+        id => runComments?.get(id)?.unread ?? 0,
+      ),
       versions,
       unreviewed: new Map(unreviewedRows.map(r => [r.system_id, { count: r.count, latest: r.latest }])),
       unread: new Map(unreadRows.map(r => [r.system_id, { count: r.count, latest: r.latest }])),

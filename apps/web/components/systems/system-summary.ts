@@ -1,25 +1,29 @@
-import type { SystemRunDetail, SystemRunSummary, SystemSummary, SystemWorkload } from '@/lib/api';
+import type { SystemRunDetail, SystemSummary, SystemWorkload } from '@/lib/api';
 
-export interface SystemHeadline {
-  state: 'failed' | 'passed' | 'none';
+export interface SystemHealth {
+  state: 'good' | 'warning' | 'bad' | 'none';
   text: string;
 }
 
-/** The one line that says how a system is doing: the latest run of each of its workloads. */
-export function summarizeWorkloads(workloads: SystemRunSummary[]): SystemHeadline {
-  const total = workloads.length;
-  if (total === 0) return { state: 'none', text: 'No test runs yet' };
+/** Pass rates, in percent, from which a system counts as healthy or as needing attention. */
+const GOOD_FROM = 80;
+const WARNING_FROM = 50;
 
-  const failed = workloads.filter((w) => w.result === 'failed').length;
-  const passed = workloads.filter((w) => w.result === 'passed').length;
-  if (failed > 0) {
-    return { state: 'failed', text: total === 1 ? 'Latest run failed' : `Latest run failed in ${failed} of ${total} workloads` };
+/** The share of the runs on the card that passed. Runs without a pass or fail do not count. */
+export function summarizeHealth(workloads: SystemWorkload[]): SystemHealth {
+  const runs = workloads.flatMap((w) => w.runs);
+  if (runs.length === 0) return { state: 'none', text: 'No test runs yet' };
+
+  const passed = runs.filter((r) => r.result === 'passed').length;
+  const total = passed + runs.filter((r) => r.result === 'failed').length;
+  if (total === 0) {
+    return { state: 'none', text: runs.every((r) => r.result === 'running') ? 'First run in progress' : 'No results yet' };
   }
-  if (workloads.every((w) => w.result === 'running')) return { state: 'none', text: 'First run in progress' };
-  if (passed === 0) return { state: 'none', text: total === 1 ? 'Latest run has no result' : 'Latest runs have no result' };
+  // Rounded down, so that 100% means every run passed.
+  const rate = Math.floor((passed / total) * 100);
   return {
-    state: 'passed',
-    text: total === 1 ? 'Latest run passed' : passed === total ? `Latest run passed in all ${total} workloads` : `Latest run passed in ${passed} of ${total} workloads`,
+    state: rate >= GOOD_FROM ? 'good' : rate >= WARNING_FROM ? 'warning' : 'bad',
+    text: total === 1 ? `The only test run with a result ${passed ? 'passed' : 'failed'}` : `${rate}% of the latest ${total} test runs passed`,
   };
 }
 
@@ -41,6 +45,33 @@ export function visibleWorkloads(workloads: SystemWorkload[], showAll: boolean):
   if (showAll || workloads.length <= MAX_LANES) return workloads;
   const failed = (w: SystemWorkload) => w.result === 'failed';
   return [...workloads.filter(failed), ...workloads.filter((w) => !failed(w))].slice(0, MAX_LANES);
+}
+
+/** What this user has not looked at in a run, in words. */
+export function attentionLabels(run: SystemRunDetail): string[] {
+  return [
+    ...(run.unreviewed ? ['not reviewed'] : []),
+    ...(run.unreadComments > 0 ? [`${run.unreadComments} unread comment${run.unreadComments === 1 ? '' : 's'}`] : []),
+  ];
+}
+
+export type Attention = 'unreviewed' | 'unread';
+
+/** How much of a badge's count this run accounts for. */
+export function attentionCount(run: SystemRunDetail, kind: Attention): number {
+  return kind === 'unread' ? run.unreadComments : Number(run.unreviewed);
+}
+
+/** The counts cover 30 days, the lanes only the last runs: says how much of a count the lanes show. */
+export function describeHighlight(workloads: SystemWorkload[], kind: Attention, total: number): string {
+  const shown = workloads.flatMap((w) => w.runs).reduce((sum, run) => sum + attentionCount(run, kind), 0);
+  const [one, many] = kind === 'unread' ? ['unread comment', 'unread comments'] : ['failed run to review', 'failed runs to review'];
+  if (shown >= total) return `Highlighted: ${total === 1 ? `the ${one}` : `all ${total} ${many}`}`;
+  const rest = total - shown;
+  const where = kind === 'unread' ? 'on test runs older than the ones shown' : 'older than the test runs shown';
+  return shown === 0
+    ? `${total === 1 ? `The ${one} is` : `All ${total} ${many} are`} ${where}`
+    : `Highlighted: ${shown} of ${total} ${many}. The other ${rest === 1 ? 'one is' : `${rest} are`} ${where}`;
 }
 
 /** Runs share a version only when both have one; a run always belongs with itself. */

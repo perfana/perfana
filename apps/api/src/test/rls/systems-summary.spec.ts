@@ -164,6 +164,17 @@ describe('getDashboardSystemsSummary against a real database', () => {
     expect((await summary(other)).get(shop)!.unreadComments).toEqual({ count: 1, latest });
   });
 
+  it('marks the runs behind both counts', async () => {
+    const marks = async (userId?: string) => {
+      const runs = (await summary(userId)).get(shop)!.workloads.flatMap((w) => w.runs);
+      const names = (list: typeof runs) => list.map((r) => r.testRunId.replace(`-${suffix}`, ''));
+      return { unreviewed: names(runs.filter((r) => r.unreviewed)), commented: names(runs.filter((r) => r.unreadComments === 1)) };
+    };
+    expect(await marks(me)).toEqual({ unreviewed: ['stress-2', 'stress-1'], commented: ['load-2'] });
+    expect(await marks(other)).toEqual({ unreviewed: ['load-1', 'stress-2', 'stress-1'], commented: ['load-2'] });
+    expect(await marks(undefined)).toEqual({ unreviewed: [], commented: [] });
+  });
+
   it('counts nothing per user without a user, and copes with a system without runs', async () => {
     const all = await summary(undefined);
     expect(all.get(shop)).toMatchObject({ unreviewedFailures: { count: 0, latest: null }, unreadComments: { count: 0, latest: null } });

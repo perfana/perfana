@@ -32,6 +32,8 @@ const RUN_DETAIL_SCHEMA = {
     annotations: { type: 'array', items: { type: 'string' } },
     tags: { type: 'array', items: { type: 'string' } },
     ciBuildResultsUrl: { type: 'string', nullable: true },
+    unreviewed: { type: 'boolean', description: 'Failed in the last 30 days and not opened by the caller' },
+    unreadComments: { type: 'number', description: 'Comments on this run that the caller has not read', example: 0 },
   },
 };
 

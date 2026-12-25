@@ -190,6 +190,9 @@ export interface SystemRunDetail extends SystemRunSummary {
   annotations: string[];
   tags: string[];
   ciBuildResultsUrl: string | null;
+  /** Failed in the last 30 days and not opened by this user. */
+  unreviewed: boolean;
+  unreadComments: number;
 }
 
 export interface SystemWorkload extends SystemRunSummary {

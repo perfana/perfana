@@ -3,10 +3,11 @@
 import { type FocusEvent, type KeyboardEvent, useRef, useState } from 'react';
 import NextLink from 'next/link';
 import { Box, Button, ClickAwayListener, Link, Paper, Popper } from '@mui/material';
-import type { SystemRunRef, SystemSummary, SystemWorkload } from '@/lib/api';
+import { ChatBubble } from '@mui/icons-material';
+import type { SystemRunDetail, SystemRunRef, SystemSummary, SystemWorkload } from '@/lib/api';
 import { RESULT_STYLE } from './run-result-style';
 import { RunDetails } from './RunDetails';
-import { MAX_LANES, sameVersion, shortAge, summarizeVersion, visibleWorkloads } from './system-summary';
+import { type Attention, attentionCount, attentionLabels, MAX_LANES, sameVersion, shortAge, summarizeVersion, visibleWorkloads } from './system-summary';
 import { useRunDialog } from './useRunDialog';
 
 /** As many as the API returns per workload. */
@@ -16,18 +17,25 @@ const LANE_COLUMNS = `132px repeat(${SLOTS}, minmax(0, 1fr))`;
 interface WorkloadLanesProps {
   workloads: SystemWorkload[];
   versions: SystemSummary['versions'];
-  runHref: (run: SystemRunRef) => string;
+  runHref: (run: SystemRunRef, extra?: Record<string, string>) => string;
+  /** The test runs list, filtered on this environment and workload. */
+  laneHref: (lane: SystemWorkload) => string;
+  /** Rings the runs this badge counts and fades the others. */
+  highlight: Attention | null;
 }
 
 /** A lane per environment and workload with its last runs, the latest on the right. */
-export function WorkloadLanes({ workloads, versions, runHref }: WorkloadLanesProps) {
+export function WorkloadLanes({ workloads, versions, runHref, laneHref, highlight }: WorkloadLanesProps) {
   const [showAll, setShowAll] = useState(false);
   const root = useRef<HTMLDivElement | null>(null);
   const [lanes, setLanes] = useState<HTMLDivElement | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const dialog = useRunDialog();
 
-  const visible = visibleWorkloads(workloads, showAll);
+  const isHighlighted = (run: SystemRunDetail) => highlight !== null && attentionCount(run, highlight) > 0;
+  // With nothing to point at, fading every run would only look broken.
+  const highlighting = workloads.some((w) => w.runs.some(isHighlighted));
+  const visible = visibleWorkloads(workloads, showAll || highlighting);
   const open = visible.flatMap((w) => w.runs).find((run) => run.testRunId === dialog.openId) ?? null;
   const openButton = open && buttons.current.get(open.testRunId);
   const arrowLeft = openButton ? openButton.offsetLeft + openButton.offsetWidth / 2 : 0;
@@ -53,7 +61,7 @@ export function WorkloadLanes({ workloads, versions, runHref }: WorkloadLanesPro
       <Box ref={root} onMouseLeave={dialog.leave} onBlur={handleBlur} onKeyDown={handleKeyDown}>
         <Box ref={setLanes} sx={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 0.75 }}>
           <Box aria-hidden sx={{ display: 'grid', gridTemplateColumns: LANE_COLUMNS, columnGap: 0.5, fontSize: 11, lineHeight: '16px', color: 'text.secondary' }}>
-            <span>Workload</span>
+            <Box component="span" sx={{ whiteSpace: 'nowrap' }}>Environment / Workload</Box>
             <Box component="span" sx={{ gridColumn: 'span 4' }}>Older</Box>
             <Box component="span" sx={{ gridColumn: 'span 4', textAlign: 'right' }}>Latest</Box>
           </Box>
@@ -64,7 +72,7 @@ export function WorkloadLanes({ workloads, versions, runHref }: WorkloadLanesPro
             return (
               <Box key={name} role="group" aria-label={`${name}, last runs, oldest first`} sx={{ display: 'grid', gridTemplateColumns: LANE_COLUMNS, columnGap: 0.5, alignItems: 'center' }}>
                 <Box sx={{ minWidth: 0 }}>
-                  <Link component={NextLink} href={runHref(lane)} color="text.primary" underline="hover" sx={{ display: 'block', fontSize: 14, lineHeight: '20px', overflowWrap: 'anywhere' }}>
+                  <Link component={NextLink} href={laneHref(lane)} color="text.primary" underline="hover" sx={{ display: 'block', fontSize: 14, lineHeight: '20px', overflowWrap: 'anywhere' }}>
                     {name}
                   </Link>
                   {latest && (
@@ -83,6 +91,8 @@ export function WorkloadLanes({ workloads, versions, runHref }: WorkloadLanesPro
                 {[...lane.runs].reverse().map((run) => {
                   const style = RESULT_STYLE[run.result];
                   const isOpen = run.testRunId === open?.testRunId;
+                  const ringed = isHighlighted(run);
+                  const inFocus = highlighting ? ringed || isOpen : !open || sameVersion(run, open);
                   return (
                     <Box
                       component="button"
@@ -94,7 +104,7 @@ export function WorkloadLanes({ workloads, versions, runHref }: WorkloadLanesPro
                       }}
                       aria-haspopup="dialog"
                       aria-expanded={isOpen}
-                      aria-label={`${run.aborted ? 'Aborted' : style.label}, ${name}, ${run.version ? `version ${run.version}` : 'no version'}, ${shortAge(run.createdAt)}`}
+                      aria-label={`${run.aborted ? 'Aborted' : style.label}, ${name}, ${run.version ? `version ${run.version}` : 'no version'}, ${[shortAge(run.createdAt), ...attentionLabels(run)].join(', ')}`}
                       onMouseEnter={() => dialog.hover(run.testRunId)}
                       onMouseLeave={dialog.cancel}
                       onFocus={(e: FocusEvent) => {
@@ -103,6 +113,7 @@ export function WorkloadLanes({ workloads, versions, runHref }: WorkloadLanesPro
                       }}
                       onClick={() => dialog.toggle(run.testRunId)}
                       sx={{
+                        position: 'relative',
                         height: 28,
                         minWidth: 0,
                         p: 0,
@@ -114,13 +125,31 @@ export function WorkloadLanes({ workloads, versions, runHref }: WorkloadLanesPro
                         font: 'inherit',
                         fontSize: 12,
                         fontWeight: 700,
-                        opacity: !open || sameVersion(run, open) ? 1 : 0.35,
+                        opacity: inFocus ? 1 : 0.35,
                         outline: 'none',
                         boxShadow: (theme) =>
-                          isOpen ? `0 0 0 1px ${theme.palette.background.paper}, 0 0 0 3px ${theme.palette.text.primary}` : 'none',
+                          isOpen || ringed
+                            ? `0 0 0 1px ${theme.palette.background.paper}, 0 0 0 3px ${isOpen ? theme.palette.text.primary : theme.palette.primary.main}`
+                            : 'none',
                       }}
                     >
                       {style.mark}
+                      {run.unreviewed && (
+                        <Box
+                          component="span"
+                          data-testid="unreviewed-mark"
+                          sx={{ position: 'absolute', top: -4, right: -4, width: 11, height: 11, borderRadius: '50%', bgcolor: 'primary.main', border: 2, borderColor: 'background.paper' }}
+                        />
+                      )}
+                      {run.unreadComments > 0 && (
+                        <Box
+                          component="span"
+                          data-testid="unread-mark"
+                          sx={{ position: 'absolute', bottom: -4, right: -4, width: 15, height: 15, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'background.paper', color: 'primary.main' }}
+                        >
+                          <ChatBubble sx={{ fontSize: 11 }} />
+                        </Box>
+                      )}
                     </Box>
                   );
                 })}
@@ -170,6 +199,7 @@ export function WorkloadLanes({ workloads, versions, runHref }: WorkloadLanesPro
                   run={open}
                   versionSummary={summarizeVersion(open.version ? versions[open.version] : undefined)}
                   href={runHref(open)}
+                  commentsHref={runHref(open, { comments: 'next' })}
                   kept={dialog.kept}
                   onClose={closeAndRefocus}
                 />

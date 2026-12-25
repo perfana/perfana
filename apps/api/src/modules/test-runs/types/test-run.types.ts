@@ -189,6 +189,10 @@ export interface SystemRunDetail extends SystemRunSummary {
   annotations: string[];
   tags: string[];
   ciBuildResultsUrl: string | null;
+  /** Counted in `unreviewedFailures`: failed, recent and not opened by the caller. */
+  unreviewed: boolean;
+  /** This run's share of `SystemSummary.unreadComments`. */
+  unreadComments: number;
 }
 
 export interface SystemWorkload extends SystemRunSummary {

@@ -51,11 +51,12 @@ The [tabs](#configuration-tabs) are listed below.
 
 ### What a card shows
 
-- **The latest result**: in how many workloads the latest completed run passed or failed. A workload here is one combination of environment and workload.
-- **The last 8 runs of each workload**, the latest on the right: green passed, red with a cross failed, orange with an exclamation mark invalid, grey with a dash no result, blue with dots in progress. Each workload has its own row, so runs above each other are not from the same moment. Under its name are the version and age of its latest run; the name opens the latest finished run. With more than 6 workloads the failing ones come first, and **Show all** shows the rest.
+- **The health of the system**: which share of the latest test runs passed. It counts the last 8 runs of every workload on the card, without runs that are in progress, invalid or have no result. The card is green from 80%, orange from 50% and red below that; without results it has no colour. A workload here is one combination of environment and workload.
+- **The last 8 runs of each workload**, the latest on the right: green passed, red with a cross failed, orange with an exclamation mark invalid, grey with a dash no result, blue with dots in progress. Each workload has its own row, so runs above each other are not from the same moment. Under its name are the version and age of its latest run; the name opens **Test Runs** filtered on that system, environment and workload. With more than 6 workloads the failing ones come first, and **Show all** shows the rest.
+- **Marks on a run**: a blue dot is a failed run you have not opened, a speech bubble means it has comments you have not read. The two counts below also include runs older than the 8 shown, so they can be higher than the number of marks. Click a count to highlight its runs, and again to stop; the card says how many are older than the runs shown.
 - **The details of a run**: rest the pointer on a run to see its version, SLO and anomaly detection results, start, end, duration, annotations and tags, with a link to the CI build. Click the run to keep the details open. Runs of another version fade, and the details say how many runs of this version failed.
-- **Failed runs to review**: failed runs of the last 30 days that you have not opened. The link opens the newest one, and opening a run takes it off the count.
-- **Unread comments**: comments by others in the last 30 days that you have not read. The link opens the run with the newest one.
+- **Failed runs to review**: failed runs of the last 30 days that you have not opened. Opening a run takes it off the count.
+- **Unread comments**: comments by others in the last 30 days that you have not read.
 - **Running**: how many test runs are in progress.
 
 Both counts are your own: a colleague sees different numbers. The cards update while test runs start and finish.
