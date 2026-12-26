@@ -20,6 +20,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 - **A run aborted by an alert is completed and analysed.** Before, it stayed under Running and got no results (v0.2.97.190).
 - **Deleting a system deletes its alert filters.** Before, they stayed and applied to all systems.
 - **Alerts of monitored systems show on the run.** An alert for a system listed under `additionalSutMonitoring` in `perfana.yaml` now appears on the run's Events card. It never aborts the run. See [Create a profile](configuration/create-profile.md).
+- **A graph on the Events card.** The expanded card shows the run's throughput, response time and errors with every event and alert on it. Point at an event in the list to highlight its line. See [Results cards](test-runs/results-cards.md#events) (v0.2.97.200).
 - **Read an event's full description.** Click a row on the Events card to show the whole description below it. The list itself still cuts it to one line. See [Results cards](test-runs/results-cards.md#events).
 - **Events on the request graph of Performance Analysis.** **View Time-Series Graph** on a request now shows the run's events and alerts, as it does on a transaction, and the labels are no longer cut off (v0.2.97.193).
 - **Events on the tracing graphs.** The graphs on the Distributed Tracing card show the run's events and alerts as vertical lines. In Traces Diff, a baseline run's graph shows that run's own events.

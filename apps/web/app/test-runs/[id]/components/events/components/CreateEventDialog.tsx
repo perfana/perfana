@@ -12,20 +12,9 @@ import {
   Chip,
   Slider,
   Typography,
-  useTheme,
 } from '@mui/material';
-import {
-  ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer, Legend,
-} from 'recharts';
 import { createEvent } from '@/lib/events';
-import { authenticatedFetch } from '@/lib/api';
-
-interface SummaryBucket {
-  timeSeconds: number;
-  throughput: number;
-  avgResponseTime: number;
-  errorsPerSecond: number;
-}
+import RunSummaryChart, { formatOffset } from './RunSummaryChart';
 
 /**
  * A `datetime-local` value (YYYY-MM-DDTHH:MM) for `date` in the browser's own time zone.
@@ -37,14 +26,6 @@ export function toDateTimeLocalValue(date: Date, withSeconds = false): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
     + `T${pad(date.getHours())}:${pad(date.getMinutes())}`
     + (withSeconds ? `:${pad(date.getSeconds())}` : '');
-}
-
-function formatOffset(totalSeconds: number): string {
-  const s = Math.round(totalSeconds);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  return h > 0 ? `${h}h ${m}m ${sec}s` : m > 0 ? `${m}m ${sec}s` : `${sec}s`;
 }
 
 interface CreateEventDialogProps {
@@ -93,26 +74,6 @@ export default function CreateEventDialog({
   const showSlider = Number.isFinite(startMs) && runSeconds > 0;
   const offsetSeconds = (new Date(timestamp).getTime() - startMs) / 1000;
   const insideRun = Number.isFinite(offsetSeconds) && offsetSeconds >= 0 && offsetSeconds <= runSeconds;
-
-  // The same series the analysis time range dialog draws. A run with no samples yet (or a
-  // failed read) shows the slider alone.
-  const theme = useTheme();
-  const [buckets, setBuckets] = useState<SummaryBucket[]>([]);
-  useEffect(() => {
-    if (!open || !testRunId || !showSlider) return;
-    let cancelled = false;
-    authenticatedFetch(`/test-runs/${testRunId}/summary-timeseries`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { buckets?: SummaryBucket[] } | null) => {
-        if (cancelled) return;
-        // The endpoint counts bucket seconds from the run start floored to 5 s; shift them onto
-        // the slider's own origin so the marker sits over the right bucket.
-        const shift = (((startMs % 5000) + 5000) % 5000) / 1000;
-        setBuckets((data?.buckets ?? []).map((b) => ({ ...b, timeSeconds: b.timeSeconds - shift })));
-      })
-      .catch(() => { if (!cancelled) setBuckets([]); });
-    return () => { cancelled = true; };
-  }, [open, testRunId, showSlider, startMs]);
 
   const handleSliderChange = (_: Event, value: number | number[]) => {
     setTimestamp(toDateTimeLocalValue(new Date(startMs + (value as number) * 1000), true));
@@ -209,35 +170,15 @@ export default function CreateEventDialog({
           />
           {showSlider && (
             <Box sx={{ px: 1 }}>
-              {buckets.length > 0 && (
-                <Box sx={{ height: 180, mb: 1, background: theme.palette.mode === 'dark' ? '#0f172a' : '#f8fafc', borderRadius: 1, p: 1 }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <ComposedChart data={buckets} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke={theme.palette.mode === 'dark' ? '#1e293b' : '#e2e8f0'} />
-                      <XAxis
-                        dataKey="timeSeconds"
-                        type="number"
-                        domain={[0, runSeconds]}
-                        tickFormatter={formatOffset}
-                        tick={{ fontSize: 10, fill: '#94a3b8' }}
-                      />
-                      <YAxis yAxisId="left" tick={{ fontSize: 10, fill: '#94a3b8' }} />
-                      <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 10, fill: '#94a3b8' }} />
-                      <Tooltip
-                        labelFormatter={(v) => formatOffset(Number(v))}
-                        contentStyle={{ background: '#1e293b', border: 'none', borderRadius: 6, fontSize: 12 }}
-                        labelStyle={{ color: '#94a3b8' }}
-                      />
-                      <Legend iconSize={8} wrapperStyle={{ fontSize: 11 }} />
-                      <Area yAxisId="left" type="monotone" dataKey="throughput" name="Throughput (tx/s)" fill="rgba(16,185,129,0.15)" stroke="#10b981" strokeWidth={1.5} dot={false} isAnimationActive={false} />
-                      <Line yAxisId="right" type="monotone" dataKey="avgResponseTime" name="Avg RT (ms)" stroke="#6366f1" strokeWidth={1.5} dot={false} isAnimationActive={false} />
-                      <Area yAxisId="left" type="monotone" dataKey="errorsPerSecond" name="Errors/s" fill="rgba(239,68,68,0.15)" stroke="#ef4444" strokeWidth={1} dot={false} isAnimationActive={false} />
-                      {insideRun && (
-                        <ReferenceLine yAxisId="left" x={offsetSeconds} stroke="#f59e0b" strokeWidth={2} strokeDasharray="4 3" />
-                      )}
-                    </ComposedChart>
-                  </ResponsiveContainer>
-                </Box>
+              {testRunId && (
+                <RunSummaryChart
+                  testRunId={testRunId}
+                  startMs={startMs}
+                  runSeconds={runSeconds}
+                  markers={insideRun
+                    ? [{ key: 'chosen', offsetSeconds, stroke: '#f59e0b', strokeWidth: 2, strokeDasharray: '4 3' }]
+                    : []}
+                />
               )}
               <Slider
                 value={insideRun ? offsetSeconds : Math.min(Math.max(offsetSeconds || 0, 0), runSeconds)}

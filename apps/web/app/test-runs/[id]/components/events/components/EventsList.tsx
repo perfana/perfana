@@ -44,6 +44,8 @@ interface EventsListProps {
   testRun?: TestRun;
   onRefetch: () => void;
   showToast: (message: string) => void;
+  /** The event whose row the pointer or keyboard focus is on, or null. */
+  onHighlight?: (id: string | null) => void;
 }
 
 /**
@@ -116,7 +118,7 @@ function withAlertLabelVariables(link: string, tags: string[] | undefined): stri
   return url.toString();
 }
 
-export default function EventsList({ events, testRun, onRefetch, showToast }: EventsListProps) {
+export default function EventsList({ events, testRun, onRefetch, showToast, onHighlight }: EventsListProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [eventToDelete, setEventToDelete] = useState<PerfanaEvent | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -191,6 +193,10 @@ export default function EventsList({ events, testRun, onRefetch, showToast }: Ev
                 <React.Fragment key={event.id}>
                   <TableRow
                     hover
+                    onMouseEnter={() => onHighlight?.(event.id)}
+                    onMouseLeave={() => onHighlight?.(null)}
+                    onFocus={() => onHighlight?.(event.id)}
+                    onBlur={() => onHighlight?.(null)}
                     onClick={expandable ? () => toggleExpanded(event.id) : undefined}
                     sx={{
                       cursor: expandable ? 'pointer' : 'default',

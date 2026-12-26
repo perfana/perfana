@@ -3490,6 +3490,8 @@ const chainRow = (
       expect(aggCall[0]).toContain('transactions_5s');
       // Both families: an ordinary JMeter run populates transactions AND requests_raw.
       expect(aggCall[0]).toContain('requests_raw_5s');
+      // It was a literal 0, so the graphs drew a run full of failures as error-free.
+      expect(aggCall[0]).toContain('SUM(agg.n_err)');
       expect(aggCall[0]).not.toContain('FROM test_runs');
       expect(aggCall[1]).toEqual(['SUT', 'acc', '2024-01-01T10:00:00Z', '2024-01-01T10:10:00Z', 5]);
     });
@@ -3511,6 +3513,7 @@ const chainRow = (
       const rawCall = (testRunRepo.query as jest.Mock).mock.calls[2];
       expect(rawCall[0]).toContain('FROM transactions');
       expect(rawCall[0]).toContain('FROM requests_raw');
+      expect(rawCall[0]).toContain('FILTER (WHERE NOT t.success)');
       expect(result!.buckets[0]).toMatchObject({ throughput: 9, avgResponseTime: 99 });
     });
 

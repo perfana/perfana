@@ -14,7 +14,7 @@ import {
 import { ExpandMore, ExpandLess, Add } from '@mui/icons-material';
 import { TestRun } from '@/types/test-runs';
 import { PerfanaEvent } from '@/lib/events';
-import { EventsCollapsedView, EventsList, CreateEventDialog } from './components';
+import { EventsChart, EventsCollapsedView, EventsList, CreateEventDialog } from './components';
 
 interface EventsCardProps {
   testRun: TestRun;
@@ -41,6 +41,7 @@ export default function EventsCard({
   onRefetch,
 }: EventsCardProps) {
   const refetch = onRefetch;
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
 
   const systemUnderTest = testRun.system_under_test_id || testRun.systems_under_test?.id || '';
@@ -157,7 +158,9 @@ export default function EventsCard({
             {/* Expanded content */}
             <Collapse in={expanded}>
               <Divider sx={{ my: 2 }} />
-              <EventsList events={events} testRun={testRun} onRefetch={refetch} showToast={showToast} />
+              {/* Collapse keeps its content mounted, so without the check every run page would fetch the graph. */}
+              {expanded && <EventsChart testRun={testRun} events={events} highlightedId={highlightedId} />}
+              <EventsList events={events} testRun={testRun} onRefetch={refetch} showToast={showToast} onHighlight={setHighlightedId} />
             </Collapse>
           </CardContent>
         </Card>
