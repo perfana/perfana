@@ -5,7 +5,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import EventsCard from '../../EventsCard';
-import { formatOffset } from '../RunSummaryChart';
+import RunSummaryChart, { formatOffset } from '../RunSummaryChart';
 import type { PerfanaEvent } from '@/lib/events';
 import type { TestRun } from '@/types/test-runs';
 
@@ -61,6 +61,38 @@ it('draws every event, widening the axis for one before the run, and highlights 
 it('fetches nothing while the card is collapsed', async () => {
   await renderCard(false);
   expect(mockFetch).not.toHaveBeenCalled();
+});
+
+describe('refreshing a live run', () => {
+  const chart = (refreshKey: string) => (
+    <RunSummaryChart testRunId="uuid-1" startMs={0} runSeconds={60} markers={[]} refreshKey={refreshKey} />
+  );
+  const bucket = { timeSeconds: 0, throughput: 1, avgResponseTime: 1, errorsPerSecond: 0 };
+
+  it('keeps the graph when a refetch fails', async () => {
+    const { rerender } = render(chart('1'));
+    await screen.findByTestId('axis');
+    mockFetch.mockResolvedValueOnce({ ok: false });
+    await act(async () => { rerender(chart('2')); });
+    mockFetch.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { rerender(chart('3')); });
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(screen.getByTestId('axis')).toBeInTheDocument();
+  });
+
+  it('draws an answer that lands after the next refetch started, and drops one older than it', async () => {
+    const answers: Array<(buckets: unknown[]) => void> = [];
+    mockFetch.mockImplementation(() => new Promise((resolve) => {
+      answers.push((buckets) => resolve({ ok: true, json: async () => ({ buckets }) }));
+    }));
+    const { rerender } = render(chart('1'));
+    rerender(chart('2'));
+    rerender(chart('3'));
+    await act(async () => { answers[1]!([bucket]); });
+    expect(screen.getByTestId('axis')).toBeInTheDocument();
+    await act(async () => { answers[0]!([]); });
+    expect(screen.getByTestId('axis')).toBeInTheDocument();
+  });
 });
 
 it('formats an offset before the run start', () => {

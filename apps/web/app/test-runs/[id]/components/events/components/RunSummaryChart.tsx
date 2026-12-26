@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Box, useTheme } from '@mui/material';
 import {
   ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer, Legend,
@@ -50,26 +50,31 @@ interface RunSummaryChartProps {
 /**
  * The run's throughput, average response time and errors per second, with vertical markers: the
  * same series the analysis time range dialog draws. Renders nothing for a run with no samples yet
- * or after a failed read.
+ * or when the first read fails.
  */
 export default function RunSummaryChart({ testRunId, startMs, runSeconds, markers, refreshKey }: RunSummaryChartProps) {
   const theme = useTheme();
   const dark = theme.palette.mode === 'dark';
   const [buckets, setBuckets] = useState<SummaryBucket[]>([]);
 
+  // Answers are ordered, not cancelled: a live run refetches on every update, and cancelling the
+  // request in flight would drop every answer once the API is slower than the updates. A failed
+  // refetch keeps the graph that is there.
+  const requested = useRef(0);
+  const applied = useRef(0);
   useEffect(() => {
-    let cancelled = false;
+    const request = ++requested.current;
     authenticatedFetch(`/test-runs/${testRunId}/summary-timeseries`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { buckets?: SummaryBucket[] } | null) => {
-        if (cancelled) return;
+        if (!data?.buckets || request < applied.current) return;
+        applied.current = request;
         // The endpoint counts bucket seconds from the run start floored to 5 s; shift them onto
         // the run's own start so a marker sits over the right bucket.
         const shift = (((startMs % 5000) + 5000) % 5000) / 1000;
-        setBuckets((data?.buckets ?? []).map((b) => ({ ...b, timeSeconds: b.timeSeconds - shift })));
+        setBuckets(data.buckets.map((b) => ({ ...b, timeSeconds: b.timeSeconds - shift })));
       })
-      .catch(() => { if (!cancelled) setBuckets([]); });
-    return () => { cancelled = true; };
+      .catch(() => undefined);
   }, [testRunId, startMs, refreshKey]);
 
   if (buckets.length === 0) return null;

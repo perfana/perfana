@@ -3199,14 +3199,14 @@ export class TestRunsPerformanceQueryService {
          SELECT time_bucket('5 seconds'::interval, $3::timestamptz) AS o
        ),
        agg AS (
-         SELECT bucket, n, avg_rt
+         SELECT bucket, n, n_err, avg_rt
            FROM transactions_5s
           WHERE system_under_test = $1
             AND test_environment  = $2
             AND bucket >= $3::timestamptz
             AND bucket <= $4::timestamptz
          UNION ALL
-         SELECT bucket, n, avg_rt
+         SELECT bucket, n, n_err, avg_rt
            FROM requests_raw_5s
           WHERE system_under_test = $1
             AND test_environment  = $2
@@ -3219,7 +3219,7 @@ export class TestRunsPerformanceQueryService {
          ))::float8                            AS time_seconds,
          SUM(agg.n)::float / $5                AS throughput,
          SUM(agg.avg_rt * agg.n) / NULLIF(SUM(agg.n), 0) AS avg_response_time,
-         0                                     AS errors_per_second
+         SUM(agg.n_err)::float / $5            AS errors_per_second
        FROM agg CROSS JOIN origin
        GROUP BY 1
        ORDER BY 1`,
@@ -3247,11 +3247,11 @@ export class TestRunsPerformanceQueryService {
          FLOOR(EXTRACT(EPOCH FROM (t.time - $2::timestamptz)) / $3) * $3 AS time_seconds,
          COUNT(*)::float / $3 AS throughput,
          AVG(t.response_time) AS avg_response_time,
-         0 AS errors_per_second
+         COUNT(*) FILTER (WHERE NOT t.success)::float / $3 AS errors_per_second
        FROM (
-         SELECT time, response_time FROM transactions   WHERE test_run_id = $1 ${time.clause}
+         SELECT time, response_time, success FROM transactions   WHERE test_run_id = $1 ${time.clause}
          UNION ALL
-         SELECT time, response_time FROM requests_raw   WHERE test_run_id = $1 ${time.clause}
+         SELECT time, response_time, success FROM requests_raw   WHERE test_run_id = $1 ${time.clause}
        ) t
        GROUP BY 1
        ORDER BY 1`,

@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Added
 - **A graph on the Events card.** The expanded card shows the run's throughput, average response time and errors per second, as in the **Add Event** dialog, with every event and alert as a vertical line. Pointing at a row in the list, or moving keyboard focus to it, makes its line thick, shows its title and fades the others. The time axis widens for an event just before or after the run. A run without samples shows no graph.
 
+### Fixed
+- **Errors per second on the run graphs.** The Errors/s line on the Events card, the **Add Event** dialog and the analysis time range dialog was always 0, because the API never counted failed samples. It now shows the run's real errors.
+
 ## [0.2.97.199] - 2026-12-25
 
 ### Fixed
