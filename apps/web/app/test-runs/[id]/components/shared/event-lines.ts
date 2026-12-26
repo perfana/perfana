@@ -40,7 +40,7 @@ function buildHoverText(event: PerfanaEvent): string {
   return lines.join('<br>');
 }
 
-function getLineStyle(event: PerfanaEvent) {
+export function getLineStyle(event: PerfanaEvent) {
   if (isAlert(event)) {
     return { color: ALERT_LINE_COLOR, width: ALERT_LINE_WIDTH, dash: 'solid' as const };
   }

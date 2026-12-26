@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.200] - 2026-12-26
+
+### Added
+- **A graph on the Events card.** The expanded card shows the run's throughput, average response time and errors per second, as in the **Add Event** dialog, with every event and alert as a vertical line. Pointing at a row in the list, or moving keyboard focus to it, makes its line thick, shows its title and fades the others. The time axis widens for an event just before or after the run. A run without samples shows no graph.
+
 ## [0.2.97.199] - 2026-12-25
 
 ### Fixed
