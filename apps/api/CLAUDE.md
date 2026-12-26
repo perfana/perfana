@@ -453,9 +453,10 @@ error. It covers SUT-imported runs, a system filtered by RLS (the metadata query
 and a deploy whose refresh policies are starved of worker slots — see the Postgres worker
 budget note in the root [CLAUDE.md](../../CLAUDE.md).
 
-Residue: `errors_per_second` is still hardcoded `0`, as it was before. The CAGGs carry
-`n_err` and could populate it for the first time, but that changes what the chart draws and
-was left out of a performance fix on purpose.
+`errors_per_second` counts failed samples since v0.2.97.200: `SUM(n_err)` from the CAGGs, `NOT success`
+in the raw fallback. Both were a literal `0` before, so every chart on this endpoint (the analysis time
+range dialog, the Add Event dialog, the Events card) drew a failing run as error-free. Like throughput it
+spans both families, so a failed request and the transaction it fails each count.
 
 ### Two SLOs on one panel, and why `uq_benchmarks_unique` never stopped them
 
