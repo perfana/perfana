@@ -84,7 +84,7 @@ interface AnalystChartCardProps {
   };
   /**
    * One more view-mode switch, drawn immediately beside the axis-mode group so the two
-   * read as one strip — the `actions` slot is painted before them and holds the icon
+   * read as one strip — the `actions` slot is painted after them and holds the icon
    * actions. Graphs uses it for "analysis range only".
    */
   viewToggle?: { label: string; active: boolean; title?: string; onToggle: () => void };
@@ -179,80 +179,17 @@ export default function AnalystChartCard({
           </Typography>
         )}
         {headerExtra}
-        <Box sx={{ flex: 1 }} />
-        {actions}
-        {viewToggle && (
-          <PillButton
-            theme={theme}
-            active={viewToggle.active}
-            onClick={viewToggle.onToggle}
-            title={viewToggle.title}
-            standalone
-          >
-            {viewToggle.label}
-          </PillButton>
-        )}
-        {chartTypes && (
-          <Box
-            role="group"
-            aria-label="Chart type"
-            sx={{
-              display: 'flex',
-              border: `1px solid ${theme.divider}`,
-              borderRadius: '4px',
-              overflow: 'hidden',
-              flexShrink: 0,
-            }}
-          >
-            {chartTypes.options.map((option) => (
-              <PillButton
-                key={option.value}
-                theme={theme}
-                active={chartTypes.value === option.value}
-                onClick={() => chartTypes.onChange(option.value)}
-                title={option.title}
-              >
-                {option.label}
-              </PillButton>
-            ))}
-          </Box>
-        )}
-        {axisMode && onAxisModeChange && (
-          <Box
-            role="group"
-            aria-label="Axis mode"
-            sx={{
-              display: 'flex',
-              border: `1px solid ${theme.divider}`,
-              borderRadius: '4px',
-              overflow: 'hidden',
-              flexShrink: 0,
-            }}
-          >
-            {(['overlay', 'split'] as const).map((value) => (
-              <PillButton
-                key={value}
-                theme={theme}
-                active={axisMode === value}
-                onClick={() => onAxisModeChange(value)}
-              >
-                {value === 'overlay' ? 'overlay' : 'split by unit'}
-              </PillButton>
-            ))}
-          </Box>
-        )}
         <Box
           sx={{
             display: 'flex',
             alignItems: 'center',
             gap: 0.75,
             justifyContent: 'flex-end',
-            flexShrink: 0,
-            // Reserve the width so the header does not jitter as the cursor moves. The
-            // readout can carry a series name, a release and annotations too, so cap it
-            // rather than let it push the title.
+            // Fills the gap before the controls, from a fixed basis: the readout can carry a series
+            // name, a release and annotations, and must not wrap the header or move the controls
+            // as the cursor moves.
+            flex: '1 1 72px',
             minWidth: 72,
-            maxWidth: '55%',
           }}
         >
           {cursorSeries && (
@@ -305,6 +242,70 @@ export default function AnalystChartCard({
           >
             {cursor ?? ''}
           </Typography>
+        </Box>
+        {/* One group: controls that do not fit beside the title move down together. */}
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', columnGap: 1, rowGap: 0.5, ml: 'auto' }}>
+          {viewToggle && (
+            <PillButton
+              theme={theme}
+              active={viewToggle.active}
+              onClick={viewToggle.onToggle}
+              title={viewToggle.title}
+              standalone
+            >
+              {viewToggle.label}
+            </PillButton>
+          )}
+          {chartTypes && (
+            <Box
+              role="group"
+              aria-label="Chart type"
+              sx={{
+                display: 'flex',
+                border: `1px solid ${theme.divider}`,
+                borderRadius: '4px',
+                overflow: 'hidden',
+                flexShrink: 0,
+              }}
+            >
+              {chartTypes.options.map((option) => (
+                <PillButton
+                  key={option.value}
+                  theme={theme}
+                  active={chartTypes.value === option.value}
+                  onClick={() => chartTypes.onChange(option.value)}
+                  title={option.title}
+                >
+                  {option.label}
+                </PillButton>
+              ))}
+            </Box>
+          )}
+          {axisMode && onAxisModeChange && (
+            <Box
+              role="group"
+              aria-label="Axis mode"
+              sx={{
+                display: 'flex',
+                border: `1px solid ${theme.divider}`,
+                borderRadius: '4px',
+                overflow: 'hidden',
+                flexShrink: 0,
+              }}
+            >
+              {(['overlay', 'split'] as const).map((value) => (
+                <PillButton
+                  key={value}
+                  theme={theme}
+                  active={axisMode === value}
+                  onClick={() => onAxisModeChange(value)}
+                >
+                  {value === 'overlay' ? 'overlay' : 'split by unit'}
+                </PillButton>
+              ))}
+            </Box>
+          )}
+          {actions}
         </Box>
       </Box>
 

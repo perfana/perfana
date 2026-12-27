@@ -377,8 +377,8 @@ sites in v0.2.96.14.
    in dark — roughly seven times the token, not a third of it. Same call on `divider` gives a 60%
    border where a hairline was intended. The rule: **never pass an already-translucent token
    (`action.*`, `divider`) to `alpha()`** — use the token itself. `alpha()` on a `.main` shade is
-   fine, those are opaque. Two unswept sites (`ComparePresetsTable.tsx`, `GraphPresetsTable.tsx`)
-   and four deliberate chart gridlines are tracked in TODOS.md; only a lint rule closes the class.
+   fine, those are opaque. Four deliberate chart
+   gridlines are tracked in TODOS.md; only a lint rule closes the class.
 
 2. **`.dark` and `.light` palette shades are mode-blind.** MUI's `.dark` shade is tuned to sit on a
    *light* surface, and `color: 'primary.dark'` resolves to the same hex whichever theme is active.
@@ -762,52 +762,53 @@ did adding one series to a chart you had just named. Four things are easy to und
   rather than trusting the type. A non-string reaches `exportFilename`'s `.toLowerCase()`.
 
 **Trends has no editable title and no column to store one**, so the loaded preset's `name` is the
-title: `useTrendsData.presetName`, rendered as `<name> (avg)`, set by applying or saving a preset.
-A preset that restores no series leaves it alone, because the chart still draws what it had.
+title, rendered as `<name> (avg)`: the gallery's `editing` preset in the editor, the preset itself on an
+open trend (see "Saved presets are a gallery" below).
 
 On both cards the title goes when the last series does, by Clear all or by removing them one at a
 time, since it named those series. Typing a Graphs title onto an empty chart first is fine: that is
 why this lives in the remove handlers and not in a derivation over `addedSeries`. Compare has
 nothing to restore, because its charts are per metric and titled by that metric.
 
-### A compare preset's baseline is restored for both preset types, and they differ only in who wins
+### Saved presets are a gallery: open charts only read, and one editor does the rest
 
-Every `compare_filter_presets` row carries `baseline_test_run_id`, and `ComparePresetsTable`
-prints it inside the preset's own description ("Baseline: …-00003"). `applyPreset`
-(`compare/hooks/useComparePresets.ts`) used to gate the restore on
-`preset_type === PresetType.SPECIFIC`, so for a **generic** preset — what the Save dialog
-produces by default, and what both presets on the dev database are — the baseline was read,
-printed, and then never applied.
+Since v0.2.97.202 the Graphs, Trends and Compare cards show every preset as a miniature, open ones above
+them, through one `PresetGallery` + `usePresetGallery` (`shared/preset-gallery/`). A card supplies its
+view type, `viewKey`, and how to draw a tile, an open chart and the editor. Six rules:
 
-The symptom is not an error. The preset's series load, the toast says "Applied preset: … (22
-series)", the footer reads `22 series added`, and the card **renders nothing at all**, because
-`Metrics Comparison` needs a selected comparison run. The only way out is to open the selector
-and pick the run the preset just named. Nothing is logged. Fixed in v0.2.97.33.
+1. **There is one editor, and it is the card's own data hook** (`useGraphsData`, `useTrendsData`,
+   `useCompareData`). Card links, "Open in…", "Restore view" and `?preset=` all drive that hook, so any of
+   them brings the editor up (`editorOpen` is true as soon as it holds a series). An open chart keeps its
+   state in the gallery and fetches for itself.
+2. **The editor stays mounted and keeps one React key.** It is hidden with `display: none` when unused,
+   and moves into the edited chart's place inside **one flat list**. Its series picker walks a card link;
+   a remount loses that walk and the chart. The three `*.gallery.test.tsx` suites pin it.
+3. **`viewKey` decides what is unsaved.** It must cover every field a save writes. A field left out can be
+   changed and then not saved, because **Save changes** stays disabled.
+4. **Save changes and Delete are offered to the preset's owner only.** `presets` holds other people's
+   shared ones too. Trends needs `PATCH /trends-presets/:id` (v0.2.97.201).
+5. **A tile reads only once it is in view, and reads little.** Graphs asks the panel route for
+   `metricName` and `maxPoints`; Trends and Compare share a `cache` between tiles and open charts, which
+   the card empties when `refresh` changes. A new read must go through the same cache.
+6. **A tile draws the preset's own chart type** (`miniaturePaths` in `miniature.ts`), one scale per unit
+   family. Compare passes a `body` instead: `ChangeBars`, each series' change in its average.
 
-Three rules, all three load-bearing:
+### A compare preset always brings its own baseline
 
-1. **Both types restore; they differ in who wins.** `SPECIFIC` is locked to its baseline and
-   overrides the current selection. `GENERIC` fills an **empty** selector only — overriding
-   there would silently discard a comparison the user set up by hand before applying the
-   preset, which is the whole meaning of "generic". That is why the hook needs
-   `selectedTestRun` as a prop and not just `setSelectedTestRun`; `setSelectedTestRun` takes a
-   value, not an updater, so the current value cannot be read from inside the setter.
-2. **A baseline missing from `relatedTestRuns` leaves the selector alone, never clears it.**
-   The run may have been deleted or may sit outside this run's comparable set
-   (`test_run_id` has no foreign key). The series are still applied, so the user can pick any
-   other run and the preset is not wasted.
-3. **The Baseline COLUMN in `ComparePresetsTable` is a different thing and correctly stays
-   specific-only** (`ComparePresetsTable.tsx:198`). It renders "Locked to: …" plus version and
-   annotations — a statement that the preset is pinned. A generic preset shows "-" there and
-   still restores its baseline. Do not "fix" that column to match this behaviour; the two
-   answer different questions.
+Every `compare_filter_presets` row carries `baseline_test_run_id`, and `presetView`
+(`compare/utils/preset-view.ts`) restores it for both preset types. Before v0.2.97.33 only a `SPECIFIC`
+preset did, so a generic one loaded its series and rendered nothing. Until v0.2.97.202 a generic preset
+also gave way to a run already picked; now each open comparison has its own baseline, so there is
+nothing to give way to. Three rules:
 
-`useComparePresets.baseline.test.ts` pins all five cases and is mutation-verified in both
-directions: narrowing the guard to `isLocked` alone fails the generic-restore case, and widening
-it to unconditional fails the don't-override case. Its `setup()` deliberately does **not**
-`await act(...)` to flush the preset-list effect — that effect re-triggers on its own state, so
-awaiting it never settles and every case times out at 10 s. The unwrapped-act warning is noise;
-the hang is not.
+1. **The types differ only in what may change.** `SPECIFIC` is locked: an open one shows no
+   **Compare with** field, unless its baseline is missing.
+2. **A baseline that is not among the options leaves the choice open, it does not drop the series.** The
+   run may be deleted or outside this run's comparable set (`test_run_id` has no foreign key).
+3. **Wait for the options before resolving a linked preset** (`baselineOptionsLoaded` in `CompareCard`),
+   or `?preset=` opens with no baseline.
+
+`CompareCard.gallery.test.tsx` pins these.
 
 ### The Compare card's "Control group" baseline is a sentinel riding in `selectedTestRun`
 
@@ -832,14 +833,14 @@ preset save — and makes everything that would treat the id as a run a bug unle
    `selected_value` — as a flat dashed line, since a pooled distribution has no time series.
 3. **Captions.** `baselineDisplayName` / `getTestRunDisplayText` print "control group (N runs)";
    the raw sentinel must never reach the screen.
-4. **Preset restore.** `CompareCard` hands `useComparePresets` the `baselineOptions`, not
+4. **Preset restore.** `CompareCard` resolves a preset against `baselineOptions`, not
    `relatedTestRuns`, so a preset stored with the sentinel finds the option. `SavePresetModal`
    defaults such a preset to **generic**: every run has its own control group, so it is reusable.
    The API's `baselineRunOf` (`compare-presets.service.ts`) keeps the sentinel away from the run
    access checks — without it a non-admin's save 404s.
 
 The group is fetched once per run on first expand (`undefined` = not asked yet, `null` = none), so
-a preset applied before it lands leaves the selector alone, as for a missing run.
+a preset opened before it lands has no baseline, as for a missing run.
 
 Two things in `useCompareData` keep the modes from bleeding into each other (v0.2.97.52):
 

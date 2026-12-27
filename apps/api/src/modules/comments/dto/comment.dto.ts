@@ -133,6 +133,11 @@ export class TrendsChartContextDto {
   @IsString()
   @Length(1, 32)
   evaluateType!: string;
+
+  @ApiPropertyOptional({ enum: ['line', 'bars'], description: 'The chart type the trend drew with; absent = line' })
+  @IsOptional()
+  @IsIn(['line', 'bars'])
+  chartType?: 'line' | 'bars';
 }
 
 /** The Compare view a comment was written on: series and baseline. */

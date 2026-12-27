@@ -61,6 +61,18 @@ describe('useTrendsCommentView', () => {
     expect(capture?.()).toBeNull();
   });
 
+  it('records that the trend was drawn as bars and restores it that way', () => {
+    const bars = trendsData({ addedSeries: [{ ...series('used'), chartType: 'bars' }] });
+    renderHook(() => useTrendsCommentView(bars, jest.fn()));
+    const view = capture?.();
+    expect(view).toMatchObject({ chartType: 'bars' });
+
+    const data = trendsData();
+    ctx.viewRequest = { card: 'trends', key: requestKey('c4'), comment: { id: 'c4', cardKey: 'trends', chartContext: view } as unknown as RunComment };
+    renderHook(() => useTrendsCommentView(data, jest.fn()));
+    expect((data as unknown as Record<string, jest.Mock>).setAddedSeries!).toHaveBeenCalledWith([expect.objectContaining({ chartType: 'bars' })]);
+  });
+
   // A backwards custom window would have the API refuse the view and with it the comment.
   it('records nothing for a custom window that runs backwards', () => {
     renderHook(() => useTrendsCommentView(trendsData({ timeRange: custom, customTimeRange: { from: new Date('2026-11-20T00:00:00Z'), to: new Date('2026-11-01T00:00:00Z') } }), jest.fn()));

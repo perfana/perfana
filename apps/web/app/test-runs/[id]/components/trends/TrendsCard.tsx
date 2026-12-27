@@ -1,25 +1,27 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
-import { Box, Typography, Card, CardContent, Collapse, CircularProgress } from '@mui/material';
+import React, { useRef } from 'react';
+import { Box, Card, CardContent, Collapse } from '@mui/material';
 
 // Types
 import { TrendsCardProps } from './types';
 
 // Hooks
-import { useTrendsData, useTrendsPresets, useTrendsPlot, useTrendsCommentView } from './hooks';
+import { useTrendsData, useTrendsPresets, useTrendsCommentView } from './hooks';
 import { usePresetDeepLink } from '../shared/usePresetDeepLink';
+import { usePresetGallery } from '../shared/preset-gallery/usePresetGallery';
 import { storedTimeRangeOf } from './utils/trends-utils';
+import { presetView, viewKey, type TrendView } from './utils/preset-view';
+import type { TrendsPreset } from '@/lib/trends-presets';
 
 // Components
-import { TrendsCollapsedView, TrendsSelectionControls, TrendsChart } from './components';
-import TrendsPresetsTable from './TrendsPresetsTable';
-import SaveTrendsPresetModal from './SaveTrendsPresetModal';
+import { TrendsCollapsedView, TrendsExpandedContent } from './components';
+import SaveTrendsPresetModal, { type PresetFormData } from './SaveTrendsPresetModal';
 import ExpandableCardHeader, { kickPlotlyResize } from '../shared/ExpandableCardHeader';
-import PresetsAccordion from '../shared/PresetsAccordion';
 import type { SeriesPick } from '../shared/metric-options';
 import { useCardSeriesTransfer } from '../shared/metric-card-links';
-import { SeriesCascadePanel } from '@/components/charts';
+
+const EMPTY_VIEW: TrendView = { series: [], evaluateType: 'avg' };
 
 export default function TrendsCard({
   testRun,
@@ -29,10 +31,6 @@ export default function TrendsCard({
   showToast
 }: TrendsCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
-  // Which run the cursor is on. Lives here because both the chart (hover) and the plot
-  // hook (the table's cursor column) need it.
-  const [cursorIndex, setCursorIndex] = useState<number | null>(null);
-
   // Data hook
   const trendsData = useTrendsData({
     testRun,
@@ -40,35 +38,47 @@ export default function TrendsCard({
     trendsExpanded,
   });
 
-  useTrendsCommentView(trendsData, showToast);
+  const editorView: TrendView = { series: trendsData.addedSeries, evaluateType: trendsData.evaluateType };
 
   // Presets hook
-  const trendsPresets = useTrendsPresets({
-    testRun,
-    testRunId,
-    showToast,
-    selectedSource: trendsData.selectedSource,
-    addedSeries: trendsData.addedSeries,
-    dashboards: trendsData.dashboards,
-    fetchApplicationDashboards: trendsData.fetchApplicationDashboards,
-    setSelectedSource: trendsData.setSelectedSource,
-    setSelectedDashboard: trendsData.setSelectedDashboard,
-    setSelectedMetric: trendsData.setSelectedMetric,
-    setEvaluateType: trendsData.setEvaluateType,
-    setPresetName: trendsData.setPresetName,
-    setAddedSeries: trendsData.setAddedSeries,
-    restoreTimeRange: trendsData.restoreTimeRange,
-  });
-  usePresetDeepLink('trends', trendsPresets.presets, trendsPresets.applyPreset);
+  const trendsPresets = useTrendsPresets({ testRun, testRunId, showToast, view: editorView });
 
-  // Plot hook
-  const trendsPlot = useTrendsPlot({
-    metricsData: trendsData.metricsData,
-    trendsExpanded,
-    addedSeries: trendsData.addedSeries,
-    cursorIndex,
-    currentRunId: testRun?.test_run_id ?? testRunId,
+  // Everything outside the gallery drives the one editor (`trendsData`): "Open in Trends",
+  // "Restore view" and `?card=trends&preset=`.
+  const gallery = usePresetGallery<TrendsPreset, TrendView>({
+    presets: trendsPresets.presets,
+    editorView,
+    emptyView: EMPTY_VIEW,
+    viewKey,
+    viewOfPreset: presetView,
+    showInEditor: trendsData.loadView,
+    showToast,
   });
+  useTrendsCommentView(trendsData, showToast, gallery);
+  // A link to a preset shows it over the window it was saved with. A miniature is already
+  // drawn over the card's range, so opening one keeps that.
+  usePresetDeepLink('trends', trendsPresets.presets, (preset: TrendsPreset) => {
+    if (preset.time_range_unit) {
+      trendsData.restoreTimeRange({
+        time_range_unit: preset.time_range_unit,
+        time_range_value: preset.time_range_value ?? null,
+        time_range_from: preset.time_range_from ?? null,
+        time_range_to: preset.time_range_to ?? null,
+      });
+    }
+    return gallery.edit(preset);
+  });
+
+  const handleSavePreset = async (form: PresetFormData) => {
+    const markSaved = gallery.startSave();
+    const saved = await trendsPresets.savePreset(form);
+    markSaved(saved.id);
+  };
+  const handleSaveChanges = async () => {
+    const id = gallery.editing?.id;
+    const markSaved = gallery.startSave();
+    if (id && (await trendsPresets.updatePreset(id))) markSaved(id);
+  };
 
   const first = trendsData.addedSeries[0];
 
@@ -139,6 +149,7 @@ export default function TrendsCard({
           height: '100%',
           p: trendsExpanded ? 2 : 3.5,
           pt: trendsExpanded ? 2 : 4,
+          gap: trendsExpanded ? 2 : 0,
           '&:last-child': { pb: trendsExpanded ? 2 : 3.5 }
         }}>
           {/* Header Section */}
@@ -154,81 +165,17 @@ export default function TrendsCard({
 
           {/* Expanded Content */}
           <Collapse in={trendsExpanded} onEntered={kickPlotlyResize}>
-            <Box sx={{ py: 2, display: 'flex', flexDirection: 'column', gap: 3 }}>
-              {/* Builder row, then the view controls that sit right above the chart */}
-              <TrendsSelectionControls
-                addedSeries={trendsData.addedSeries}
-                selectedDashboard={trendsData.selectedDashboard}
-                selectedMetric={trendsData.selectedMetric}
-                timeRange={trendsData.timeRange}
-                onTimeRangeChange={trendsData.handleTimeRangeChange}
-                customTimeRange={trendsData.customTimeRange}
-                rangeEnd={testRun?.end_time ? trendsData.rangeAnchor() : null}
-                onCustomTimeRangeChange={trendsData.handleCustomTimeRangeChange}
-                evaluateType={trendsData.evaluateType}
-                onEvaluateTypeChange={trendsData.handleEvaluateTypeChange}
-                onSavePresetClick={() => trendsPresets.setSavePresetModalOpen(true)}
-              />
-
-              {/* Chart, with the series table as its legend */}
-              <TrendsChart
-                title={`${trendsData.presetName ?? 'Trends'} (${trendsData.evaluateType})`}
-                showToast={showToast}
-                addedSeries={trendsData.addedSeries}
-                metricsLoading={trendsData.metricsLoading}
-                plotData={trendsPlot.plotData}
-                plotLayout={trendsPlot.plotLayout}
-                plotConfig={trendsPlot.plotConfig}
-                rows={trendsPlot.rows}
-                runIds={trendsPlot.runIds}
-                traceIndexOf={trendsPlot.traceIndexOf}
-                runMeta={trendsPlot.runMeta}
-                lanesNote={trendsPlot.lanesNote}
-                cursorIndex={cursorIndex}
-                onCursorChange={setCursorIndex}
-                onRemoveSeries={trendsData.handleRemoveSeries}
-                onClearAllSeries={trendsData.handleClearAllSeries}
-                onUpdateSeriesUnit={trendsData.handleUpdateSeriesUnit}
-                onToggleSeriesVisibility={trendsData.handleToggleSeriesVisibility}
-                cascade={(close) => (
-                  <SeriesCascadePanel
-                    card="trends"
-                    showToast={showToast}
-                    allDashboards={trendsData.getAllDashboardsMerged()}
-                    dashboardsLoading={trendsData.dashboardsLoading || trendsData.dynatraceDashboardsLoading}
-                    testRun={testRun}
-                    addedSeries={trendsData.addedSeries}
-                    onAddSeries={handleAddSeries}
-                    onPrimaryChange={trendsData.handlePrimaryChange}
-                    // Every percentile panel is its own trend here, and the URL panels have
-                    // no per-run statistics to trend.
-                    panelListOptions={{ collapseRtPanels: false, includeUrlPanels: false }}
-                    onCancel={close}
-                  />
-                )}
-              />
-
-              <PresetsAccordion
-                count={trendsPresets.presets.length}
-                loading={trendsPresets.presetsLoading}
-              >
-                {trendsPresets.applyingPreset && (
-                  <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <CircularProgress size={16} />
-                    <Typography variant="body2" color="text.secondary">
-                      Applying preset…
-                    </Typography>
-                  </Box>
-                )}
-                <TrendsPresetsTable
-                  presets={trendsPresets.presets}
-                  loading={trendsPresets.presetsLoading}
-                  currentUserId={trendsPresets.currentUserId}
-                  onSelectPreset={trendsPresets.applyPreset}
-                  onDeletePreset={trendsPresets.deletePreset}
-                />
-              </PresetsAccordion>
-            </Box>
+            <TrendsExpandedContent
+              testRun={testRun}
+              testRunId={testRunId}
+              expanded={trendsExpanded}
+              trends={trendsData}
+              presets={trendsPresets}
+              gallery={gallery}
+              onAddSeries={handleAddSeries}
+              onSaveChanges={handleSaveChanges}
+              showToast={showToast}
+            />
           </Collapse>
         </CardContent>
       </Card>
@@ -237,7 +184,7 @@ export default function TrendsCard({
       <SaveTrendsPresetModal
         open={trendsPresets.savePresetModalOpen}
         onClose={() => trendsPresets.setSavePresetModalOpen(false)}
-        onSave={trendsPresets.savePreset}
+        onSave={handleSavePreset}
         loading={trendsPresets.presetsSaving}
         currentTestRunId={testRun?.test_run_id || testRunId}
         currentFilters={{

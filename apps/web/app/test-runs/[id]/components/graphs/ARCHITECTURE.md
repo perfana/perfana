@@ -3,16 +3,15 @@
 ## Component Hierarchy
 
 ```
-CustomGraphCard (parent component - to be implemented)
+GraphsCard
 │
-├── GraphPresetsTable
-│   ├── Table Header (Name, Description, Series Count, Created, Actions)
-│   ├── Preset Rows (map over presets)
-│   │   ├── Load Button (PlayArrow icon)
-│   │   └── Delete Button (Delete icon, owner only)
-│   ├── Empty State (when no presets)
-│   ├── Loading State (CircularProgress)
-│   └── Delete Confirmation Dialog
+├── GraphsExpandedContent
+│   └── PresetGallery (../shared/preset-gallery, shared with Trends and Compare)
+│       ├── GraphsToolbar (analysis range only, events, reset zoom, close all)
+│       ├── OpenGraph, one per open preset (read only)
+│       ├── GraphsChart, the editor (one, always mounted)
+│       ├── PresetMiniature, one per saved preset
+│       └── Confirmation dialog (delete, save changes)
 │
 └── SaveGraphPresetModal
     ├── Dialog Header (Save icon + title)
@@ -42,7 +41,7 @@ CustomGraphCard (parent component - to be implemented)
            └─> Backend API
                └─> Response: GraphPreset[]
                    └─> setState(presets)
-                       └─> GraphPresetsTable renders
+                       └─> PresetGallery renders
 ```
 
 ### Saving Preset
@@ -75,18 +74,21 @@ CustomGraphCard (parent component - to be implemented)
 The owner check is load-bearing: `findAll` returns other people's global presets, so a
 name match alone would PATCH a row the caller does not own.
 
-### Loading Preset
+### Opening a preset
 ```
-1. User clicks Load button in table
-   └─> onSelectPreset(preset: GraphPreset)
-       └─> setCurrentSeriesConfig(preset.series_config)
-           └─> Graph component re-renders with new series
-               └─> Show success toast
+1. User clicks a miniature
+   └─> usePresetGallery.toggle(preset)
+       └─> OpenGraph fetches its own series and draws them
+
+2. User clicks edit
+   └─> usePresetGallery.edit(preset)
+       └─> The preset's series go into useGraphsData, and the editor takes the open graph's place
+           └─> Save changes: confirmation ─> PATCH /graph-presets/:id
 ```
 
 ### Deleting Preset
 ```
-1. User clicks Delete button (if owner)
+1. User clicks Delete preset in a ⋮ menu (if owner)
    └─> Confirmation dialog opens
        └─> User confirms deletion
            └─> onDeletePreset(presetId)
@@ -100,20 +102,10 @@ name match alone would PATCH a row the caller does not own.
 
 ## State Management
 
-### Parent Component State
-```typescript
-const [currentSeries, setCurrentSeries] = useState<SeriesConfig[]>([]);
-const [presets, setPresets] = useState<GraphPreset[]>([]);
-const [loadingPresets, setLoadingPresets] = useState(false);
-const [saveModalOpen, setSaveModalOpen] = useState(false);
-const [saving, setSaving] = useState(false);
-```
+### Gallery state
 
-### GraphPresetsTable Internal State
-```typescript
-const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-const [presetToDelete, setPresetToDelete] = useState<GraphPreset | null>(null);
-```
+`usePresetGallery` holds the open presets and which one is being edited. The editor's series live in `useGraphsData`,
+the presets in `useGraphsPresets`.
 
 ### SaveGraphPresetModal Internal State
 ```typescript

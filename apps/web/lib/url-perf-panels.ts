@@ -87,22 +87,17 @@ export function isRequestPanel(panelId: number | undefined): boolean {
   return panelId != null && ((panelId >= 201 && panelId <= 209) || panelId === 219 || panelId === 220);
 }
 
-/** Per-URL statistics for the given metric across runs. [] on error. */
+/** Per-URL statistics for the given metric across runs. Throws when they cannot be read. */
 export async function fetchUrlMetricStatistics(
   anchorTestRunId: string,
   testRunIds: string[],
   metric: UrlMetric,
 ): Promise<MetricStatistic[]> {
-  try {
-    const params = new URLSearchParams({ metric, testRunIds: testRunIds.join(',') });
-    const res = await authenticatedFetch(
-      `/test-runs/${anchorTestRunId}/url-metric-statistics?${params.toString()}`,
-      { headers: { 'Content-Type': 'application/json' } },
-    );
-    if (!res.ok) { console.error(`Failed to fetch URL statistics: HTTP ${res.status}`); return []; }
-    return await res.json();
-  } catch (err) {
-    console.error('Failed to fetch URL statistics:', err);
-    return [];
-  }
+  const params = new URLSearchParams({ metric, testRunIds: testRunIds.join(',') });
+  const res = await authenticatedFetch(
+    `/test-runs/${anchorTestRunId}/url-metric-statistics?${params.toString()}`,
+    { headers: { 'Content-Type': 'application/json' } },
+  );
+  if (!res.ok) throw new Error(`Failed to fetch URL statistics: HTTP ${res.status}`);
+  return res.json();
 }

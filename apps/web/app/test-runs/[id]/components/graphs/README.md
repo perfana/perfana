@@ -4,41 +4,11 @@ This directory contains React components for managing graph presets in the Perfa
 
 ## Components
 
-### 1. GraphPresetsTable
+### 1. The preset gallery
 
-A table component that displays saved graph presets with load and delete functionality.
-
-**Props:**
-```typescript
-interface GraphPresetsTableProps {
-  presets: GraphPreset[];           // Array of graph presets to display
-  loading: boolean;                 // Loading state for the table
-  currentUserId?: string;           // Current user ID for permission checks
-  onSelectPreset: (preset: GraphPreset) => void;  // Handler when preset is selected
-  onDeletePreset: (presetId: string) => void;     // Handler when preset is deleted
-}
-```
-
-**Features:**
-- Responsive table with name, description, series count, and creation date
-- Load button to apply preset configuration
-- Delete button (only visible to preset owner)
-- Empty state with helpful instructions
-- Confirmation dialog for deletions
-- Hover effects and smooth transitions
-
-**Example Usage:**
-```typescript
-import { GraphPresetsTable } from './components/graphs';
-
-<GraphPresetsTable
-  presets={savedPresets}
-  loading={loadingPresets}
-  currentUserId={user?.id}
-  onSelectPreset={handleLoadPreset}
-  onDeletePreset={handleDeletePreset}
-/>
-```
+Saved presets are miniatures, shared with Trends and Compare: `../shared/preset-gallery/`. `GraphsExpandedContent`
+fills it in with `PresetMiniature` (tile), `OpenGraph` (an open preset, read only) and the editor (`GraphsChart`
+on `useGraphsData`). Rules: "Saved presets are a gallery" in `apps/web/CLAUDE.md`.
 
 ### 2. SaveGraphPresetModal
 
@@ -190,108 +160,6 @@ interface GraphPreset {
   user_id: string;                   // Owner user ID
   created_at: string;                // Creation timestamp
   updated_at: string;                // Last update timestamp
-}
-```
-
-## Complete Integration Example
-
-```typescript
-'use client';
-
-import { useState, useEffect } from 'react';
-import { Box, Button } from '@mui/material';
-import { Save } from '@mui/icons-material';
-import { GraphPresetsTable, SaveGraphPresetModal } from './components/graphs';
-import { GraphPresetsAPI, type SeriesConfig, type GraphPreset } from '@/lib/graph-presets';
-
-export default function CustomGraphCard({ testRunId }: { testRunId: string }) {
-  const [currentSeries, setCurrentSeries] = useState<SeriesConfig[]>([]);
-  const [presets, setPresets] = useState<GraphPreset[]>([]);
-  const [loadingPresets, setLoadingPresets] = useState(false);
-  const [saveModalOpen, setSaveModalOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [userId, setUserId] = useState<string>('');
-
-  // Load presets on mount
-  useEffect(() => {
-    loadPresets();
-  }, [testRunId]);
-
-  const loadPresets = async () => {
-    setLoadingPresets(true);
-    try {
-      const data = await GraphPresetsAPI.getAll(testRunId);
-      setPresets(data);
-    } catch (error) {
-      console.error('Failed to load presets:', error);
-    } finally {
-      setLoadingPresets(false);
-    }
-  };
-
-  const handleSavePreset = async (formData) => {
-    setSaving(true);
-    try {
-      const newPreset = await GraphPresetsAPI.create(formData);
-      setPresets(prev => [...prev, newPreset]);
-      showToast('Preset saved successfully');
-    } catch (error) {
-      showToast('Failed to save preset');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleLoadPreset = (preset: GraphPreset) => {
-    setCurrentSeries(preset.series_config);
-    showToast(`Loaded preset: ${preset.name}`);
-  };
-
-  const handleDeletePreset = async (presetId: string) => {
-    try {
-      await GraphPresetsAPI.delete(presetId);
-      setPresets(prev => prev.filter(p => p.id !== presetId));
-      showToast('Preset deleted successfully');
-    } catch (error) {
-      showToast('Failed to delete preset');
-    }
-  };
-
-  return (
-    <Box>
-      {/* Graph visualization */}
-      {/* ... */}
-
-      {/* Save Preset Button */}
-      <Button
-        variant="outlined"
-        startIcon={<Save />}
-        onClick={() => setSaveModalOpen(true)}
-        disabled={currentSeries.length === 0}
-      >
-        Save Preset
-      </Button>
-
-      {/* Saved Presets Table */}
-      <GraphPresetsTable
-        presets={presets}
-        loading={loadingPresets}
-        currentUserId={userId}
-        onSelectPreset={handleLoadPreset}
-        onDeletePreset={handleDeletePreset}
-      />
-
-      {/* Save Preset Modal */}
-      <SaveGraphPresetModal
-        open={saveModalOpen}
-        onClose={() => setSaveModalOpen(false)}
-        onSave={handleSavePreset}
-        currentTestRunId={testRunId}
-        currentSeriesConfig={currentSeries}
-        loading={saving}
-      />
-    </Box>
-  );
 }
 ```
 

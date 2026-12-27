@@ -17,20 +17,16 @@
  */
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useGraphsPresets } from '@/app/test-runs/[id]/components/graphs/hooks/useGraphsPresets';
-import type { GraphPreset } from '@/lib/graph-presets';
+import { presetView } from '@/app/test-runs/[id]/components/graphs/utils/preset-view';
+import { GraphPresetsAPI, type GraphPreset } from '@/lib/graph-presets';
 
 const authenticatedFetch = jest.fn();
 jest.mock('@/lib/api', () => ({
   authenticatedFetch: (...args: unknown[]) => authenticatedFetch(...args),
 }));
 
-// `fetchPresets` goes through the typed client; the saves go through `authenticatedFetch`
-// directly. Both have to be in hand to reach the upsert branch.
-const getAll = jest.fn().mockResolvedValue([]);
-jest.mock('@/lib/graph-presets', () => ({
-  ...jest.requireActual('@/lib/graph-presets'),
-  GraphPresetsAPI: { getAll: (...args: unknown[]) => getAll(...args) },
-}));
+// The list is stubbed; saves go through the real client down to `authenticatedFetch`.
+const getAll = jest.spyOn(GraphPresetsAPI, 'getAll');
 
 const ok = (body: unknown = []) => ({
   ok: true,
@@ -39,29 +35,18 @@ const ok = (body: unknown = []) => ({
 });
 
 const setup = (axisMode: 'overlay' | 'split' = 'overlay', chartName = '') => {
-  const setAxisMode = jest.fn();
-  const setChartName = jest.fn();
-  const setChartType = jest.fn();
   const showToast = jest.fn();
   const { result } = renderHook(() =>
     useGraphsPresets({
-      testRun: null,
       testRunId: 'run-001',
       showToast,
       addedSeries: [],
       axisMode,
-      setAxisMode,
       chartType: 'line',
-      setChartType,
       chartName,
-      setChartName,
-      setAddedSeries: jest.fn(),
-      setSeriesData: jest.fn(),
-      setChartDataLoading: jest.fn(),
-      fetchSeriesData: jest.fn().mockResolvedValue([]),
-    } as never),
+    }),
   );
-  return { result, setAxisMode, setChartName, showToast };
+  return { result, showToast };
 };
 
 const preset = (over: Partial<GraphPreset> = {}): GraphPreset => ({
@@ -161,77 +146,39 @@ describe('the chart title', () => {
     expect(sent('PATCH').title).toBe('My title');
   });
 
-  it('restores the stored title, not the preset name', async () => {
-    const { result, setChartName } = setup();
-    await act(async () => {
-      await result.current.handleLoadPreset(preset({ name: 'Preset name', chartOptions: { title: 'My title' } }));
-    });
-    expect(setChartName).toHaveBeenCalledWith('My title');
+  it('restores the stored title, not the preset name', () => {
+    expect(presetView(preset({ name: 'Preset name', chartOptions: { title: 'My title' } })).title).toBe('My title');
   });
 
-  it('falls back to the preset name for a preset saved before the title was stored', async () => {
-    const { result, setChartName } = setup();
-    await act(async () => {
-      await result.current.handleLoadPreset(preset({ name: 'Preset name', chartOptions: { axisMode: 'overlay' } }));
-    });
-    expect(setChartName).toHaveBeenCalledWith('Preset name');
+  it('falls back to the preset name for a preset saved before the title was stored', () => {
+    expect(presetView(preset({ name: 'Preset name', chartOptions: { axisMode: 'overlay' } })).title).toBe('Preset name');
   });
 
-  it('restores an emptied title rather than treating it as missing', async () => {
-    const { result, setChartName } = setup();
-    await act(async () => {
-      await result.current.handleLoadPreset(
-        preset({ name: 'Preset name', seriesConfig: [series], chartOptions: { title: '' } }),
-      );
-    });
-    expect(setChartName).toHaveBeenCalledWith('');
+  it('restores an emptied title rather than treating it as missing', () => {
+    expect(presetView(preset({ name: 'Preset name', seriesConfig: [series], chartOptions: { title: '' } })).title).toBe('');
   });
 
-  it('ignores a non-string title, because chartOptions is an unvalidated bag', async () => {
-    const { result, setChartName } = setup();
-    await act(async () => {
-      await result.current.handleLoadPreset(
-        preset({ name: 'Preset name', chartOptions: { title: { evil: true } } as never }),
-      );
-    });
-    expect(setChartName).toHaveBeenCalledWith('Preset name');
+  it('ignores a non-string title, because chartOptions is an unvalidated bag', () => {
+    expect(presetView(preset({ name: 'Preset name', chartOptions: { title: { evil: true } } as never })).title).toBe('Preset name');
   });
 
-  it('hands a title equal to the composed default back to the series', async () => {
-    const { result, setChartName } = setup();
-    await act(async () => {
-      await result.current.handleLoadPreset(
-        preset({ seriesConfig: [series], chartOptions: { title: 'JVM · Heap · used' } }),
-      );
-    });
-    expect(setChartName).toHaveBeenCalledWith(null);
+  it('hands a title equal to the composed default back to the series', () => {
+    expect(presetView(preset({ seriesConfig: [series], chartOptions: { title: 'JVM · Heap · used' } })).title).toBeNull();
   });
 });
 
 describe('restoring the axis mode', () => {
-  it('applies a stored split', async () => {
-    const { result, setAxisMode } = setup();
-    await act(async () => {
-      await result.current.handleLoadPreset(preset({ chartOptions: { axisMode: 'split' } }));
-    });
-    expect(setAxisMode).toHaveBeenCalledWith('split');
+  it('applies a stored split', () => {
+    expect(presetView(preset({ chartOptions: { axisMode: 'split' } })).axisMode).toBe('split');
   });
 
-  it('falls back to overlay for a preset saved before the standard', async () => {
-    const { result, setAxisMode } = setup('split');
-    await act(async () => { await result.current.handleLoadPreset(preset()); });
-    // Explicitly 'overlay', not undefined: the card would otherwise keep whatever the
-    // previously loaded preset left it at.
-    expect(setAxisMode).toHaveBeenCalledWith('overlay');
+  // Explicitly 'overlay', not undefined: the card would otherwise keep whatever the
+  // previously loaded preset left it at.
+  it('falls back to overlay for a preset saved before the standard', () => {
+    expect(presetView(preset()).axisMode).toBe('overlay');
   });
 
-  it('falls back to overlay for a chartOptions carrying some other key', async () => {
-    const { result, setAxisMode } = setup('split');
-    await act(async () => {
-      await result.current.handleLoadPreset(
-        preset({ chartOptions: { showLegend: true } as never }),
-      );
-    });
-    expect(setAxisMode).toHaveBeenCalledWith('overlay');
+  it('falls back to overlay for a chartOptions carrying some other key', () => {
+    expect(presetView(preset({ chartOptions: { showLegend: true } as never })).axisMode).toBe('overlay');
   });
 });

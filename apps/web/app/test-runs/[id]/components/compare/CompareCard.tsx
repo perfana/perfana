@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useContext, useRef } from 'react';
+import React, { useContext, useRef } from 'react';
 import { Box, Card, CardContent, Collapse } from '@mui/material';
 
 // Types
@@ -9,13 +9,17 @@ import { CompareCardProps } from './types';
 // Hooks
 import { useCompareData, useCompareHandlers, useComparePresets, useCompareCommentView } from './hooks';
 import { usePresetDeepLink } from '../shared/usePresetDeepLink';
+import { usePresetGallery } from '../shared/preset-gallery/usePresetGallery';
+import type { ComparePreset } from '@/lib/compare-presets';
+import { EMPTY_VIEW, presetView, viewKey, type CompareView } from './utils/preset-view';
 import { OpenCardLinkContext, useCardSeriesTransfer } from '../shared/metric-card-links';
 
 // Components
 import { CompareCollapsedView, CompareExpandedContent } from './components';
-import SavePresetModal from './SavePresetModal';
+import SavePresetModal, { type PresetFormData } from './SavePresetModal';
 import ExpandableCardHeader, { kickPlotlyResize } from '../shared/ExpandableCardHeader';
 
+const NO_PRESETS: ComparePreset[] = [];
 
 export default function CompareCard({
   testRun,
@@ -33,7 +37,6 @@ export default function CompareCard({
     testRunId,
     compareExpanded,
   });
-  useCompareCommentView(compareData, showToast);
 
   // Handlers hook
   const compareHandlers = useCompareHandlers({
@@ -45,8 +48,6 @@ export default function CompareCard({
     showGraphs: compareData.showGraphs,
     setAddedSeries: compareData.setAddedSeries,
     setMetricComparisons: compareData.setMetricComparisons,
-    setCurrentMetrics: compareData.setCurrentMetrics,
-    setSelectedMetrics: compareData.setSelectedMetrics,
     setShowGraphs: compareData.setShowGraphs,
     setGraphData: compareData.setGraphData,
     setGraphLoading: compareData.setGraphLoading,
@@ -55,39 +56,52 @@ export default function CompareCard({
   });
   useCardSeriesTransfer('compare', compareHandlers.handleAddSeries);
 
+  const editorView: CompareView = {
+    series: compareData.addedSeries,
+    baselineId: compareData.selectedTestRun?.test_run_id ?? null,
+    displayConfig: compareData.displayConfig,
+    searchText: compareData.seriesSearchText,
+  };
+
   // Presets hook
-  const comparePresets = useComparePresets({
-    testRun,
-    testRunId,
-    showToast,
-    selectedSource: compareData.selectedSource,
-    addedSeries: compareData.addedSeries,
-    dashboards: compareData.dashboards,
-    // The options, not just the runs: a preset saved against the control group restores it.
-    relatedTestRuns: compareData.baselineOptions,
-    selectedTestRun: compareData.selectedTestRun,
-    setSelectedSource: compareData.setSelectedSource,
-    setSelectedDashboard: compareData.setSelectedDashboard,
-    setSelectedMetric: compareData.setSelectedMetric,
-    setAddedSeries: compareData.setAddedSeries,
-    setSelectedTestRun: compareData.setSelectedTestRun,
-    setSeriesSearchText: compareData.setSeriesSearchText,
-    setShowPercentiles: compareData.setShowPercentiles,
-    setDisplayConfig: compareData.setDisplayConfig,
-  });
-  // Loading a preset adds its series, but the picker kept showing nothing of them: its dashboard,
-  // panel and ticks are walked here after the series land (a focus-only link, which adds nothing).
+  const comparePresets = useComparePresets({ testRun, testRunId, showToast, view: editorView });
+
+  // Everything outside the gallery drives the one editor (`compareData`): "Open in Compare",
+  // "Restore view" and `?card=compare&preset=`.
   const openCardLink = useContext(OpenCardLinkContext);
-  const { applyPreset } = comparePresets;
-  const applyPresetAndFocus = useCallback((preset: Parameters<typeof applyPreset>[0]) => {
-    void applyPreset(preset).then(() => {
-      const first = (preset.series_config ?? []).find((s) => !s.isAggregated);
+  const gallery = usePresetGallery<ComparePreset, CompareView>({
+    presets: comparePresets.presets,
+    editorView,
+    emptyView: EMPTY_VIEW,
+    viewKey,
+    viewOfPreset: (preset) => presetView(preset, compareData.baselineOptions),
+    showInEditor: (view) => {
+      compareData.loadView(view);
+      // The picker walks to the first series, so it shows what is ticked. This adds nothing.
+      const first = view.series.find((s) => !s.isAggregated);
       if (first && openCardLink) {
         openCardLink('compare', { dashboardLabel: first.dashboardLabel, panelId: first.panelId, metricName: first.metricName }, { focusOnly: true });
       }
-    });
-  }, [applyPreset, openCardLink]);
-  usePresetDeepLink('compare', comparePresets.presets, applyPresetAndFocus);
+    },
+    showToast,
+    noun: 'comparison',
+  });
+  useCompareCommentView(compareData, showToast, gallery);
+  // A preset's baseline is one of the options, so a link to a preset waits for them.
+  usePresetDeepLink('compare', compareData.baselineOptionsLoaded ? comparePresets.presets : NO_PRESETS, gallery.edit);
+
+  const handleSavePreset = async (form: PresetFormData) => {
+    const markSaved = gallery.startSave();
+    const saved = await comparePresets.savePreset(form);
+    markSaved(saved.id);
+  };
+  const handleSaveChanges = async () => {
+    const id = gallery.editing?.id;
+    const markSaved = gallery.startSave();
+    if (id && (await comparePresets.updatePreset(id))) markSaved(id);
+  };
+
+  const first = compareData.addedSeries[0];
 
   // Handle expand/collapse
   const handleCompareExpand = () => {
@@ -142,7 +156,7 @@ export default function CompareCard({
           height: '100%',
           p: compareExpanded ? 2 : 3.5,
           pt: compareExpanded ? 2 : 4,
-          gap: compareExpanded ? 3 : 0,
+          gap: compareExpanded ? 2 : 0,
           '&:last-child': { pb: compareExpanded ? 2 : 3.5 }
         }}>
           {/* Header Section */}
@@ -162,43 +176,13 @@ export default function CompareCard({
           {/* Expanded Content */}
           <Collapse in={compareExpanded} onEntered={kickPlotlyResize}>
             <CompareExpandedContent
-              loading={compareData.loading}
-              presets={comparePresets.presets}
-              presetsLoading={comparePresets.presetsLoading}
-              currentUserId={comparePresets.currentUserId}
-              onApplyPreset={applyPresetAndFocus}
-              onDeletePreset={comparePresets.deletePreset}
-              onSavePresetClick={() => comparePresets.setSavePresetModalOpen(true)}
-              relatedTestRuns={compareData.relatedTestRuns}
-              controlGroup={compareData.controlGroup}
-              selectedTestRun={compareData.selectedTestRun}
-              onTestRunSelect={compareData.setSelectedTestRun}
-              allDashboards={compareData.getAllDashboardsMerged()}
-              dashboardsLoading={compareData.dashboardsLoading || compareData.dynatraceDashboardsLoading}
-              selectedDashboard={compareData.selectedDashboard}
-              selectedMetric={compareData.selectedMetric}
-              onPrimarySelectionChange={(dashboard, panel) => {
-                // A preset stores one dashboard/panel; the cascade's first pick is it.
-                compareData.setSelectedDashboard(dashboard);
-                compareData.setSelectedMetric(panel);
-                if (panel) compareData.setSelectedSource(panel.source);
-              }}
-              addedSeries={compareData.addedSeries}
-              onAddSeries={compareHandlers.handleAddSeries}
-              onRemoveSeries={compareHandlers.handleRemoveSeries}
-              onClearAllSeries={compareHandlers.handleClearAllSeries}
-              metricComparisons={compareData.metricComparisons}
-              metricsLoading={compareData.metricsLoading}
-              seriesSearchText={compareData.seriesSearchText}
-              onSeriesSearchChange={compareData.setSeriesSearchText}
-              displayConfig={compareData.displayConfig}
-              onDisplayConfigChange={compareData.setDisplayConfig}
-              showGraphs={compareData.showGraphs}
-              graphData={compareData.graphData}
-              graphLoading={compareData.graphLoading}
-              onToggleGraph={compareHandlers.toggleGraph}
               testRun={testRun}
               testRunId={testRunId}
+              compare={compareData}
+              handlers={compareHandlers}
+              presets={comparePresets}
+              gallery={gallery}
+              onSaveChanges={handleSaveChanges}
               showToast={showToast}
               events={events}
             />
@@ -210,13 +194,14 @@ export default function CompareCard({
       <SavePresetModal
         open={comparePresets.savePresetModalOpen}
         onClose={() => comparePresets.setSavePresetModalOpen(false)}
-        onSave={comparePresets.savePreset}
+        onSave={handleSavePreset}
         loading={comparePresets.presetsSaving}
         currentTestRunId={testRun?.test_run_id || testRunId}
         currentFilters={{
           selectedTestRun: compareData.selectedTestRun,
-          selectedDashboard: compareData.selectedDashboard,
-          selectedMetric: compareData.selectedMetric,
+          // The picker's first pick, or the first series: a comparison with series can always be saved.
+          selectedDashboard: compareData.selectedDashboard ?? (first ? { id: first.dashboardId, dashboard_label: first.dashboardLabel } : null),
+          selectedMetric: compareData.selectedMetric ?? (first ? { id: first.panelId, title: first.panelTitle, applicationDashboardId: first.dashboardId } : null),
           seriesSearchText: compareData.seriesSearchText,
           showPercentiles: compareData.showPercentiles,
           source: compareData.selectedSource,

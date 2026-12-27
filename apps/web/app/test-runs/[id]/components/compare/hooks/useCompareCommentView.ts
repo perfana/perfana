@@ -3,6 +3,8 @@ import { useComments } from '../../comments/CommentsContext';
 import { viewOf, type CompareView } from '@/lib/test-run-comments';
 import type { CompareSeries } from '../types/compare.types';
 import type { ToastAction } from '../../../types';
+import type { CompareView as CompareState } from '../utils/preset-view';
+import type { EditedPreset } from '../../shared/preset-gallery/usePresetGallery';
 import type { useCompareData } from './useCompareData';
 
 /** Most series a comment records, as for Graphs markers (the API's MARKER_MAX_SERIES). */
@@ -14,23 +16,33 @@ type CompareData = ReturnType<typeof useCompareData>;
  * Compare comments record the card's view (series and baseline), and "Restore view" / the
  * ?comment= deep link replace the table with it, once per request key, with an Undo (design:
  * test-run comments PR2). A baseline that is no longer offered leaves the picker alone, as a
- * preset's does. An empty table records nothing.
+ * preset's does. While the editor is empty the most recently opened comparison is recorded; with
+ * nothing open, nothing is.
  */
-export function useCompareCommentView(compare: CompareData, showToast: (message: string, action?: ToastAction) => void) {
+export function useCompareCommentView(
+  compare: CompareData,
+  showToast: (message: string, action?: ToastAction) => void,
+  gallery?: { open: CompareState[]; editing: EditedPreset | null; setEditing: (editing: EditedPreset | null) => void },
+) {
   const comments = useComments();
   const latest = useRef(compare);
   latest.current = compare;
+  const latestGallery = useRef(gallery);
+  latestGallery.current = gallery;
 
   const register = comments?.registerViewCapture;
   useEffect(
     () =>
       register?.('compare', (): CompareView | null => {
         const c = latest.current;
-        if (c.addedSeries.length === 0) return null;
-        if (c.addedSeries.length > MAX_SERIES) showToast(`The comment records the first ${MAX_SERIES} of ${c.addedSeries.length} series`);
+        const shown = c.addedSeries.length > 0
+          ? { series: c.addedSeries, baselineId: c.selectedTestRun?.test_run_id, displayConfig: c.displayConfig }
+          : latestGallery.current?.open.at(-1);
+        if (!shown?.series.length) return null;
+        if (shown.series.length > MAX_SERIES) showToast(`The comment records the first ${MAX_SERIES} of ${shown.series.length} series`);
         return {
           kind: 'compare',
-          series: c.addedSeries.slice(0, MAX_SERIES).map((s) => ({
+          series: shown.series.slice(0, MAX_SERIES).map((s) => ({
             dashboardId: s.dashboardId,
             // The API's series shape requires both strings; a missing one would refuse the whole view.
             dashboardLabel: s.dashboardLabel ?? '',
@@ -42,8 +54,8 @@ export function useCompareCommentView(compare: CompareData, showToast: (message:
             yAxesFormat: s.yAxesFormat,
             isAggregated: s.isAggregated,
           })),
-          chartType: c.displayConfig.chartType ?? 'line',
-          ...(c.selectedTestRun ? { baselineTestRunId: c.selectedTestRun.test_run_id } : {}),
+          chartType: shown.displayConfig.chartType ?? 'line',
+          ...(shown.baselineId ? { baselineTestRunId: shown.baselineId } : {}),
         };
       }),
     [register, showToast],
@@ -59,6 +71,9 @@ export function useCompareCommentView(compare: CompareData, showToast: (message:
     if (!request || !view || consumed.current.has(request.key)) return;
     consumed.current.add(request.key);
     const c = latest.current;
+    // The comment's view is its own comparison, not an edit of the preset that was in the editor.
+    const previousEditing = latestGallery.current?.editing ?? null;
+    latestGallery.current?.setEditing(null);
     const previous = { series: c.addedSeries, baseline: c.selectedTestRun, chartType: c.displayConfig.chartType ?? 'line' };
     const apply = (v: typeof previous) => {
       latest.current.setAddedSeries(v.series);
@@ -93,6 +108,7 @@ export function useCompareCommentView(compare: CompareData, showToast: (message:
       label: 'Undo',
       onClick: () => {
         pendingBaseline.current = null;
+        latestGallery.current?.setEditing(previousEditing);
         apply(previous);
       },
     });

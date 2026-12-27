@@ -105,6 +105,9 @@ export interface ControlGroupStatisticResult {
   statistics: Record<string, number | null>;
 }
 
+/** Points a panel read may return before it is downsampled, across all its series. */
+export const DEFAULT_MAX_POINTS = 4000;
+
 /** What a group-aware read hands `buildSeriesRelation`. */
 interface GroupedRead {
   groups: ResolvedSeries[];
@@ -285,7 +288,7 @@ export class MetricsService {
     return accessResult.allowed;
   }
 
-  async findDSMetricsForPanel(testRunId: string, panelId: number, applicationDashboardId?: string, metricName?: string, userId: string = '', roles: string[] = [], metricsSourceId?: string, range?: MetricTimeRange, members: boolean = false): Promise<MetricDataPoint[] | null> {
+  async findDSMetricsForPanel(testRunId: string, panelId: number, applicationDashboardId?: string, metricName?: string | string[], userId: string = '', roles: string[] = [], metricsSourceId?: string, range?: MetricTimeRange, members: boolean = false, maxDataPoints: number = DEFAULT_MAX_POINTS): Promise<MetricDataPoint[] | null> {
     try {
       // Validate test run access
       const hasAccess = await this.validateTestRunAccess(testRunId, userId, roles);
@@ -314,9 +317,15 @@ export class MetricsService {
         }
       }
 
-      // Check if downsampling is needed using an efficient existence check
-      // that stops scanning after maxDataPoints+1 rows instead of counting millions
-      const maxDataPoints = 4000;
+      // A list of names mixes raw series and groups, which is what the grouped relation reads.
+      if (Array.isArray(metricName)) {
+        const named = await this.planNamedRead(
+          { testRunId, applicationDashboardId: finalApplicationDashboardId, panelId }, metricName, members,
+        );
+        return await this.readGroupedPanel(
+          named, testRunId, panelId, finalApplicationDashboardId, metricsSourceId, range, maxDataPoints,
+        );
+      }
 
       // A series group is not a name in ds_metrics, so a read for one (or for a whole grouped
       // panel) is answered from the members instead. `undefined` is the common case — nothing
@@ -358,6 +367,8 @@ export class MetricsService {
       }
 
       const whereClause = conditions.join(' AND ');
+      // Check if downsampling is needed using an efficient existence check
+      // that stops scanning after maxDataPoints+1 rows instead of counting millions
       const [{ needs_downsampling }] = await this.metricsRepo.query(
         `SELECT EXISTS (
           SELECT 1 FROM (
@@ -562,9 +573,18 @@ export class MetricsService {
     return members ? { groups: [], rawNames: groups[0]!.members } : { groups };
   }
 
+  /** The same plan for a list of names: each group from its members, everything else as stored. */
+  private async planNamedRead(ref: PanelRef, names: string[], members: boolean): Promise<GroupedRead> {
+    if (!ref.applicationDashboardId) return { groups: [], rawNames: names };
+    const { raw, groups } = await this.seriesGroups.expand(this.groupingExecutor(), ref, names);
+    return members
+      ? { groups: [], rawNames: [...new Set([...raw, ...groups.flatMap((g) => g.members)])] }
+      : { groups, rawNames: raw };
+  }
+
   /**
    * The grouped twin of the existence probe + regular / LTTB pair in `findDSMetricsForPanel`.
-   * Same filters, same 4000-point budget, same fallback from `lttb()` to the plain read; the
+   * Same filters, same point budget, same fallback from `lttb()` to the plain read; the
    * only difference is the relation, which is built from the members instead of naming a
    * `ds_metrics` column. The group is aggregated BEFORE it is downsampled, so the budget is
    * spent on the series the user sees rather than on every pod behind it.

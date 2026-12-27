@@ -54,6 +54,8 @@ interface MetricRow {
 }
 
 interface MetricsComparisonTableProps {
+  /** Leaves out the explanation and the baseline's name, which an open preset shows in its header. */
+  brief?: boolean;
   metricComparisons: MetricComparison[];
   selectedTestRun: RelatedTestRun;
   testRunId: string;
@@ -158,7 +160,7 @@ export function sortValueOf(c: MetricComparison | undefined, mode: SortMode, min
 }
 
 function Cell({ c, thresholds, mode }: { c: MetricComparison | undefined; thresholds: DiffThresholds; mode: SortMode }) {
-  if (!c) return <Box sx={{ px: 2, py: 1.5, textAlign: 'right', color: 'text.secondary' }}>—</Box>;
+  if (!c) return <Box sx={{ px: 1, py: 1.5, textAlign: 'right', color: 'text.secondary' }}>—</Box>;
   const d = gatedDiffPercent(c.current_value, c.selected_value, c.percentage_difference, thresholds.minAbsolute, c.yAxesFormat);
   const band = bandOf(d, thresholds, c.higherIsBetter);
   // A gated percentage (under minAbsolute) is "no change" in both modes, so its absolute
@@ -167,7 +169,7 @@ function Cell({ c, thresholds, mode }: { c: MetricComparison | undefined; thresh
     : mode === 'absolute' ? absoluteDelta(c.current_value, c.selected_value, c.yAxesFormat)
     : d;
   return (
-    <Box sx={{ px: 2, py: 1.5, display: 'flex', flexDirection: 'column', gap: 0.75, alignItems: 'flex-end' }}>
+    <Box sx={{ px: 1, py: 1.5, display: 'flex', flexDirection: 'column', gap: 0.75, alignItems: 'flex-end' }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
         <Typography component="span" sx={{ fontSize: '0.9rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
           {fmt(c.current_value, c.yAxesFormat)}
@@ -183,6 +185,7 @@ function Cell({ c, thresholds, mode }: { c: MetricComparison | undefined; thresh
 }
 
 export default function MetricsComparisonTable({
+  brief = false,
   metricComparisons,
   selectedTestRun,
   displayConfig,
@@ -217,7 +220,9 @@ export default function MetricsComparisonTable({
 
   const thresholds = toDiffThresholds(displayConfig);
   const columns = getMetricColumns(displayConfig);
-  const gridTemplateColumns = `minmax(180px, 2fr) ${columns.map(() => 'minmax(150px, 1fr)').join(' ')} 44px`;
+  const gridTemplateColumns = `minmax(160px, 2fr) ${columns.map(() => 'minmax(130px, 1fr)').join(' ')} 44px`;
+  // Narrower than its columns (half the card, a small window) the table scrolls rather than clips.
+  const minWidth = 160 + columns.length * 130 + 44 + 5;
 
   // Row sorting (view-only). sortKey is 'metric' or an evaluate_type column; null = insertion order.
   const [sortKey, setSortKey] = React.useState<string | null>(null);
@@ -347,7 +352,7 @@ export default function MetricsComparisonTable({
       {/* Legend */}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2.5, mb: 3,
         color: 'text.secondary', fontSize: '0.78rem' }}>
-        <span>Each cell: <strong>current</strong> · vs {againstControlGroup ? 'control group' : 'baseline'} · Δ as % or absolute (the Δ by toggle). Bar shows the % size of the change; its colour judges it by the metric&apos;s direction (higher or lower is better, from its compare config), or by size alone when it has none.</span>
+        {!brief && <span>Each cell: <strong>current</strong> · vs {againstControlGroup ? 'control group' : 'baseline'} · Δ as % or absolute (the Δ by toggle). Bar shows the % size of the change; its colour judges it by the metric&apos;s direction (higher or lower is better, from its compare config), or by size alone when it has none.</span>}
         {legendDot(BAND_COLORS.good, `≤ ${displayConfig.warningThreshold}%`)}
         {legendDot(BAND_COLORS.warn, `${displayConfig.warningThreshold}–${displayConfig.regressionThreshold}%`)}
         {legendDot(BAND_COLORS.bad, `> ${displayConfig.regressionThreshold}%`)}
@@ -361,9 +366,11 @@ export default function MetricsComparisonTable({
             <ToggleButton value="percentage" aria-label="Show percentage difference">%</ToggleButton>
           </ToggleButtonGroup>
         </Box>
-        <Box component="span" sx={{ color: 'text.disabled' }}>
-          baseline: {baselineDisplayName(selectedTestRun)}
-        </Box>
+        {!brief && (
+          <Box component="span" sx={{ color: 'text.disabled' }}>
+            baseline: {baselineDisplayName(selectedTestRun)}
+          </Box>
+        )}
       </Box>
 
       {/* Overall status filter: the panel headers' chips, counted over the whole card. Selecting
@@ -382,6 +389,8 @@ export default function MetricsComparisonTable({
         )}
       </Box>
 
+      <Box sx={{ overflowX: 'auto' }}>
+      <Box sx={{ minWidth }}>
       {Array.from(dashboards.entries())
         .filter(([, panels]) => !bandFilter.size ||
           Array.from(panels.values()).some(rows =>
@@ -462,7 +471,7 @@ export default function MetricsComparisonTable({
                   {columns.map((col) => (
                     <Box key={col} role="button" tabIndex={0} onClick={() => onHeaderClick(col)}
                       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onHeaderClick(col); } }}
-                      sx={{ px: 2, py: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.5,
+                      sx={{ px: 1, py: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.5,
                         cursor: 'pointer', userSelect: 'none', '&:hover': { bgcolor: 'action.hover' } }}>
                       <Typography variant="caption" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'text.secondary' }}>
                         {METRIC_COLUMN_LABELS[col] ?? col.toUpperCase()}
@@ -550,6 +559,8 @@ export default function MetricsComparisonTable({
           })}
         </Box>
       ))}
+      </Box>
+      </Box>
     </Box>
   );
 }

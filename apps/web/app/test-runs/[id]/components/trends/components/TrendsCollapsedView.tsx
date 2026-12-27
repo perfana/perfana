@@ -3,7 +3,7 @@
 import { Box } from '@mui/material';
 import KPIDisplay from '../../shared/KPIDisplay';
 import SoftBadge from '../../shared/SoftBadge';
-import { TrendsPreset } from '../TrendsPresetsTable';
+import type { TrendsPreset } from '@/lib/trends-presets';
 
 interface TrendsCollapsedViewProps {
   presets: TrendsPreset[];

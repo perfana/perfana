@@ -6,7 +6,7 @@ import {
   Box, Typography, TextField, IconButton, Button, CircularProgress,
   Popover, FormControlLabel, Checkbox, Stack, Divider, Tooltip,
 } from '@mui/material';
-import { Close, BookmarkBorder, Tune } from '@mui/icons-material';
+import { Close, Tune } from '@mui/icons-material';
 import {
   MetricComparison, ApplicationDashboard, Panel, CompareSeries, GraphData, RelatedTestRun,
 } from '../types';
@@ -23,8 +23,8 @@ interface CompareDiffTableProps {
   displayConfig: DisplayConfig;
   onDisplayConfigChange: (cfg: DisplayConfig) => void;
   selectedDashboard: ApplicationDashboard | null;
+  brief?: boolean;
   selectedMetric: Panel | null;
-  onSavePresetClick: () => void;
   showGraphs: Record<string, boolean>;
   graphData: Record<string, GraphData>;
   graphLoading: Record<string, boolean>;
@@ -38,8 +38,9 @@ interface CompareDiffTableProps {
 }
 
 export function CompareDiffTable({
+  brief,
   metricComparisons, addedSeries, metricsLoading, seriesSearchText, onSeriesSearchChange,
-  displayConfig, onDisplayConfigChange, selectedDashboard, selectedMetric, onSavePresetClick,
+  displayConfig, onDisplayConfigChange, selectedDashboard, selectedMetric,
   showGraphs, graphData, graphLoading, onToggleGraph, testRun, testRunId, selectedTestRun,
   relatedTestRuns, showToast, events,
 }: CompareDiffTableProps) {
@@ -104,10 +105,6 @@ export function CompareDiffTable({
           sx={{ height: 32, flexShrink: 0 }}>
           Columns & thresholds
         </Button>
-        <Button variant="outlined" size="small" startIcon={<BookmarkBorder />} onClick={onSavePresetClick}
-          disabled={!selectedDashboard || !selectedMetric} sx={{ height: 32, flexShrink: 0 }}>
-          Save Preset
-        </Button>
       </Box>
 
       <Popover open={!!cfgAnchor} anchorEl={cfgAnchor} onClose={() => setCfgAnchor(null)}
@@ -133,6 +130,7 @@ export function CompareDiffTable({
       </Popover>
 
       <MetricsComparisonTable
+        brief={brief}
         metricComparisons={metricComparisons}
         selectedTestRun={selectedTestRun}
         testRunId={testRunId}

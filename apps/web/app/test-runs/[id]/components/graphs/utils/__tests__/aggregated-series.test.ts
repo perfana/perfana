@@ -57,8 +57,8 @@ describe('fetchAggregatedSeriesData', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it('returns [] on a non-OK response', async () => {
+  it('throws on a non-OK response', async () => {
     mockFetch.mockResolvedValueOnce({ ok: false, statusText: 'Bad' } as unknown as Response);
-    expect(await fetchAggregatedSeriesData('run-1', aggSeries)).toEqual([]);
+    await expect(fetchAggregatedSeriesData('run-1', aggSeries)).rejects.toThrow('Bad');
   });
 });

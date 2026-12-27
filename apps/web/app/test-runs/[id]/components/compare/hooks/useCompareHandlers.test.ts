@@ -48,8 +48,6 @@ function setup(addedSeries: CompareSeries[] = []) {
     showGraphs: {},
     setAddedSeries,
     setMetricComparisons: jest.fn(),
-    setCurrentMetrics: jest.fn(),
-    setSelectedMetrics: jest.fn(),
     setShowGraphs: jest.fn(),
     setGraphData: jest.fn(),
     setGraphLoading: jest.fn(),

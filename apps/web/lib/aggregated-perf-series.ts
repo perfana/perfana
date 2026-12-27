@@ -173,30 +173,22 @@ export function seriesRowName(panelTitle: string, metricName: string): string {
  * `value` is the spec's own stat; `values` carries every stat (avg/p50/p90/
  * p95/p99/max) — the API computes them all in one pass, so Compare can fill
  * its percentile columns for free.
- * Returns [] on transport/HTTP error (callers treat that as no data).
+ * Throws when it cannot be read, so a caller can tell that from no data.
  */
 export async function fetchAggregatedStatistics(
   anchorTestRunId: string,
   testRunIds: string[],
   spec: AggregateSpec,
 ): Promise<Array<{ testRunId: string; value: number | null; values?: Record<string, number | null> }>> {
-  try {
-    const params = new URLSearchParams({
-      metric: spec.metric,
-      stat: spec.stat,
-      testRunIds: testRunIds.join(','),
-    });
-    const res = await authenticatedFetch(
-      `/test-runs/${anchorTestRunId}/aggregated-metric-statistic?${params.toString()}`,
-      { headers: { 'Content-Type': 'application/json' } },
-    );
-    if (!res.ok) {
-      console.error(`Failed to fetch aggregated statistic: HTTP ${res.status}`);
-      return [];
-    }
-    return await res.json();
-  } catch (err) {
-    console.error('Failed to fetch aggregated statistic:', err);
-    return [];
-  }
+  const params = new URLSearchParams({
+    metric: spec.metric,
+    stat: spec.stat,
+    testRunIds: testRunIds.join(','),
+  });
+  const res = await authenticatedFetch(
+    `/test-runs/${anchorTestRunId}/aggregated-metric-statistic?${params.toString()}`,
+    { headers: { 'Content-Type': 'application/json' } },
+  );
+  if (!res.ok) throw new Error(`Failed to fetch aggregated statistic: HTTP ${res.status}`);
+  return res.json();
 }

@@ -2,7 +2,7 @@ import { Controller, Get, Param, NotFoundException, BadRequestException, Query, 
 import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { MetricsService, MetricTimeRange, type DistinctMetricSeries } from './metrics.service';
+import { MetricsService, MetricTimeRange, DEFAULT_MAX_POINTS, type DistinctMetricSeries } from './metrics.service';
 import { Benchmark } from '../../entities';
 import { withRequestEm } from '../../common/db/request-em';
 import { UserCtx, UserContext } from '../../common/decorators/user-context.decorator';
@@ -27,6 +27,29 @@ export function parseMetricTimeRange(from?: string, to?: string): MetricTimeRang
     throw new BadRequestException('from must not be after to');
   }
   return { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() };
+}
+
+/** Most series one panel read may name; more than that is cheaper as the whole panel. */
+const MAX_METRIC_NAMES = 50;
+
+/** `metricName`, once or repeated. Undefined when absent: the whole panel. */
+export function parseMetricNames(value?: string | string[]): string[] | undefined {
+  if (value === undefined) return undefined;
+  const names = [value].flat();
+  if (names.length > MAX_METRIC_NAMES || names.some((n) => typeof n !== 'string' || n === '')) {
+    throw new BadRequestException(`metricName must be 1 to ${MAX_METRIC_NAMES} non-empty names`);
+  }
+  return names;
+}
+
+/** `maxPoints`: a whole number from 100 up to the default budget. */
+export function parseMaxPoints(value?: string): number {
+  if (value === undefined) return DEFAULT_MAX_POINTS;
+  const points = Number(value);
+  if (!Number.isInteger(points) || points < 100 || points > DEFAULT_MAX_POINTS) {
+    throw new BadRequestException(`maxPoints must be a whole number from 100 to ${DEFAULT_MAX_POINTS}`);
+  }
+  return points;
 }
 
 /**
@@ -97,6 +120,8 @@ export class MetricsController {
   @ApiQuery({ name: 'from', required: false, description: 'ISO-8601 start of the window to return. With `to`, the downsample budget is spent on this window instead of the whole run — what a chart zoom uses.' })
   @ApiQuery({ name: 'to', required: false, description: 'ISO-8601 end of the window. Both or neither; one alone is a 400.' })
   @ApiQuery({ name: 'members', required: false, description: SERIES_MEMBERS_DESCRIPTION })
+  @ApiQuery({ name: 'metricName', required: false, isArray: true, type: String, description: `Only these series (repeat the parameter, at most ${MAX_METRIC_NAMES}). A series group's name works too. Default: every series on the panel.` })
+  @ApiQuery({ name: 'maxPoints', required: false, type: Number, description: `Points to return at most across the series, 100 to ${DEFAULT_MAX_POINTS} (the default). A series never gets fewer than 10.` })
   async getDSMetricsForPanel(
     @Param('testRunId') testRunId: string,
     @Param('panelId') panelId: string,
@@ -107,6 +132,8 @@ export class MetricsController {
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('members') members?: string,
+    @Query('metricName') metricName?: string | string[],
+    @Query('maxPoints') maxPoints?: string,
   ) {
     const panelIdNumber = parseInt(panelId, 10);
     if (isNaN(panelIdNumber)) {
@@ -116,6 +143,8 @@ export class MetricsController {
     // Both or neither: one bound alone would silently return the whole run on one side,
     // which reads as the zoom having been ignored rather than as a bad request.
     const range = parseMetricTimeRange(from, to);
+    const names = parseMetricNames(metricName);
+    const budget = parseMaxPoints(maxPoints);
 
     let finalApplicationDashboardId: string | undefined = applicationDashboardId;
 
@@ -144,7 +173,7 @@ export class MetricsController {
       }
     }
 
-    const result = await this.metricsService.findDSMetricsForPanel(testRunId, panelIdNumber, finalApplicationDashboardId, undefined, ctx.userId, ctx.roles, metricsSourceId, range, members === 'true');
+    const result = await this.metricsService.findDSMetricsForPanel(testRunId, panelIdNumber, finalApplicationDashboardId, names, ctx.userId, ctx.roles, metricsSourceId, range, members === 'true', budget);
 
     if (result === null) {
       throw new NotFoundException(`DS metrics not found for test run ${testRunId} and panel ${panelIdNumber}`);

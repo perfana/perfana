@@ -264,7 +264,6 @@ describe('useCompareData — control group', () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     expect(result.current.metricComparisons).toEqual([]);
-    expect(result.current.currentMetrics).toEqual([]);
     expect(result.current.metricsLoading).toBe(false);
   });
 });
@@ -282,8 +281,6 @@ describe('useCompareHandlers — control group graph', () => {
       showGraphs: {},
       setAddedSeries: jest.fn(),
       setMetricComparisons: jest.fn(),
-      setCurrentMetrics: jest.fn(),
-      setSelectedMetrics: jest.fn(),
       setShowGraphs: jest.fn(),
       setGraphData,
       setGraphLoading: jest.fn(),
@@ -315,8 +312,6 @@ describe('useCompareHandlers — control group graph', () => {
       showGraphs: {},
       setAddedSeries: jest.fn(),
       setMetricComparisons: jest.fn(),
-      setCurrentMetrics: jest.fn(),
-      setSelectedMetrics: jest.fn(),
       setShowGraphs: jest.fn(),
       setGraphData: jest.fn(),
       setGraphLoading: jest.fn(),

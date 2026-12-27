@@ -64,7 +64,9 @@ interface SeriesTableProps {
 /** About ten rows; past that the table scrolls rather than pushing the chart off screen. */
 const ROWS_MAX_HEIGHT = 264;
 
-const COLUMNS = '22px 1fr 92px 34px 52px 52px 52px 60px 22px';
+/** A read-only table needs no room for the unit picker or the remove button; the name gets it. */
+const columns = (unitPicker: boolean, removable: boolean) =>
+  `22px minmax(0, 1fr) ${unitPicker ? 92 : 56}px 34px 52px 52px 52px 60px${removable ? ' 22px' : ''}`;
 
 export default function SeriesTable({
   rows,
@@ -94,6 +96,7 @@ export default function SeriesTable({
   }, [focusId]);
 
   if (rows.length === 0) return null;
+  const gridTemplateColumns = columns(!!onUpdateUnit, !!onRemove);
 
   const head = (text: string, align: 'left' | 'right' | 'center' = 'left') => (
     <Box key={text} sx={{ textAlign: align, fontFamily: MONO, fontSize: SIZE.tableFont, color: theme.faint }}>
@@ -102,11 +105,13 @@ export default function SeriesTable({
   );
 
   return (
-    <Box>
+    <Box sx={{ overflowX: 'auto' }}>
+      {/* On a phone the numbers alone fill the width: scroll sideways rather than lose the names. */}
+      <Box sx={{ minWidth: 620 }}>
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: COLUMNS,
+          gridTemplateColumns,
           gap: 0.75,
           alignItems: 'center',
           px: 1.75,
@@ -122,7 +127,7 @@ export default function SeriesTable({
         {head('mean', 'right')}
         {head('max', 'right')}
         {head('cursor', 'right')}
-        <Box />
+        {onRemove && <Box />}
       </Box>
 
       <Box ref={scrollRef} sx={{ maxHeight: ROWS_MAX_HEIGHT, overflowY: 'auto', position: 'relative' }}>
@@ -137,7 +142,7 @@ export default function SeriesTable({
             onMouseLeave={() => onHoverRow?.(null)}
             sx={{
               display: 'grid',
-              gridTemplateColumns: COLUMNS,
+              gridTemplateColumns,
               gap: 0.75,
               alignItems: 'center',
               px: 1.75,
@@ -199,8 +204,10 @@ export default function SeriesTable({
               </Typography>
               {row.sourceLabel && (
                 <Typography
-                  sx={{ fontFamily: MONO, fontSize: SIZE.tableFont, color: theme.faint, flexShrink: 0 }}
+                  // Only what the name leaves over: rows usually share a source, never a name.
+                  sx={{ fontFamily: MONO, fontSize: SIZE.tableFont, color: theme.faint, flex: '1 1 0', minWidth: 0 }}
                   noWrap
+                  title={row.sourceLabel}
                 >
                   {row.sourceLabel}
                 </Typography>
@@ -247,7 +254,11 @@ export default function SeriesTable({
                 )}
               </Box>
             ) : (
-              <Typography sx={{ fontFamily: MONO, fontSize: SIZE.tableFont, color: theme.faint }} noWrap>
+              <Typography
+                sx={{ fontFamily: MONO, fontSize: SIZE.tableFont, color: theme.faint }}
+                noWrap
+                title={row.displayUnit || unitText(row.unit)}
+              >
                 {row.displayUnit || unitText(row.unit) || 'none'}
               </Typography>
             )}
@@ -265,7 +276,7 @@ export default function SeriesTable({
             <Value theme={theme} value={row.cursor} emphasis />
 
             {/* remove */}
-            {onRemove ? (
+            {onRemove && (
               <Box
                 component="button"
                 type="button"
@@ -285,12 +296,11 @@ export default function SeriesTable({
               >
                 ×
               </Box>
-            ) : (
-              <Box />
             )}
           </Box>
         );
       })}
+      </Box>
       </Box>
 
       {picker && onUpdateUnit && (

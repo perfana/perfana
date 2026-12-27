@@ -36,6 +36,12 @@ export interface GraphsChartProps {
   titleNode?: React.ReactNode;
   /** Chart-level buttons (save as preset). */
   actions?: React.ReactNode;
+  /** Buttons after copy and download. Given, "add marker" is offered to it instead of drawn as a button. */
+  trailing?: (chart: { addMarker?: () => void }) => React.ReactNode;
+  /** Draw the analysis time range only. Set for every open graph at once, from the card's toolbar. */
+  rangeOnly?: boolean;
+  /** Draw the run's events. Also a toolbar setting. */
+  showEvents?: boolean;
   /** The cascade, shown when `+ add series` is open. `close` collapses the panel again. */
   cascade?: (close: () => void) => React.ReactNode;
   /** Overlay, or one lane per unit family. Persisted with the preset. */
@@ -82,6 +88,8 @@ export interface PlotTrace {
   marker?: { color: string; size?: number };
   fill?: 'tozeroy';
   fillcolor?: string;
+  /** Keeps bars side by side across two y axes, where Plotly would draw one over the other. */
+  offsetgroup?: string;
   /** A bar's value label, for the run-mean summary. */
   text?: string[];
   textposition?: 'outside';

@@ -82,28 +82,24 @@ export async function fetchControlGroup(testRunId: string): Promise<ControlGroup
  * One panel's pooled statistics over the run's control group. Empty when the run has no
  * group, and for series ADAPT does not pool — the synthetic "All aggregated" series and the
  * URL panels — which a caller must show without a baseline rather than inventing one.
+ * Throws when the statistics cannot be read.
  */
 export async function fetchControlGroupStatistics(
   testRunId: string,
   scope: { applicationDashboardId?: string; metricsSourceId?: string; panelId: number },
 ): Promise<ControlGroupStatistic[]> {
-  try {
-    const params = new URLSearchParams({ panelId: String(scope.panelId) });
-    // Both ids narrow server-side: one metrics source can back several dashboards, and pairing
-    // by series name would otherwise take whichever dashboard's row came first. A non-uuid
-    // dashboard id (a synthetic list entry) names no dashboard and would be refused with a 400.
-    if (scope.metricsSourceId) params.set('metricsSourceId', scope.metricsSourceId);
-    if (scope.applicationDashboardId && UUID_RE.test(scope.applicationDashboardId)) {
-      params.set('applicationDashboardId', scope.applicationDashboardId);
-    }
-    const res = await authenticatedFetch(
-      `/metrics/control-group-statistics/${encodeURIComponent(testRunId)}?${params.toString()}`,
-    );
-    if (!res.ok) return [];
-    const body = await res.json();
-    return Array.isArray(body) ? body : [];
-  } catch (err) {
-    console.error('Failed to fetch control group statistics:', err);
-    return [];
+  const params = new URLSearchParams({ panelId: String(scope.panelId) });
+  // Both ids narrow server-side: one metrics source can back several dashboards, and pairing
+  // by series name would otherwise take whichever dashboard's row came first. A non-uuid
+  // dashboard id (a synthetic list entry) names no dashboard and would be refused with a 400.
+  if (scope.metricsSourceId) params.set('metricsSourceId', scope.metricsSourceId);
+  if (scope.applicationDashboardId && UUID_RE.test(scope.applicationDashboardId)) {
+    params.set('applicationDashboardId', scope.applicationDashboardId);
   }
+  const res = await authenticatedFetch(
+    `/metrics/control-group-statistics/${encodeURIComponent(testRunId)}?${params.toString()}`,
+  );
+  if (!res.ok) throw new Error(`Failed to fetch control group statistics: HTTP ${res.status}`);
+  const body = await res.json();
+  return Array.isArray(body) ? body : [];
 }
