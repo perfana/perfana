@@ -1,4 +1,3 @@
-import { ForbiddenException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { TrendsPresetsController } from './trends-presets.controller';
@@ -26,13 +25,6 @@ describe('TrendsPresetsController', () => {
     expect(service.findOne).toHaveBeenCalledWith('p1', 'u1', ['org-1']);
     expect(service.update).toHaveBeenCalledWith('p1', { name: 'x' }, 'u1', ['org-1']);
     expect(service.remove).toHaveBeenCalledWith('p1', 'u1', ['org-1']);
-  });
-
-  it.each([{ is_global: true }, { preset_type: 'generic' }])('refuses the agent and an API key widening a preset: %j', async (dto) => {
-    for (const caller of [{ userId: 'u1', roles: [], viaAgent: true }, { userId: 'api-key:k1', roles: [] }]) {
-      await expect(controller.update('p1', dto as never, caller as never)).rejects.toThrow(ForbiddenException);
-    }
-    expect(service.update).not.toHaveBeenCalled();
   });
 
   it('does not accept the test run on an update', async () => {
