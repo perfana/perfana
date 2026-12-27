@@ -16,39 +16,15 @@ import {
   getAggregateSpec,
   buildAggregatedMetricName,
 } from '@/lib/aggregated-perf-series';
-import {
-  aggregatedYAxisFormat,
-  fetchAggregatedSeriesData,
-} from '../utils/aggregated-series';
+import { aggregatedYAxisFormat } from '../utils/aggregated-series';
+import { fetchSeriesBatch } from '../utils/series-fetch';
 import { isGrafana, isPerformanceTest, isSplunk, isLoki, isElasticsearch } from '@/lib/metrics-source-utils';
 import { nextFreeSlot } from '@/lib/charts';
 import type { AxisDisplayMode } from '@/components/charts';
 import type { GraphChartType } from '@/lib/graph-presets';
 import { TestRun } from '@/types/test-runs';
-import { mapLimit, OPTION_FETCH_CONCURRENCY, type SeriesPick } from '../../shared/metric-options';
+import type { SeriesPick } from '../../shared/metric-options';
 import { useTestRunChange } from '../../../hooks/useTestRunChange';
-
-/**
- * One retry of a failed panel request, and only one.
- *
- * This request is shared by every series on the panel (see `fetchSeriesBatch`), which is
- * what collapses hundreds of identical fetches into one — but it also widens the blast
- * radius of a failure from one series to the whole group. A deterministic failure (404,
- * 403, a consistent 500) would have taken every series with it under the old per-series
- * fan-out too; a one-off blip would not have, because each series carried its own request.
- * A single retry buys back that robustness without buying back the N requests.
- */
-const PANEL_FETCH_ATTEMPTS = 2;
-
-/**
- * A synthetic run-wide aggregate, which has its own endpoint — NOT the identically named
- * stored series on the real `Performance test metrics all aggregated` dashboard, where the
- * name is an ordinary metric on every panel.
- */
-function isSyntheticAggregated(series: SeriesConfig): boolean {
-  return series.metricName.startsWith(ALL_AGGREGATED_OPTION)
-    && !isAllAggregatedDashboard(series.dashboardLabel);
-}
 
 interface UseGraphsDataProps {
   testRun: TestRun | null;
@@ -173,158 +149,12 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
     }
   }, [testRun]);
 
-  /**
-   * One panel's rows, every metric on it. The endpoint has no metric filter — it answers
-   * with the whole panel and the caller picks its series out — so this is deliberately
-   * NOT per series: `fetchSeriesBatch` below issues it once per panel and shares the
-   * answer, which is what keeps a 586-series perf-test panel at one request per zoom.
-   */
-  const fetchPanelRows = useCallback(async (
-    series: SeriesConfig,
-    range: ChartTimeRange | null,
-    members = false,
-    attempt = 1,
-  ): Promise<MetricDataPoint[]> => {
-    const again = (): Promise<MetricDataPoint[]> =>
-      attempt < PANEL_FETCH_ATTEMPTS
-        ? fetchPanelRows(series, range, members, attempt + 1)
-        : Promise.resolve([]);
-    try {
-      const params = new URLSearchParams({
-        applicationDashboardId: series.dashboardId,
-        panelId: series.panelId.toString()
-      });
-      if (series.metricsSourceId) {
-        params.set('metricsSourceId', series.metricsSourceId);
-      }
-      if (range) {
-        params.set('from', range.from);
-        params.set('to', range.to);
-      }
-      // Raw per-pod series: without it a grouped panel answers with its groups only.
-      if (members) params.set('members', 'true');
-
-      const testRunIdForQuery = testRun?.test_run_id || testRunId;
-      const response = await authenticatedFetch(
-        `/metrics/ds-metrics/${testRunIdForQuery}/${series.panelId}?${params.toString()}`,
-        {
-          headers: {
-            'Content-Type': 'application/json',
-          },
-        }
-      );
-
-      if (response.ok) {
-        const body = await response.json();
-        // Always an array out, whatever came back: the callers `.filter` this, and that
-        // call now sits outside this try — a malformed body would throw there and take
-        // every series on the panel's batch with it.
-        return Array.isArray(body) ? body : [];
-      }
-      console.warn(`Failed to fetch data for panel ${series.panelId}:`, response.statusText);
-      return again();
-    } catch (error) {
-      console.error(`Error fetching data for panel ${series.panelId}:`, error);
-      return again();
-    }
-  }, [testRun, testRunId]);
-
-  /**
-   * Each series' rows from one panel answer. A grouped panel answers with its group series
-   * and leaves the pods out, while the Graphs picker lists pods. So a series missing from the
-   * grouped answer is looked up in the raw one (`members=true`); a group name is found in the
-   * first. The client cannot tell a grouped panel from here, so the second read also fires
-   * for a series that is merely empty in the window while others on its panel are not.
-   * An empty first answer (no data, or every attempt failed) skips it: groups are built
-   * from their pods, so the raw answer would be empty too.
-   */
-  const fetchPanelSeries = useCallback(async (
-    group: SeriesConfig[],
-    range: ChartTimeRange | null,
-  ): Promise<MetricDataPoint[][]> => {
-    const rows = await fetchPanelRows(group[0]!, range);
-    const pick = (from: MetricDataPoint[], s: SeriesConfig) => from.filter((m) => m.metric_name === s.metricName);
-    const picked = group.map((s) => pick(rows, s));
-    if (rows.length === 0 || picked.every((p) => p.length > 0)) return picked;
-    const raw = await fetchPanelRows(group[0]!, range, true);
-    return picked.map((p, i) => (p.length > 0 ? p : pick(raw, group[i]!)));
-  }, [fetchPanelRows]);
-
-  /**
-   * Fetch metric data for a series from the backend
-   */
-  const fetchSeriesData = useCallback(async (
-    series: SeriesConfig,
-    rangeOverride?: ChartTimeRange | null,
-  ): Promise<MetricDataPoint[]> => {
-    // `undefined` means "whatever window the chart is on"; an explicit null means the whole
-    // run, which is what a zoom reset passes before the state has caught up.
-    const range = rangeOverride === undefined ? zoomRange : rangeOverride;
-    if (isSyntheticAggregated(series)) {
-      const points = await fetchAggregatedSeriesData(testRun?.test_run_id || testRunId, series);
-      // The aggregated endpoint has no window parameter (it is fixed at 60s buckets), so
-      // the window is applied here — otherwise this one series keeps the whole run's
-      // timestamps and the chart's index axis spans the run again.
-      if (!range) return points;
-      // Parsed, not compared as strings: these two series' timestamps come from different
-      // endpoints and only agree once they are instants.
-      const fromMs = Date.parse(range.from);
-      const toMs = Date.parse(range.to);
-      return points.filter((p) => {
-        const ms = Date.parse(p.time);
-        return ms >= fromMs && ms <= toMs;
-      });
-    }
-    const [rows] = await fetchPanelSeries([series], range);
-    return rows ?? [];
-  }, [testRun, testRunId, zoomRange, fetchPanelSeries]);
-
-  /**
-   * Fetch a list of series, ONE request per panel rather than one per series.
-   *
-   * The panel endpoint returns every metric on the panel whatever the caller asked for, so
-   * a per-series fan-out fetches the same payload once per line: a select-all over a
-   * perf-test dashboard is one series per transaction (hundreds), and a zoom repeats the
-   * whole fan-out on every drag. Grouping on (dashboard, panel, source) — the three fields
-   * that decide the request — collapses that to one request per panel, and each series
-   * picks its own metric out of the shared answer.
-   *
-   * The synthetic "All aggregated" series keep their own endpoint, which is per series.
-   */
-  const fetchSeriesBatch = useCallback(async (
-    list: SeriesConfig[],
-    range: ChartTimeRange | null,
-  ): Promise<Array<readonly [string, MetricDataPoint[]]>> => {
-    const panels = new Map<string, SeriesConfig[]>();
-    const aggregated: SeriesConfig[] = [];
-    for (const series of list) {
-      if (isSyntheticAggregated(series)) {
-        aggregated.push(series);
-        continue;
-      }
-      const key = `${series.dashboardId}|${series.panelId}|${series.metricsSourceId ?? ''}`;
-      const group = panels.get(key);
-      if (group) group.push(series);
-      else panels.set(key, [series]);
-    }
-
-    // One task list, so the two kinds of request share ONE concurrency budget: two
-    // `mapLimit`s under a `Promise.all` would put 2 x OPTION_FETCH_CONCURRENCY in flight.
-    const tasks: Array<() => Promise<Array<readonly [string, MetricDataPoint[]]>>> = [
-      ...[...panels.values()].map((group) => async () => {
-        // Every series in the group answers to the same request, so the first one's
-        // dashboard/panel/source is the whole group's.
-        const rows = await fetchPanelSeries(group, range);
-        return group.map((series, i) => [series.id, rows[i] ?? []] as const);
-      }),
-      ...aggregated.map((series) => async () => [
-        [series.id, await fetchSeriesData(series, range)] as const,
-      ]),
-    ];
-
-    const fetched = await mapLimit(tasks, OPTION_FETCH_CONCURRENCY, (task) => task());
-    return fetched.flat();
-  }, [fetchPanelSeries, fetchSeriesData]);
+  // The realtime id once the run is loaded, else the one from the URL.
+  const runId = testRun?.test_run_id || testRunId;
+  const fetchBatch = useCallback(
+    (list: SeriesConfig[], range: ChartTimeRange | null) => fetchSeriesBatch(runId, list, range),
+    [runId],
+  );
 
   /**
    * Narrow every series to a zoom window, or widen back to the whole run with `null`.
@@ -341,7 +171,7 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
     const request = ++zoomRequestRef.current;
     setChartDataLoading(true);
     try {
-      const fetched = await fetchSeriesBatch(addedSeries, range);
+      const fetched = await fetchBatch(addedSeries, range);
       // Replaced wholesale, not merged: a narrowed window is the new truth for every series,
       // so a leftover entry would draw outside it. Which is why the stale guard is needed.
       if (request === zoomRequestRef.current) setSeriesData(new Map(fetched));
@@ -350,7 +180,7 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
     } finally {
       if (request === zoomRequestRef.current) setChartDataLoading(false);
     }
-  }, [addedSeries, fetchSeriesBatch]);
+  }, [addedSeries, fetchBatch]);
 
   /**
    * Replace the whole view: series, zoom window, axis mode and title, then fetch every series
@@ -375,14 +205,14 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
     if (view.series.length === 0) return 0;
     setChartDataLoading(true);
     try {
-      const fetched = await fetchSeriesBatch(view.series, view.range);
+      const fetched = await fetchBatch(view.series, view.range);
       if (request === zoomRequestRef.current) setSeriesData(new Map(fetched));
       const withData = new Set(fetched.filter(([, points]) => points.length > 0).map(([id]) => id));
       return view.series.filter((s) => !withData.has(s.id)).length;
     } finally {
       if (request === zoomRequestRef.current) setChartDataLoading(false);
     }
-  }, [fetchSeriesBatch]);
+  }, [fetchBatch]);
 
   /**
    * Re-read every added series for the window on screen, without the loading flag: the chart
@@ -395,7 +225,7 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
     // supersedes an older zoom's.
     const request = ++zoomRequestRef.current;
     try {
-      const fetched = await fetchSeriesBatch(series, zoomRangeRef.current);
+      const fetched = await fetchBatch(series, zoomRangeRef.current);
       if (request !== zoomRequestRef.current) return;
       // Merged over the chart's points rather than replaced: a series added while this was out
       // keeps its points, and one removed meanwhile is dropped.
@@ -411,7 +241,7 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
       // A zoom this superseded would otherwise leave the spinner on with no reply to clear it.
       if (request === zoomRequestRef.current) setChartDataLoading(false);
     }
-  }, [fetchSeriesBatch]);
+  }, [fetchBatch]);
 
   /**
    * Add the picked series and fetch their data. Each pick carries its own dashboard and
@@ -468,7 +298,7 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
     // cannot overwrite it from a stale copy of the map.
     setChartDataLoading(true);
     try {
-      const fetched = await fetchSeriesBatch(filteredNewSeries, zoomRange);
+      const fetched = await fetchBatch(filteredNewSeries, zoomRange);
       setSeriesData(prev => new Map([...prev, ...fetched]));
       showToast(addedSeriesMessage(filteredNewSeries.length, fetched.filter(([, rows]) => rows.length > 0).length));
       return filteredNewSeries.length;
@@ -479,7 +309,7 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
     } finally {
       setChartDataLoading(false);
     }
-  }, [addedSeries, fetchSeriesBatch, zoomRange]);
+  }, [addedSeries, fetchBatch, zoomRange]);
 
   /**
    * Remove a series from the list
@@ -597,15 +427,8 @@ export function useGraphsData({ testRun, testRunId }: UseGraphsDataProps) {
     zoomRange,
 
     // State setters
-    setAddedSeries,
-    setSeriesData,
     setChartName,
-    setChartDataLoading,
     setAxisMode,
-
-    // Fetch functions
-    fetchApplicationDashboards,
-    fetchSeriesData,
 
     // Handlers
     getAllDashboardsMerged,

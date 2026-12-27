@@ -22,6 +22,7 @@ import { Save } from '@mui/icons-material';
 import { CompareSeriesConfig, presetBaselineLabel } from '@/lib/compare-presets';
 import { isControlGroupBaseline } from '@/lib/control-group-baseline';
 import { DisplayConfig, resolvePresetDashboardId } from './utils/compare-utils';
+import { toSeriesConfig } from './utils/preset-view';
 import { composeSeriesName } from '@/lib/series-name';
 
 /**
@@ -43,7 +44,7 @@ export interface CompareSeries {
 interface SavePresetModalProps {
   open: boolean;
   onClose: () => void;
-  onSave: (presetData: PresetFormData) => Promise<void>;
+  onSave: (presetData: PresetFormData) => Promise<unknown>;
   currentFilters: CurrentFilterState;
   currentTestRunId?: string;
   loading?: boolean;
@@ -171,17 +172,7 @@ export default function SavePresetModal({
 
   // Convert addedSeries to series_config format
   const getSeriesToSave = (): CompareSeriesConfig[] => {
-    return (currentFilters.addedSeries || []).map(series => ({
-      dashboardId: series.dashboardId,
-      dashboardLabel: series.dashboardLabel,
-      panelId: series.panelId,
-      panelTitle: series.panelTitle,
-      metricName: series.metricName,
-      source: series.source,
-      metricsSourceId: series.metricsSourceId,
-      isAggregated: series.isAggregated,
-      yAxesFormat: series.yAxesFormat
-    }));
+    return toSeriesConfig(currentFilters.addedSeries ?? []);
   };
   
   // Determine initial preset type based on test run selection. The control group is not a

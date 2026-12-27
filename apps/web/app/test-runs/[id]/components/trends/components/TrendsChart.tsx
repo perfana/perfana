@@ -7,11 +7,12 @@ import { OpenSeriesInCardsButton } from '../../shared/metric-card-links';
 import { ClearAllSeriesButton } from '../../shared/ClearAllSeriesButton';
 import Plot from '@/components/ResponsivePlot';
 import { RunMeta, TrendsSeries } from '../types';
+import { TREND_CHART_TYPES, chartTypeOfTrend } from '../utils/preset-view';
 import { AnalystChartCard, ChartActions, SeriesTable, useSeriesFocus, type SeriesRow } from '@/components/charts';
 import { SIZE } from '@/lib/charts';
 import { focusTraces, type PlotlyGraphDiv } from '@/lib/plotly';
 
-interface TrendsChartProps {
+export interface TrendsChartProps {
   addedSeries: TrendsSeries[];
   metricsLoading: boolean;
   plotData: unknown[];
@@ -26,13 +27,20 @@ interface TrendsChartProps {
   runMeta?: Map<string, RunMeta>;
   onCursorChange: (index: number | null) => void;
   cursorIndex: number | null;
-  onRemoveSeries: (seriesId: string) => void;
-  onClearAllSeries: () => void;
-  onUpdateSeriesUnit: (seriesId: string, newUnit: string) => void;
+  /** Shows the line / bars buttons. */
+  onChartTypeChange?: (type: string) => void;
+  /** The three that change the chart are omitted for a trend opened to read. */
+  onRemoveSeries?: (seriesId: string) => void;
+  onClearAllSeries?: () => void;
+  onUpdateSeriesUnit?: (seriesId: string, newUnit: string) => void;
   onToggleSeriesVisibility: (seriesId: string) => void;
   /** The cascade, opened from `+ add series`. */
   cascade?: (close: () => void) => React.ReactNode;
+  /** Also names an exported image. */
   title?: string;
+  /** More header buttons, before the chart's own, and after them. */
+  actions?: React.ReactNode;
+  trailing?: React.ReactNode;
   /** Set when three or more unit families forced the chart into lanes. */
   lanesNote?: string;
   /** Says when a copy fell back to a download, or could not render. */
@@ -73,8 +81,11 @@ export function TrendsChart({
   onClearAllSeries,
   onUpdateSeriesUnit,
   onToggleSeriesVisibility,
+  onChartTypeChange,
   cascade,
   title = 'Trends',
+  actions,
+  trailing,
   lanesNote,
   showToast,
 }: TrendsChartProps) {
@@ -84,7 +95,7 @@ export function TrendsChart({
   // graph div appears: a ref alone would leave them permanently disabled.
   const [graphEl, setGraphEl] = useState<PlotlyGraphDiv | null>(null);
   // Built once, not per render — the card keeps this panel MOUNTED while the picker is
-  // closed (the card-link walk needs it), and the cursor state in TrendsCard re-renders this
+  // closed (the card-link walk needs it), and the cursor state in TrendGraph re-renders this
   // component on every Plotly hover. An element rebuilt inline would re-render the whole
   // dashboard list on each pointer move.
   const closeCascade = useCallback(() => setCascadeOpen(false), []);
@@ -109,7 +120,9 @@ export function TrendsChart({
   const body = addedSeries.length === 0 ? (
     <ChartPlaceholder>
       <Typography variant="body2" color="text.secondary">
-        Pick dashboards, panels and series from “add series”, then add them to plot a trend.
+        {cascade
+          ? 'Pick dashboards, panels and series from “add series”, then add them to plot a trend.'
+          : 'This preset has no series saved. Edit it to add some.'}
       </Typography>
     </ChartPlaceholder>
   ) : metricsLoading ? (
@@ -122,8 +135,7 @@ export function TrendsChart({
   ) : plotData.length === 0 ? (
     <ChartPlaceholder>
       <Typography variant="body2" color="text.secondary">
-        No data for these series in the selected time range. Widen the range, or remove a
-        series below.
+        No data for these series in the selected time range. Widen the range{onRemoveSeries ? ', or remove a series below' : ''}.
       </Typography>
     </ChartPlaceholder>
   ) : (
@@ -158,11 +170,16 @@ export function TrendsChart({
       cursor={cursorText}
       cursorSeries={chartFocusId ? rows.find((r) => r.id === chartFocusId) : undefined}
       lanesNote={lanesNote}
+      chartTypes={onChartTypeChange && addedSeries.length > 0
+        ? { value: chartTypeOfTrend(addedSeries), options: TREND_CHART_TYPES, onChange: onChartTypeChange }
+        : undefined}
       actions={
         <>
-          <OpenSeriesInCardsButton from="trends" series={addedSeries} />
-          <ClearAllSeriesButton count={addedSeries.length} onClear={onClearAllSeries} mode={mode} />
+          {onClearAllSeries && <OpenSeriesInCardsButton from="trends" series={addedSeries} />}
+          {actions}
+          {onClearAllSeries && <ClearAllSeriesButton count={addedSeries.length} onClear={onClearAllSeries} mode={mode} />}
           <ChartActions graph={graphEl} mode={mode} chartName={title} notify={showToast} />
+          {trailing}
         </>
       }
       addSeries={

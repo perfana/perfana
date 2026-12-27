@@ -3,7 +3,7 @@
 import { Box } from '@mui/material';
 import KPIDisplay from '../../shared/KPIDisplay';
 import SoftBadge from '../../shared/SoftBadge';
-import { ComparePreset } from '../ComparePresetsTable';
+import type { ComparePreset } from '@/lib/compare-presets';
 import { DataSource, RelatedTestRun } from '../types';
 
 interface CompareCollapsedViewProps {

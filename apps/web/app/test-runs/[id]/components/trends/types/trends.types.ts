@@ -118,6 +118,8 @@ export interface TrendsSeries {
   colorSlot?: number;
   /** Hidden from the chart but kept in the table (and in the preset). */
   hidden?: boolean;
+  /** `bars` when the trend is drawn as bars. The same on every series; see `chartTypeOfTrend`. */
+  chartType?: 'bars';
 }
 
 /**

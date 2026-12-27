@@ -134,8 +134,6 @@ describe('applicationDashboardId resolution when a series is added', () => {
         showGraphs: {},
         setAddedSeries,
         setMetricComparisons: jest.fn(),
-        setCurrentMetrics: jest.fn(),
-        setSelectedMetrics: jest.fn(),
         setShowGraphs: jest.fn(),
         setGraphData: jest.fn(),
         setGraphLoading: jest.fn(),

@@ -23,9 +23,31 @@ jest.mock('@/components/ResponsivePlot', () => ({
   },
 }));
 
-import GraphsChart from '@/app/test-runs/[id]/components/graphs/GraphsChart';
 import type { SeriesConfig, MetricDataPoint } from '@/app/test-runs/[id]/components/graphs/types';
 import type { TestRun } from '@/types/test-runs';
+import GraphsChartOnly from '@/app/test-runs/[id]/components/graphs/GraphsChart';
+import { GraphsToolbar } from '@/app/test-runs/[id]/components/graphs/components/GraphsToolbar';
+
+/** The chart under the card's toolbar, which owns the range and zoom controls for every open graph. */
+function GraphsChart(props: React.ComponentProps<typeof GraphsChartOnly>) {
+  const [rangeOnly, setRangeOnly] = React.useState(false);
+  return (
+    <>
+      <GraphsToolbar
+        testRun={props.testRun}
+        rangeOnly={rangeOnly}
+        onRangeOnlyChange={setRangeOnly}
+        hasEvents={false}
+        showEvents
+        onShowEventsChange={() => undefined}
+        zoomed={Boolean(props.zoomed)}
+        onResetZoom={() => props.onZoomRange?.(null)}
+      />
+      <GraphsChartOnly {...props} rangeOnly={rangeOnly} />
+    </>
+  );
+}
+
 
 function makeTestRun(overrides: Partial<TestRun> = {}): TestRun {
   return {

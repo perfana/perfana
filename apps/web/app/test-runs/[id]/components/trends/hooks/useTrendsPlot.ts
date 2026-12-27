@@ -7,6 +7,7 @@ import { useMemo } from 'react';
 import { useTheme } from '@mui/material';
 import { MetricStatistic, RunMeta, TrendsSeries } from '../types';
 import { trendsSeriesLabel } from '../utils';
+import { chartTypeOfTrend } from '../utils/preset-view';
 import type { SeriesRow } from '@/components/charts';
 import {
   SIZE,
@@ -31,6 +32,8 @@ interface UseTrendsPlotProps {
   cursorIndex: number | null;
   /** The run this page is showing: its points are ringed and its position marked. */
   currentRunId?: string;
+  /** The most date labels that fit. */
+  maxTicks?: number;
 }
 
 interface PlotDataPoint {
@@ -59,6 +62,7 @@ export function useTrendsPlot({
   addedSeries,
   cursorIndex,
   currentRunId,
+  maxTicks = 12,
 }: UseTrendsPlotProps) {
   const muiTheme = useTheme();
   const mode = muiTheme.palette.mode === 'dark' ? 'dark' : 'light';
@@ -138,6 +142,7 @@ export function useTrendsPlot({
 
     const traceIndexOf = new Map<string, number>();
     const traces: TrendsTrace[] = [];
+    const bars = chartTypeOfTrend(addedSeries) === 'bars';
 
     for (const series of visible) {
       const points = bySeries.get(series.id) ?? [];
@@ -151,22 +156,36 @@ export function useTrendsPlot({
       traces.push({
         x: points.map((p) => runIndex.get(p.x) ?? 0),
         y: points.map((p) => toDisplay(p.y, series.yAxisFormat, group.display)),
-        type: 'scatter',
-        mode: 'lines+markers',
         name: labelOf(series),
-        line: { color, width: SIZE.trendsLine, shape: 'linear' },
-        marker: {
-          // A failed run is called out in red and with a cross — the one verdict colour.
-          size: failed.map((f, i) => (f ? SIZE.trendsMarker * 2.4 : SIZE.trendsMarker * 2) * (current[i] ? 1.6 : 1)),
-          symbol: failed.map((f) => (f ? 'x' : 'circle')),
-          color: failed.map((f) => (f ? theme.error : color)),
-          // The viewed run gets a ring in the ink colour, so "where is this run" has an answer
-          // on a 40-run trend without hovering every point.
-          line: { color: theme.text, width: current.map((c) => (c ? 2 : 0)) },
-        },
         yaxis: group.axis,
-        connectgaps: true,
         hoverinfo: 'none',
+        ...(bars ? {
+          type: 'bar',
+          // Side by side across the two y axes as well, where Plotly would draw one over the other.
+          offsetgroup: axisLayoutMode === 'lanes' ? undefined : series.id,
+          marker: { color, line: { color: theme.text, width: current.map((c) => (c ? 1.5 : 0)) } },
+          // The line's red cross for a failed run, above its bar.
+          text: failed.map((f) => (f ? '✕' : '')),
+          textposition: 'outside',
+          textangle: 0,
+          textfont: { color: theme.error, size: SIZE.tickFont },
+          constraintext: 'none',
+          cliponaxis: false,
+        } : {
+          type: 'scatter',
+          mode: 'lines+markers',
+          connectgaps: true,
+          line: { color, width: SIZE.trendsLine, shape: 'linear' },
+          marker: {
+            // A failed run is called out in red and with a cross — the one verdict colour.
+            size: failed.map((f, i) => (f ? SIZE.trendsMarker * 2.4 : SIZE.trendsMarker * 2) * (current[i] ? 1.6 : 1)),
+            symbol: failed.map((f) => (f ? 'x' : 'circle')),
+            color: failed.map((f) => (f ? theme.error : color)),
+            // The viewed run gets a ring in the ink colour, so "where is this run" has an answer
+            // on a 40-run trend without hovering every point.
+            line: { color: theme.text, width: current.map((c) => (c ? 2 : 0)) },
+          },
+        }),
       });
     }
 
@@ -211,8 +230,8 @@ export function useTrendsPlot({
     // run id answers that only if you have the naming convention memorised. The id is not
     // lost: hovering a point puts it in the card header's cursor readout.
     //
-    // 12 rather than the 8 a run id needed — `04 Oct` is a sixth of the width.
-    const tickStep = Math.max(1, Math.ceil(runIds.length / 12));
+    // maxTicks is 12 at full width rather than the 8 a run id needed — `04 Oct` is a sixth of the width.
+    const tickStep = Math.max(1, Math.ceil(runIds.length / maxTicks));
     const tickRuns = runIds
       .map((id, index) => ({ id, index }))
       .filter(({ index }) => index % tickStep === 0);
@@ -239,7 +258,8 @@ export function useTrendsPlot({
       // zero, a run-over-run series that sits at 820-840ms is a flat line in the top tenth of
       // a 0-900 axis and a 20ms climb is invisible. The only overlay here is the changepoint
       // marker, which is `yref: 'paper'` — nothing data-referenced can stretch the autorange.
-      zeroBase: false,
+      // A bar's length is its value, so bars do start at zero.
+      zeroBase: bars,
       height: axisLayoutMode === 'lanes' ? undefined : SIZE.trendsHeight,
     });
 
@@ -276,5 +296,5 @@ export function useTrendsPlot({
       plotData: traces, plotLayout, plotConfig, rows, runIds, traceIndexOf, runMeta,
       lanesNote: lanesNote(groups, axisLayoutMode),
     };
-  }, [metricsData, trendsExpanded, addedSeries, mode, cursorIndex, currentRunId]);
+  }, [metricsData, trendsExpanded, addedSeries, mode, cursorIndex, currentRunId, maxTicks]);
 }

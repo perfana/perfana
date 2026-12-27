@@ -15,7 +15,9 @@ import {
   zoomRangeFromRelayout,
 } from './utils';
 import { GRAPH_CHART_TYPES, chartTypeOf, traceStyle, runMean, formatBarValue } from '@/lib/charts';
-import { ChartLoadingState, ChartEmptyState } from './components';
+import { ChartLoadingState } from './components/ChartLoadingState';
+import { ChartEmptyState } from './components/ChartEmptyState';
+import { hasAnalysisWindow } from './components/GraphsToolbar';
 import { mergeEventShapesIntoIndexedLayout, nearestBucketIndex } from '../shared/event-lines';
 import type { RunComment } from '@/lib/test-run-comments';
 import { seriesRowName } from '@/lib/aggregated-perf-series';
@@ -59,7 +61,10 @@ export default function GraphsChart({
   showToast,
   titleNode,
   actions,
+  trailing,
   cascade,
+  rangeOnly = false,
+  showEvents = true,
   axisMode = 'overlay',
   onAxisModeChange,
   chartType = 'line',
@@ -81,11 +86,7 @@ export default function GraphsChart({
   const theme = chartTheme(mode);
 
   const [cascadeOpen, setCascadeOpen] = useState(false);
-  // Draw the analysis time range only, the way the report's Custom graphs section does.
-  const [rangeOnly, setRangeOnly] = useState(false);
-  const [showEvents, setShowEvents] = useState(true);
-  const hasEvents = (events?.length ?? 0) > 0;
-  const hasWindow = Boolean(testRun?.analysis_start_offset || testRun?.analysis_end_offset);
+  const hasWindow = hasAnalysisWindow(testRun);
   const [cursorIndex, setCursorIndex] = useState<number | null>(null);
   // Built once, not per render. The card keeps this panel MOUNTED while the picker is
   // closed (the card-link walk needs it), and `cursorIndex` below re-renders this component
@@ -186,6 +187,7 @@ export default function GraphsChart({
           y: values,
           type: 'bar',
           marker: { color: catColor(i, mode) },
+          ...(axisLayoutMode !== 'lanes' ? { offsetgroup: String(i) } : {}),
           text: values.map((v) => (v === null ? '' : formatBarValue(v))),
           textposition: 'outside',
           name: panel.name,
@@ -211,6 +213,7 @@ export default function GraphsChart({
         y: sorted.map((d) => toDisplay(d.value, series.yAxisFormat, group.display)),
         // Shape per chart type. A one-point line has no segment and becomes a marker there.
         ...traceStyle(chartType, color, sorted.length),
+        ...(chartType === 'bars' && axisLayoutMode !== 'lanes' ? { offsetgroup: series.id } : {}),
         // The SAME name the series table shows. ChartActions turns the legend back on for
         // an exported PNG, so a second spelling here means the copied chart's legend
         // disagrees with the table beside it — including the double-titled
@@ -383,6 +386,14 @@ export default function GraphsChart({
     };
   }, [plot, markers, selectedMarkerId, markerDraftTime, previewIndex, primary, primaryText, theme.plotBg, isSummary]);
 
+  const addMarker = onStartMarker && plot && !isSummary
+    ? () => {
+        if (markerMode) return;
+        const steps = plot.sortedTimestamps.slice(plot.visibleRange[0], plot.visibleRange[1] + 1);
+        onStartMarker(steps, plot.sortedTimestamps[plot.startIndex ?? plot.visibleRange[0]] ?? steps[0]!);
+      }
+    : undefined;
+
   const note = plot ? lanesNote(plot.groups, plot.axisLayoutMode) : undefined;
 
   const sources = new Set(seriesConfig.map((s) => s.dashboardLabel));
@@ -452,40 +463,14 @@ export default function GraphsChart({
             }
           : undefined
       }
-      viewToggle={
-        hasWindow && !isSummary
-          ? {
-              label: 'analysis range only',
-              active: rangeOnly,
-              title:
-                'Draw the analysis time range only, with a small margin so the start/end markers stay visible',
-              onToggle: () => setRangeOnly((on) => !on),
-            }
-          : undefined
-      }
       lanesNote={note}
       actions={
         <>
           {actions}
-          {hasEvents && plot && !isSummary && (
+          {addMarker && !trailing && (
             <PillButton
               theme={theme}
-              active={showEvents}
-              onClick={() => setShowEvents((on) => !on)}
-              title="Show or hide this run's events on the chart"
-              standalone
-            >
-              events
-            </PillButton>
-          )}
-          {onStartMarker && plot && !isSummary && (
-            <PillButton
-              theme={theme}
-              onClick={() => {
-                if (markerMode) return;
-                const steps = plot.sortedTimestamps.slice(plot.visibleRange[0], plot.visibleRange[1] + 1);
-                onStartMarker(steps, plot.sortedTimestamps[plot.startIndex ?? plot.visibleRange[0]] ?? steps[0]!);
-              }}
+              onClick={addMarker}
               title="Pin a numbered comment to a moment on this chart, with the view you are looking at"
               standalone
             >
@@ -508,22 +493,13 @@ export default function GraphsChart({
               updating…
             </Typography>
           )}
-          {zoomed && onZoomRange && (
-            <PillButton
-              theme={theme}
-              onClick={() => onZoomRange(null)}
-              title="Draw the whole run again, at the whole run's resolution (double-clicking the plot does the same)"
-              standalone
-            >
-              reset zoom
-            </PillButton>
-          )}
           <ChartActions
             graph={graphEl}
             mode={mode}
             chartName={chartName}
             notify={showToast}
           />
+          {trailing?.({ addMarker })}
         </>
       }
       addSeries={

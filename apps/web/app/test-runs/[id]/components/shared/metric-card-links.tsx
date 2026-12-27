@@ -330,11 +330,20 @@ export function useCardSeriesTransfer(card: LinkableCard, onAdd: (picks: SeriesP
   }, [ctx, card]);
 }
 
+/** The other two cards a chart's series can be handed to. Empty when there is nothing to hand over. */
+export function useOpenSeriesTargets(from: LinkableCard, series: TransferableSeries[]) {
+  const ctx = useContext(CardSeriesTransferContext);
+  if (!ctx || series.length === 0) return [];
+  return CARD_ITEMS.filter((c) => c.card !== from).map(({ card, label, icon }) => ({
+    card, icon, label: `${label} (${series.length} series)`, open: () => ctx.open(card, series),
+  }));
+}
+
 /** "Open in …": hands every series on this card to one of the other two, in one click. */
 export function OpenSeriesInCardsButton({ from, series }: { from: LinkableCard; series: TransferableSeries[] }) {
-  const ctx = useContext(CardSeriesTransferContext);
+  const targets = useOpenSeriesTargets(from, series);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  if (!ctx || series.length === 0) return null;
+  if (targets.length === 0) return null;
   return (
     <>
       <Button
@@ -349,10 +358,10 @@ export function OpenSeriesInCardsButton({ from, series }: { from: LinkableCard; 
         Open in…
       </Button>
       <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
-        {CARD_ITEMS.filter((c) => c.card !== from).map(({ card, label, icon }) => (
-          <MenuItem key={card} onClick={() => { setAnchor(null); ctx.open(card, series); }}>
+        {targets.map(({ card, label, icon, open }) => (
+          <MenuItem key={card} onClick={() => { setAnchor(null); open(); }}>
             <ListItemIcon>{icon}</ListItemIcon>
-            <ListItemText>{`${label} (${series.length} series)`}</ListItemText>
+            <ListItemText>{label}</ListItemText>
           </MenuItem>
         ))}
       </Menu>

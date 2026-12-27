@@ -278,6 +278,22 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) =>
 /** Requests in flight while a multi-select loads its children. */
 export const OPTION_FETCH_CONCURRENCY = 6;
 
+/** One queue for every chart read on the page: twenty miniatures and four open graphs share the limit. */
+let running = 0;
+const waiting: Array<() => void> = [];
+export async function queued<T>(job: () => Promise<T>): Promise<T> {
+  if (running >= OPTION_FETCH_CONCURRENCY) await new Promise<void>((resolve) => waiting.push(resolve));
+  else running++;
+  try {
+    return await job();
+  } finally {
+    // Hand the slot over rather than free it, so a newcomer cannot take it first.
+    const next = waiting.shift();
+    if (next) next();
+    else running--;
+  }
+}
+
 /** One row of `/metrics/ds-metrics/available/:testRunId`: a panel the run recorded. */
 interface AvailablePanelRow {
   dashboard_label: string;

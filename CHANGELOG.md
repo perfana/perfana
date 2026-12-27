@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.202] - 2026-12-27
+
+### Added
+- **Saved presets are small graphs.** The Graphs, Trends and Compare cards open on their saved presets, each drawn small for the run on screen, in the graph type it was saved with. Click one to open it above the others. Several can be open side by side, and each can take the full width of the card. **New graph** (**New comparison** on Compare), and **edit** on an open preset, bring up the series picker.
+- **A Compare preset shows what changed.** Each series gets a bar from a centre line: left is lower than the baseline, right is higher, with the percentage beside it and the largest changes first. The colours are those of the comparison table. Each open comparison keeps its own baseline, and a preset whose baseline run is gone asks for another one.
+- **Save changes.** An edited preset of your own can be saved over, after a confirmation.
+- **Trends can be drawn as bars.** Choose **line** or **bars** on a trend; the choice is saved with the preset.
+
+### Changed
+- **Opening a Compare preset always uses the baseline it was saved with.** A preset that is not locked used to keep a run you had already picked. You can still choose another run in the open comparison.
+- **The panel data endpoint takes `metricName` and `maxPoints`**, so a small graph reads only the series and the detail it draws.
+
+### Fixed
+- **Bars on two axes no longer cover each other** on the Graphs card.
+
 ## [0.2.97.200] - 2026-12-26
 
 ### Added

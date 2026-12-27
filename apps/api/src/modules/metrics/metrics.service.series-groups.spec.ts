@@ -619,7 +619,7 @@ describe('MetricsController: members=true reaches the readers', () => {
   it('ds-metrics/:testRunId/:panelId passes members after the zoom window', async () => {
     const { service, controller } = controllerWithSpy();
     await controller.getDSMetricsForPanel(RUN, '201', ctx, undefined, DASH, undefined, undefined, undefined, 'true');
-    expect(service.findDSMetricsForPanel).toHaveBeenCalledWith(RUN, 201, DASH, undefined, 'user-1', ['user'], undefined, undefined, true);
+    expect(service.findDSMetricsForPanel).toHaveBeenCalledWith(RUN, 201, DASH, undefined, 'user-1', ['user'], undefined, undefined, true, 4000);
   });
 
   it('ds-metrics/distinct-names passes members last', async () => {
@@ -636,5 +636,40 @@ describe('seriesSourceOf', () => {
     expect(seriesSourceOf(null, 'perfana-loki-x')).toBe('loki');
     expect(seriesSourceOf('prometheus', '')).toBe('grafana');
     expect(seriesSourceOf(undefined, 'abc')).toBe('grafana');
+  });
+});
+
+describe('findDSMetricsForPanel with a list of names and a point budget (Graphs miniatures)', () => {
+  const run = async (names: string[], members = false, lookup: Row[] = GROUPED) => {
+    const { service, metricsRepo } = build({ lookup });
+    metricsRepo.query.mockImplementation(async (sql: string) => {
+      if (sql.includes('needs_downsampling')) return [{ needs_downsampling: true }];
+      if (sql.includes('COUNT(DISTINCT')) return [{ count: 2 }];
+      return [{ metric_name: 'x', time: new Date('2024-01-01T10:00:00Z'), value: 1 }];
+    });
+    await service.findDSMetricsForPanel(RUN, 201, DASH, names, '', [], undefined, undefined, members, 200);
+    expect(metricsRepo.find).not.toHaveBeenCalled();
+    return reads(metricsRepo);
+  };
+
+  it('reads a group from its members and a pod as stored, in one read, within the budget', async () => {
+    const [probe, , lttb] = await run(['api (avg)', POD_A]);
+    expect(probe!.sql).toContain('LIMIT 201 OFFSET 200');
+    expect(lttb!.sql).toContain('lttb("time", value, 100)');
+    expect(lttb!.sql).toContain('GROUP BY m."time", g.group_name');
+    expect(lttb!.params).toContainEqual([POD_A]); // the raw branch
+    expect(lttb!.params).toContainEqual(['api (avg)', 'api (avg)']); // the group branch
+  });
+
+  it('reads names on an ungrouped panel as stored', async () => {
+    const [, , lttb] = await run(['a', 'b'], false, []);
+    expect(lttb!.sql).not.toContain('g.group_name');
+    expect(lttb!.params).toEqual([RUN, 201, DASH, ['a', 'b']]);
+  });
+
+  it('expands a group to its raw pods with members', async () => {
+    const [, , lttb] = await run(['api (avg)', POD_A], true);
+    expect(lttb!.sql).not.toContain('g.group_name');
+    expect((lttb!.params[3] as string[]).slice().sort()).toEqual([POD_A, POD_B].sort());
   });
 });

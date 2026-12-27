@@ -20,12 +20,12 @@ import { nextFreeSlot } from '@/lib/charts';
 import {
   ALL_AGGREGATED_OPTION,
   isAllAggregatedDashboard,
-  getAggregateSpec,
   buildAggregatedMetricName,
-  fetchAggregatedStatistics,
 } from '@/lib/aggregated-perf-series';
-import { buildAggregatedTrendsStatistics, rangeAnchorOf, resolveTimeRange } from '../utils/trends-utils';
-import { mapLimit, OPTION_FETCH_CONCURRENCY, type SeriesPick } from '../../shared/metric-options';
+import { rangeAnchorOf, resolveTimeRange } from '../utils/trends-utils';
+import { fetchTrendsStatistics, keepDrawn } from '../utils/trends-fetch';
+import type { TrendView } from '../utils/preset-view';
+import { type SeriesPick } from '../../shared/metric-options';
 import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
 // The time range picked on the Trends card is remembered per browser, like the Performance Analysis
@@ -92,8 +92,6 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
   const [addedSeries, setAddedSeries] = useState<TrendsSeries[]>([]);
   const [metricsData, setMetricsData] = useState<MetricStatistic[]>([]);
   const [metricsLoading, setMetricsLoading] = useState(false);
-  // The loaded preset's name, which titles the chart. A Trends preset has no title of its own.
-  const [presetName, setPresetName] = useState<string | null>(null);
   // The latest run, read by the fetch. The request whose reply may write the series is the latest one.
   const testRunRef = useRef(testRun);
   testRunRef.current = testRun;
@@ -159,147 +157,32 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
 
   // Load metrics data for all added series. `silent` refreshes in place: no loading flag, so the
   // chart keeps its points until the reply lands.
+  // Keyed on which series there are: hiding one or drawing bars makes a new list of the same series.
+  const seriesRef = useRef(addedSeries);
+  seriesRef.current = addedSeries;
+  const seriesKey = addedSeries.map((s) => s.id).join('|');
   const fetchMetricsData = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
     // The run is read through a ref: its identity changes on every realtime update, and a fetch
     // keyed on it reloaded the chart each time.
     const run = testRunRef.current;
     const request = ++metricsRequestRef.current;
-    const isStale = () => request !== metricsRequestRef.current;
-    if (addedSeries.length === 0) {
+    if (!seriesKey) {
       setMetricsData([]);
+      setMetricsLoading(false);
       return;
     }
-
-    try {
-      if (!silent) setMetricsLoading(true);
-
-      // Calculate time range
-      const { from: fromDate, to: toDate } = resolveTimeRange(timeRange, customTimeRange, rangeAnchorOf(run));
-
-      const aggregatedSeries = addedSeries.filter(s => s.isAggregated);
-      const normalSeries = addedSeries.filter(s => !s.isAggregated);
-
-      // Group series by dashboard/panel to minimize API calls
-      const seriesByDashboardPanel = normalSeries.reduce((acc, series) => {
-        const key = `${series.dashboardId}-${series.panelId}`;
-        if (!acc[key]) {
-          acc[key] = {
-            dashboardId: series.dashboardId,
-            panelId: series.panelId,
-            metricsSourceId: series.metricsSourceId,
-            seriesByMetricName: new Map<string, TrendsSeries>()
-          };
-        }
-        acc[key].seriesByMetricName.set(series.metricName, series);
-        return acc;
-      }, {} as Record<string, { dashboardId: string; panelId: number; metricsSourceId?: string; seriesByMetricName: Map<string, TrendsSeries> }>);
-
-      // One request per dashboard/panel group, a bounded number in flight: a select-all
-      // adds tens of panels at once, and serially that was tens of round trips.
-      const allData: MetricStatistic[] = [];
-      const groups = Object.values(seriesByDashboardPanel).filter(({ dashboardId, panelId }) => {
-        if (panelId == null || dashboardId == null) {
-          console.warn('Skipping series group with missing dashboardId or panelId:', { dashboardId, panelId });
-          return false;
-        }
-        return true;
-      });
-      const perGroup = await mapLimit(groups, OPTION_FETCH_CONCURRENCY, async ({ dashboardId, panelId, metricsSourceId, seriesByMetricName }) => {
-        const queryParams = new URLSearchParams({
-          applicationDashboardId: dashboardId,
-          panelId: panelId.toString(),
-          evaluateType,
-          from: fromDate.toISOString(),
-          to: toDate.toISOString()
-        });
-        if (metricsSourceId) queryParams.set('metricsSourceId', metricsSourceId);
-        if (run?.systems_under_test?.name) queryParams.set('system', run.systems_under_test.name);
-        if (run?.test_environment) queryParams.set('environment', run.test_environment);
-        if (run?.workload) queryParams.set('workload', run.workload);
-
-        const response = await authenticatedFetch(
-          `/metrics/ds-metric-statistics?${queryParams.toString()}`,
-          { headers: { 'Content-Type': 'application/json' } }
-        );
-        if (!response.ok) {
-          console.warn('Failed to fetch metrics data for panel:', panelId, response.statusText);
-          return [] as MetricStatistic[];
-        }
-        const data: MetricStatistic[] = await response.json();
-        const tagged: MetricStatistic[] = [];
-        for (const item of data) {
-          const series = seriesByMetricName.get(item.metric_name);
-          if (series) tagged.push({ ...item, series_id: series.id });
-        }
-        return tagged;
-      });
-      allData.push(...perGroup.flat());
-
-      // Aggregated series: one batch call each across all related runs in range.
-      if (aggregatedSeries.length > 0 && run) {
-        const relatedUrl = (() => {
-          const p = new URLSearchParams();
-          if (run.systems_under_test?.name) p.set('system', run.systems_under_test.name);
-          if (run.test_environment) p.set('environment', run.test_environment);
-          if (run.workload) p.set('workload', run.workload);
-          const qs = p.toString();
-          return `/test-runs/${testRunId}/related${qs ? `?${qs}` : ''}`;
-        })();
-        const relatedRes = await authenticatedFetch(relatedUrl, { headers: { 'Content-Type': 'application/json' } });
-        const related: Array<{ test_run_id: string; created_at: string; version?: string | null }> =
-          relatedRes.ok ? await relatedRes.json() : [];
-        const runs = [
-          { test_run_id: run.test_run_id, created_at: run.created_at, version: (run as { version?: string | null }).version ?? null },
-          ...related,
-        ];
-        // De-dupe (the anchor run may also appear in related) and clip to time range.
-        const seen = new Set<string>();
-        const runsInRange = runs.filter(r => {
-          if (seen.has(r.test_run_id)) return false;
-          seen.add(r.test_run_id);
-          const t = new Date(r.created_at).getTime();
-          return t >= fromDate.getTime() && t <= toDate.getTime();
-        });
-        const ids = runsInRange.map(r => r.test_run_id);
-
-        // Same shape as useCompareData: one request per DISTINCT metric, fetched in
-        // parallel. `stat` no longer changes the SQL — every statistic comes off the
-        // merged sketch — so two series sharing a metric were issuing byte-identical
-        // requests, one after the other.
-        if (ids.length > 0) {
-          const specced = aggregatedSeries
-            .map(series => ({ series, spec: getAggregateSpec(series.panelId) }))
-            .filter((e): e is { series: typeof e.series; spec: NonNullable<typeof e.spec> } =>
-              e.spec !== null,
-            );
-
-          const specByMetric = new Map(specced.map(e => [e.spec.metric, e.spec]));
-          const fetched = await Promise.all(
-            [...specByMetric.values()].map(async spec => {
-              const values = await fetchAggregatedStatistics(run.test_run_id, ids, spec);
-              return [spec.metric, values] as const;
-            }),
-          );
-          const valuesByMetric = new Map(fetched);
-
-          for (const { series, spec } of specced) {
-            const values = valuesByMetric.get(spec.metric);
-            if (!values) continue;
-            allData.push(...buildAggregatedTrendsStatistics(series, values, runsInRange));
-          }
-        }
-      }
-
-      if (!isStale()) setMetricsData(allData);
-
-    } catch (error) {
-      console.error('Error fetching metrics data:', error);
-      if (!isStale()) setMetricsData([]);
-    } finally {
-      // The latest request owns the loading flag, so a superseded one never clears it early.
-      if (!isStale()) setMetricsLoading(false);
-    }
-  }, [addedSeries, evaluateType, timeRange, customTimeRange, testRunId]);
+    if (!silent) setMetricsLoading(true);
+    let failed = false;
+    const rows = await fetchTrendsStatistics(
+      run, testRunId, seriesRef.current, evaluateType,
+      resolveTimeRange(timeRange, customTimeRange, rangeAnchorOf(run)),
+      { onError: () => { failed = true; } },
+    );
+    // Only the latest request may write, or a slow one for the previous series would.
+    if (request !== metricsRequestRef.current) return;
+    setMetricsData((drawn) => (failed && silent ? keepDrawn(drawn, rows) : rows));
+    setMetricsLoading(false);
+  }, [seriesKey, evaluateType, timeRange, customTimeRange, testRunId]);
 
   // Load dashboards when expanded and no data is available
   useEffect(() => {
@@ -313,12 +196,10 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     }
   }, [trendsExpanded, testRun, dashboards.length, dynatraceDashboards.length, fetchApplicationDashboards, fetchDynatraceDashboardsList]);
 
-  // Fetch metrics data when addedSeries, evaluateType, or timeRange changes
+  // Read again whenever the series, the aggregation or the time range changes.
   useEffect(() => {
-    if (addedSeries.length > 0) {
-      fetchMetricsData();
-    }
-  }, [addedSeries, evaluateType, timeRange, customTimeRange, fetchMetricsData]);
+    void fetchMetricsData();
+  }, [fetchMetricsData]);
 
   // A realtime change refetches the series in place: the chart keeps its points until the
   // reply lands, and a live run's chart gains them as they arrive.
@@ -398,15 +279,20 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
   // Handle removing a series
   const handleRemoveSeries = useCallback((seriesId: string) => {
     setAddedSeries(prev => prev.filter(s => s.id !== seriesId));
-    // The preset's name titled these series, so it goes with the last of them.
-    if (addedSeries.every(s => s.id === seriesId)) setPresetName(null);
-  }, [addedSeries]);
+  }, []);
 
   // Handle clearing all series
   const handleClearAllSeries = useCallback(() => {
     setAddedSeries([]);
-    setMetricsData([]);
-    setPresetName(null);
+  }, []);
+
+  // Replace the chart: a preset, a new trend, or what Undo brings back.
+  const loadView = useCallback((view: TrendView) => {
+    setAddedSeries(view.series);
+    setEvaluateType(view.evaluateType);
+    // The next preset is named after the series on the chart, not after an earlier pick.
+    setSelectedDashboard(null);
+    setSelectedMetric(null);
   }, []);
 
   // Handle updating series unit
@@ -471,7 +357,6 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     customTimeRange,
     rangeAnchor,
     evaluateType,
-    presetName,
     dashboards,
     dashboardsLoading,
     dynatraceDashboards,
@@ -480,13 +365,8 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
     metricsData,
     metricsLoading,
 
-    // State setters (for preset application)
-    setSelectedSource,
-    setSelectedDashboard,
-    setSelectedMetric,
-    setEvaluateType,
-    setPresetName,
     setAddedSeries,
+    loadView,
 
     // Fetch functions
     fetchApplicationDashboards,

@@ -17,12 +17,18 @@ import type { SeriesPick } from '../shared/metric-options';
 import { useCardSeriesTransfer } from '../shared/metric-card-links';
 import { useComments, useGraphMarkers } from '../comments/CommentsContext';
 import { convertFromAPISeriesConfig, convertToSeriesConfigDto } from './utils/graph-formatters';
+import { loadPresetView, viewKey, type GraphView, type OpenGraphState } from './utils/preset-view';
+import type { GraphPresetFormData } from './SaveGraphPresetModal';
+import type { GraphPreset } from '@/lib/graph-presets';
 import { viewOf, type MarkerChartContext } from '@/lib/test-run-comments';
 import { usePresetDeepLink } from '../shared/usePresetDeepLink';
+import { usePresetGallery } from '../shared/preset-gallery/usePresetGallery';
 import { useAgentCardState } from '@/components/agent/agent-card-state';
 
 /** Most series a marker records (the API's MARKER_MAX_SERIES, the card links' wildcard cap). */
 const MARKER_MAX_SERIES = 50;
+
+const EMPTY_VIEW: GraphView = { series: [], axisMode: 'overlay', chartType: 'line', title: null };
 
 export default function GraphsCard({
   testRun,
@@ -43,22 +49,46 @@ export default function GraphsCard({
 
   // Presets hook
   const graphsPresets = useGraphsPresets({
-    testRun,
     testRunId,
     showToast,
     addedSeries: graphsData.addedSeries,
     axisMode: graphsData.axisMode,
-    setAxisMode: graphsData.setAxisMode,
     chartType: graphsData.chartType,
-    setChartType: graphsData.setChartType,
     chartName: graphsData.chartName,
-    setChartName: graphsData.setChartName,
-    setAddedSeries: graphsData.setAddedSeries,
-    setSeriesData: graphsData.setSeriesData,
-    setChartDataLoading: graphsData.setChartDataLoading,
-    fetchSeriesData: graphsData.fetchSeriesData,
   });
-  usePresetDeepLink('graphs', graphsPresets.presets, graphsPresets.handleLoadPreset);
+
+  // Everything outside the gallery drives the one editor (`graphsData`): markers, "Open in
+  // Graphs", "Restore view", `?card=graphs&preset=` and Ask Perfana.
+  const comments = useComments();
+  const latest = useRef(graphsData);
+  latest.current = graphsData;
+  const gallery = usePresetGallery<GraphPreset, GraphView>({
+    editorView: {
+      series: graphsData.addedSeries,
+      axisMode: graphsData.axisMode,
+      chartType: graphsData.chartType,
+      title: graphsData.customChartName,
+    },
+    emptyView: EMPTY_VIEW,
+    viewKey,
+    viewOfPreset: loadPresetView,
+    // The zoom belongs to the card, so it stays.
+    showInEditor: ({ series, axisMode, chartType, title }) =>
+      void latest.current.loadView({ series, axisMode, chartType, title, range: latest.current.zoomRange }),
+    // A marker being placed belongs to the graph that is leaving.
+    onLeaveEditor: () => { if (comments?.markerDraft) comments.cancelMarker(); },
+    showToast,
+  });
+  const { open: openGraphs, editing, setEditing, markSaved } = gallery;
+  usePresetDeepLink('graphs', graphsPresets.presets, gallery.edit);
+
+  const handleSavePreset = async (form: GraphPresetFormData) => {
+    const saved = await graphsPresets.handleSavePreset(form);
+    if (saved) markSaved(saved.id);
+  };
+  const handleSaveChanges = async () => {
+    if (editing && (await graphsPresets.handleUpdatePreset(editing.id))) markSaved(editing.id);
+  };
 
   // What Ask Perfana sees of this card: the chart the user built, not the points behind it.
   useAgentCardState('graphs', 'Graphs', {
@@ -73,6 +103,13 @@ export default function GraphsCard({
       source: s.source,
       hidden: s.hidden ?? false,
     })),
+    otherOpenGraphs: openGraphs
+      .filter((g) => g.id !== editing?.id)
+      .map((g) => ({
+        name: graphsPresets.presets.find((p) => p.id === g.id)?.name,
+        chartType: g.chartType,
+        series: g.series.map((s) => ({ dashboard: s.dashboardLabel, panel: s.panelTitle, metric: s.metricName })),
+      })),
   });
 
   // Handle expand/collapse with auto-focus
@@ -107,27 +144,32 @@ export default function GraphsCard({
   };
 
   // ── Comment markers (design: docs/designs/test-run-comments.md, PR2) ──
-  const comments = useComments();
   const markers = useGraphMarkers(graphsExpanded);
-  const latest = useRef(graphsData);
-  latest.current = graphsData;
+  const lastOpened = useRef<OpenGraphState | undefined>(undefined);
+  lastOpened.current = openGraphs[openGraphs.length - 1];
 
-  /** The view a marker records: the chart as it is when the marker is posted. */
+  /**
+   * The view a comment records: the editor's graph as it is when the comment is posted, or the
+   * most recently opened graph while the editor is empty.
+   */
   const captureView = useCallback((): MarkerChartContext => {
     const g = latest.current;
-    if (g.addedSeries.length > MARKER_MAX_SERIES) {
-      showToast(`Only the first ${MARKER_MAX_SERIES} of ${g.addedSeries.length} series are recorded with this comment`);
+    const view = g.addedSeries.length === 0 && lastOpened.current
+      ? lastOpened.current
+      : { series: g.addedSeries, axisMode: g.axisMode, chartType: g.chartType, title: g.customChartName };
+    if (view.series.length > MARKER_MAX_SERIES) {
+      showToast(`Only the first ${MARKER_MAX_SERIES} of ${view.series.length} series are recorded with this comment`);
     }
     return {
       // The API's series shape requires both strings; a missing one would refuse the whole view.
-      series: g.addedSeries.slice(0, MARKER_MAX_SERIES).map((s) => {
+      series: view.series.slice(0, MARKER_MAX_SERIES).map((s) => {
         const dto = convertToSeriesConfigDto(s);
         return { ...dto, panelTitle: dto.panelTitle ?? '', dashboardLabel: dto.dashboardLabel ?? '' };
       }),
       ...(g.zoomRange ? { xRange: [g.zoomRange.from, g.zoomRange.to] as [string, string] } : {}),
-      axisMode: g.axisMode,
-      chartType: g.chartType,
-      ...(g.customChartName ? { title: g.customChartName.slice(0, 255) } : {}),
+      axisMode: view.axisMode,
+      chartType: view.chartType,
+      ...(view.title ? { title: view.title.slice(0, 255) } : {}),
     };
   }, [showToast]);
 
@@ -135,7 +177,8 @@ export default function GraphsCard({
   const registerViewCapture = comments?.registerViewCapture;
   // An empty chart records nothing: the API refuses a view with no series.
   useEffect(
-    () => registerViewCapture?.('graphs', () => (latest.current.addedSeries.length > 0 ? captureView() : null)),
+    () => registerViewCapture?.('graphs', () =>
+      latest.current.addedSeries.length > 0 || lastOpened.current?.series.length ? captureView() : null),
     [registerViewCapture, captureView],
   );
 
@@ -144,9 +187,17 @@ export default function GraphsCard({
     (steps: string[], initial: string) => startMarker?.({ time: initial, steps, capture: captureView }),
     [startMarker, captureView],
   );
+  const handleStartMarkerOn = async (id: string, steps: string[], initial: string) => {
+    const preset = graphsPresets.presets.find((p) => p.id === id);
+    if (!preset) return;
+    await gallery.edit(preset);
+    onStartMarker(steps, initial);
+  };
 
   // "Restore view" and the ?comment= deep link: REPLACE the chart with the comment's view, once
   // per request key, with an Undo. Card links ("Open in Graphs") add series and never reach here.
+  const latestEditing = useRef(editing);
+  latestEditing.current = editing;
   const consumedViews = useRef(new Set<string>());
   const viewRequest = comments?.viewRequest?.card === 'graphs' ? comments.viewRequest : null;
   useEffect(() => {
@@ -161,8 +212,11 @@ export default function GraphsCard({
       chartType: g.chartType,
       title: g.customChartName,
     };
+    // The comment's view is its own graph, not an edit of the preset that was in the editor.
+    const previousEditing = latestEditing.current;
+    setEditing(null);
     const seq = viewRequest.comment.markerSeq;
-    const undo = { label: 'Undo', onClick: () => void latest.current.loadView(previous) };
+    const undo = { label: 'Undo', onClick: () => { setEditing(previousEditing); void latest.current.loadView(previous); } };
     g.loadView({
       series: ctx.series.map(convertFromAPISeriesConfig),
       range: ctx.xRange ? { from: ctx.xRange[0], to: ctx.xRange[1] } : null,
@@ -178,7 +232,7 @@ export default function GraphsCard({
       })
       // loadView already replaced the chart before the fetch failed, so the way back matters most here.
       .catch(() => (viewRequest.silent ? showToast('That view could not be loaded') : showToast('That view could not be loaded', undo)));
-  }, [viewRequest, showToast]);
+  }, [viewRequest, showToast, setEditing]);
 
   return (
     <Box sx={{
@@ -225,7 +279,7 @@ export default function GraphsCard({
           height: '100%',
           p: graphsExpanded ? 2 : 3.5,
           pt: graphsExpanded ? 2 : 4,
-          gap: graphsExpanded ? 3 : 0,
+          gap: graphsExpanded ? 2 : 0,
           '&:last-child': { pb: graphsExpanded ? 2 : 3.5 }
         }}>
           {/* Header Section */}
@@ -247,12 +301,15 @@ export default function GraphsCard({
             {/* Expanded Content */}
             <GraphsExpandedContent
               testRun={testRun}
+              runId={testRun?.test_run_id || testRunId}
               presets={graphsPresets.presets}
               presetsLoading={graphsPresets.presetsLoading}
               currentUserId={graphsPresets.currentUserId}
-              onLoadPreset={graphsPresets.handleLoadPreset}
               onDeletePreset={graphsPresets.handleDeletePreset}
               onDeleteAllPresets={graphsPresets.handleDeleteAllPresets}
+              gallery={gallery}
+              saving={graphsPresets.presetSaving}
+              onSaveChanges={handleSaveChanges}
               onOpenSavePresetModal={() => graphsPresets.setSavePresetModalOpen(true)}
               allDashboards={graphsData.getAllDashboardsMerged()}
               dashboardsLoading={graphsData.dashboardsLoading || graphsData.dynatraceDashboardsLoading}
@@ -273,11 +330,12 @@ export default function GraphsCard({
               events={events}
               showToast={showToast}
               onZoomRange={graphsData.applyZoomRange}
-              zoomed={graphsData.zoomRange !== null}
+              zoomRange={graphsData.zoomRange}
               markers={markers}
               selectedMarkerId={comments?.openCard === 'graphs' ? comments.activeThreadId : null}
               markerDraftTime={comments?.markerDraft?.time ?? null}
               onStartMarker={comments ? onStartMarker : undefined}
+              onStartMarkerOn={comments ? handleStartMarkerOn : undefined}
               onPlaceMarker={comments?.moveMarker}
               onMarkerClick={comments ? (id) => comments.openDrawer('graphs', id) : undefined}
             />
@@ -287,7 +345,7 @@ export default function GraphsCard({
           <SaveGraphPresetModal
             open={graphsPresets.savePresetModalOpen}
             onClose={() => graphsPresets.setSavePresetModalOpen(false)}
-            onSave={graphsPresets.handleSavePreset}
+            onSave={handleSavePreset}
             currentTestRunId={testRunId}
             currentSeriesConfig={graphsData.addedSeries}
             loading={graphsPresets.presetSaving}

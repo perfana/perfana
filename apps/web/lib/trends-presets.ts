@@ -20,6 +20,8 @@ export interface TrendsSeriesConfig {
   colorSlot?: number;
   /** Whether the series was hidden from the chart when the preset was saved. */
   hidden?: boolean;
+  /** `bars` when the trend is drawn as bars, on every series. */
+  chartType?: 'bars';
 }
 
 /**
@@ -95,6 +97,19 @@ export const TrendsPresetsAPI = {
     });
     if (!response.ok) {
       throw new Error('Failed to create trends preset');
+    }
+    return response.json();
+  },
+
+  /** Changes what the preset draws. Only its owner or an admin may. */
+  async update(id: string, data: Pick<CreateTrendsPresetRequest, 'series_config' | 'evaluate_type'>): Promise<TrendsPreset> {
+    const response = await authenticatedFetch(`/trends-presets/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to update trends preset: ${response.status}`);
     }
     return response.json();
   },
