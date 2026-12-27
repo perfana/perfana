@@ -8,9 +8,21 @@ To follow a metric across many runs, use [Trends](trends.md) instead.
 
 - Have at least two runs of the same system, environment and workload, or one run with an anomaly detection control group.
 
+## Open a saved comparison
+
+Expanding the card shows your **Saved presets**. Each one shows how much its series changed from the baseline the preset was saved with, largest change first. A bar to the left of the middle line is lower than the baseline, a bar to the right is higher. The colours are those of [the table](#read-the-table).
+
+- Click a preset to open its table above the others. Click it again to close it, or use **close all**.
+- Open more than one to see them side by side, each with its own baseline. The arrows button on an open comparison gives it the full width of the card.
+- **Compare with** on an open comparison picks another baseline. A preset locked to its baseline does not offer it, unless that run is no longer available.
+- **edit** opens the comparison in the editor, where you change its series and baseline. **Done** closes the editor.
+- **⋮** holds **Open in…** and **Delete preset**.
+
+A small preset that says *Its baseline is not available* was saved against a run that is deleted, or that is not in the list of runs you can compare with. Open it and choose another.
+
 ## Compare with another run
 
-1. Open the run, go to the **Reporting** tab and expand **Compare**.
+1. Open the run, go to the **Reporting** tab, expand **Compare** and select **New comparison**. Without saved presets, an empty comparison is already there.
 2. In **Select Test Run for Comparison**, choose the baseline:
     - **Control group**, under *Anomaly detection baseline*: the pooled figures of the runs anomaly detection compared this run with. These are the control values on the Anomaly Detection card. They vary less than a single run. Offered once anomaly detection has analysed the run and found a control group.
     - A run under *Test runs*: one of the 50 most recently created runs of the workload. The list can include newer runs and runs still going.
@@ -78,16 +90,16 @@ The chart type is saved with a preset. A preset saved before this option existed
 
 ## Presets
 
-**Save Preset** saves the series, search, columns, thresholds, baseline and chart type:
+In the editor, **Save as preset** saves the series, search, columns, thresholds, baseline and chart type:
 
-- **Generic Preset**: usable on any run of the workload. When you apply it with no baseline selected, it fills in its stored baseline if that run is still in the list.
+- **Generic Preset**: usable on any run of the workload. It opens with the baseline it was saved with, and you can choose another.
 - **Save for This Test Run Only**: locked to the current baseline run.
 
-**Apply Preset** in the preset list applies one. Only the preset's creator can delete it.
+To change one of your own, select **edit**, make the change and select **Save changes**. Only the preset's creator can change or delete it. To keep someone else's preset with your changes, select **Save as preset**.
 
 ## Open the same series elsewhere
 
-**Open in…** sends the compared series to **Graphs** or **Trends**. Series handed to Compare from another card can be saved as a preset straight away; you do not need to pick them again in the series picker first. Elsewhere, **Open in Compare** in a ⋮ menu opens this card with that series; see [Graphs](graphs.md#open-the-same-series-elsewhere).
+**Open in…** sends the compared series to **Graphs** or **Trends**, where they are added in the editor. Series handed to Compare from another card can be saved as a preset straight away; you do not need to pick them again in the series picker first. Elsewhere, **Open in Compare** in a ⋮ menu opens this card with that series; see [Graphs](graphs.md#open-the-same-series-elsewhere).
 
 A comment on the card records the series and the baseline. See [Mark a chart](chart-markers.md#restore-a-chart-view).
 

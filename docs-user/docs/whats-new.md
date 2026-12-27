@@ -6,6 +6,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### New
 
+- **Saved presets are small graphs.** The Graphs, Trends and Compare cards open on your saved presets, each drawn small for the run you are viewing. Click one to open it, and open several to see them side by side. On Compare, a preset shows how much each series changed. You can also save changes to your own presets, and draw a trend as bars. See [Graphs](test-runs/graphs.md#open-a-saved-graph), [Trends](test-runs/trends.md#open-a-saved-trend) and [Compare test runs](test-runs/compare-runs.md#open-a-saved-comparison) (v0.2.97.202).
 - **Create a Jira issue from a test run.** Connect Jira Cloud or Data Center under **Integrations**. Then choose **Create Jira issue** in a test run's actions menu or on an investigation's conclusion. The issue holds the failed SLOs, regressions, errors, comments and links back to Perfana, and you can edit it first. The run shows its issues with their Jira status. See [Connect Jira](integrations/connect-jira.md) (v0.2.97.198).
 - **Home shows what needs your attention.** The **What's new** tab lists the failed test runs of the last 30 days you have not opened, and the comments you have not read, with those that mention you first. It is there only when something is new. A red badge on **Home** in the sidebar counts them. See [Find your way around](getting-started/navigating.md) (v0.2.97.197).
 - **A Reporting tab on Home.** The totals moved there from the top of Home. Below them, see per system whether the version tested last is good, how it compares with the version before it, and which share of the test runs passed in each of the last 12 weeks. See [The Reporting tab](getting-started/reporting.md) (v0.2.97.197).
@@ -41,6 +42,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### Changed
 
+- **A Compare preset opens with the baseline it was saved with.** A preset that is not locked used to keep the run you had already picked. You can still choose another one after opening it (v0.2.97.202).
 - **ADAPT is now called Anomaly detection.** The app, reports and this guide use one name. The settings tab of a system is **Anomaly detection**, and ADAPT templates are **Anomaly detection templates**. API fields, environment variables and web addresses keep their names. Reports generated earlier keep the old name (v0.2.97.192).
 - **A gray dash for runs that nothing judged.** A run without SLOs shows a gray dash instead of a pass, a fail or a warning when anomaly detection is in Baseline mode or has nothing to compare with. In Regression mode anomaly detection still passes or fails it. If a pipeline reads `consolidated_result.overall`, it is `null` or missing for such a run. See [Configure anomaly detection](configuration/adapt-settings.md#a-new-workload-starts-in-baseline-mode) (v0.2.97.192).
 - **Duration percentiles cover every trace found.** The summary's p50, p95 and max come from all the traces the search found, not only the traces analysed for spans and errors. The summary says so when the two counts differ. See [The Distributed Tracing card](test-runs/tracing-card.md).

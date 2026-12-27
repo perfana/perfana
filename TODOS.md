@@ -33,9 +33,9 @@ a panel with no stored row, so such a panel reads as "no direction".
 
 ### Trends preset delete is offered to the owner only, while the API also lets admins delete (P4)
 
-`canDeleteTrendsPreset` matches the Graphs and Compare tables (owner only). A global admin can
-delete any preset through the API but gets no button. Thread an admin flag through all three
-tables if that matters.
+The preset gallery offers Delete and Save changes to the owner only, on all three cards (`isOwn` in
+`PresetGallery`). A global admin can do both through the API but gets no button. Pass an admin flag
+into `isOwn` if that matters.
 
 ## ADAPT outdated badge
 
@@ -1048,9 +1048,6 @@ Since v0.2.97.104 the Graphs picker lists pods and groups together with no **sho
 **Origin:** v0.2.97.104 review. `useGraphsData.fetchPanelSeries` re-reads a panel with
 `members=true` for any series missing from its grouped answer, so a pod draws.
 
-- **Preset load is unbatched.** `useGraphsPresets.loadPreset` calls `fetchSeriesData` once per
-  series in a bare `Promise.all`, and each pod there is now two full-panel reads. Route it through
-  `fetchSeriesBatch` (one or two reads per panel), as add, zoom and `loadView` already are.
 - **A failed raw read is silent.** When the grouped read succeeds and the `members=true` read
   gives up, the pods get `[]` beside drawn groups, with only a `console.warn`: it reads as "no data
   in this window". Tell "failed" from "empty" in `fetchPanelRows` and surface it.
@@ -1466,16 +1463,6 @@ in `SaveGraphPresetModal.scope.test.tsx` rather than fixed.
 carries no `disabled` attribute. With no run id a user can still choose "Test Run
 Specific", and the save now lands as a 400 ("testRunId is required") that the dialog
 never surfaces. Put the prop on the `Radio`, and surface the server message.
-
-### The graphs hook hand-rolls fetch instead of using the typed client
-
-**Priority:** P4
-**Origin:** maintainability review of v0.2.96.27 (confidence 8/10).
-
-`useGraphsPresets.handleSavePreset` builds its own `authenticatedFetch` POST and PATCH,
-while `GraphPresetsAPI.create` / `.update` already exist and carry the 403/404 error
-mapping the hand-rolled copy lacks — it falls back to a generic message for every status.
-Two client paths to one endpoint, and the typed one is the unused one for this flow.
 
 ### No controller spec for the graph-presets routes
 
@@ -3393,7 +3380,7 @@ modebar buttons that used to be on this list — `trends-plot-utils.ts` and
 were never `CopyButton` shaped, and now share `copyPlotToClipboard` in `apps/web/lib/plotly.ts`
 with the other six chart copy buttons. The rest are plain icon-copies-text.
 
-### `alpha()` on an already-transparent theme token, in four more places
+### `alpha()` on an already-transparent theme token, in four chart gridlines
 
 **Priority:** P3
 **Origin:** maintainability and design review during /ship on `fix/slo-table-contrast` (2026-09-23).
@@ -3402,8 +3389,7 @@ MUI's `alpha()` **replaces** a colour's alpha channel rather than multiplying it
 stronger, not weaker. v0.2.96.14 fixed the SLO sites (`MetricSeriesEmptyState`, `SLOList`) and left
 these, which belong to features that were not visually verified in that session:
 
-- `apps/web/app/test-runs/[id]/components/compare/ComparePresetsTable.tsx:164,172`
-- `apps/web/app/test-runs/[id]/components/graphs/GraphPresetsTable.tsx:222,230`
+The two preset tables listed here were removed in v0.2.97.202. What is left:
 
 Four `stroke={alpha(theme.palette.divider, 0.5)}` chart gridlines in `awr/charts/` are the same
 call but a deliberate judgement call on a different surface — decide rather than sweep them.
@@ -3666,24 +3652,6 @@ the panel can. Reachable because Graphs and Trends keep the picker mounted while
 the `addedKeys` memo doing `setSelectedSeries((prev) => prev.filter((s) => !isAdded(s)))` — so the
 two states cannot coexist. That also makes `selectableSeries` exact rather than approximately right.
 
-### The Trends cascade still re-renders on every chart hover
-
-**Priority:** P3
-**Origin:** adversarial review of v0.2.97.1; measured at 20 parent updates → 20 renders of the
-closed panel.
-**Why:** the add-series panel is now mounted while closed (the card-link walk needs it), so it
-re-renders whenever its chart does. `GraphsChart` is fixed — `cursorIndex` lives inside it, so the
-`cascade` prop from `GraphsExpandedContent` is stable across hover and the `useMemo` added in
-v0.2.97.1 holds. `TrendsChart` is not: `cursorIndex` lives in **`TrendsCard`**, which also builds
-`cascade={(close) => …}` inline, so every Plotly hover gives the memo a new input and it rebuilds.
-The work repeated is the full dashboard column — every dashboard on the system, 22 here and 371 on
-one field system per the note in `metric-options.ts`.
-**What to do:** move `cursorIndex` down into `TrendsChart` the way `GraphsChart` already holds it.
-Wrapping the `cascade` prop in `useCallback` instead is the trap — its deps include
-`trendsData.getAllDashboardsMerged()`, which returns a fresh array per call, and a memo that never
-invalidates would serve a stale dashboard list.
-
-
 ### Three Plotly call sites still resize on `window` only
 
 **Priority:** P3
@@ -3879,9 +3847,9 @@ were fixed in that PR; these were judged follow-ups.
 
 **Priority:** P3
 **Origin:** review of PR #711 (2026-11-08).
-**Why:** Both were checked by hand in the running app, and nothing pins them. `CompareCard` hands `useComparePresets`
-`compareData.baselineOptions` rather than `relatedTestRuns`; revert that and a preset saved against the control group
-silently stops restoring its baseline (series load, card renders nothing). `MetricsComparisonTable` passes
+**Why:** Both were checked by hand in the running app, and nothing pins them. `CompareCard` resolves presets
+against `compareData.baselineOptions` rather than `relatedTestRuns`; revert that and a preset saved against the control
+group silently stops restoring its baseline. `MetricsComparisonTable` passes
 `{ mean: row.byColumn.avg?.selected_value }` to `ComparisonPlot`; mis-key it and the flat mean line disappears. The
 existing tests feed the hook and the plot hand-built props, so neither revert fails a test. Needs a render of each
 parent, not of the child.
@@ -5651,6 +5619,9 @@ an import into an environment without that profile. Raised by the /ship data-mig
 
 ## Completed
 
+- **Three preset items on the test-run cards** — **Completed:** v0.2.97.202 (2026-12-27). A Graphs preset loads
+  through `fetchSeriesBatch`; `useGraphsPresets` uses `GraphPresetsAPI`; the Trends series picker no longer
+  re-renders on chart hover, because `cursorIndex` lives in `TrendGraph`.
 - **More Dynatrace reads load a config by id with no organization check (P1)** — **Completed:** 2026-12-07 (unreleased).
   `fetchEntities` (by id, and its no-id fallback, which was the oldest-host config of the whole
   table) and `getRequestAttributesForConfig` go through `findConfigForCaller` (404 outside the
@@ -6031,6 +6002,7 @@ error, and `REPORT_SECTION_TYPES` / `SECTION_TYPES_WITH_TEXT` are derived from i
 (test-only, never bundled) and fails the moment the two lists diverge.
 
 **Compare/Trends/Graphs: one sticky header, one presets accordion.**
+(The accordion was replaced by the preset gallery in v0.2.97.202.)
 `shared/ExpandableCardHeader.tsx` (plus the exported `kickPlotlyResize` handler) and
 `shared/PresetsAccordion.tsx` replace the three byte-identical copies. Trends and Graphs
 picked up Compare's `unmountOnExit` on the accordion for free — their preset rows were

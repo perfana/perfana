@@ -67,14 +67,14 @@ vibium find text "Reporting"
 vibium click @e1
 vibium wait '[data-testid=graphs-card-collapsed]' --timeout 15s
 
-# Expand a card, then open its saved presets
+# Expand a card: its saved presets are the small graphs
 vibium click '[data-testid=graphs-card-collapsed]'
 vibium wait "$GRAPHS"
-vibium click "$GRAPHS .MuiAccordionSummary-root"
 vibium wait text "Saved presets"
 
-# One reference per preset, in table order. @e1 loads the first row.
-vibium find "$GRAPHS button[aria-label=\"Load Preset\"]" --all
+# One reference per preset, in the order shown. @e1 opens the first one.
+# Trends and Compare: trend-preset-miniature, compare-preset-miniature
+vibium find "$GRAPHS [data-testid=graph-preset-miniature] button[aria-pressed]" --all
 vibium click @e1
 vibium wait "$GRAPHS .js-plotly-plot" --timeout 20s
 ```
