@@ -5,6 +5,7 @@ import { TrendsFilterPreset, ApplicationDashboard, TestRun as TestRunEntity } fr
 import { withRequestEm } from '../../common/db/request-em';
 import { OwnedResource } from '@perfana/shared';
 import { CreateTrendsPresetDto, PresetType } from './dto/create-trends-preset.dto';
+import { UpdateTrendsPresetDto } from './dto/update-trends-preset.dto';
 import { TrendsPresetResponseDto } from './dto/trends-preset-response.dto';
 import { AuditService } from '../audit/audit.service';
 
@@ -12,11 +13,13 @@ import { AuditService } from '../audit/audit.service';
  * Service responsible for managing trends filter presets.
  *
  * Authorization:
- * - All read/delete methods accept an `isAdmin` boolean resolved by the controller
+ * - Every method takes the caller's `accessibleOrgIds` resolved by the controller; `null` means
+ *   global admin. It is required on purpose: optional, a forgotten argument would silently read
+ *   across organizations, and there is no RLS backstop on a default deploy
  * - TrendsFilterPreset entity has `createdBy` for ownership and `isGlobal` for shared presets
  * - Global admins bypass all authorization checks
- * - Regular users can only access their own presets and global presets
- * - Regular users can only delete their own presets
+ * - Regular users can only access their own presets and global presets, within their organizations
+ * - Regular users can only update and delete their own presets
  */
 @Injectable()
 export class TrendsPresetsService {
@@ -29,6 +32,14 @@ export class TrendsPresetsService {
     private testRunRepo: Repository<TestRunEntity>,
     private readonly auditService: AuditService,
   ) {}
+
+  /** 404, not 403, outside the caller's organizations: a 403 would confirm the id exists. */
+  private assertTenantAccess(preset: TrendsFilterPreset, accessibleOrgIds: string[], id: string): void {
+    if (!preset.organizationId || !accessibleOrgIds.includes(preset.organizationId)) {
+      this.logger.warn(`Cross-tenant access refused for trends preset ${id}`);
+      throw new NotFoundException(`Trends preset with ID ${id} not found`);
+    }
+  }
 
   /**
    * Create a new trends preset.
@@ -105,14 +116,21 @@ export class TrendsPresetsService {
    * Find all trends presets accessible to the user.
    *
    * @param userId - The user ID for authorization
-   * @param isAdmin - Whether the caller is a global admin (resolved by controller)
+   * @param accessibleOrgIds - The caller's organizations, `null` for a global admin
    * @param currentTestRunId - Optional test run ID to filter specific presets
    *
    * Authorization:
    * - Global admins see all presets
-   * - Regular users see their own presets and global presets
+   * - Regular users see their own presets and global presets, within their organizations
    */
-  async findAll(userId: string, isAdmin: boolean, currentTestRunId?: string, metricsSourceId?: string): Promise<TrendsPresetResponseDto[]> {
+  async findAll(
+    userId: string,
+    accessibleOrgIds: string[] | null,
+    currentTestRunId?: string,
+    metricsSourceId?: string,
+  ): Promise<TrendsPresetResponseDto[]> {
+    // Also keeps `IN (:...orgs)` away from an empty array, which renders as `IN ()`, a syntax error.
+    if (accessibleOrgIds?.length === 0) return [];
     try {
       // Resolve SUT context from the provided testRunId
       let sutContext: { systemUnderTestId: string; testEnvironment: string; workload: string } | null = null;
@@ -135,11 +153,13 @@ export class TrendsPresetsService {
         .leftJoinAndSelect('preset.applicationDashboard', 'dashboard');
 
       // Global admins see all presets, regular users see only their own + global
-      if (!isAdmin) {
-        queryBuilder.where('(preset.createdBy = :userId OR preset.isGlobal = :isGlobal)', {
-          userId,
-          isGlobal: true
-        });
+      if (accessibleOrgIds !== null) {
+        queryBuilder
+          .where('(preset.createdBy = :userId OR preset.isGlobal = :isGlobal)', {
+            userId,
+            isGlobal: true
+          })
+          .andWhere('preset.organizationId IN (:...accessibleOrgIds)', { accessibleOrgIds });
       }
 
       // Scope presets to the same SUT/environment/workload
@@ -192,13 +212,13 @@ export class TrendsPresetsService {
    *
    * @param id - The preset ID
    * @param userId - The user ID for authorization
-   * @param isAdmin - Whether the caller is a global admin (resolved by controller)
+   * @param accessibleOrgIds - The caller's organizations, `null` for a global admin
    *
    * Authorization:
    * - Global admins can access any preset
-   * - Regular users can access their own presets or global presets
+   * - Regular users can access their own presets or global presets, within their organizations
    */
-  async findOne(id: string, userId: string, isAdmin: boolean): Promise<TrendsPresetResponseDto> {
+  async findOne(id: string, userId: string, accessibleOrgIds: string[] | null): Promise<TrendsPresetResponseDto> {
     try {
       // First fetch the preset without filtering to properly handle 404 vs 403
       const preset = await withRequestEm(this.trendsPresetRepo)
@@ -212,9 +232,11 @@ export class TrendsPresetsService {
       }
 
       // Global admins can access any preset
-      if (isAdmin) {
+      if (accessibleOrgIds === null) {
         return this.mapToDto(preset, preset.applicationDashboard || null);
       }
+
+      this.assertTenantAccess(preset, accessibleOrgIds, id);
 
       // Regular users can only access their own presets or global presets
       if (preset.createdBy !== userId && !preset.isGlobal) {
@@ -233,17 +255,105 @@ export class TrendsPresetsService {
   }
 
   /**
+   * Update a trends preset. The run it was saved from is not updatable (see UpdateTrendsPresetDto).
+   *
+   * Authorization:
+   * - Global admins can update any preset
+   * - Regular users can only update their own presets
+   */
+  async update(
+    id: string,
+    dto: UpdateTrendsPresetDto,
+    userId: string,
+    accessibleOrgIds: string[] | null,
+  ): Promise<TrendsPresetResponseDto> {
+    try {
+      const preset = await withRequestEm(this.trendsPresetRepo).findOne({ where: { id } });
+      if (!preset) {
+        throw new NotFoundException(`Trends preset with ID ${id} not found`);
+      }
+
+      if (accessibleOrgIds !== null) {
+        this.assertTenantAccess(preset, accessibleOrgIds, id);
+        if (preset.createdBy !== userId) {
+          this.logger.warn(`Update permission denied for user ${userId} to preset ${id} owned by ${preset.createdBy}`);
+          throw new ForbiddenException('You can only update your own presets');
+        }
+      }
+
+      // `PartialType` lets an explicit null through validation, and these columns are NOT NULL.
+      for (const field of ['name', 'preset_type', 'is_global'] as const) {
+        if (dto[field] === null) throw new BadRequestException(`${field} cannot be null`);
+      }
+      if (dto.series_config !== undefined && !dto.series_config?.length) {
+        throw new BadRequestException('Series configuration cannot be empty');
+      }
+      // A specific preset is listed on its own run only, so one without a run would be on no list.
+      if (dto.preset_type === PresetType.SPECIFIC && !preset.createdForTestRunId) {
+        throw new BadRequestException(
+          'This preset has no test run to scope to, so it cannot be made run-specific. Save it again from a test run instead.',
+        );
+      }
+      const changesTimeRange =
+        dto.time_range_unit !== undefined || dto.time_range_value !== undefined ||
+        dto.time_range_from !== undefined || dto.time_range_to !== undefined;
+      if (changesTimeRange && dto.time_range_unit === undefined) {
+        throw new BadRequestException('time_range_unit is required to change the time range');
+      }
+
+      const before = { ...preset };
+      const columns: Partial<TrendsFilterPreset> = {
+        name: dto.name,
+        description: dto.description,
+        presetType: dto.preset_type,
+        applicationDashboardId: dto.application_dashboard_id,
+        metricsSourceId: dto.metrics_source_id,
+        panelId: dto.panel_id,
+        panelTitle: dto.panel_title,
+        evaluateType: dto.evaluate_type,
+        source: dto.source,
+        dashboardLabel: dto.dashboard_label,
+        seriesConfig: dto.series_config,
+        isGlobal: dto.is_global,
+        ...(changesTimeRange ? this.timeRangeColumns(dto) : {}),
+      };
+      // An absent field keeps its value; an explicit null clears a nullable one.
+      Object.assign(preset, Object.fromEntries(Object.entries(columns).filter(([, value]) => value !== undefined)));
+      preset.updatedBy = userId;
+
+      const saved = await withRequestEm(this.trendsPresetRepo).save(preset);
+
+      this.auditService.logUpdate(before as unknown as OwnedResource, saved as unknown as OwnedResource, {
+        organizationIdOverride: saved.organizationId,
+      });
+
+      this.logger.debug(`Updated trends preset ${id} for user ${userId}`);
+      return this.mapToDto(saved, null);
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof ForbiddenException ||
+        error instanceof BadRequestException
+      ) {
+        throw error;
+      }
+      this.logger.error(`Failed to update trends preset ${id}:`, error);
+      throw new Error(`Failed to update trends preset: ${error && typeof error === 'object' && 'message' in error ? (error as Error).message : 'Unknown error'}`);
+    }
+  }
+
+  /**
    * Delete a trends preset.
    *
    * @param id - The preset ID
    * @param userId - The user ID for authorization
-   * @param isAdmin - Whether the caller is a global admin (resolved by controller)
+   * @param accessibleOrgIds - The caller's organizations, `null` for a global admin
    *
    * Authorization:
    * - Global admins can delete any preset
    * - Regular users can only delete their own presets
    */
-  async remove(id: string, userId: string, isAdmin: boolean): Promise<void> {
+  async remove(id: string, userId: string, accessibleOrgIds: string[] | null): Promise<void> {
     try {
       // First check if preset exists
       const preset = await withRequestEm(this.trendsPresetRepo).findOne({
@@ -255,7 +365,8 @@ export class TrendsPresetsService {
       }
 
       // Global admins can delete any preset
-      if (!isAdmin) {
+      if (accessibleOrgIds !== null) {
+        this.assertTenantAccess(preset, accessibleOrgIds, id);
         // Regular users can only delete their own presets
         if (preset.createdBy !== userId) {
           this.logger.warn(`Delete permission denied for user ${userId} to preset ${id} owned by ${preset.createdBy}`);
@@ -272,7 +383,7 @@ export class TrendsPresetsService {
 
       await withRequestEm(this.trendsPresetRepo).delete({ id });
 
-      this.logger.log(`Deleted trends preset: ${id} (by user: ${userId}, isAdmin: ${isAdmin})`);
+      this.logger.log(`Deleted trends preset: ${id} (by user: ${userId}, isAdmin: ${accessibleOrgIds === null})`);
     } catch (error) {
       if (error instanceof ForbiddenException || error instanceof NotFoundException) {
         throw error;
@@ -287,7 +398,7 @@ export class TrendsPresetsService {
    * months, ending at the viewed run) or custom (absolute dates), never both, so a body that
    * mixes them is a 400 rather than a row the report cannot read.
    */
-  private timeRangeColumns(dto: CreateTrendsPresetDto): Pick<TrendsFilterPreset, 'timeRangeUnit' | 'timeRangeValue' | 'timeRangeFrom' | 'timeRangeTo'> {
+  private timeRangeColumns(dto: UpdateTrendsPresetDto): Pick<TrendsFilterPreset, 'timeRangeUnit' | 'timeRangeValue' | 'timeRangeFrom' | 'timeRangeTo'> {
     const none = { timeRangeUnit: null, timeRangeValue: null, timeRangeFrom: null, timeRangeTo: null };
     if (!dto.time_range_unit) return none;
     if (dto.time_range_unit === 'custom') {
@@ -318,7 +429,10 @@ export class TrendsPresetsService {
       source: preset.source,
       created_for_test_run_id: preset.createdForTestRunId || '',
       // Use stored dashboard_label first, fall back to relationship dashboard label
-      dashboard_label: preset.dashboardLabel || dashboard?.dashboardLabel || undefined,
+      // The dashboard id is caller-supplied, so another organization's label is never read through it
+      dashboard_label: preset.dashboardLabel
+        || (dashboard?.organizationId === preset.organizationId ? dashboard?.dashboardLabel : undefined)
+        || undefined,
       series_config: preset.seriesConfig,
       time_range_unit: preset.timeRangeUnit ?? null,
       time_range_value: preset.timeRangeValue ?? null,

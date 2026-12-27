@@ -155,9 +155,9 @@ export class ComparePresetsController {
     @Body() updateComparePresetDto: UpdateComparePresetDto,
     @UserCtx() ctx: UserContext,
   ): Promise<ComparePresetResponseDto> {
-    // The agent saves run-only drafts; widening one is a person's decision.
-    if (ctx.viaAgent && (updateComparePresetDto.is_global === true || updateComparePresetDto.preset_type === 'generic')) {
-      throw new ForbiddenException('The Perfana agent cannot widen a preset: a person does');
+    // The agent and API keys save run-only drafts (see create); widening one is a person's decision.
+    if (authorKindOf(ctx) === 'agent' && (updateComparePresetDto.is_global === true || updateComparePresetDto.preset_type === 'generic')) {
+      throw new ForbiddenException('The Perfana agent and API keys cannot make a preset global: a person widens it');
     }
     return this.comparePresetsService.update(
       id,

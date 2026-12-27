@@ -19,6 +19,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Fixed
 - **Bars on two axes no longer cover each other** on the Graphs card.
 
+## [0.2.97.201] - 2026-12-27
+
+### Added
+- **Update a saved Trends preset through the API.** `PATCH /trends-presets/:id` changes a preset's name, series, aggregation, time range and scope. Only its owner or a global administrator can. The Trends card does not use it yet.
+
+### Fixed
+- **Trends presets stay within their organization.** Listing, reading and deleting a preset now check the caller's organizations, as Graphs presets do. A preset outside them answers 404.
+- **An API key can no longer make a saved preset global.** Creating a Graphs, Compare or Trends preset with an API key already saved it for its own test run only, but an update could still widen it. Such an update now answers 403; a signed-in user can still do it.
+- **The audit log records a Trends preset's time range.**
+
 ## [0.2.97.200] - 2026-12-26
 
 ### Added
