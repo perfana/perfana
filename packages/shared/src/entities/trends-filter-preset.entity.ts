@@ -27,6 +27,10 @@ export class TrendsFilterPreset {
     'seriesConfig',
     'createdForTestRunId',
     'isGlobal',
+    'timeRangeUnit',
+    'timeRangeValue',
+    'timeRangeFrom',
+    'timeRangeTo',
   ] as const;
 
   @PrimaryGeneratedColumn('uuid')

@@ -1595,6 +1595,10 @@ created from. Re-scoping is a delete and a re-save. Two traps the new `PATCH /gr
   on any run: it vanishes from every list, and since `testRunId` is not updatable the user
   could never undo it through the API.
 
+`trends-presets` follows the shape above since v0.2.97.201, which also added
+`PATCH /trends-presets/:id`. Its time range is updated as a whole:
+`time_range_unit` must accompany any other `time_range_*` field, and a null unit clears it.
+
 Client side, see "A graph preset's scope is a flag, not a missing `test_run_id`" in
 [apps/web/CLAUDE.md](../web/CLAUDE.md) — in particular the rule that an upsert must match on
 owner, because `findAll` legitimately returns other people's global presets.

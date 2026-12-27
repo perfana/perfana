@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.201] - 2026-12-27
+
+### Added
+- **Update a saved Trends preset through the API.** `PATCH /trends-presets/:id` changes a preset's name, series, aggregation, time range and scope. Only its owner or a global administrator can. The Trends card does not use it yet.
+
+### Fixed
+- **Trends presets stay within their organization.** Listing, reading and deleting a preset now check the caller's organizations, as Graphs presets do. A preset outside them answers 404.
+- **The audit log records a Trends preset's time range.**
+
 ## [0.2.97.200] - 2026-12-26
 
 ### Added

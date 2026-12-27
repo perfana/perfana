@@ -2,12 +2,14 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Body,
   Param,
   Delete,
   Query,
   HttpCode,
   HttpStatus,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -18,7 +20,8 @@ import {
   ApiQuery
 } from '@nestjs/swagger';
 import { TrendsPresetsService } from './trends-presets.service';
-import { CreateTrendsPresetDto } from './dto/create-trends-preset.dto';
+import { CreateTrendsPresetDto, PresetType } from './dto/create-trends-preset.dto';
+import { UpdateTrendsPresetDto } from './dto/update-trends-preset.dto';
 import { TrendsPresetResponseDto } from './dto/trends-preset-response.dto';
 import { UserCtx, UserContext, authorKindOf } from '../../common/decorators/user-context.decorator';
 import { AuthorizationService } from '../../common/services/authorization.service';
@@ -34,15 +37,11 @@ export class TrendsPresetsController {
   ) {}
 
   /**
-   * Resolve the global-admin boolean for the request without calling
-   * `authzService.isGlobalAdmin` directly. `withOrgFilter` is the lint-exempt
-   * indirection: it returns `null` iff the caller is a global admin, so a
-   * `=== null` check collapses to `isAdmin` while keeping this controller out
-   * of the `no-direct-is-global-admin` allowlist (Phase 3c boundary push;
-   * see C26–C28 for the same pattern in test-runs sub-services).
+   * The caller's accessible organizations, or `null` for a global admin. The service needs the
+   * list, not just the admin flag: a global preset is shared within its organization only.
    */
-  private async resolveIsAdmin(userId: string, roles: string[]): Promise<boolean> {
-    return (await withOrgFilter(userId, roles, this.authzService)) === null;
+  private resolveOrgScope(ctx: UserContext): Promise<string[] | null> {
+    return withOrgFilter(ctx.userId, ctx.roles, this.authzService);
   }
 
   @Post()
@@ -67,14 +66,14 @@ export class TrendsPresetsController {
     @Body() createTrendsPresetDto: CreateTrendsPresetDto,
     @UserCtx() ctx: UserContext
   ): Promise<TrendsPresetResponseDto> {
-    const orgIds = await withOrgFilter(ctx.userId, ctx.roles, this.authzService);
+    const orgIds = await this.resolveOrgScope(ctx);
     return this.trendsPresetsService.create(createTrendsPresetDto, ctx.userId, orgIds, authorKindOf(ctx));
   }
 
   @Get()
   @ApiOperation({
     summary: 'Get all trends filter presets',
-    description: 'Retrieve all trends presets accessible to the current user. If testRunId is provided, specific presets are filtered to only show those for that test run. Global admins see all presets.'
+    description: 'Retrieve all trends presets accessible to the current user, always scoped to their organizations. If testRunId is provided, specific presets are filtered to only show those for that test run. Global admins see all presets.'
   })
   @ApiQuery({
     name: 'testRunId',
@@ -101,14 +100,14 @@ export class TrendsPresetsController {
     @Query('testRunId') testRunId?: string,
     @Query('metricsSourceId') metricsSourceId?: string,
   ): Promise<TrendsPresetResponseDto[]> {
-    const isAdmin = await this.resolveIsAdmin(ctx.userId, ctx.roles);
-    return this.trendsPresetsService.findAll(ctx.userId, isAdmin, testRunId, metricsSourceId);
+    const orgIds = await this.resolveOrgScope(ctx);
+    return this.trendsPresetsService.findAll(ctx.userId, orgIds, testRunId, metricsSourceId);
   }
 
   @Get(':id')
   @ApiOperation({
     summary: 'Get a specific trends filter preset',
-    description: 'Retrieve a single trends preset by ID. User must own the preset, it must be global, or user must be a global admin.'
+    description: 'Retrieve a single trends preset by ID. User must own the preset, it must be global within one of their organizations, or user must be a global admin.'
   })
   @ApiParam({
     name: 'id',
@@ -136,8 +135,56 @@ export class TrendsPresetsController {
     @Param('id') id: string,
     @UserCtx() ctx: UserContext
   ): Promise<TrendsPresetResponseDto> {
-    const isAdmin = await this.resolveIsAdmin(ctx.userId, ctx.roles);
-    return this.trendsPresetsService.findOne(id, ctx.userId, isAdmin);
+    const orgIds = await this.resolveOrgScope(ctx);
+    return this.trendsPresetsService.findOne(id, ctx.userId, orgIds);
+  }
+
+  @Patch(':id')
+  @ApiOperation({
+    summary: 'Update a trends filter preset',
+    description:
+      'Update an existing trends preset. Only owner or global admin can update. `created_for_test_run_id` is not updatable: a preset belongs to the system under test it was saved from. The time range is replaced as a whole: send `time_range_unit` with its values, or `time_range_unit: null` to clear it.'
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID of the trends preset',
+    example: '550e8400-e29b-41d4-a716-446655440000'
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Trends preset updated successfully',
+    type: TrendsPresetResponseDto
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid request body'
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Forbidden - can only update own presets (unless global admin)'
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Trends preset not found'
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized'
+  })
+  async update(
+    @Param('id') id: string,
+    @Body() updateTrendsPresetDto: UpdateTrendsPresetDto,
+    @UserCtx() ctx: UserContext
+  ): Promise<TrendsPresetResponseDto> {
+    // The agent saves run-only drafts; widening one is a person's decision.
+    if (
+      ctx.viaAgent &&
+      (updateTrendsPresetDto.is_global === true || updateTrendsPresetDto.preset_type === PresetType.GENERIC)
+    ) {
+      throw new ForbiddenException('The Perfana agent cannot make a preset global: a person widens it');
+    }
+    const orgIds = await this.resolveOrgScope(ctx);
+    return this.trendsPresetsService.update(id, updateTrendsPresetDto, ctx.userId, orgIds);
   }
 
   @Delete(':id')
@@ -171,7 +218,7 @@ export class TrendsPresetsController {
     @Param('id') id: string,
     @UserCtx() ctx: UserContext
   ): Promise<void> {
-    const isAdmin = await this.resolveIsAdmin(ctx.userId, ctx.roles);
-    return this.trendsPresetsService.remove(id, ctx.userId, isAdmin);
+    const orgIds = await this.resolveOrgScope(ctx);
+    return this.trendsPresetsService.remove(id, ctx.userId, orgIds);
   }
 }
