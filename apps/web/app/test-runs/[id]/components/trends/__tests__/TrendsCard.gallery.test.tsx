@@ -13,8 +13,10 @@ let query = '';
 jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(query) }));
 jest.mock('@/components/ResponsivePlot', () => ({ __esModule: true, default: ({ data }: { data: Array<{ type?: string }> }) => <div data-testid="plot" data-type={data[0]?.type} /> }));
 const cascadeMounts = jest.fn();
+let addSeries: (picks: unknown[]) => void;
 jest.mock('../../shared/MetricSeriesCascade', () => ({
-  SeriesCascadePanel: function Cascade() {
+  SeriesCascadePanel: function Cascade({ onAddSeries }: { onAddSeries: (picks: unknown[]) => void }) {
+    addSeries = onAddSeries;
     // eslint-disable-next-line react-hooks/rules-of-hooks
     React.useEffect(() => { cascadeMounts(); }, []);
     return null;
@@ -38,7 +40,7 @@ const reads = () => fetchMock.mock.calls.map(([url]) => url as string).filter((u
 
 const setup = async (presets = [preset('mine', 'u1'), preset('theirs', 'u2')]) => {
   fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => {
-    if (init?.method) return reply({ ...presets[0], ...JSON.parse((init as { body: string }).body) });
+    if (init?.method) return reply({ ...presets[0], ...JSON.parse((init as { body?: string }).body ?? '{}') });
     if (url.startsWith('/trends-presets')) return reply(presets);
     if (url.includes('/ds-metric-statistics')) {
       return reply([1, 2].map((v) => ({ test_run_id: `r${v}`, metric_name: 'used', value: v, created_at: `2026-01-0${v}T00:00:00Z` })), statisticsOk);
@@ -46,9 +48,10 @@ const setup = async (presets = [preset('mine', 'u1'), preset('theirs', 'u2')]) =
     return reply([]);
   });
   const showToast = jest.fn();
-  render(<TrendsCard testRun={testRun} testRunId="run" trendsExpanded onTrendsExpand={jest.fn()} showToast={showToast} />);
-  await waitFor(() => expect(screen.getAllByTestId('trend-preset-miniature')).toHaveLength(presets.length));
-  return { showToast };
+  const card = (run: object) => <TrendsCard testRun={run as never} testRunId="run" trendsExpanded onTrendsExpand={jest.fn()} showToast={showToast} />;
+  const { rerender } = render(card(testRun));
+  await waitFor(() => expect(screen.queryAllByTestId('trend-preset-miniature')).toHaveLength(presets.length));
+  return { showToast, update: (change: object) => rerender(card({ ...(testRun as object), ...change })) };
 };
 const click = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el); }); };
 const tile = (id: string) => screen.getByRole('button', { name: new RegExp(`^Preset ${id}, 1 series`) });
@@ -126,6 +129,38 @@ describe('Trends gallery', () => {
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save changes' }));
     const patch = fetchMock.mock.calls.find((c) => c[1]?.method === 'PATCH')!;
     expect(JSON.parse(patch[1].body).series_config).toEqual([{ ...series, chartType: 'bars' }]);
+  });
+
+  it('keeps a trend drawn as bars when the series that carried the type is removed', async () => {
+    await setup([preset('mine', 'u1', { series_config: [{ ...series, chartType: 'bars' }] })]);
+    await editPreset('mine');
+    await act(async () => addSeries([{
+      dashboard: { id: 'd', dashboard_label: 'JVM' }, metricName: 'free',
+      panel: { id: 1, title: 'Heap', source: 'grafana', yAxesFormat: 'bytes' },
+    }]));
+    await click(within(editor()).getByRole('button', { name: /remove.*used/i }));
+    expect(within(editor()).getByRole('button', { name: 'bars' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows every preset once there are too few for a filter', async () => {
+    const mine = Array.from({ length: 7 }, (_, i) => preset(`p${i}`, 'u1'));
+    await setup(mine);
+    fireEvent.change(screen.getByLabelText('Filter presets'), { target: { value: 'p0' } });
+    expect(screen.getAllByTestId('trend-preset-miniature')).toHaveLength(1);
+    await click(screen.getByRole('button', { name: 'Options for Preset p0' }));
+    await click(screen.getByRole('menuitem', { name: 'Delete preset' }));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.getAllByTestId('trend-preset-miniature')).toHaveLength(6));
+  });
+
+  it('keeps the empty editor on screen while a live run updates', async () => {
+    const { update } = await setup([]);
+    await waitFor(() => expect(editor()).toBeVisible());
+    const lists = () => fetchMock.mock.calls.filter(([url]) => (url as string).startsWith('/trends-presets')).length;
+    const before = lists();
+    await act(async () => update({ updated_at: '2' }));
+    expect(lists()).toBe(before);
+    expect(editor()).toBeVisible();
   });
 
   it('offers neither save changes nor delete on someone else\'s preset', async () => {

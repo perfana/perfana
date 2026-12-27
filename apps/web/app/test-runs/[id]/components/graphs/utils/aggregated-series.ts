@@ -29,7 +29,7 @@ export function aggregatedYAxisFormat(metric: string): string {
 /**
  * Fetch one panel's run-wide aggregate as a chart series' data. Routes to the
  * aggregated-timeseries endpoint using the panel's (metric, stat) spec.
- * Returns [] when the panel isn't aggregatable or on any HTTP/transport error.
+ * Returns [] when the panel isn't aggregatable; throws when it cannot be read.
  */
 export async function fetchAggregatedSeriesData(
   testRunIdForQuery: string,
@@ -37,19 +37,11 @@ export async function fetchAggregatedSeriesData(
 ): Promise<MetricDataPoint[]> {
   const spec = getAggregateSpec(series.panelId);
   if (!spec) return [];
-  try {
-    const res = await authenticatedFetch(
-      `/test-runs/${testRunIdForQuery}/aggregated-metric-timeseries?metric=${spec.metric}&stat=${spec.stat}`,
-      { headers: { 'Content-Type': 'application/json' } },
-    );
-    if (!res.ok) {
-      console.warn(`Failed to fetch aggregated data for series ${series.id}:`, res.statusText);
-      return [];
-    }
-    const body: { buckets?: AggregatedBucket[] } = await res.json();
-    return bucketsToDataPoints(body.buckets ?? [], series.metricName);
-  } catch (err) {
-    console.error(`Error fetching aggregated data for series ${series.id}:`, err);
-    return [];
-  }
+  const res = await authenticatedFetch(
+    `/test-runs/${testRunIdForQuery}/aggregated-metric-timeseries?metric=${spec.metric}&stat=${spec.stat}`,
+    { headers: { 'Content-Type': 'application/json' } },
+  );
+  if (!res.ok) throw new Error(`Failed to fetch aggregated data for series ${series.id}: ${res.statusText}`);
+  const body: { buckets?: AggregatedBucket[] } = await res.json();
+  return bucketsToDataPoints(body.buckets ?? [], series.metricName);
 }

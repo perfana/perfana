@@ -18,6 +18,8 @@ interface UseComparePresetsProps {
 export function useComparePresets({ testRun, testRunId, showToast, view }: UseComparePresetsProps) {
   const { user } = useAuth();
   const currentUserId = user?.id;
+  // The id, not the run: a live run's object changes with every update.
+  const runId = testRun?.test_run_id || testRunId;
   const [presets, setPresets] = useState<ComparePreset[]>([]);
   const [presetsLoading, setPresetsLoading] = useState(false);
   const [savePresetModalOpen, setSavePresetModalOpen] = useState(false);
@@ -27,7 +29,7 @@ export function useComparePresets({ testRun, testRunId, showToast, view }: UseCo
   const fetchPresets = useCallback(async () => {
     try {
       setPresetsLoading(true);
-      const presetsData = await ComparePresetsAPI.getAll(testRun?.test_run_id || testRunId);
+      const presetsData = await ComparePresetsAPI.getAll(runId);
       setPresets(presetsData);
     } catch (error) {
       console.error('Error fetching presets:', error);
@@ -35,7 +37,7 @@ export function useComparePresets({ testRun, testRunId, showToast, view }: UseCo
     } finally {
       setPresetsLoading(false);
     }
-  }, [testRun, testRunId, showToast]);
+  }, [runId, showToast]);
 
   // Save preset
   const savePreset = useCallback(async (presetData: PresetFormData) => {
@@ -108,10 +110,10 @@ export function useComparePresets({ testRun, testRunId, showToast, view }: UseCo
 
   // Load presets when component mounts
   useEffect(() => {
-    if ((testRun?.test_run_id || testRunId) && presets.length === 0) {
+    if (runId && presets.length === 0) {
       fetchPresets();
     }
-  }, [testRun, testRunId, presets.length, fetchPresets]);
+  }, [runId, presets.length, fetchPresets]);
 
   return {
     presets,

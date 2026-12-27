@@ -92,18 +92,9 @@ describe('aggregated-perf-series', () => {
     expect(res).toEqual([{ testRunId: 'a', value: 12 }]);
   });
 
-  it('returns [] on a non-ok response', async () => {
+  it('throws on a non-ok response, so a failure is not read as no data', async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 500 } as unknown as Response);
-    const res = await fetchAggregatedStatistics('a', ['a'], { metric: 'error_percentage', stat: 'avg' });
-    expect(res).toEqual([]);
-  });
-
-  it('returns [] when the transport throws', async () => {
-    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    mockFetch.mockRejectedValueOnce(new Error('network down'));
-    const res = await fetchAggregatedStatistics('a', ['a'], { metric: 'request_response_time', stat: 'avg' });
-    expect(res).toEqual([]);
-    spy.mockRestore();
+    await expect(fetchAggregatedStatistics('a', ['a'], { metric: 'error_percentage', stat: 'avg' })).rejects.toThrow('HTTP 500');
   });
 
   it('passes the per-stat values map through untouched', async () => {

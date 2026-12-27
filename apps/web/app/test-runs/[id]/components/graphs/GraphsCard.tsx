@@ -63,6 +63,7 @@ export default function GraphsCard({
   const latest = useRef(graphsData);
   latest.current = graphsData;
   const gallery = usePresetGallery<GraphPreset, GraphView>({
+    presets: graphsPresets.presets,
     editorView: {
       series: graphsData.addedSeries,
       axisMode: graphsData.axisMode,
@@ -79,14 +80,16 @@ export default function GraphsCard({
     onLeaveEditor: () => { if (comments?.markerDraft) comments.cancelMarker(); },
     showToast,
   });
-  const { open: openGraphs, editing, setEditing, markSaved } = gallery;
+  const { open: openGraphs, editing, setEditing, startSave } = gallery;
   usePresetDeepLink('graphs', graphsPresets.presets, gallery.edit);
 
   const handleSavePreset = async (form: GraphPresetFormData) => {
+    const markSaved = startSave();
     const saved = await graphsPresets.handleSavePreset(form);
     if (saved) markSaved(saved.id);
   };
   const handleSaveChanges = async () => {
+    const markSaved = startSave();
     if (editing && (await graphsPresets.handleUpdatePreset(editing.id))) markSaved(editing.id);
   };
 
@@ -190,8 +193,7 @@ export default function GraphsCard({
   const handleStartMarkerOn = async (id: string, steps: string[], initial: string) => {
     const preset = graphsPresets.presets.find((p) => p.id === id);
     if (!preset) return;
-    await gallery.edit(preset);
-    onStartMarker(steps, initial);
+    if (await gallery.edit(preset)) onStartMarker(steps, initial);
   };
 
   // "Restore view" and the ?comment= deep link: REPLACE the chart with the comment's view, once

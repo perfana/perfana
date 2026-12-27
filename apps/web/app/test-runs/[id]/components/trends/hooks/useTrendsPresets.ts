@@ -20,6 +20,8 @@ interface UseTrendsPresetsProps {
 export function useTrendsPresets({ testRun, testRunId, showToast, view }: UseTrendsPresetsProps) {
   const { user } = useAuth();
   const currentUserId = user?.id;
+  // The id, not the run: a live run's object changes with every update.
+  const runId = testRun?.test_run_id || testRunId;
   const [presets, setPresets] = useState<TrendsPreset[]>([]);
   const [presetsLoading, setPresetsLoading] = useState(false);
   const [savePresetModalOpen, setSavePresetModalOpen] = useState(false);
@@ -29,7 +31,7 @@ export function useTrendsPresets({ testRun, testRunId, showToast, view }: UseTre
   const fetchPresets = useCallback(async () => {
     try {
       setPresetsLoading(true);
-      const presetsData = await TrendsPresetsAPI.getAll(testRun?.test_run_id || testRunId);
+      const presetsData = await TrendsPresetsAPI.getAll(runId);
 
       // Enrich presets with dashboard_label if missing (for backward compatibility)
       const enrichedPresets = await Promise.all(
@@ -58,7 +60,7 @@ export function useTrendsPresets({ testRun, testRunId, showToast, view }: UseTre
     } finally {
       setPresetsLoading(false);
     }
-  }, [testRun, testRunId, showToast]);
+  }, [runId, showToast]);
 
   // Save preset
   const savePreset = useCallback(async (presetData: PresetFormData) => {
@@ -164,10 +166,10 @@ export function useTrendsPresets({ testRun, testRunId, showToast, view }: UseTre
 
   // Load presets when component mounts
   useEffect(() => {
-    if ((testRun?.test_run_id || testRunId) && presets.length === 0) {
+    if (runId && presets.length === 0) {
       fetchPresets();
     }
-  }, [testRun, testRunId, presets.length, fetchPresets]);
+  }, [runId, presets.length, fetchPresets]);
 
   return {
     presets,

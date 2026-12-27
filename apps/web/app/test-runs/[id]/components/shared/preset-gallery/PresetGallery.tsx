@@ -60,7 +60,8 @@ export function PresetGallery<P extends GalleryPreset, V extends { series: reado
   const byId = useMemo(() => new Map(presets.map((p) => [p.id, p])), [presets]);
   const editing = editingId ? byId.get(editingId) : undefined;
   const ownCount = presets.filter(isOwn).length;
-  const wanted = filter.trim().toLowerCase();
+  const hasFilter = presets.length > FILTER_FROM;
+  const wanted = hasFilter ? filter.trim().toLowerCase() : '';
   const shown = presets.filter((p) => `${p.name} ${p.description ?? ''}`.toLowerCase().includes(wanted));
 
   const askDelete = (preset: P) =>
@@ -74,7 +75,7 @@ export function PresetGallery<P extends GalleryPreset, V extends { series: reado
         })
       : undefined;
 
-  const graphs = gallery.open.filter((g) => byId.has(g.id));
+  const graphs = gallery.open;
   // With nothing saved there is nothing to pick from, so the empty editor is the starting point.
   const showEditor = editorOpen || (!loading && presets.length === 0);
   const editsOpenGraph = showEditor && graphs.some((g) => g.id === editingId);
@@ -136,7 +137,7 @@ export function PresetGallery<P extends GalleryPreset, V extends { series: reado
             Saved presets{loading ? '' : ` (${presets.length})`}
           </Typography>
           <Box sx={{ flex: 1 }} />
-          {presets.length > FILTER_FROM && (
+          {hasFilter && (
             <TextField
               size="small"
               placeholder="Filter presets"

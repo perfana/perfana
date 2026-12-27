@@ -35,8 +35,7 @@ export async function fetchComparison(
     if (known) return known;
     const answer = queued(job);
     cache.set(key, answer);
-    // A failure is retried, not remembered. Some helpers answer a failure with an empty list.
-    answer.then((v) => { if (Array.isArray(v) && v.length === 0) cache.delete(key); }, () => cache.delete(key));
+    answer.catch(() => cache.delete(key)); // a failure is retried, not remembered
     return answer;
   };
 
@@ -135,14 +134,20 @@ export async function fetchComparison(
   const readAggregated = async (series: CompareSeries): Promise<MetricComparison[]> => {
     const spec = getAggregateSpec(series.panelId);
     if (!spec) return [];
-    const [values, higherIsBetter] = await Promise.all([
-      read(`aggregated|${spec.metric}|${runsToRead.join()}`, () => fetchAggregatedStatistics(runId, runsToRead, spec)),
-      directionOf(series),
-    ]);
-    const byRun = new Map(values.map((v) => [v.testRunId, v]));
-    return buildAggregatedComparisons(
-      series, byRun.get(runId), againstControlGroup ? undefined : byRun.get(baseline.test_run_id), spec.stat,
-    ).map((cell) => ({ ...cell, ...contextOf(series), higherIsBetter }));
+    try {
+      const [values, higherIsBetter] = await Promise.all([
+        read(`aggregated|${spec.metric}|${runsToRead.join()}`, () => fetchAggregatedStatistics(runId, runsToRead, spec)),
+        directionOf(series),
+      ]);
+      const byRun = new Map(values.map((v) => [v.testRunId, v]));
+      return buildAggregatedComparisons(
+        series, byRun.get(runId), againstControlGroup ? undefined : byRun.get(baseline.test_run_id), spec.stat,
+      ).map((cell) => ({ ...cell, ...contextOf(series), higherIsBetter }));
+    } catch (error) {
+      console.error('Error fetching aggregated comparison:', error);
+      onError?.();
+      return [];
+    }
   };
 
   // One request per panel, because the endpoint answers with all of a panel's metrics.

@@ -46,6 +46,7 @@ export default function TrendsCard({
   // Everything outside the gallery drives the one editor (`trendsData`): "Open in Trends",
   // "Restore view" and `?card=trends&preset=`.
   const gallery = usePresetGallery<TrendsPreset, TrendView>({
+    presets: trendsPresets.presets,
     editorView,
     emptyView: EMPTY_VIEW,
     viewKey,
@@ -69,12 +70,14 @@ export default function TrendsCard({
   });
 
   const handleSavePreset = async (form: PresetFormData) => {
+    const markSaved = gallery.startSave();
     const saved = await trendsPresets.savePreset(form);
-    gallery.markSaved(saved.id);
+    markSaved(saved.id);
   };
   const handleSaveChanges = async () => {
     const id = gallery.editing?.id;
-    if (id && (await trendsPresets.updatePreset(id))) gallery.markSaved(id);
+    const markSaved = gallery.startSave();
+    if (id && (await trendsPresets.updatePreset(id))) markSaved(id);
   };
 
   const first = trendsData.addedSeries[0];

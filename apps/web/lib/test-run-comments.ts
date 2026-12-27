@@ -41,6 +41,8 @@ export interface TrendsView {
   timeRange: string;
   customRange?: [string, string];
   evaluateType: string;
+  /** Absent on a comment from before it was recorded (`line`). */
+  chartType?: 'line' | 'bars';
 }
 
 /** The Compare view a comment was written on; `baselineTestRunId` may be the control-group sentinel. */

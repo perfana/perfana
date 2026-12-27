@@ -70,6 +70,7 @@ export default function CompareCard({
   // "Restore view" and `?card=compare&preset=`.
   const openCardLink = useContext(OpenCardLinkContext);
   const gallery = usePresetGallery<ComparePreset, CompareView>({
+    presets: comparePresets.presets,
     editorView,
     emptyView: EMPTY_VIEW,
     viewKey,
@@ -90,12 +91,14 @@ export default function CompareCard({
   usePresetDeepLink('compare', compareData.baselineOptionsLoaded ? comparePresets.presets : NO_PRESETS, gallery.edit);
 
   const handleSavePreset = async (form: PresetFormData) => {
+    const markSaved = gallery.startSave();
     const saved = await comparePresets.savePreset(form);
-    gallery.markSaved(saved.id);
+    markSaved(saved.id);
   };
   const handleSaveChanges = async () => {
     const id = gallery.editing?.id;
-    if (id && (await comparePresets.updatePreset(id))) gallery.markSaved(id);
+    const markSaved = gallery.startSave();
+    if (id && (await comparePresets.updatePreset(id))) markSaved(id);
   };
 
   const first = compareData.addedSeries[0];

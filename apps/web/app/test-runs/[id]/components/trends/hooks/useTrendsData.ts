@@ -24,7 +24,7 @@ import {
 } from '@/lib/aggregated-perf-series';
 import { rangeAnchorOf, resolveTimeRange } from '../utils/trends-utils';
 import { fetchTrendsStatistics, keepDrawn } from '../utils/trends-fetch';
-import type { TrendView } from '../utils/preset-view';
+import { chartTypeOfTrend, withChartType, type TrendView } from '../utils/preset-view';
 import { type SeriesPick } from '../../shared/metric-options';
 import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
@@ -271,7 +271,7 @@ export function useTrendsData({ testRun, testRunId, trendsExpanded }: UseTrendsD
       // Preset saving needs one dashboard/panel; the cascade may have been cleared since.
       setSelectedDashboard(prev => prev ?? picks[0]!.dashboard);
       setSelectedMetric(prev => prev ?? picks[0]!.panel);
-      setAddedSeries(prev => [...prev, ...filteredNewSeries]);
+      setAddedSeries(prev => withChartType([...prev, ...filteredNewSeries], chartTypeOfTrend(prev)));
     }
     return filteredNewSeries.length;
   }, [addedSeries]);

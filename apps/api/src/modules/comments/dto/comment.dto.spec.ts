@@ -35,9 +35,10 @@ describe('validateChartContext', () => {
 
   // The client never sent a chart type before this, so a Graphs or Compare comment had none to record; the DTO now
   // names the field, so a value outside the card's set is refused, and an absent one stays absent.
-  it('keeps the chart type a Graphs or Compare view drew with', () => {
+  it('keeps the chart type a Graphs, Trends or Compare view drew with', () => {
     expect(validateChartContext('graphs', undefined, graphs({ chartType: 'summary' }))).toMatchObject({ kind: 'graphs', chartType: 'summary' });
     expect(validateChartContext('compare', undefined, compare({ chartType: 'bars' }))).toMatchObject({ kind: 'compare', chartType: 'bars' });
+    expect(validateChartContext('trends', undefined, trends({ chartType: 'bars' }))).toMatchObject({ kind: 'trends', chartType: 'bars' });
     expect(validateChartContext('graphs', undefined, graphs())).not.toHaveProperty('chartType');
   });
 
@@ -84,6 +85,7 @@ describe('validateChartContext', () => {
     ['an unknown source', 'graphs', graphs({ series: [s('influx')] })],
     ['an unknown Graphs chart type', 'graphs', graphs({ chartType: 'pie' })],
     ['an unknown Compare chart type', 'compare', compare({ chartType: 'pie' })],
+    ['an unknown Trends chart type', 'trends', trends({ chartType: 'area' })],
     ['a one-sided zoom window', 'graphs', graphs({ xRange: ['2026-11-20T10:00:00Z'] })],
     ['a non-ISO zoom bound', 'graphs', graphs({ xRange: ['2026-11-20T10:00:00Z', 'later'] })],
     ['a week-date zoom bound', 'graphs', graphs({ xRange: ['2026-W01', '2026-W02'] })],

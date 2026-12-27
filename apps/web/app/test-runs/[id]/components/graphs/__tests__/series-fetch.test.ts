@@ -40,6 +40,22 @@ describe('fetchSeriesBatch', () => {
     expect(query().has('metricName')).toBe(false);
   });
 
+  it('reads the whole panel when the names together are too long for an address', async () => {
+    fetchMock.mockResolvedValue(ok('m0'));
+    const long = Array.from({ length: 40 }, (_, i) => series(`${'x'.repeat(250)}${i}`));
+    await fetchSeriesBatch('run', long, null, { pointsPerSeries: 100 });
+    expect(query().has('metricName') || query().has('maxPoints')).toBe(false);
+  });
+
+  it('reports a run-wide aggregate that could not be read', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 500, statusText: 'down' });
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const onPanelError = jest.fn();
+    const got = await fetchSeriesBatch('run', [series('All aggregated — RT', 105)], null, { onPanelError });
+    expect(onPanelError).toHaveBeenCalledTimes(1);
+    expect(got[0]![1]).toEqual([]);
+  });
+
   it('shares a cached answer, and forgets a failed one', async () => {
     const cache = new Map();
     fetchMock.mockResolvedValue(ok('a'));

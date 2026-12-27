@@ -19,6 +19,8 @@ const PANEL_FETCH_ATTEMPTS = 2;
 /** The API's bounds on `maxPoints` and `metricName` (metrics.controller.ts). */
 const MAX_POINTS = { min: 100, max: 4000 };
 const MAX_METRIC_NAMES = 50;
+/** Encoded length of all names together. A longer address is refused by proxies (8 KB) or Node (16 KB of headers). */
+const MAX_NAMES_LENGTH = 6000;
 
 export type SeriesPoints = Array<readonly [string, MetricDataPoint[]]>;
 
@@ -59,6 +61,16 @@ async function readPanel(url: string, attempt = 1): Promise<MetricDataPoint[] | 
   return attempt < PANEL_FETCH_ATTEMPTS ? readPanel(url, attempt + 1) : failed;
 }
 
+/**
+ * The series a miniature asks for by name, or none. Past either limit the whole panel is read
+ * instead, at the full budget so each series keeps some points.
+ */
+function namesToAsk(group: SeriesConfig[], opts: SeriesFetchOptions): string[] {
+  const names = [...new Set(group.map((s) => s.metricName))];
+  const encoded = new URLSearchParams(names.map((name) => ['metricName', name])).toString();
+  return opts.pointsPerSeries && names.length <= MAX_METRIC_NAMES && encoded.length <= MAX_NAMES_LENGTH ? names : [];
+}
+
 function panelUrl(
   testRunId: string,
   group: SeriesConfig[],
@@ -77,14 +89,11 @@ function panelUrl(
   }
   // Raw per-pod series: without it a grouped panel answers with its groups only.
   if (opts.members) params.set('members', 'true');
-  if (opts.pointsPerSeries) {
-    const names = [...new Set(group.map((s) => s.metricName))];
-    // Past the API's limit the whole panel is read, at the full budget so each series keeps some points.
-    if (names.length <= MAX_METRIC_NAMES) {
-      names.forEach((name) => params.append('metricName', name));
-      const points = opts.pointsPerSeries * names.length;
-      params.set('maxPoints', String(Math.min(MAX_POINTS.max, Math.max(MAX_POINTS.min, points))));
-    }
+  const names = namesToAsk(group, opts);
+  if (opts.pointsPerSeries && names.length > 0) {
+    names.forEach((name) => params.append('metricName', name));
+    const points = opts.pointsPerSeries * names.length;
+    params.set('maxPoints', String(Math.min(MAX_POINTS.max, Math.max(MAX_POINTS.min, points))));
   }
   return `/metrics/ds-metrics/${testRunId}/${series.panelId}?${params.toString()}`;
 }
@@ -121,7 +130,7 @@ async function fetchPanelSeries(
   const pick = (from: MetricDataPoint[], s: SeriesConfig) => from.filter((m) => m.metric_name === s.metricName);
   const rows = await read();
   const picked = group.map((s) => pick(rows, s));
-  const byName = opts.pointsPerSeries !== undefined && group.length <= MAX_METRIC_NAMES;
+  const byName = namesToAsk(group, opts).length > 0;
   if (byName || rows.length === 0 || picked.every((p) => p.length > 0)) return picked;
   const raw = await read(true);
   return picked.map((p, i) => (p.length > 0 ? p : pick(raw, group[i]!)));
@@ -131,8 +140,16 @@ async function fetchAggregated(
   testRunId: string,
   series: SeriesConfig,
   range: ChartTimeRange | null,
+  opts: SeriesFetchOptions,
 ): Promise<MetricDataPoint[]> {
-  const points = await queued(() => fetchAggregatedSeriesData(testRunId, series));
+  let points: MetricDataPoint[];
+  try {
+    points = await queued(() => fetchAggregatedSeriesData(testRunId, series));
+  } catch (error) {
+    console.error('Error fetching aggregated data:', error);
+    opts.onPanelError?.();
+    return [];
+  }
   // The aggregated endpoint has no window parameter (it is fixed at 60s buckets), so
   // the window is applied here — otherwise this one series keeps the whole run's
   // timestamps and the chart's index axis spans the run again.
@@ -184,7 +201,7 @@ export async function fetchSeriesBatch(
       return group.map((series, i) => [series.id, rows[i] ?? []] as const);
     }),
     ...aggregated.map(async (series): Promise<SeriesPoints> => [
-      [series.id, await fetchAggregated(testRunId, series, range)],
+      [series.id, await fetchAggregated(testRunId, series, range, opts)],
     ]),
   ]);
   return fetched.flat();

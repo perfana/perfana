@@ -4,7 +4,7 @@ import { viewOf, type TrendsView } from '@/lib/test-run-comments';
 import { TIME_RANGE_OPTIONS, type TrendsSeries } from '../types';
 import { resolveTimeRange } from '../utils/trends-utils';
 import type { ToastAction } from '../../../types';
-import type { TrendView } from '../utils/preset-view';
+import { chartTypeOfTrend, withChartType, type TrendView } from '../utils/preset-view';
 import type { EditedPreset } from '../../shared/preset-gallery/usePresetGallery';
 import type { useTrendsData } from './useTrendsData';
 
@@ -62,6 +62,7 @@ export function useTrendsCommentView(
           timeRange: t.timeRange.label,
           customRange: [from.toISOString(), to.toISOString()],
           evaluateType: shown.evaluateType,
+          chartType: chartTypeOfTrend(shown.series),
         };
       }),
     [register, showToast],
@@ -101,7 +102,7 @@ export function useTrendsCommentView(
       ? TIME_RANGE_OPTIONS.find((o) => o.value === 'custom')!
       : (TIME_RANGE_OPTIONS.find((o) => o.label === view.timeRange) ?? t.timeRange);
     apply({
-      series: view.series.map(
+      series: withChartType(view.series.map(
         (s, i): TrendsSeries => ({
           ...s,
           id: `comment-${request.comment.id}-${s.dashboardId}-${s.panelId}-${s.metricName}-${i}`,
@@ -109,7 +110,7 @@ export function useTrendsCommentView(
           panelTitle: s.panelTitle ?? '',
           source: s.source as TrendsSeries['source'],
         }),
-      ),
+      ), view.chartType ?? 'line'),
       timeRange: range,
       customTimeRange: view.customRange
         ? { from: new Date(view.customRange[0]), to: new Date(view.customRange[1]) }

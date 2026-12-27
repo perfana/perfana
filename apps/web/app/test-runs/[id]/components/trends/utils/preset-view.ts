@@ -43,7 +43,7 @@ export const TREND_CHART_TYPES = [
 ] as const;
 
 // Kept on the series, the only part of a preset that holds free-form settings: a field of the
-// preset itself would need a column. `some`, so a series added later joins the others.
+// preset itself would need a column. A series added later takes the type of the others (useTrendsData).
 export const chartTypeOfTrend = (series: ReadonlyArray<Pick<TrendsSeries, 'chartType'>>): 'line' | 'bars' =>
   series.some((s) => s.chartType === 'bars') ? 'bars' : 'line';
 

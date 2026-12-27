@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { ToastAction } from '../../../types';
 
 /** A preset opened from the gallery, with whatever its ⋯ menu changed since (kept until saved). */
@@ -17,6 +17,8 @@ export interface EditedPreset {
 }
 
 interface PresetGalleryOptions<P, V> {
+  /** The saved presets. One that is gone is neither open nor being edited, so its chart counts as unsaved. */
+  presets: P[];
   /** What the editor draws now. */
   editorView: V;
   emptyView: V;
@@ -37,6 +39,7 @@ interface PresetGalleryOptions<P, V> {
  * hook, which card links, "Restore view" and `?preset=` all drive; the open charts only read.
  */
 export function usePresetGallery<P extends { id: string }, V extends { series: readonly unknown[] }>({
+  presets,
   editorView,
   emptyView,
   viewKey,
@@ -46,24 +49,41 @@ export function usePresetGallery<P extends { id: string }, V extends { series: r
   showToast,
   noun = 'graph',
 }: PresetGalleryOptions<P, V>) {
-  const [open, setOpen] = useState<OpenPreset<V>[]>([]);
+  const [openState, setOpen] = useState<OpenPreset<V>[]>([]);
   const [editorRequested, setEditorRequested] = useState(false);
-  const [editing, setEditing] = useState<EditedPreset | null>(null);
+  const [editingState, setEditingState] = useState<EditedPreset | null>(null);
+  const exists = (id: string) => presets.some((p) => p.id === id);
+  const open = openState.filter((g) => exists(g.id));
+  const editing = editingState && exists(editingState.id) ? editingState : null;
   // A series added from anywhere (another card, a link, a comment's view) brings the editor up.
   const editorOpen = editorRequested || editorView.series.length > 0;
   const dirty = editing ? viewKey(editorView) !== editing.savedKey : editorView.series.length > 0;
+
+  // Loading a preset and saving one both take a request, and the editor can change meanwhile.
+  const latest = useRef({ editorView, editing, open, dirty, onLeaveEditor });
+  latest.current = { editorView, editing, open, dirty, onLeaveEditor };
+  /** Bumped when another chart takes the editor. */
+  const chart = useRef(0);
+  /** Bumped when a preset that is still loading for the editor is no longer wanted there. */
+  const request = useRef(0);
+  const setEditing = useCallback((next: EditedPreset | null) => {
+    chart.current++;
+    request.current++;
+    setEditingState(next);
+  }, []);
 
   const openPreset = (id: string, view: V) =>
     setOpen((prev) => (prev.some((g) => g.id === id) ? prev : [...prev, { ...view, id, wide: false }]));
 
   /** Put another chart in the editor, or close it with null. Unsaved work comes back with Undo. */
   const swapEditor = (next: { view: V; preset?: { id: string; saved: V } } | null) => {
-    const previous = { view: editorView, editing };
-    onLeaveEditor?.();
+    const { editorView: view, editing: was, dirty: unsaved } = latest.current;
+    const previous = { view, editing: was };
+    latest.current.onLeaveEditor?.();
     setEditing(next?.preset ? { id: next.preset.id, savedKey: viewKey(next.preset.saved) } : null);
     setEditorRequested(next !== null);
     showInEditor(next?.view ?? emptyView);
-    if (!dirty) return;
+    if (!unsaved) return;
     showToast(`The ${noun} was closed with unsaved changes`, {
       label: 'Undo',
       onClick: () => {
@@ -86,6 +106,7 @@ export function usePresetGallery<P extends { id: string }, V extends { series: r
     newGraph: () => swapEditor({ view: emptyView }),
     closeEditor: () => swapEditor(null),
     closeAll: () => {
+      request.current++;
       if (editorOpen) swapEditor(null);
       setOpen([]);
     },
@@ -99,21 +120,30 @@ export function usePresetGallery<P extends { id: string }, V extends { series: r
       }
       openPreset(preset.id, await viewOfPreset(preset));
     },
-    edit: async (preset: P) => {
-      if (editing?.id === preset.id) return;
-      const current = open.find((g) => g.id === preset.id);
+    /** False when something else took the editor before the preset had loaded. */
+    edit: async (preset: P): Promise<boolean> => {
+      const own = ++request.current;
+      if (latest.current.editing?.id === preset.id) return true;
       const saved = await viewOfPreset(preset);
+      if (request.current !== own) return false;
+      const current = latest.current.open.find((g) => g.id === preset.id);
       openPreset(preset.id, saved);
       // What its ⋯ menu changed counts as unsaved, so it can be saved from here.
       swapEditor({ view: current ?? saved, preset: { id: preset.id, saved } });
+      return true;
     },
-    /** The editor's chart is now what preset `id` holds. */
-    markSaved: (id: string) => {
-      setEditing({ id, savedKey: viewKey(editorView) });
-      setOpen((prev) =>
-        prev.some((g) => g.id === id)
-          ? prev.map((g) => (g.id === id ? { ...g, ...editorView } : g))
-          : [...prev, { ...editorView, id, wide: false }]);
+    /** Call as a save begins, and the answer once preset `id` holds what the editor drew then. */
+    startSave: () => {
+      const view = latest.current.editorView;
+      const own = chart.current;
+      return (id: string) => {
+        const inEditor = chart.current === own;
+        if (inEditor) setEditingState({ id, savedKey: viewKey(view) });
+        setOpen((prev) =>
+          prev.some((g) => g.id === id)
+            ? prev.map((g) => (g.id === id ? { ...g, ...view } : g))
+            : inEditor ? [...prev, { ...view, id, wide: false }] : prev);
+      };
     },
   };
 }
