@@ -28,9 +28,10 @@ describe('TrendsPresetsController', () => {
     expect(service.remove).toHaveBeenCalledWith('p1', 'u1', ['org-1']);
   });
 
-  it.each([{ is_global: true }, { preset_type: 'generic' }])('refuses the agent widening a preset: %j', async (dto) => {
-    const agent = { userId: 'u1', roles: [], viaAgent: true } as never;
-    await expect(controller.update('p1', dto as never, agent)).rejects.toThrow(ForbiddenException);
+  it.each([{ is_global: true }, { preset_type: 'generic' }])('refuses the agent and an API key widening a preset: %j', async (dto) => {
+    for (const caller of [{ userId: 'u1', roles: [], viaAgent: true }, { userId: 'api-key:k1', roles: [] }]) {
+      await expect(controller.update('p1', dto as never, caller as never)).rejects.toThrow(ForbiddenException);
+    }
     expect(service.update).not.toHaveBeenCalled();
   });
 

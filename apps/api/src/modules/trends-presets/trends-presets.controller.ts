@@ -176,12 +176,12 @@ export class TrendsPresetsController {
     @Body() updateTrendsPresetDto: UpdateTrendsPresetDto,
     @UserCtx() ctx: UserContext
   ): Promise<TrendsPresetResponseDto> {
-    // The agent saves run-only drafts; widening one is a person's decision.
+    // The agent and API keys save run-only drafts (see create); widening one is a person's decision.
     if (
-      ctx.viaAgent &&
+      authorKindOf(ctx) === 'agent' &&
       (updateTrendsPresetDto.is_global === true || updateTrendsPresetDto.preset_type === PresetType.GENERIC)
     ) {
-      throw new ForbiddenException('The Perfana agent cannot make a preset global: a person widens it');
+      throw new ForbiddenException('The Perfana agent and API keys cannot make a preset global: a person widens it');
     }
     const orgIds = await this.resolveOrgScope(ctx);
     return this.trendsPresetsService.update(id, updateTrendsPresetDto, ctx.userId, orgIds);
