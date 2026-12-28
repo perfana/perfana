@@ -292,6 +292,9 @@ export function DistributedTracingExpandedContent({
           window={timeWindow}
           onWindowChange={onTimeWindowChange}
           traceLink={traceLink}
+          noTraceLinkHint={tracingInstance?.tracingUi === 'elastic'
+            ? "To open a trace from its dot, set the Tracing URL of this connection to Kibana's APM page (Integrations)."
+            : 'To open a trace from its dot, set the Tempo datasource UID of this connection (Integrations).'}
         />
       )}
       {viewModeTab === 0 && (

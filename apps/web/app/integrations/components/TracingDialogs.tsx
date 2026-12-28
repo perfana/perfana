@@ -121,7 +121,7 @@ export function TracingFormDialog({
                 sx={{ mb: 2 }}
                 {...form.register('tempoDatasourceUid')}
                 error={!!form.formState.errors.tempoDatasourceUid}
-                helperText={form.formState.errors.tempoDatasourceUid?.message || 'The UID of this Tempo data source in Grafana. Clicking a trace in the Summary or Traces Diff graph opens it in Grafana Explore; without it those points are not clickable.'}
+                helperText={form.formState.errors.tempoDatasourceUid?.message || 'The UID of this Tempo data source in Grafana. Clicking a trace in the Summary or Traces Diff graph opens it in Grafana Explore; without it those points are not clickable, unless the Backend API URL goes through Grafana and already names the UID.'}
               />
             )}
             {form.watch('tracingUi') !== 'jaeger' && (

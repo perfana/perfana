@@ -74,6 +74,17 @@ describe('TraceSummaryPanel', () => {
     seriesMocked.mockReturnValue({ status: 'done', points: responseTimes });
   });
 
+  it('says what to configure when a dot opens nothing, and not when it does', async () => {
+    mocked.mockResolvedValue(summary as never);
+    const hint = 'Set the Tempo datasource UID.';
+    const { rerender } = render(panel({ noTraceLinkHint: hint }));
+    summarise();
+    expect(await screen.findByText(new RegExp(hint))).toBeInTheDocument();
+    rerender(panel({ noTraceLinkHint: hint, traceLink: () => 'https://grafana.example/explore' }));
+    expect(screen.queryByText(new RegExp(hint))).not.toBeInTheDocument();
+    expect(screen.getByText(/Click a dot to open that trace/)).toBeInTheDocument();
+  });
+
   it('summarises this run only: the request carries no baseline and the run window', async () => {
     mocked.mockResolvedValue(summary as never);
     render(panel());
