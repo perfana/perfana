@@ -44,6 +44,10 @@ describe('generateTempoExploreUrl', () => {
     expect(generateTempoExploreUrl({ tracingInstance: tempo({ tracingUi: 'elastic' }), traceId, ...range })).toBeNull();
   });
 
+  it.each(['grafana.example/d/abc/tracing', 'localhost:3000/d/abc/tracing'])('returns null for a Tracing URL without a scheme: %s', (tracingUrl) => {
+    expect(generateTempoExploreUrl({ tracingInstance: tempo({ tracingUrl }), traceId, ...range })).toBeNull();
+  });
+
   it('returns null without a trace id', () => {
     expect(generateTempoExploreUrl({ tracingInstance: tempo(), traceId: '', ...range })).toBeNull();
   });

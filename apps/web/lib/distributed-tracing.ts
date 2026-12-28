@@ -279,6 +279,8 @@ export function generateTempoExploreUrl(params: {
   const datasourceUid = tracingInstance.tempoDatasourceUid?.trim()
     || tracingInstance.tracingApiUrl?.match(/\/api\/datasources\/proxy\/uid\/([^/?#]+)/)?.[1];
   if (tracingInstance.tracingUi !== 'tempo' || !datasourceUid || !traceId) return null;
+  // The API accepts a Tracing URL without a scheme; `new URL` would throw on it while the card renders.
+  if (!/^https?:\/\//i.test(tracingInstance.tracingUrl)) return null;
   // Tempo's search returns a trace id with its leading zeros stripped; the canonical id is 32 hex characters.
   const canonicalTraceId = /^[0-9a-f]{1,32}$/i.test(traceId) ? traceId.toLowerCase().padStart(32, '0') : traceId;
 
