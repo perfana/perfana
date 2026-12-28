@@ -128,3 +128,24 @@ export async function unreadComments(db: Queryable, systemIds: string[], userId:
     [systemIds, userId, limit],
   )) as UnreadCommentRow[];
 }
+
+/**
+ * Marks the cards of these comments as read up to the newest of them, never further back than the
+ * caller had already read. Read state is per card, so older comments on the same card become read
+ * too; a comment posted later stays unread. Pass only systems the user may see.
+ */
+export async function markCommentsReviewed(db: Queryable, systemIds: string[], userId: string, commentIds: string[]): Promise<void> {
+  if (systemIds.length === 0 || commentIds.length === 0 || !userId) return;
+  await db.query(
+    `INSERT INTO test_run_comment_reads (user_id, test_run_id, card_key, last_seen_at, organization_id)
+     SELECT $2, c.test_run_id, c.card_key, max(c.created_at), tr.organization_id
+       FROM test_run_comments c
+       JOIN test_runs tr ON tr.id = c.test_run_id
+      WHERE c.id = ANY($3::uuid[])
+        AND tr.system_under_test_id = ANY($1::uuid[])
+      GROUP BY c.test_run_id, c.card_key, tr.organization_id
+     ON CONFLICT (user_id, test_run_id, card_key)
+     DO UPDATE SET last_seen_at = GREATEST(test_run_comment_reads.last_seen_at, EXCLUDED.last_seen_at)`,
+    [systemIds, userId, commentIds],
+  );
+}

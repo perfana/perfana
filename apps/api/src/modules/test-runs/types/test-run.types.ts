@@ -561,6 +561,7 @@ export interface ReportingSummary {
 
 /** A failed run the caller has not opened, on the Home page. */
 export interface AttentionRun extends SystemRunRef {
+  id: string;
   systemName: string;
   createdAt: string;
   /** Verdicts; null when nothing judged the run. */

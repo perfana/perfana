@@ -368,6 +368,10 @@ export class TestRunsService {
     return this.queryService.getAttention(userId, roles, organizationId);
   }
 
+  async markReviewed(userId: string, roles: string[], items: { testRunIds?: string[]; commentIds?: string[] }, organizationId?: string): Promise<void> {
+    return this.queryService.markReviewed(userId, roles, items, organizationId);
+  }
+
   async getReportingSummary(userId: string, roles: string[], organizationId?: string) {
     return this.queryService.getReportingSummary(userId, roles, organizationId);
   }

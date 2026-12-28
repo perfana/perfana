@@ -11,6 +11,7 @@ Domain module for the full lifecycle of a performance test run — from init thr
 | GET | `/test-runs/dashboard/recent-failures` | Crud | Recent failed runs list |
 | GET | `/test-runs/dashboard/reporting` | Crud | Pass rates per system and week, and the newest version of every system against the one before it |
 | GET | `/test-runs/dashboard/attention` | Crud | The caller's unreviewed failed runs and unread comments, over every system they may see |
+| PUT | `/test-runs/dashboard/attention/reviewed` | Crud | Mark failed runs (`testRunIds`) and comments (`commentIds`) as reviewed by the caller |
 | GET | `/test-runs/dashboard/systems-summary` | Crud | Per system: run counts, last 8 runs per workload, results per version, the caller's unreviewed failures and unread comments |
 | GET | `/test-runs/:testRunId` | Crud | Single run; accepts `system+environment+workload` query params |
 | PUT | `/test-runs/:id/annotations` | Crud | Update annotation tags |
