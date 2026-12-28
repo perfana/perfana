@@ -6,7 +6,7 @@ import { ConfluenceConfig, GeneratedReport, SystemUnderTest } from '../../entiti
 import { withRequestEm } from '../../common/db/request-em';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { withOrgFilter } from '../../common/utils/with-org-filter';
-import { validateExternalUrl } from '../../common/security/url-validator';
+import { guardedFetch, refusedIntegrationUrl } from '../../common/security/guarded-fetch';
 import { Capability } from '../../constants/capabilities.constants';
 import { AuditService } from '../audit/audit.service';
 import { ProxyResolverService } from '../proxy/proxy-resolver.service';
@@ -256,8 +256,8 @@ export class ConfluenceService {
 
   /** Cloud accepts the site URL with or without /wiki; the client adds it. */
   private checkBaseUrl(raw: string, deployment: ConfluenceConfig['deployment']): string {
-    const validation = validateExternalUrl(raw.trim());
-    if (!validation.isValid) throw new BadRequestException(`Invalid Confluence URL: ${validation.error}`);
+    const refused = refusedIntegrationUrl(raw.trim());
+    if (refused) throw new BadRequestException(`Invalid Confluence URL: ${refused}`);
     let url = raw.trim().replace(/\/+$/, '');
     if (deployment === 'cloud') url = url.replace(/\/wiki$/i, '');
     return url;
@@ -296,13 +296,15 @@ export class ConfluenceService {
     return ensurePagePath(conn, config.spaceKey, config.parentPageId, titles, opts);
   }
 
+  /** Checks the stored URL again: connecting to an IP address does no lookup, so the guarded fetch never sees one. */
   private connectionOf(c: ConfluenceConfig): ConfluenceConnection {
-    return { baseUrl: c.baseUrl, deployment: c.deployment, username: c.username, apiToken: c.apiToken };
+    return { baseUrl: this.checkBaseUrl(c.baseUrl, c.deployment), deployment: c.deployment, username: c.username, apiToken: c.apiToken };
   }
 
+  /** Through the proxy the proxy resolves the host, so the address guard only covers direct calls. */
   private async requestOptions(organizationId: string, useProxy: boolean): Promise<ConfluenceRequestOptions> {
     const agents = await this.proxyResolver.resolve(organizationId, useProxy);
-    return agents ? { dispatcher: agents.dispatcher } : {};
+    return agents ? { dispatcher: agents.dispatcher } : { fetchImpl: guardedFetch() };
   }
 
   private toHttp(err: unknown): Error {

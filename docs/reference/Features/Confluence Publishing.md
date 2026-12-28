@@ -110,6 +110,8 @@ proxy; `redirect: 'error'` so the token only reaches the configured host. Auth: 
 `email:apiToken`, Data Center = Bearer personal access token (Confluence 7.9+). Server/DC older than
 7.9 (no PATs, basic auth with a password) is not supported.
 
+**Address check** (v0.2.97.203): the same as Jira's, `common/security/guarded-fetch.ts`. A host that is, or resolves to, a private address is refused at connect time unless it is in `INTEGRATION_ALLOWED_HOSTS`; through the organization proxy only the literal check applies. The stored URL is checked again on every use, since connecting to an IP address does no lookup. Chart uploads are serialised before the request, because the `undici` package's `fetch` does not know Node's `FormData`.
+
 ## Known limits
 
 - **Synchronous.** Render + page + uploads in one request. A report with very many charts can trip a

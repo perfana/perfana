@@ -14,6 +14,8 @@ The Confluence page is a static copy. Hover readouts and table filters stay in P
 - Have the **space key** reports go into, for example `PERF`. It is in the space's URL and in **Space settings**.
 - Optional: the numeric **id of a parent page**, if reports should sit under one page rather than at the space root. Open the page, click **•••** → **Page information**; the id is the number at the end of the URL.
 
+If your Confluence has an internal address, your Perfana administrator must first add its host to [`INTEGRATION_ALLOWED_HOSTS`](../operate/configuration.md) on the API and restart it. This also applies to connections made before v0.2.97.203: they stop working after the upgrade until the host is listed. It is not needed with **Connect through the organization proxy** on, unless the Confluence URL itself is a private IP address.
+
 ## Connect Confluence to your organization
 
 1. In the sidebar, open **Integrations**.
@@ -69,5 +71,6 @@ Publishing needs the same permission as sharing a report: you must be able to up
 - *Confluence rejected the credentials (401)*: the token is wrong or expired, or on Cloud the email does not belong to the token.
 - *The Confluence account lacks permission (403)*: the account cannot add pages in that space. Ask the space administrator for **Add page** and **Add attachment** permission.
 - *A page with this title already exists*: Confluence titles are unique within a space. Choose another title. A page of the same title that Perfana published earlier, directly under the page the report goes to, is updated rather than refused; any other page with that title is left alone.
+- *… is a private or internal address*: your Perfana administrator must allow the host. See `INTEGRATION_ALLOWED_HOSTS` in [Configuration](../operate/configuration.md). A connection that worked before v0.2.97.203 needs this too.
 - *Confluence answered with something other than JSON*: the URL points at a login page or a proxy, not at Confluence itself. Check the context path, for example `/confluence`.
 - *The report service did not render the charts in time*: the `perfana-report` service is not running, or is busy. Perfana waits three minutes for the charts. Try again; ask your Perfana administrator if it keeps happening.

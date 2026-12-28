@@ -7,7 +7,7 @@ import { isHostAllowlisted, isMetadataHostname, normalizeHostname, parseAllowedH
  * Outbound requests to a host an organization admin typed in: refused when it is, or resolves to, a
  * private or internal address, unless the operator listed it in INTEGRATION_ALLOWED_HOSTS. The
  * address is checked while connecting, so a name that resolves elsewhere between save and use is
- * still refused. Used by Jira; the older integrations only have validateExternalUrl's literal check.
+ * still refused. Used by Jira and Confluence; the older integrations only have validateExternalUrl's literal check.
  */
 const INTEGRATION_ALLOW_SETTING = 'INTEGRATION_ALLOWED_HOSTS';
 
@@ -42,7 +42,7 @@ export function guardRefusal(err: unknown, url: string): string | null {
 /** `fetch` whose connections go through the guard. Redirects are the caller's to refuse. */
 export function guardedFetch(): typeof fetch {
   const allowed = parseAllowedHosts(process.env[INTEGRATION_ALLOW_SETTING]);
-  // ponytail: one Agent per call set, closed by its idle timeout; pool it if Jira traffic ever matters.
+  // ponytail: one Agent per call set, closed by its idle timeout; pool it if this traffic ever matters.
   const dispatcher = new Agent({ connect: { lookup: createGuardedLookup(allowed, undefined, INTEGRATION_ALLOW_SETTING) as never } });
   return ((url: string, init?: RequestInit) => undiciFetch(url, { ...(init as object), dispatcher } as never)) as unknown as typeof fetch;
 }

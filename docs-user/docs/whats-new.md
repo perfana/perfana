@@ -42,6 +42,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### Changed
 
+- **Action needed: allow a Confluence on an internal address.** Perfana now refuses a Confluence connection whose host has a private address, as it does for Jira. Existing connections stop working after the upgrade until your Perfana administrator adds the host to `INTEGRATION_ALLOWED_HOSTS` on the API and restarts it. See [Connect Confluence](integrations/connect-confluence.md) (v0.2.97.203).
 - **A Compare preset opens with the baseline it was saved with.** A preset that is not locked used to keep the run you had already picked. You can still choose another one after opening it (v0.2.97.202).
 - **ADAPT is now called Anomaly detection.** The app, reports and this guide use one name. The settings tab of a system is **Anomaly detection**, and ADAPT templates are **Anomaly detection templates**. API fields, environment variables and web addresses keep their names. Reports generated earlier keep the old name (v0.2.97.192).
 - **A gray dash for runs that nothing judged.** A run without SLOs shows a gray dash instead of a pass, a fail or a warning when anomaly detection is in Baseline mode or has nothing to compare with. In Regression mode anomaly detection still passes or fails it. If a pipeline reads `consolidated_result.overall`, it is `null` or missing for such a run. See [Configure anomaly detection](configuration/adapt-settings.md#a-new-workload-starts-in-baseline-mode) (v0.2.97.192).

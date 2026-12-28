@@ -38,7 +38,7 @@ Neither table is in the SUT export: a link names a connection that is not export
 
 ## Address check
 
-`common/security/guarded-fetch.ts` refuses a host that is, or resolves to, a private address, at connect time, unless it is in `INTEGRATION_ALLOWED_HOSTS`. Cloud metadata addresses stay refused. Through the organization proxy the proxy resolves the host, so only the literal check applies. The other integrations still use `validateExternalUrl`.
+`common/security/guarded-fetch.ts` refuses a host that is, or resolves to, a private address, at connect time, unless it is in `INTEGRATION_ALLOWED_HOSTS`. Cloud metadata addresses stay refused. Through the organization proxy the proxy resolves the host, so only the literal check applies. Confluence has the same check. The other integrations still use `validateExternalUrl`.
 
 ## Not verified
 

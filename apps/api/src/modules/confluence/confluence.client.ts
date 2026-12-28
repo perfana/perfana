@@ -1,5 +1,6 @@
 import { describeFetchError } from '@perfana/shared/services/splunk/client';
 import type { ConfluenceDeployment } from '@perfana/shared/entities';
+import { guardRefusal } from '../../common/security/guarded-fetch';
 
 /**
  * The handful of Confluence REST calls publishing needs.
@@ -90,7 +91,7 @@ async function call<T>(c: ConfluenceConnection, path: string, init: RequestInit,
       ...(opts.dispatcher ? { dispatcher: opts.dispatcher } : {}),
     } as RequestInit);
   } catch (err) {
-    throw new ConfluenceError(`Could not reach Confluence at ${new URL(c.baseUrl).host}: ${describeFetchError(err)}`);
+    throw new ConfluenceError(guardRefusal(err, c.baseUrl) ?? `Could not reach Confluence at ${new URL(c.baseUrl).host}: ${describeFetchError(err)}`);
   }
   const text = await res.text();
   if (!res.ok) {
@@ -306,15 +307,22 @@ export async function ensurePagePath(c: ConfluenceConnection, spaceKey: string, 
 /** Creates or replaces each file by name on the page. */
 export async function uploadAttachments(c: ConfluenceConnection, pageId: string, files: PageAttachment[], opts: ConfluenceRequestOptions = {}): Promise<void> {
   const base = `/rest/api/content/${encodeURIComponent(pageId)}/child/attachment`;
-  const send = (path: string, method: string, batch: PageAttachment[]) => {
+  const send = async (path: string, method: string, batch: PageAttachment[]) => {
     const form = new FormData();
     // Data Center wants one minorEdit flag per file (or none); Cloud accepts either.
     for (const f of batch) {
       form.append('file', new Blob([new Uint8Array(f.data)], { type: f.contentType }), f.filename);
       form.append('minorEdit', 'true');
     }
-    // Confluence's XSRF check refuses a multipart POST/PUT without this header.
-    return call(c, path, { method, headers: { 'X-Atlassian-Token': 'no-check' }, body: form }, { timeoutMs: 120_000, ...opts });
+    // Serialised here: the guarded fetch comes from the undici package and does not know Node's own FormData.
+    const encoded = new Response(form);
+    const contentType = encoded.headers.get('content-type')!;
+    // Confluence's XSRF check refuses a multipart POST/PUT without the token header.
+    return call(c, path, {
+      method,
+      headers: { 'X-Atlassian-Token': 'no-check', 'Content-Type': contentType },
+      body: Buffer.from(await encoded.arrayBuffer()),
+    }, { timeoutMs: 120_000, ...opts });
   };
   const batches = (list: PageAttachment[]) =>
     Array.from({ length: Math.ceil(list.length / ATTACHMENTS_PER_REQUEST) }, (_, i) => list.slice(i * ATTACHMENTS_PER_REQUEST, (i + 1) * ATTACHMENTS_PER_REQUEST));

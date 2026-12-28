@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.203] - 2026-12-28
+
+### Changed
+- **Action needed: a Confluence on an internal address must be listed in `INTEGRATION_ALLOWED_HOSTS`.** Confluence connections now have the same address check as Jira: a host that is, or resolves to, a private address is refused unless it is listed. Existing connections to such a Confluence stop working after the upgrade, for the connection test and for publishing reports, until its host is listed. Set it on the API, for example `INTEGRATION_ALLOWED_HOSTS=jira.example.com,confluence.example.com`, and restart the API. Connections through the organization proxy are not affected, unless the Confluence URL itself is a private IP address.
+
+### Security
+- **A Confluence connection can no longer reach internal systems through a host name.** Only the text of the URL was checked, so a name that resolves to a private address got through.
+
 ## [0.2.97.202] - 2026-12-27
 
 ### Added

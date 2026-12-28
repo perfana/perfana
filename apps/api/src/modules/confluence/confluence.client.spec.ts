@@ -1,3 +1,6 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { guardedFetch } from '../../common/security/guarded-fetch';
 import { ConfluenceConnection, ConfluenceError, ensurePagePath, parsePagePath, uploadAttachments, upsertPage } from './confluence.client';
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
@@ -16,6 +19,9 @@ function fakeFetch(routes: Record<string, { status?: number; body?: unknown }>) 
   }) as unknown as typeof fetch;
   return { impl, calls };
 }
+
+/** The multipart body as Confluence reads it. */
+const formOf = (c: Call) => new Response(c.body as Buffer<ArrayBuffer>, { headers: { 'Content-Type': c.headers['Content-Type']! } }).formData();
 
 const cloud: ConfluenceConnection = { baseUrl: 'https://acme.atlassian.net', deployment: 'cloud', username: 'me@acme.io', apiToken: 'tok' };
 const dc: ConfluenceConnection = { baseUrl: 'https://wiki.acme.io/confluence', deployment: 'datacenter', apiToken: 'pat' };
@@ -241,11 +247,11 @@ describe('confluence client', () => {
 
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([url, url]);
     expect(calls[0]!.headers['X-Atlassian-Token']).toBe('no-check');
-    expect((calls[0]!.body as FormData).getAll('file')).toHaveLength(10);
-    expect((calls[1]!.body as FormData).getAll('file')).toHaveLength(2);
+    expect((await formOf(calls[0]!)).getAll('file')).toHaveLength(10);
+    expect((await formOf(calls[1]!)).getAll('file')).toHaveLength(2);
     // Data Center refuses a multipart upload whose minorEdit count differs from its file count.
-    expect((calls[0]!.body as FormData).getAll('minorEdit')).toHaveLength(10);
-    expect((calls[1]!.body as FormData).getAll('minorEdit')).toHaveLength(2);
+    expect((await formOf(calls[0]!)).getAll('minorEdit')).toHaveLength(10);
+    expect((await formOf(calls[1]!)).getAll('minorEdit')).toHaveLength(2);
   });
 
   /*
@@ -266,9 +272,9 @@ describe('confluence client', () => {
 
     expect(calls.filter((c) => c.method === 'PUT')).toEqual([]);
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`GET ${root}?limit=1000`, `POST ${root}`, `POST ${root}`, `POST ${root}/att7/data`]);
-    expect((calls[1]!.body as FormData).getAll('file')).toHaveLength(10);
-    expect((calls[2]!.body as FormData).getAll('file')).toHaveLength(1);
-    expect(((calls[3]!.body as FormData).get('file') as File).name).toBe('chart-0.png');
+    expect((await formOf(calls[1]!)).getAll('file')).toHaveLength(10);
+    expect((await formOf(calls[2]!)).getAll('file')).toHaveLength(1);
+    expect(((await formOf(calls[3]!)).get('file') as File).name).toBe('chart-0.png');
     expect(calls.slice(1).every((c) => c.headers['X-Atlassian-Token'] === 'no-check')).toBe(true);
   });
 
@@ -337,5 +343,45 @@ describe('confluence client', () => {
     expect(page.id).toBe('556');
     expect(calls.filter((c) => c.method === 'PUT')).toEqual([]);
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+});
+
+/*
+ * Value: protects=a Confluence on an internal address is refused until the operator lists it, and charts still upload
+ *   through the guarded fetch; fails_when=the refusal text is lost, or a FormData body reaches undici's own fetch;
+ *   why_new=every other case fakes fetch; seam=a local HTTP server; no_claim=real Confluence
+ */
+describe('confluence client through the guarded fetch', () => {
+  const before = process.env.INTEGRATION_ALLOWED_HOSTS;
+  afterEach(() => {
+    if (before === undefined) delete process.env.INTEGRATION_ALLOWED_HOSTS;
+    else process.env.INTEGRATION_ALLOWED_HOSTS = before;
+  });
+
+  it('names the setting for an unlisted internal host, and uploads to a listed one', async () => {
+    const bodies: string[] = [];
+    const server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (d: Buffer) => chunks.push(d));
+      req.on('end', () => {
+        bodies.push(`${req.method} ${req.headers['content-type']} ${Buffer.concat(chunks).toString()}`);
+        res.end('{"results":[]}');
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, () => r()));
+    const conn: ConfluenceConnection = { ...dc, baseUrl: `http://localhost:${(server.address() as AddressInfo).port}` };
+    const upload = () => uploadAttachments(conn, '1', [{ filename: 'chart-0.png', data: Buffer.from('png-bytes'), contentType: 'image/png' }], { fetchImpl: guardedFetch() });
+    try {
+      delete process.env.INTEGRATION_ALLOWED_HOSTS;
+      await expect(upload()).rejects.toThrow(/^localhost is a private or internal address.*INTEGRATION_ALLOWED_HOSTS/);
+      expect(bodies).toEqual([]);
+
+      process.env.INTEGRATION_ALLOWED_HOSTS = 'localhost';
+      await upload();
+      expect(bodies[1]).toMatch(/^POST multipart\/form-data; boundary=[\s\S]*filename="chart-0\.png"[\s\S]*png-bytes/);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
 });
