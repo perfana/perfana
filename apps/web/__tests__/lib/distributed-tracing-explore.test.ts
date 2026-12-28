@@ -28,6 +28,17 @@ describe('generateTempoExploreUrl', () => {
     expect(generateTempoExploreUrl({ tracingInstance: tempo({ tempoDatasourceUid: '   ' }), traceId, ...range })).toBeNull();
   });
 
+  it('reads the datasource UID from a Backend API URL that goes through the Grafana proxy, unless the field is set', () => {
+    const tracingApiUrl = 'https://grafana.example/api/datasources/proxy/uid/proxy-tempo';
+    const uidOf = (tempoDatasourceUid?: string) =>
+      panesOf(generateTempoExploreUrl({ tracingInstance: tempo({ tracingApiUrl, tempoDatasourceUid }), traceId, ...range })!)['1x1'].datasource;
+    expect(uidOf()).toBe('proxy-tempo');
+    expect(uidOf('named')).toBe('named');
+    expect(generateTempoExploreUrl({
+      tracingInstance: tempo({ tracingApiUrl: 'http://tempo:3200', tempoDatasourceUid: undefined }), traceId, ...range,
+    })).toBeNull();
+  });
+
   it('returns null for a backend that is not Tempo', () => {
     expect(generateTempoExploreUrl({ tracingInstance: tempo({ tracingUi: 'jaeger' }), traceId, ...range })).toBeNull();
     expect(generateTempoExploreUrl({ tracingInstance: tempo({ tracingUi: 'elastic' }), traceId, ...range })).toBeNull();

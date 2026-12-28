@@ -10,7 +10,7 @@ export interface TracingInstanceInfo {
   tracingApiUrl?: string;
   tracingUi: 'tempo' | 'jaeger' | 'elastic';
   tracingIframeAllowed: boolean;
-  /** Grafana datasource UID of this Tempo. Null or unset means a trace point is not a link. */
+  /** Grafana datasource UID of this Tempo. Unset, it is read from a Grafana-proxy tracingApiUrl; else a trace point is not a link. */
   tempoDatasourceUid?: string | null;
 }
 
@@ -262,8 +262,8 @@ export function generateTempoUrl(params: TracingUrlParams): string {
  * `traceql` mode: Grafana's Tempo editor turns a bare trace id into a trace lookup. The `traceId`
  * query type is not offered by that editor; Explore falls back to Search and shows no data.
  *
- * Returns null unless this is a Tempo instance with its datasource UID set: the UID is what
- * Explore needs and nothing else in the instance row names it.
+ * Returns null unless this is a Tempo instance whose datasource UID is known: the field, or else
+ * the UID in a Backend API URL that goes through Grafana's datasource proxy.
  *
  * @param startMs - Start of the window Explore searches; the caller pads it around the trace.
  * @param endMs - End of that window.
@@ -275,7 +275,9 @@ export function generateTempoExploreUrl(params: {
   endMs: number;
 }): string | null {
   const { tracingInstance, traceId, startMs, endMs } = params;
-  const datasourceUid = tracingInstance.tempoDatasourceUid?.trim();
+  // A Tempo read through Grafana's datasource proxy already names the UID in its API URL.
+  const datasourceUid = tracingInstance.tempoDatasourceUid?.trim()
+    || tracingInstance.tracingApiUrl?.match(/\/api\/datasources\/proxy\/uid\/([^/?#]+)/)?.[1];
   if (tracingInstance.tracingUi !== 'tempo' || !datasourceUid || !traceId) return null;
   // Tempo's search returns a trace id with its leading zeros stripped; the canonical id is 32 hex characters.
   const canonicalTraceId = /^[0-9a-f]{1,32}$/i.test(traceId) ? traceId.toLowerCase().padStart(32, '0') : traceId;

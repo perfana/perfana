@@ -38,7 +38,7 @@ Choose a **Scenario** and **Transaction**, then press **Summarise traces** to re
 
 Use the range slider on the Summary to narrow it to part of the run. The summary, the traces shown below it and **Open in Tempo** (or **Open in Elastic**) all follow the window the slider shows, not the whole run.
 
-The chart plots the traces the summary analysed. Select a point to open that trace in Grafana Explore in a new tab, over its own time range padded an hour each side. This needs the **Tempo datasource UID** on the tracing connection; without it, points are not clickable. With Elastic APM, the point opens the trace in Kibana.
+The chart plots the traces the summary analysed. Select a point to open that trace in Grafana Explore in a new tab, over its own time range padded an hour each side. This needs the **Tempo datasource UID** on the tracing connection, or a **Backend API URL** through Grafana's datasource proxy, which names the UID. Without either, points are not clickable and the text under the chart says so. With Elastic APM, the point opens the trace in Kibana.
 
 Below the summary, the traces of the run's window appear with your filters.
 

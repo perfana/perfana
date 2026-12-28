@@ -41,6 +41,8 @@ interface TraceSummaryPanelProps {
   onWindowChange?: (window: TimeWindow | null) => void;
   // Where a clicked trace point opens. Omitted means points are not clickable.
   traceLink?: (sample: TraceSample) => string | null;
+  /** Shown under the graph when there is no traceLink: what to configure to get one. */
+  noTraceLinkHint?: string;
   /** This run's events, drawn as vertical lines. */
   events?: PerfanaEvent[];
 }
@@ -100,6 +102,7 @@ export function TraceSummaryPanel({
   window: windowProp,
   onWindowChange,
   traceLink,
+  noTraceLinkHint,
   events,
 }: TraceSummaryPanelProps) {
   const [state, setState] = useState<State>({ status: 'idle' });
@@ -249,7 +252,7 @@ export function TraceSummaryPanel({
           {plotted?.key === filterKey && plotted.samples.length > 0 && (
             <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
               Each dot is one analysed trace ({plotted.samples.length}).
-              {traceLink ? ' Click a dot to open that trace.' : ''}
+              {traceLink ? ' Click a dot to open that trace.' : noTraceLinkHint && ` ${noTraceLinkHint}`}
             </Typography>
           )}
         </Box>

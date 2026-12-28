@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.205] - 2026-12-28
+
+### Fixed
+- **Trace dots open in Grafana when Tempo is read through Grafana.** Clicking a trace on the Distributed Tracing graphs needs the Tempo datasource UID. When that field is empty and the Backend API URL goes through Grafana's datasource proxy (`/api/datasources/proxy/uid/<uid>`), the UID is now read from that URL.
+- **The Summary graph says why its dots are not clickable.** Without a UID, or with an Elastic APM Tracing URL that is not a Kibana APM page, the text under the graph names the setting to fill in.
+
 ## [0.2.97.204] - 2026-12-28
 
 ### Added
