@@ -1,6 +1,7 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, HttpStatus, Put, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { TestRunsService } from '../test-runs.service';
+import { MarkReviewedDto } from '../dto/mark-reviewed.dto';
 import { UserCtx, UserContext } from '../../../common/decorators/user-context.decorator';
 
 const RUN_REF_PROPERTIES = {
@@ -160,6 +161,7 @@ export class TestRunsDashboardController {
               items: {
                 type: 'object',
                 properties: {
+                  id: { type: 'string' },
                   ...RUN_REF_PROPERTIES,
                   systemName: { type: 'string', example: 'PaymentService' },
                   createdAt: { type: 'string', example: '2025-01-15T10:00:00.000Z' },
@@ -199,6 +201,22 @@ export class TestRunsDashboardController {
   })
   async getAttention(@UserCtx() ctx: UserContext, @Query('organizationId') organizationId?: string) {
     return this.testRunsService.getAttention(ctx.userId, ctx.roles, organizationId);
+  }
+
+  @Put('dashboard/attention/reviewed')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Mark failed runs and comments as reviewed by the caller',
+    description: 'Takes them off `GET dashboard/attention`, for the caller only: a run counts as opened, and a comment as read together with the older comments on the same card of that run. Ids the caller may not see are ignored.'
+  })
+  @ApiQuery({ name: 'organizationId', required: false, type: String })
+  @ApiResponse({ status: 204, description: 'Marked as reviewed' })
+  @ApiResponse({ status: 403, description: 'An API key or the Perfana agent: only a person reviews' })
+  async markReviewed(@UserCtx() ctx: UserContext, @Body() dto: MarkReviewedDto, @Query('organizationId') organizationId?: string): Promise<void> {
+    if (ctx.viaAgent || ctx.userId.startsWith('api-key:')) {
+      throw new ForbiddenException('Only a person can mark something as reviewed');
+    }
+    return this.testRunsService.markReviewed(ctx.userId, ctx.roles, dto, organizationId);
   }
 
   @Get('dashboard/reporting')

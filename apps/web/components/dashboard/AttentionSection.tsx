@@ -2,11 +2,11 @@
 
 import { type ReactNode, useState } from 'react';
 import NextLink from 'next/link';
-import { Alert, Box, Button, Chip, Link, Paper, Skeleton, Typography } from '@mui/material';
-import { AlternateEmail, CheckCircleOutlined } from '@mui/icons-material';
+import { Alert, Box, Button, Chip, IconButton, Link, Paper, Skeleton, Tooltip, Typography } from '@mui/material';
+import { AlternateEmail, Check, CheckCircleOutlined } from '@mui/icons-material';
 import { formatDistanceToNow } from 'date-fns';
 import { COMMENT_CARD_LABELS, type CommentCardKey } from '@perfana/shared/constants/comment-cards';
-import type { AttentionComment, AttentionRun } from '@/lib/api';
+import { markReviewed, type AttentionComment, type AttentionRun } from '@/lib/api';
 import { useAttention } from '@/hooks/useAttention';
 import { useOrganizationContext } from '@/lib/contexts/organization-context';
 
@@ -15,21 +15,29 @@ const FOLDED_ROWS = 5;
 
 const ago = (iso: string) => formatDistanceToNow(new Date(iso), { addSuffix: true });
 
-function AttentionList<T>({ title, count, badge, items, empty, row }: {
+function AttentionList<T>({ title, count, badge, items, empty, row, busy, onReviewAll }: {
   title: string;
   count: number;
   badge?: ReactNode;
   items: T[];
   empty: string;
   row: (item: T) => ReactNode;
+  busy: boolean;
+  onReviewAll: () => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <Paper variant="outlined" component="section" aria-label={title} sx={{ minWidth: 0 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1.5 }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, px: 2, py: 1.5 }}>
         <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>{title}</Typography>
         {count > 0 && <Chip size="small" label={count} />}
         {badge}
+        {items.length > 0 && (
+          <Button size="small" startIcon={<Check />} disabled={busy} onClick={onReviewAll} sx={{ ml: 'auto', flexShrink: 0 }}>
+            {/* Only what is listed: never something the user could not have seen. */}
+            {count > items.length ? `Mark newest ${items.length} as reviewed` : 'Mark all as reviewed'}
+          </Button>
+        )}
       </Box>
       {items.length === 0 ? (
         <Typography variant="body2" color="text.secondary" sx={{ px: 2, pb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -55,13 +63,15 @@ function AttentionList<T>({ title, count, badge, items, empty, row }: {
   );
 }
 
-function Row({ href, title, where, when, chips, children }: {
+function Row({ href, title, where, when, chips, children, busy, onReview }: {
   href: string;
   title: string;
   where: string;
   when: string;
   chips?: ReactNode;
   children?: ReactNode;
+  busy: boolean;
+  onReview: () => void;
 }) {
   return (
     <Box
@@ -80,6 +90,14 @@ function Row({ href, title, where, when, chips, children }: {
           {title}
         </Link>
         {chips}
+        <Tooltip title="Mark as reviewed">
+          {/* The span keeps the tooltip on a disabled button; the z-index lifts it above the row's link. */}
+          <Box component="span" sx={{ ml: 'auto', position: 'relative', zIndex: 1 }}>
+            <IconButton size="small" aria-label={`Mark as reviewed: ${title}`} disabled={busy} onClick={onReview}>
+              <Check fontSize="small" />
+            </IconButton>
+          </Box>
+        </Tooltip>
       </Box>
       {children}
       <Typography variant="caption" color="text.secondary" component="div" sx={{ display: 'flex', gap: 2, justifyContent: 'space-between' }}>
@@ -95,10 +113,25 @@ const causes = (run: AttentionRun) => [
   ...(run.anomalyDetection === false ? ['Regression'] : []),
 ];
 
-/** What the user has not looked at: failed runs they have not opened, and comments they have not read. */
+/** What the user has not looked at: failed runs they have not opened, and comments they have not read. Either can be marked as reviewed here. */
 export function AttentionSection() {
   const { currentOrganizationId } = useOrganizationContext();
   const { data, isError, refetch } = useAttention();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const review = async (items: Parameters<typeof markReviewed>[0]) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await markReviewed(items, currentOrganizationId || undefined);
+      await refetch(); // the sidebar's badge shares this query
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const href = (item: AttentionRun | AttentionComment, extra?: Record<string, string>) =>
     `/test-runs/${encodeURIComponent(item.testRunId)}?${new URLSearchParams({
@@ -118,6 +151,9 @@ export function AttentionSection() {
           Could not load what needs your attention
         </Alert>
       )}
+      {failed && (
+        <Alert severity="error" onClose={() => setFailed(false)} sx={{ mb: 2 }}>Could not mark as reviewed. Try again.</Alert>
+      )}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }, gap: 2, alignItems: 'start' }}>
         {!data && !isError && [0, 1].map((i) => <Skeleton key={i} variant="rounded" height={160} />)}
         {data && (
@@ -126,9 +162,13 @@ export function AttentionSection() {
               title="Failed test runs to review"
               count={data.unreviewedFailures.count}
               items={data.unreviewedFailures.runs}
-              empty="You have opened every failed test run of the last 30 days"
+              empty="You have reviewed every failed test run of the last 30 days"
+              busy={busy}
+              onReviewAll={() => review({ testRunIds: data.unreviewedFailures.runs.map((run) => run.id) })}
               row={(run) => (
                 <Row
+                  busy={busy}
+                  onReview={() => review({ testRunIds: [run.id] })}
                   key={`${run.systemName}/${run.environment}/${run.workload}/${run.testRunId}`}
                   href={href(run)}
                   title={run.testRunId}
@@ -151,8 +191,12 @@ export function AttentionSection() {
               )}
               items={data.unreadComments.comments}
               empty="You have read every comment of the last 30 days"
+              busy={busy}
+              onReviewAll={() => review({ commentIds: data.unreadComments.comments.map((c) => c.id) })}
               row={(c) => (
                 <Row
+                  busy={busy}
+                  onReview={() => review({ commentIds: [c.id] })}
                   key={c.id}
                   href={href(c, { card: c.card, comment: c.id })}
                   title={`${c.authorName} on ${COMMENT_CARD_LABELS[c.card as CommentCardKey] ?? c.card}`}

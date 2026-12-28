@@ -265,6 +265,12 @@ export class TestRunsQueryService {
     return this.dashboardService.getAttention(isAdmin, orgIds, userTeamIds, userId);
   }
 
+  async markReviewed(userId: string, roles: string[], items: { testRunIds?: string[]; commentIds?: string[] }, organizationId?: string): Promise<void> {
+    const { orgIds, isAdmin } = await this.resolveOrganizationIds(userId, roles, organizationId);
+    const userTeamIds = await this.resolveTeamIds(userId, roles);
+    return this.dashboardService.markReviewed(isAdmin, orgIds, userTeamIds, userId, items);
+  }
+
   async getReportingSummary(userId: string, roles: string[], organizationId?: string): Promise<ReportingSummary> {
     const { orgIds, isAdmin } = await this.resolveOrganizationIds(userId, roles, organizationId);
     const userTeamIds = await this.resolveTeamIds(userId, roles);

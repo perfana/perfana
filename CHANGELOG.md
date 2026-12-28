@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.204] - 2026-12-28
+
+### Added
+- **Mark as reviewed on Home.** Failed test runs and unread comments can be taken off the **What's new** tab without opening them: one at a time with the check mark, or the whole list at once. It changes only your own list and the badge on **Home**. A marked run counts as opened. Marking a comment also marks the older comments on the same card of that run as read; newer ones stay unread. With more than 50 items, the button marks the newest 50.
+- **`PUT /test-runs/dashboard/attention/reviewed`** does the same through the API, with `testRunIds` and `commentIds`. API keys and the Perfana agent get a 403: only a person reviews. `GET /test-runs/dashboard/attention` now returns the `id` of each run.
+
 ## [0.2.97.203] - 2026-12-28
 
 ### Changed

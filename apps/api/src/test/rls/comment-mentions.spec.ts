@@ -126,6 +126,33 @@ describe('comment mentions and the attention list', () => {
     expect(left.every((r: { mentions: unknown[] }) => r.mentions.length === 0)).toBe(true);
   });
 
+  it('takes what a user marks as reviewed off their own list only, and ignores what they may not see', async () => {
+    const mark = (name: string, items: object, teams = [team]) => dashboard.markReviewed(false, [org], teams, id(name), items);
+    const first = await comments.create(runName, { card: 'trends', body: 'first' }, caller('Anna'));
+    const second = await comments.create(runName, { card: 'trends', body: 'second' }, caller('Anna'));
+    const listed = async (name: string) => (await attention(name)).unreadComments.comments.map((c) => c.id);
+
+    await mark('Mark', { commentIds: [first.id] });
+    expect(await listed('Mark')).toContain(second.id); // posted later on the same card
+    expect(await listed('Mark')).not.toContain(first.id);
+    await mark('Mark', { commentIds: [second.id] });
+    await mark('Mark', { commentIds: [first.id] }); // never moves back
+    expect(await listed('Mark')).not.toContain(second.id);
+
+    await mark('Outsider', { testRunIds: [runUuid], commentIds: [second.id] }, []);
+    const written = await ds.query(
+      `SELECT user_id FROM test_run_views WHERE test_run_id = $1 UNION ALL SELECT user_id FROM test_run_comment_reads WHERE test_run_id = $1 AND user_id = $2`,
+      [runUuid, id('Outsider')],
+    );
+    expect(written).toEqual([]);
+
+    const [run] = (await attention('Mark')).unreviewedFailures.runs;
+    await mark('Mark', { testRunIds: [run!.id] });
+    expect((await attention('Mark')).unreviewedFailures.count).toBe(0);
+    expect((await attention('Anna')).unreviewedFailures.count).toBe(1);
+    await ds.query(`DELETE FROM test_run_views WHERE test_run_id = $1`, [runUuid]);
+  });
+
   it('lists a failed run until this user has opened it', async () => {
     const before = (await attention('Mark')).unreviewedFailures;
     expect(before).toMatchObject({ count: 1, runs: [{ testRunId: runName, slo: false, anomalyDetection: true }] });

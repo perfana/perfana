@@ -224,6 +224,7 @@ export async function fetchDashboardStatistics(
 }
 
 export interface AttentionRun extends SystemRunRef {
+  id: string;
   systemName: string;
   createdAt: string;
   /** Verdicts; null when nothing judged the run. */
@@ -261,6 +262,19 @@ export async function fetchAttention(organizationId?: string): Promise<Attention
   }
 
   return response.json();
+}
+
+/** Take failed runs and comments off the user's own list of what needs attention. */
+export async function markReviewed(items: { testRunIds?: string[]; commentIds?: string[] }, organizationId?: string): Promise<void> {
+  const query = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
+  const response = await authenticatedFetch(`test-runs/dashboard/attention/reviewed${query}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(items),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to mark as reviewed: ${response.statusText}`);
+  }
 }
 
 /** Over a run's analysis window and all its transactions. */

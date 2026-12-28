@@ -23,7 +23,7 @@ import {
   ReportingSummary,
 } from '../types/test-run.types';
 import { COMMENT_UNREAD_WINDOW_DAYS } from '@perfana/shared/constants/comment-cards';
-import { commentCountsByRun, unreadComments, unreadCommentsBySystem } from '../../comments/comment-unread.sql';
+import { commentCountsByRun, markCommentsReviewed, unreadComments, unreadCommentsBySystem } from '../../comments/comment-unread.sql';
 import { reportingSummary } from './reporting-summary.sql';
 
 /** How many runs per environment and workload a system's card shows. */
@@ -538,11 +538,11 @@ export class TestRunsDashboardQueryService {
       const systems = !isAdmin && organizationIds.length === 0 ? [] : await this.visibleSystems(isAdmin, organizationIds, userTeamIds).getMany();
       const systemIds = systems.map(s => s.id);
       const db = withRequestEm(this.testRunRepo);
-      const runs: Array<Pick<SystemRunRow, 'test_run_id' | 'test_environment' | 'workload' | 'slo' | 'anomaly_detection' | 'created_at'> & { system_name: string; total: number }> =
+      const runs: Array<Pick<SystemRunRow, 'id' | 'test_run_id' | 'test_environment' | 'workload' | 'slo' | 'anomaly_detection' | 'created_at'> & { system_name: string; total: number }> =
         systemIds.length === 0
           ? []
           : await db.query(
-              `SELECT tr.test_run_id, tr.test_environment, tr.workload, tr.created_at, sut.name AS system_name,
+              `SELECT tr.id, tr.test_run_id, tr.test_environment, tr.workload, tr.created_at, sut.name AS system_name,
                       tr.consolidated_result->>'meetsRequirement' AS slo, tr.consolidated_result->>'adaptTestRunOK' AS anomaly_detection,
                       count(*) OVER ()::int AS total
                  FROM test_runs tr
@@ -558,6 +558,7 @@ export class TestRunsDashboardQueryService {
         unreviewedFailures: {
           count: runs[0]?.total ?? 0,
           runs: runs.map(r => ({
+            id: r.id,
             testRunId: r.test_run_id,
             environment: r.test_environment,
             workload: r.workload,
@@ -588,6 +589,34 @@ export class TestRunsDashboardQueryService {
     } catch (error) {
       this.logger.error('Failed to get attention summary:', error);
       throw new DatabaseException('Failed to retrieve what needs attention', error);
+    }
+  }
+
+  /**
+   * Records these failed runs as opened and these comments as read, as if the user had looked at
+   * them. Ids outside the systems the user may see are ignored.
+   */
+  async markReviewed(
+    isAdmin: boolean, organizationIds: string[], userTeamIds: string[], userId: string,
+    { testRunIds = [], commentIds = [] }: { testRunIds?: string[]; commentIds?: string[] },
+  ): Promise<void> {
+    if (!isAdmin && organizationIds.length === 0) return;
+    try {
+      const systemIds = (await this.visibleSystems(isAdmin, organizationIds, userTeamIds).getMany()).map(s => s.id);
+      const db = withRequestEm(this.testRunRepo);
+      if (testRunIds.length > 0) {
+        await db.query(
+          `INSERT INTO test_run_views (user_id, test_run_id)
+           SELECT $2, tr.id FROM test_runs tr
+            WHERE tr.id = ANY($3::uuid[]) AND tr.system_under_test_id = ANY($1::uuid[])
+           ON CONFLICT (user_id, test_run_id) DO UPDATE SET viewed_at = now()`,
+          [systemIds, userId, testRunIds],
+        );
+      }
+      await markCommentsReviewed(db, systemIds, userId, commentIds);
+    } catch (error) {
+      this.logger.error('Failed to mark as reviewed:', error);
+      throw new DatabaseException('Failed to mark as reviewed', error);
     }
   }
 
