@@ -64,7 +64,7 @@ function build(opts: { caps?: string[]; sutParentPages?: Record<string, string>;
     canAccessResource: jest.fn(async () => ({ allowed: true })),
   };
   const audit = { logCreate: jest.fn(), logUpdate: jest.fn(), logDelete: jest.fn() };
-  const proxy = { resolve: jest.fn(async () => null) };
+  const proxy = { resolve: jest.fn(async (): Promise<unknown> => null) };
   const reports = {
     assertCanChangeSharing: jest.fn(async () => undefined),
     findById: jest.fn(async () => ({
@@ -87,7 +87,7 @@ function build(opts: { caps?: string[]; sutParentPages?: Record<string, string>;
     configRepo as never, reportRepo as never, sutRepo as never, authz as never, audit as never,
     proxy as never, reports as never, renderer as never,
   );
-  return { service, configRepo, reportRepo, sutRepo, authz, reports, renderer };
+  return { service, configRepo, reportRepo, sutRepo, authz, proxy, reports, renderer };
 }
 
 /** The parent upsertPage would create the page under (it calls the resolver only on create). */
@@ -321,5 +321,33 @@ describe('ConfluenceService connections', () => {
     const created = await service.createConfig(dto, 'u', []);
     expect(configRepo.save).toHaveBeenLastCalledWith(expect.objectContaining({ baseUrl: 'https://example.atlassian.net', organizationId: ORG_A }));
     expect(created.apiToken).toBe('[MASKED]');
+  });
+});
+
+/*
+ * Value: protects=a direct connection uses the guarded fetch, a proxied one the proxy, and a stored private IP is
+ *   refused before any request; fails_when=requestOptions or connectionOf drops the check;
+ *   why_new=the address check is new here; seam=none; no_claim=DNS (covered in confluence.client.spec.ts)
+ */
+describe('ConfluenceService address check', () => {
+  it('guards direct connections and leaves proxied ones to the proxy', async () => {
+    const { service, proxy } = build();
+    mockedSpace.mockReset().mockResolvedValue({ id: '1', name: 'Perf Space' });
+    await service.testSavedConnection(CFG, 'u', []);
+    expect(mockedSpace.mock.calls[0]![2]).toEqual({ fetchImpl: expect.any(Function) });
+
+    proxy.resolve.mockResolvedValue({ dispatcher: 'proxy' });
+    await service.testSavedConnection(CFG, 'u', []);
+    expect(mockedSpace.mock.calls[1]![2]).toEqual({ dispatcher: 'proxy' });
+  });
+
+  it('refuses a private IP address, also one that was stored before the check', async () => {
+    const { service, configRepo } = build();
+    mockedSpace.mockReset();
+    configRepo.findOne.mockResolvedValue(storedConfig({ baseUrl: 'http://[fd00::1]' }));
+    await expect(service.testSavedConnection(CFG, 'u', [])).rejects.toThrow('INTEGRATION_ALLOWED_HOSTS');
+    await expect(service.updateConfig(CFG, { baseUrl: 'http://10.1.2.3', apiToken: 'fresh' }, 'u', [])).rejects.toThrow('INTEGRATION_ALLOWED_HOSTS');
+    expect(mockedSpace).not.toHaveBeenCalled();
+    expect(configRepo.save).not.toHaveBeenCalled();
   });
 });

@@ -96,7 +96,7 @@ A proxy set in the UI takes priority. See [Proxy settings](proxy-settings.md).
 | `API_BODY_LIMIT` | `10mb` | Largest JSON request body accepted. |
 | `SWAGGER_ENABLED` | off | Set to `true` to serve the API documentation at `/api/docs` in production. |
 | `NOTIFICATION_WEBHOOK_ALLOWED_HOSTS` | none | Hosts a Mattermost webhook may post to even though they resolve to a private address. Comma-separated; `*.example.com` is allowed. Without an entry, Mattermost must resolve to a public address. Slack and Teams ignore it. |
-| `INTEGRATION_ALLOWED_HOSTS` | none | Hosts a Jira connection may use even though they are, or resolve to, a private address. Comma-separated; `*.example.com` is allowed. Not needed with **Connect through the organization proxy** on, unless the Jira URL itself is a private IP address. |
+| `INTEGRATION_ALLOWED_HOSTS` | none | Hosts a Jira or Confluence connection may use even though they are, or resolve to, a private address. Comma-separated; `*.example.com` is allowed. Not needed with **Connect through the organization proxy** on, unless the URL itself is a private IP address. |
 | `JOB_PROGRESS_STALE_THRESHOLD_MS` | `300000` | How long a running analysis can go without reporting progress before the API stops showing it as active. |
 | `STALE_TIMEOUT_MINUTES` | `2` | Minutes without an update before a running test run is marked **Stale**. |
 | `SCHEMA_DRIFT_CHECK` | `warn` | Start-up check that the database has every column the API expects. `warn` logs missing columns, `strict` refuses to start, `off` skips it. See [Upgrade](upgrade.md). |

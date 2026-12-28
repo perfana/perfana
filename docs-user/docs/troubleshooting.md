@@ -203,6 +203,12 @@ See the troubleshooting section of [Check SLO results](test-runs/slo-check-resul
 
 ## Integrations
 
+### A Jira or Confluence connection is refused with "is a private or internal address"
+
+**Cause:** Perfana refuses a Jira or Confluence whose host has a private address unless the operator allows the host. Confluence connections have this check since version 0.2.97.203, so one that worked before can stop after an upgrade.
+
+**What to do (operator):** Add the host to `INTEGRATION_ALLOWED_HOSTS` on the API and restart it. See [Configuration](operate/configuration.md).
+
 ### Grafana metrics are missing, or series have long unreadable names
 
 **Cause:** Usually a credential problem, or a panel query without a legend format.
