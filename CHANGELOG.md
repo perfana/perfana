@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.207] - 2026-12-30
+
+### Added
+- **Trace what Ask Perfana spends its tokens on.** Set `AGENT_TRACING_ENABLED=true` on the API to send an OpenTelemetry trace of every answer to a tracing tool such as Langfuse: the model calls with their input, cached and output tokens, and the tools the agent called. It is off by default. The standard `OTEL_EXPORTER_OTLP_*` variables set where the traces go. Questions, answers and tool results stay out of the traces unless you also set `AGENT_TRACING_RECORD_CONTENT=true`. With a Claude subscription, a trace has one token total per answer instead of one per model call.
+
 ## [0.2.97.206] - 2026-12-30
 
 ### Added

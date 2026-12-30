@@ -6,6 +6,7 @@ import { AuditModule } from '../audit/audit.module';
 import { TestRunsModule } from '../test-runs/test-runs.module';
 import { AgentController } from './agent.controller';
 import { AgentService } from './agent.service';
+import { AgentTelemetryService } from './agent-telemetry';
 import { AgentSkillsController } from './agent-skills.controller';
 import { AgentSkillsService } from './agent-skills.service';
 
@@ -13,6 +14,6 @@ import { AgentSkillsService } from './agent-skills.service';
 @Module({
   imports: [TypeOrmModule.forFeature([Organization, AgentSkill]), CommonModule, AuditModule, TestRunsModule],
   controllers: [AgentController, AgentSkillsController],
-  providers: [AgentService, AgentSkillsService],
+  providers: [AgentService, AgentTelemetryService, AgentSkillsService],
 })
 export class AgentModule {}
