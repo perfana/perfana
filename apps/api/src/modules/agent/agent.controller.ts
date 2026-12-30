@@ -8,6 +8,7 @@ import { UserCtx, UserContext } from '../../common/decorators/user-context.decor
 import { AGENT_PROVIDERS, AgentProvider } from './agent-config';
 import { AgentService, AgentSettingsView } from './agent.service';
 import { AgentSkillsService } from './agent-skills.service';
+import { AgentTelemetryService } from './agent-telemetry';
 import { agentErrorForClient, perfanaMcpSpec, startAgentRun } from './agent-runtime';
 import { buildAgentInstructions, withViewState } from './performance-engineer.skill';
 
@@ -66,6 +67,7 @@ export class AgentController {
   constructor(
     private readonly agent: AgentService,
     private readonly skills: AgentSkillsService,
+    private readonly telemetry: AgentTelemetryService,
   ) {}
 
   @Get('status')
@@ -146,6 +148,7 @@ export class AgentController {
         ...(run.instructions ? { instructions: run.instructions } : {}),
         ...(run.tools ? { tools: run.tools } : {}),
         messages: await ai.convertToModelMessages(withViewState(dto.messages, dto.viewState) as never),
+        telemetry: await this.telemetry.forChat({ messages: dto.messages, testRunId: dto.testRunId, organizationId: org }),
         stopWhen: ai.isStepCount(40),
         abortSignal: abort.signal,
         onEnd: finish,

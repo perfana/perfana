@@ -64,6 +64,23 @@ Other settings on the API:
 - `AGENT_MAX_CONCURRENT`: chats that may run at once on one API instance (default 10). Each chat runs a small helper process.
 - `ENCRYPTION_KEY` must be set to store a key.
 
+### Trace token usage
+
+The API can send an [OpenTelemetry](https://opentelemetry.io/) trace of every answer to a tracing tool, so you can see what the tokens are spent on. Each trace has the model calls, with their input, cached and output tokens, and the tools the agent called. Any tool that receives OTLP over HTTP works, for example [Langfuse](https://langfuse.com/integrations/native/opentelemetry), which also calculates the cost. Set these on the API:
+
+| Variable | What it does |
+|---|---|
+| `AGENT_TRACING_ENABLED` | `true` turns tracing on. Off by default. |
+| `AGENT_TRACING_RECORD_CONTENT` | `true` also sends the instructions, questions, answers, tool arguments and tool results. Off by default, because these contain your test data. |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Where the traces go, for example `https://langfuse.example.com/api/public/otel/v1/traces`. |
+| `OTEL_EXPORTER_OTLP_TRACES_HEADERS` | Headers for that endpoint, such as its key: `Authorization=Basic%20<base64 of public key:secret key>` for Langfuse. |
+
+The other standard `OTEL_EXPORTER_OTLP_*` variables, `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` work too. Every span also has the test run (`perfana.test_run_id`), the organization (`perfana.organization_id`) and the conversation (`gen_ai.conversation.id`), but not who asked.
+
+When the agent runs on a Claude subscription, Claude Code makes the model calls itself. A trace then has one token total for the whole answer instead of one per model call.
+
+If no traces arrive, look for `Agent tracing` in the API log.
+
 Using a Claude subscription to serve other people is subject to Anthropic's terms; check them before you offer it beyond your own use.
 
 ## Related
