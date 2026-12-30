@@ -83,6 +83,20 @@ describe('elastic-apm', () => {
     expect(filters({ scenario: 'Sc', transaction: 'T2' })).toContainEqual({ prefix: { [label]: 'Sc|T2|' } });
   });
 
+  it('matches configured attributes under the label names APM Server gives them', () => {
+    const must = JSON.stringify(buildElasticSearch({
+      testRunId: 'run-1',
+      request: { scenario: 'S', transaction: 'T' },
+      testRunIdAttribute: 'messaging.header.perfana_test_run_id',
+      requestNameAttribute: 'messaging.header.perfana_request_name',
+      startTime: 'a',
+      endTime: 'b',
+      limit: 1,
+    }));
+    expect(must).toContain('{"term":{"labels.messaging_header_perfana_test_run_id":"run-1"}}');
+    expect(must).toContain('{"prefix":{"labels.messaging_header_perfana_request_name":"S|T|"}}');
+  });
+
   it('filters on duration in microseconds, one side at a time, and not at all when unset', () => {
     const filters = (d: { minDurationMs?: number; maxDurationMs?: number }) =>
       JSON.stringify(buildElasticSearch({ startTime: 'a', endTime: 'b', limit: 5, ...d }).query);

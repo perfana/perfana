@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.206] - 2026-12-30
+
+### Added
+- **Set which span attributes hold the test run id and the request name.** A tracing service, in a system's **Configuration** > **Distributed Tracing**, has two new optional fields: **Test run ID attribute** and **Request name attribute**. Set them per system, environment or workload when the spans hold the Perfana headers under another name, as for Kafka and IBM MQ load tests or the headers the OpenTelemetry agent captures. Blank keeps the current names. The Summary, Traces Diff, the report section, the API and the Jaeger and Kibana links use them. A Tempo dashboard receives them as the variables `perfanaTestRunIdAttribute` and `perfanaRequestNameAttribute`. Run migration 1869 before starting the API.
+
+### Fixed
+- **Traces Diff splits by sampler when the request name comes from a captured header.** The OpenTelemetry agent stores such a header as a list, which was dropped when a trace was read.
+- **The tracing setup page no longer says that the OpenTelemetry agent's HTTP header setting alone is enough for Tempo.** The agent adds a prefix to the names, so the two new fields are needed as well.
+
 ## [0.2.97.205] - 2026-12-28
 
 ### Fixed

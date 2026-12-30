@@ -36,6 +36,9 @@ interface TraceSummaryPanelProps {
   sampleSize?: number;
   // How many trace bodies are fetched from Tempo at once; omitted means the server default.
   fetchConcurrency?: number;
+  // The span attributes the traces are found by; omitted means the default names.
+  testRunIdAttribute?: string;
+  requestNameAttribute?: string;
   // The slider range, owned by the parent so the external link can follow it. Omitted means the panel keeps its own.
   window?: TimeWindow | null;
   onWindowChange?: (window: TimeWindow | null) => void;
@@ -99,6 +102,8 @@ export function TraceSummaryPanel({
   endTime,
   sampleSize,
   fetchConcurrency,
+  testRunIdAttribute,
+  requestNameAttribute,
   window: windowProp,
   onWindowChange,
   traceLink,
@@ -130,6 +135,7 @@ export function TraceSummaryPanel({
   const filterKey = JSON.stringify([
     testRunId, tracingInstanceId, serviceName, scenario, transaction, sampler,
     startTime, endTime, sampleSize, fetchConcurrency, minDurationMs, maxDurationMs,
+    testRunIdAttribute, requestNameAttribute,
   ]);
   // The selection a summary would describe right now.
   const liveKey = JSON.stringify([filterKey, range]);
@@ -168,6 +174,8 @@ export function TraceSummaryPanel({
         maxDurationMs,
         sampleSize,
         fetchConcurrency,
+        testRunIdAttribute,
+        requestNameAttribute,
         startTime: from,
         endTime: to,
         runStartTime: startTime,

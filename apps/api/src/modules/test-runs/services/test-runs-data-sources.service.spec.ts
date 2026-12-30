@@ -195,7 +195,7 @@ describe('TestRunsDataSourcesService — trace summary and compare', () => {
     });
     tracingServiceRepo.find.mockResolvedValue([
       { tracingInstanceId: 'ti-gateway', serviceNames: ['gateway'], sampleSize: null, fetchConcurrency: null, testEnvironment: null },
-      { tracingInstanceId: 'ti-checkout', serviceNames: ['checkout'], sampleSize: 40, fetchConcurrency: 3, testEnvironment: null },
+      { tracingInstanceId: 'ti-checkout', serviceNames: ['checkout'], sampleSize: 40, fetchConcurrency: 3, testRunIdAttribute: 'msg.run', requestNameAttribute: 'msg.req', testEnvironment: null },
     ] as unknown as TracingService[]);
     queryService.findOne.mockResolvedValue({});
     traceAnalysis.summarizeTraces.mockResolvedValue({ totalCount: 0 });
@@ -235,6 +235,8 @@ describe('TestRunsDataSourcesService — trace summary and compare', () => {
       tracingInstanceId: 'ti-checkout',
       sampleSize: 40,
       fetchConcurrency: 3,
+      testRunIdAttribute: 'msg.run',
+      requestNameAttribute: 'msg.req',
       startTime: '2026-12-01T10:00:00.000Z',
       endTime: '2026-12-01T11:00:00.000Z',
       runStartTime: '2026-12-01T10:00:00.000Z',

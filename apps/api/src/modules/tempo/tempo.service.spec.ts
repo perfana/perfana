@@ -84,6 +84,7 @@ function makeOTLPTraceData(spanOverrides: Record<string, unknown> = {}) {
                 endTimeUnixNano: '2000000000',
                 attributes: [
                   { key: 'http.method', value: { stringValue: 'POST' } },
+                  { key: 'messaging.header.perfana_request_name', value: { arrayValue: { values: [{ stringValue: 'S|T|put' }] } } },
                   { key: 'http.status_code', value: { intValue: 200 } },
                 ],
                 status: { code: 1, message: 'OK' },
@@ -1058,6 +1059,8 @@ describe('TempoService', () => {
 
       // Assert
       expect(result.spans[0]?.attributes?.['http.method']).toBe('POST');
+      // A captured header is a list; its first value is the attribute
+      expect(result.spans[0]?.attributes?.['messaging.header.perfana_request_name']).toBe('S|T|put');
       expect(result.spans[0]?.attributes?.['http.status_code']).toBe(200);
     });
 
@@ -1382,6 +1385,21 @@ describe('TempoService', () => {
       const [first, second] = mockFetch.mock.calls.map(([url]) => decodeURIComponent(url as string));
       expect(first).toContain('&& traceDuration >= 0ms && traceDuration <= 20.5ms}');
       expect(second).not.toContain('traceDuration');
+    });
+
+    it('searches on the attribute names the tracing service configures', async () => {
+      const names = {
+        testRunIdAttribute: 'messaging.header.perfana_test_run_id',
+        requestNameAttribute: 'messaging.header.perfana_request_name',
+      };
+      await service.searchTraces(makeSearchDto({ ...names, sampler: undefined }));
+      await service.searchTraces(makeSearchDto({ ...names, sampler: 'put' }));
+
+      const [prefix, exact] = mockFetch.mock.calls.map(([url]) => decodeURIComponent(url as string));
+      expect(prefix).toContain('."messaging.header.perfana_test_run_id" = "run-abc"');
+      expect(prefix).toContain('."messaging.header.perfana_request_name" =~ "');
+      expect(exact).toContain('."messaging.header.perfana_request_name" = "');
+      expect(prefix).not.toContain('perfana-');
     });
 
     it('should wrap all conditions in curly braces', async () => {

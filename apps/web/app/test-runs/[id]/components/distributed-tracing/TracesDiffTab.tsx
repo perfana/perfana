@@ -107,6 +107,9 @@ interface TracesDiffTabProps {
   sampleSize?: number;
   /** Trace bodies fetched from Tempo at once, from the same settings. Omitted means the server default. */
   fetchConcurrency?: number;
+  /** Span attributes the traces are found by, from the same settings. Omitted means the default names. */
+  testRunIdAttribute?: string;
+  requestNameAttribute?: string;
   /** Told the baseline and the result on screen, for a comment written on this tab; null on unmount. */
   onDiffStateChange?: (state: DiffTabReport | null) => void;
   /** A saved selection to start from, from a comment's view. Read on mount: the card remounts the tab to apply a new one. */
@@ -157,6 +160,8 @@ export default function TracesDiffTab({
   onSamplerChange,
   sampleSize,
   fetchConcurrency,
+  testRunIdAttribute,
+  requestNameAttribute,
   onDiffStateChange,
   restore,
   traceLink,
@@ -371,6 +376,8 @@ export default function TracesDiffTab({
         maxDurationMs,
         sampleSize,
         fetchConcurrency,
+        testRunIdAttribute,
+        requestNameAttribute,
         ...windows,
       };
 

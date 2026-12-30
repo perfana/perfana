@@ -6,7 +6,7 @@ Connect a tracing backend so a test run shows the traces of its requests, on the
 
 - Select your active organization in the sidebar.
 - Know which backend you use, **Grafana Tempo**, **Jaeger** or **Elastic APM**, and its URL.
-- Make your load test send the test run id and the request name as request headers, and make your services record them on their spans. The card filters traces on them: Tempo through the Grafana dashboard variables `perfanaTestRunId` and `perfanaRequestName`, Jaeger on the tags `perfana-test-run-id` and `perfana-request-name`, Elastic APM on the labels `http_request_header_perfana-test-run-id` and `http_request_header_perfana-request-name`. The OpenTelemetry Java agent records both headers, for Tempo and Elastic APM alike, with `OTEL_INSTRUMENTATION_HTTP_SERVER_CAPTURE_REQUEST_HEADERS=perfana-test-run-id,perfana-request-name`.
+- Make your load test send the test run id and the request name as request headers, and make your services record them on their spans. The card filters traces on them: Tempo through the Grafana dashboard variables `perfanaTestRunId` and `perfanaRequestName`, Jaeger on the tags `perfana-test-run-id` and `perfana-request-name`, Elastic APM on the labels `http_request_header_perfana-test-run-id` and `http_request_header_perfana-request-name`. The OpenTelemetry Java agent records both headers with `OTEL_INSTRUMENTATION_HTTP_SERVER_CAPTURE_REQUEST_HEADERS=perfana-test-run-id,perfana-request-name`. It puts a prefix in front of the names, so on Tempo and Jaeger also set the [span attributes](#span-attributes) of the tracing service. Load tests over a message broker need them too.
 
 ## Connect the backend
 
@@ -33,7 +33,28 @@ To change it later, use **Settings** on the connection's card on the Integration
 5. Under **Service Names**, type each service to trace and press Enter.
 6. Optionally set **Traces to analyse**, from 5 to 100. This is how many traces the Summary and Traces Diff read in full. Leave it blank for 20. A larger number gives steadier span and error figures, but each trace is fetched in full, so the analysis takes longer.
 7. Optionally set **Fetches at once**, from 1 to 20. This is how many trace bodies Perfana requests from the backend in parallel. Leave it blank for 5. If the analysis warns that the backend rate-limited some fetches (HTTP 429), lower this number.
-8. Save.
+8. Optionally set **Test run ID attribute** and **Request name attribute**, the names of the [span attributes](#span-attributes) that hold the test run id and the request name. Leave them blank for the default names.
+9. Save.
+
+### Span attributes
+
+Perfana finds the traces of a run and of a request by two span attributes. What they are called depends on how your services record the headers. When a workload uses other names than the default, for example because it sends messages instead of HTTP requests, set them on a tracing service at the **Workload** level.
+
+| The load test sends | Test run ID attribute | Request name attribute |
+|---|---|---|
+| Your services copy the headers to their spans under the same name | blank | blank |
+| HTTP headers, OpenTelemetry agent, Tempo or Jaeger | `http.request.header.perfana-test-run-id` | `http.request.header.perfana-request-name` |
+| HTTP headers, OpenTelemetry agent, Elastic APM | blank | blank |
+| Kafka headers, OpenTelemetry agent | `messaging.header.perfana-test-run-id` | `messaging.header.perfana-request-name` |
+| IBM MQ or other JMS message properties, OpenTelemetry agent | `messaging.header.perfana_test_run_id` | `messaging.header.perfana_request_name` |
+
+A JMS property name cannot contain a hyphen, so an IBM MQ load test sends `perfana_test_run_id` and `perfana_request_name`. For Kafka and JMS, the OpenTelemetry Java agent records the headers of your services with:
+
+```bash
+OTEL_INSTRUMENTATION_MESSAGING_EXPERIMENTAL_CAPTURE_HEADERS=perfana-test-run-id,perfana-request-name,perfana_test_run_id,perfana_request_name
+```
+
+On Tempo, the Summary, **Traces Diff** and the report section use these names directly. The embedded view is your own Grafana dashboard, whose query names the attributes itself. Perfana passes the names you set as the dashboard variables `perfanaTestRunIdAttribute` and `perfanaRequestNameAttribute`. To use them, add both as variables with the default names as their value, and write `."$perfanaTestRunIdAttribute" = "$perfanaTestRunId"` in the query.
 
 **Troubleshooting**
 
@@ -43,6 +64,7 @@ To change it later, use **Settings** on the connection's card on the Integration
 | The embedded view is blank | The tool refuses to be embedded. Turn off **Allow Iframe Embedding**. |
 | Traces Diff fails with *does not have an API URL configured* | Set **Backend API URL**. |
 | Traces Diff fails with *HTTP 401* or *HTTP 403 from tracing instance* | The Backend API URL needs credentials, typically because it goes through Grafana. Set an **API Key** (or **Username** and **Password**) on the connection. If the message says the stored credentials were refused, the key has expired or lacks access to the Tempo datasource. For Elastic APM, it lacks `read` on `traces-apm*`. |
+| The Summary finds no traces, but the backend has them | The spans hold the headers under another name. Open a span of the run in the backend, look up the attribute that holds the test run id, and set the [span attributes](#span-attributes). |
 | No **Traces Diff** tab on the card | Traces Diff works with Grafana Tempo and Elastic APM. For Elastic APM, set **Backend API URL** on the connection. |
 
 **Related**

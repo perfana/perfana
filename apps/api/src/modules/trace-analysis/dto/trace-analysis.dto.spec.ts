@@ -61,6 +61,19 @@ describe('sampleSize on the trace analysis request bodies', () => {
   });
 });
 
+describe('attribute names on the trace analysis request bodies', () => {
+  it.each([
+    ['summary', SummarizeTracesDto, base],
+    ['compare', CompareTracesDto, compareBase],
+  ] as const)('accepts an attribute name and refuses one that could leave the query on %s', async (_name, cls, body) => {
+    expect(await errorsFor(cls, { ...body, testRunIdAttribute: 'messaging.header.perfana_test_run_id' })).toEqual([]);
+    for (const bad of ['a" = "x" || ."b', 'a b', 'a\\', '', 'x'.repeat(256)]) {
+      expect(await errorsFor(cls, { ...body, testRunIdAttribute: bad })).toEqual(['testRunIdAttribute']);
+      expect(await errorsFor(cls, { ...body, requestNameAttribute: bad })).toEqual(['requestNameAttribute']);
+    }
+  });
+});
+
 describe('fetchConcurrency on the trace analysis request bodies', () => {
   it.each([
     ['summary', SummarizeTracesDto, base],

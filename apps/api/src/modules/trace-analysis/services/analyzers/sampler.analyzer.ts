@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { OTelTrace } from '../../../tempo/dto/tempo.dto';
+import { elasticLabelOf } from '../../../tempo/elastic-apm';
 import {
   SamplerBreakdown,
   TraceSummary,
@@ -13,16 +14,17 @@ import {
 export class SamplerAnalyzer {
   /**
    * Analyze per-sampler breakdown when analyzing at transaction level
-   * Extracts sampler name from perfana-request-name attribute (format: Scenario|Transaction|Sampler)
+   * Extracts sampler name from the request name attribute (format: Scenario|Transaction|Sampler)
    */
   analyzeSamplerBreakdown(
     currentTraces: OTelTrace[],
     baselineTraces: OTelTrace[],
     summary: TraceSummary,
+    requestNameAttribute?: string,
   ): SamplerBreakdown[] {
     // Group traces by sampler name
-    const currentBySampler = this.groupTracesBySampler(currentTraces);
-    const baselineBySampler = this.groupTracesBySampler(baselineTraces);
+    const currentBySampler = this.groupTracesBySampler(currentTraces, requestNameAttribute);
+    const baselineBySampler = this.groupTracesBySampler(baselineTraces, requestNameAttribute);
 
     const allSamplers = new Set([
       ...currentBySampler.keys(),
@@ -109,9 +111,9 @@ export class SamplerAnalyzer {
   }
 
   /**
-   * Group traces by sampler name extracted from perfana-request-name attribute
+   * Group traces by sampler name extracted from the request name attribute
    */
-  groupTracesBySampler(traces: OTelTrace[]): Map<string, OTelTrace[]> {
+  groupTracesBySampler(traces: OTelTrace[], requestNameAttribute = 'perfana-request-name'): Map<string, OTelTrace[]> {
     const grouped = new Map<string, OTelTrace[]>();
 
     for (const trace of traces) {
@@ -119,8 +121,10 @@ export class SamplerAnalyzer {
       const rootSpan = trace.spans.find((s) => !s.parentSpanId) || trace.spans[0];
       if (!rootSpan) continue;
 
-      // Extract perfana-request-name from span attributes
-      const requestName = rootSpan.attributes?.['perfana-request-name'] as string;
+      // Elastic APM stores the attribute under its label name, and its default label is renamed on read
+      const requestName = (rootSpan.attributes?.[requestNameAttribute]
+        ?? rootSpan.attributes?.[elasticLabelOf(requestNameAttribute)]
+        ?? rootSpan.attributes?.['perfana-request-name']) as string | undefined;
       if (!requestName) continue;
 
       // Parse sampler name from format: Scenario|Transaction|Sampler

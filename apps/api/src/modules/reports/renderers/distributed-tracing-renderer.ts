@@ -7,6 +7,7 @@ import { analysisBoundsFromEntity, timeBoundsSql } from '@perfana/shared/databas
 import { TraceAnalysisService } from '../../trace-analysis/trace-analysis.service';
 import type { TraceAnalysisResponseDto, TraceRunSample, TraceRunSummary } from '../../trace-analysis/dto/trace-analysis.dto';
 import { TempoService } from '../../tempo/tempo.service';
+import { traceAttributesOf } from '../../tempo/dto/tempo.dto';
 import { tracingServicesForRun } from '../../tracing-services/tracing-services-for-run';
 import { AuthorizationService } from '../../../common/services/authorization.service';
 import { findTestRunByEitherId } from '../services/resolve-test-run';
@@ -405,13 +406,13 @@ export class DistributedTracingRenderer {
       + chart;
   }
 
-  /** The instance the run's most specific tracing service holds for `serviceName`, else its first one. */
-  private async resolveTracingInstance(testRun: TestRun, serviceName: string): Promise<string | undefined> {
+  /** The run's most specific tracing service that lists `serviceName`, else its first one. */
+  private async resolveTracingService(testRun: TestRun, serviceName: string): Promise<TracingService | undefined> {
     const all = await withRequestEm(this.tracingServiceRepo).find({
       where: { systemUnderTestId: testRun.systemUnderTestId },
     });
     const scoped = tracingServicesForRun(all, testRun);
-    return (scoped.find((ts) => ts.serviceNames?.includes(serviceName)) ?? scoped[0])?.tracingInstanceId;
+    return scoped.find((ts) => ts.serviceNames?.includes(serviceName)) ?? scoped[0];
   }
 
   async renderDistributedTracingSection(
@@ -438,8 +439,9 @@ export class DistributedTracingRenderer {
       return wrap(emptyState(t('The test run has not finished, so its traces have no window yet.')));
     }
 
-    const tracingInstanceId =
-      settings.tracingInstanceId ?? (await this.resolveTracingInstance(testRun, settings.serviceName));
+    // Read even when the section names an instance: the attribute names are set on the service.
+    const tracingService = await this.resolveTracingService(testRun, settings.serviceName);
+    const tracingInstanceId = settings.tracingInstanceId ?? tracingService?.tracingInstanceId;
     if (!tracingInstanceId) {
       return wrap(emptyState(t("No tracing service is set up for this run's system and environment.")));
     }
@@ -466,6 +468,7 @@ export class DistributedTracingRenderer {
       scenario: settings.scenario,
       transaction: settings.transaction,
       sampler: settings.sampler,
+      ...traceAttributesOf(tracingService),
     };
     const currentStartTime = testRun.startTime.toISOString();
     const currentEndTime = testRun.endTime.toISOString();

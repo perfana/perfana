@@ -144,8 +144,9 @@ export class TraceAnalyzerService {
     currentTraces: OTelTrace[],
     baselineTraces: OTelTrace[],
     summary: TraceSummary,
+    requestNameAttribute?: string,
   ): SamplerBreakdown[] {
-    return this.samplerAnalyzer.analyzeSamplerBreakdown(currentTraces, baselineTraces, summary);
+    return this.samplerAnalyzer.analyzeSamplerBreakdown(currentTraces, baselineTraces, summary, requestNameAttribute);
   }
 
   /**

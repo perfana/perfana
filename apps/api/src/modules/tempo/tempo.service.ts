@@ -137,6 +137,8 @@ export class TempoService {
         serviceName: dto.serviceName,
         testRunId: dto.testRunId,
         request: dto,
+        testRunIdAttribute: dto.testRunIdAttribute,
+        requestNameAttribute: dto.requestNameAttribute,
         minDurationMs: dto.minDurationMs,
         maxDurationMs: dto.maxDurationMs,
         startTime: dto.startTime,
@@ -507,23 +509,26 @@ export class TempoService {
    */
   private buildTraceQLQuery(dto: SearchTracesDto): string {
     const conditions: string[] = [];
+    const runAttribute = dto.testRunIdAttribute || 'perfana-test-run-id';
+    const requestAttribute = dto.requestNameAttribute || 'perfana-request-name';
 
     // Service name filter (resource attribute)
     conditions.push(`resource.service.name="${dto.serviceName}"`);
 
-    // Test run ID filter (span attribute - use dot prefix)
-    conditions.push(`."perfana-test-run-id" = "${dto.testRunId}"`);
+    // Test run ID filter (span attribute - use dot prefix). A header captured by the OpenTelemetry
+    // agent is a list; `=` and `=~` match a list that holds the value.
+    conditions.push(`."${runAttribute}" = "${dto.testRunId}"`);
 
     // Request name filter (Scenario|Transaction|Sampler format)
     // Note: In TraceQL regex, pipe character | doesn't need escaping
     if (dto.sampler) {
       // Exact match with sampler
       const requestName = `${dto.scenario}|${dto.transaction}|${dto.sampler}`;
-      conditions.push(`."perfana-request-name" = "${requestName}"`);
+      conditions.push(`."${requestAttribute}" = "${requestName}"`);
     } else {
       // Regex match for any sampler within the transaction
       const requestNamePattern = `${dto.scenario}[|]${dto.transaction}[|].*`;
-      conditions.push(`."perfana-request-name" =~ "${requestNamePattern}"`);
+      conditions.push(`."${requestAttribute}" =~ "${requestNamePattern}"`);
     }
 
     // The whole trace's duration, which is what the search result reports, not the matching span's
@@ -656,7 +661,9 @@ export class TempoService {
     if (span.attributes) {
       const spanAttrs = span.attributes as Array<{ key: string; value?: Record<string, unknown> }>;
       for (const attr of spanAttrs) {
-        const val = attr.value;
+        // A captured header is a list, normally of one value: read its first.
+        const list = (attr.value?.arrayValue as { values?: Record<string, unknown>[] } | undefined)?.values;
+        const val = list ? list[0] : attr.value;
         const nestedVal = val?.Value as Record<string, unknown> | undefined;
         const value =
           val?.stringValue ||

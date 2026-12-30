@@ -25,6 +25,7 @@ import {
   TRACE_FETCH_CONCURRENCY,
   parseSampleSize,
   parseFetchConcurrency,
+  traceAttributeError,
 } from '../types';
 
 interface TracingServiceDialogProps {
@@ -56,6 +57,13 @@ export function TracingServiceDialog({
   const sampleSizeError = sample.ok ? null : sample.error;
   const concurrency = parseFetchConcurrency(formData.fetch_concurrency);
   const fetchConcurrencyError = concurrency.ok ? null : concurrency.error;
+  const runAttributeError = traceAttributeError(formData.test_run_id_attribute);
+  const requestAttributeError = traceAttributeError(formData.request_name_attribute);
+  // Elastic APM finds the headers under the names the OpenTelemetry agent gives them; Tempo and Jaeger under the plain ones.
+  const attributePrefix =
+    tracingInstances.find((i) => i.id === formData.tracing_instance_id)?.tracing_ui === 'elastic'
+      ? 'http.request.header.'
+      : '';
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
@@ -224,6 +232,33 @@ export function TracingServiceDialog({
                 `Leave blank for ${TRACE_FETCH_CONCURRENCY.DEFAULT}. Lower it if the backend rate-limits the fetch (HTTP 429).`
             }
           />
+
+          {/* Which span attributes carry the Perfana headers: they differ per protocol and agent */}
+          <TextField
+            label="Test run ID attribute"
+            value={formData.test_run_id_attribute}
+            onChange={(e) => onFormChange('test_run_id_attribute', e.target.value)}
+            disabled={saving}
+            error={runAttributeError !== null}
+            placeholder={`${attributePrefix}perfana-test-run-id`}
+            helperText={
+              runAttributeError ??
+              `The span attribute that holds the test run ID. Leave blank for ${attributePrefix}perfana-test-run-id. ` +
+                'For example, messaging.header.perfana_test_run_id for an IBM MQ load test.'
+            }
+          />
+          <TextField
+            label="Request name attribute"
+            value={formData.request_name_attribute}
+            onChange={(e) => onFormChange('request_name_attribute', e.target.value)}
+            disabled={saving}
+            error={requestAttributeError !== null}
+            placeholder={`${attributePrefix}perfana-request-name`}
+            helperText={
+              requestAttributeError ??
+              `The span attribute that holds scenario|transaction|sampler. Leave blank for ${attributePrefix}perfana-request-name.`
+            }
+          />
         </Box>
       </DialogContent>
       <DialogActions>
@@ -234,7 +269,13 @@ export function TracingServiceDialog({
           onClick={onSubmit}
           variant="contained"
           startIcon={<SaveIcon />}
-          disabled={saving || sampleSizeError !== null || fetchConcurrencyError !== null}
+          disabled={
+            saving ||
+            sampleSizeError !== null ||
+            fetchConcurrencyError !== null ||
+            runAttributeError !== null ||
+            requestAttributeError !== null
+          }
         >
           {saving ? 'Saving...' : 'Save'}
         </Button>

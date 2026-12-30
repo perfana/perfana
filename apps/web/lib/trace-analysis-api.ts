@@ -156,6 +156,9 @@ export interface CompareTracesParams {
   sampleSize?: number;
   /** Trace bodies fetched from Tempo at once. Omitted means the server default (5). */
   fetchConcurrency?: number;
+  /** Span attributes from the tracing service. Omitted means the backend's default names. */
+  testRunIdAttribute?: string;
+  requestNameAttribute?: string;
   currentStartTime: string;
   currentEndTime: string;
   baselineStartTime: string;
@@ -198,6 +201,9 @@ export interface SummarizeTracesParams {
   sampleSize?: number;
   /** Trace bodies fetched from Tempo at once. Omitted means the server default (5). */
   fetchConcurrency?: number;
+  /** Span attributes from the tracing service. Omitted means the backend's default names. */
+  testRunIdAttribute?: string;
+  requestNameAttribute?: string;
   startTime: string;
   endTime: string;
   /** The whole run's window. With both set, an empty range reports what the run holds for the request. */
