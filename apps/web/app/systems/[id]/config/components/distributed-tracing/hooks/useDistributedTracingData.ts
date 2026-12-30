@@ -12,6 +12,7 @@ import {
   formDataToPayload,
   parseFetchConcurrency,
   parseSampleSize,
+  traceAttributeError,
 } from '../types';
 
 export function useDistributedTracingData({
@@ -150,6 +151,11 @@ export function useDistributedTracingData({
     const concurrency = parseFetchConcurrency(formData.fetch_concurrency);
     if (!concurrency.ok) {
       return `Fetches at once: ${concurrency.error}`;
+    }
+    const attributeError =
+      traceAttributeError(formData.test_run_id_attribute) ?? traceAttributeError(formData.request_name_attribute);
+    if (attributeError) {
+      return `Span attribute: ${attributeError}`;
     }
     return null;
   };

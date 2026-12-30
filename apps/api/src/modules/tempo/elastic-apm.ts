@@ -13,6 +13,9 @@ import type { OTelSpan, SearchTracesDto, TraceDurationRangeDto, TraceSearchResul
 const RUN_LABEL = 'http_request_header_perfana-test-run-id';
 const REQUEST_LABEL = 'http_request_header_perfana-request-name';
 
+/** The label APM Server makes of a span attribute: it replaces dots, asterisks and quotes. */
+export const elasticLabelOf = (attribute: string): string => attribute.replace(/[.*"]/g, '_');
+
 /** 8.x data streams and 7.x indices: Kibana's own default. An index that is absent is not an error. */
 export const ELASTIC_SEARCH_PATH = '/traces-apm*,apm-*/_search?ignore_unavailable=true&allow_no_indices=true';
 
@@ -54,12 +57,13 @@ export function buildElasticSearch(filter: ElasticTraceFilter): Record<string, u
     { range: { '@timestamp': { gte: filter.startTime, lte: filter.endTime } } },
   ];
   if (filter.serviceName) must.push({ term: { 'service.name': filter.serviceName } });
-  if (filter.testRunId) must.push({ term: { [`labels.${RUN_LABEL}`]: filter.testRunId } });
+  if (filter.testRunId) must.push({ term: { [`labels.${filter.testRunIdAttribute ? elasticLabelOf(filter.testRunIdAttribute) : RUN_LABEL}`]: filter.testRunId } });
   if (filter.request) {
     const { scenario, transaction, sampler } = filter.request;
+    const label = `labels.${filter.requestNameAttribute ? elasticLabelOf(filter.requestNameAttribute) : REQUEST_LABEL}`;
     must.push(sampler
-      ? { term: { [`labels.${REQUEST_LABEL}`]: `${scenario}|${transaction}|${sampler}` } }
-      : { prefix: { [`labels.${REQUEST_LABEL}`]: `${scenario}|${transaction}|` } });
+      ? { term: { [label]: `${scenario}|${transaction}|${sampler}` } }
+      : { prefix: { [label]: `${scenario}|${transaction}|` } });
   }
   const { minDurationMs: min, maxDurationMs: max } = filter;
   if (min !== undefined || max !== undefined) {

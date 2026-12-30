@@ -5,6 +5,7 @@ import { withRequestEm } from '../../../common/db/request-em';
 import axios from 'axios';
 import { TracingUI } from '@perfana/shared';
 import { TempoService } from '../../tempo/tempo.service';
+import { traceAttributesOf, type TraceAttributeNamesDto } from '../../tempo/dto/tempo.dto';
 import { tracingServicesForRun } from '../../tracing-services/tracing-services-for-run';
 import type { ElasticTraceFilter } from '../../tempo/elastic-apm';
 import { ProxyResolverService } from '../../proxy/proxy-resolver.service';
@@ -525,7 +526,7 @@ export class TestRunsDataSourcesService {
   private async resolveTraceAnalysisTarget(
     testRun: TestRun & { systemUnderTest: SystemUnderTest },
     service: string,
-  ): Promise<{ tracingInstanceId: string; sampleSize?: number; fetchConcurrency?: number }> {
+  ): Promise<{ tracingInstanceId: string; sampleSize?: number; fetchConcurrency?: number } & TraceAttributeNamesDto> {
     const services = await this.loadTracingServices(testRun.systemUnderTest.id, testRun);
     const chosen = services.find(ts => ts.serviceNames?.includes(service)) ?? services[0];
     if (!chosen) {
@@ -535,6 +536,7 @@ export class TestRunsDataSourcesService {
       tracingInstanceId: chosen.tracingInstanceId,
       sampleSize: chosen.sampleSize ?? undefined,
       fetchConcurrency: chosen.fetchConcurrency ?? undefined,
+      ...traceAttributesOf(chosen),
     };
   }
 
@@ -568,6 +570,7 @@ export class TestRunsDataSourcesService {
       sampler: request.sampler,
       sampleSize: target.sampleSize,
       fetchConcurrency: target.fetchConcurrency,
+      ...traceAttributesOf(target),
       startTime: request.startTime ?? run.start,
       endTime: request.endTime ?? run.end,
       runStartTime: run.start,
@@ -601,6 +604,7 @@ export class TestRunsDataSourcesService {
       sampler: request.sampler,
       sampleSize: target.sampleSize,
       fetchConcurrency: target.fetchConcurrency,
+      ...traceAttributesOf(target),
       currentStartTime: currentWindow.start,
       currentEndTime: currentWindow.end,
       baselineStartTime: baselineWindow.start,
@@ -634,8 +638,10 @@ export class TestRunsDataSourcesService {
       return [];
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    const instance = tracingServices[0]!.tracingInstance;
+    const chosen = (service && tracingServices.find((ts) => ts.serviceNames?.includes(service)))
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+      || tracingServices[0]!;
+    const instance = chosen.tracingInstance;
     if (!instance?.tracingApiUrl) {
       this.logger.warn(`TracingInstance ${instance?.id} has no tracingApiUrl`);
       return [];
@@ -648,7 +654,7 @@ export class TestRunsDataSourcesService {
       return this.searchElasticTraces(instance.id, {
         serviceName: service,
         ...(scenario && transaction && service
-          ? { testRunId: testRun.testRunId, request: { scenario, transaction } }
+          ? { testRunId: testRun.testRunId, request: { scenario, transaction }, ...traceAttributesOf(chosen) }
           : {}),
         startTime: start.toISOString(),
         endTime: endTime.toISOString(),
@@ -667,6 +673,7 @@ export class TestRunsDataSourcesService {
           testRunId: testRun.testRunId,
           scenario,
           transaction,
+          ...traceAttributesOf(chosen),
           startTime: start.toISOString(),
           endTime: endTime.toISOString(),
           limit: Math.min(limit * 3, 100),

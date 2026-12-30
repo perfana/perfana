@@ -30,6 +30,10 @@ export interface TracingService {
   sampleSize?: number | null;
   /** Trace bodies fetched from Tempo at once. null means the default (5). */
   fetchConcurrency?: number | null;
+  /** Span attribute holding the test run id. null means the backend's default name. */
+  testRunIdAttribute?: string | null;
+  /** Span attribute holding scenario|transaction|sampler. null means the backend's default name. */
+  requestNameAttribute?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -92,6 +96,14 @@ export interface TracingUrlParams {
   minDuration?: string;
   maxDuration?: string;
   themeMode?: 'light' | 'dark';
+}
+
+/**
+ * The label APM Server makes of a span attribute: it replaces dots, asterisks and quotes. Mirrors
+ * `elasticLabelOf` in apps/api/src/modules/tempo/elastic-apm.ts.
+ */
+function elasticLabel(attribute: string): string {
+  return `labels.${attribute.replace(/[.*"]/g, '_')}`;
 }
 
 /** Whether the filter names one complete request (scenario, transaction and sampler). */
@@ -234,6 +246,14 @@ export function generateTempoUrl(params: TracingUrlParams): string {
   // Request name variable (use ".*" regex to match all if not specified)
   queryParams.append('var-perfanaRequestName', tempoRequestNamePattern(requestFilter));
 
+  // The attribute names, for a dashboard that takes them as variables. Unset, its own defaults apply.
+  if (tracingService.testRunIdAttribute) {
+    queryParams.append('var-perfanaTestRunIdAttribute', tracingService.testRunIdAttribute);
+  }
+  if (tracingService.requestNameAttribute) {
+    queryParams.append('var-perfanaRequestNameAttribute', tracingService.requestNameAttribute);
+  }
+
   // Duration filters
   const minDurationStr = minDuration ? `${minDuration}ms` : '1ms';
   const maxDurationStr = maxDuration ? `${maxDuration}ms` : '100s';
@@ -353,11 +373,11 @@ export function generateJaegerUrl(params: TracingUrlParams): string {
   // request name is sent only when the filter names one complete request; a scenario or a
   // transaction alone cannot be expressed and the link falls back to the whole test run.
   const tags: Record<string, string> = {
-    'perfana-test-run-id': testRunId,
+    [tracingService.testRunIdAttribute || 'perfana-test-run-id']: testRunId,
   };
 
   if (isCompleteFilter(requestFilter)) {
-    tags['perfana-request-name'] = requestNameOf(requestFilter);
+    tags[tracingService.requestNameAttribute || 'perfana-request-name'] = requestNameOf(requestFilter);
   }
 
   // Build Jaeger search parameters
@@ -414,7 +434,7 @@ export function generateElasticUrl(params: TracingUrlParams): string {
 
   // Build query string parts
   const queryParts: string[] = [
-    `labels.http_request_header_perfana-test-run-id: ${kqlQuoted(testRunId)}`,
+    `${elasticLabel(tracingService.testRunIdAttribute || 'http.request.header.perfana-test-run-id')}: ${kqlQuoted(testRunId)}`,
   ];
 
   // A complete filter is an exact match; a scenario or transaction alone is a prefix, which KQL
@@ -423,7 +443,7 @@ export function generateElasticUrl(params: TracingUrlParams): string {
     const value = isCompleteFilter(requestFilter)
       ? kqlQuoted(requestNameOf(requestFilter))
       : `${kqlUnquoted(`${requestNameOf(requestFilter)}|`)}*`;
-    queryParts.push(`labels.http_request_header_perfana-request-name: ${value}`);
+    queryParts.push(`${elasticLabel(tracingService.requestNameAttribute || 'http.request.header.perfana-request-name')}: ${value}`);
   }
 
   if (serviceName) {

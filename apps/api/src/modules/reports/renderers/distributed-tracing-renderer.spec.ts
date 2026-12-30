@@ -188,6 +188,19 @@ describe('DistributedTracingRenderer', () => {
     expect(html).toContain('SELECT orders');
   });
 
+  it('takes the attribute names from the service on the instance the section names, not from another instance', async () => {
+    const { renderer, traces, tracingServices } = build();
+    tracingServices.find.mockResolvedValue([
+      { tracingInstanceId: 'other-instance', serviceNames: ['checkout'], testEnvironment: 'perf', testRunIdAttribute: 'other.run' },
+      { tracingInstanceId: TRACING_ID, serviceNames: ['checkout'], testEnvironment: null, testRunIdAttribute: 'msg.run' },
+    ]);
+    await renderer.renderDistributedTracingSection(section(config), run('run-1'), 'user-1', []);
+
+    expect(traces.summarizeTraces).toHaveBeenCalledWith(
+      expect.objectContaining({ tracingInstanceId: TRACING_ID, testRunIdAttribute: 'msg.run' }),
+    );
+  });
+
   it('says so when the system has no tracing service for the run\'s environment, without reading traces', async () => {
     const { renderer, traces, tracingServices } = build();
     tracingServices.find.mockResolvedValue([{ tracingInstanceId: TRACING_ID, serviceNames: ['checkout'], testEnvironment: 'staging' }]);

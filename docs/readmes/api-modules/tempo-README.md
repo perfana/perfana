@@ -37,6 +37,8 @@ TempoModule
 }
 ```
 
+The two attribute names are the defaults. `testRunIdAttribute` / `requestNameAttribute` on the request, from the run's tracing service, replace them. A header captured by the OpenTelemetry agent is a list; TraceQL's `=` and `=~` match it, and the span parser reads its first value.
+
 When `sampler` is provided the request-name condition uses exact match instead of regex.
 
 ## Span Parsing

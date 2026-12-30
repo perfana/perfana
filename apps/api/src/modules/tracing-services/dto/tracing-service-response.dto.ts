@@ -112,6 +112,12 @@ export class TracingServiceResponseDto {
   })
   fetchConcurrency?: number | null;
 
+  @ApiProperty({ description: 'Span attribute that holds the test run id. null means the default name.', nullable: true, required: false })
+  testRunIdAttribute?: string | null;
+
+  @ApiProperty({ description: 'Span attribute that holds the request name. null means the default name.', nullable: true, required: false })
+  requestNameAttribute?: string | null;
+
   @ApiProperty({
     description: 'Timestamp when created',
     example: '2024-01-15T10:30:00.000Z',

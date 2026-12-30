@@ -171,6 +171,8 @@ export class TraceQueryService {
         sampler: query.sampler,
         minDurationMs: query.minDurationMs,
         maxDurationMs: query.maxDurationMs,
+        testRunIdAttribute: query.testRunIdAttribute,
+        requestNameAttribute: query.requestNameAttribute,
         startTime: query.startTime,
         endTime: query.endTime,
         limit: query.limit || TraceQueryService.DEFAULT_SEARCH_LIMIT,

@@ -150,6 +150,8 @@ export class TracingServicesService {
           // undefined keeps the stored value on an upsert; an explicit null resets to the default.
           sampleSize: createDto.sampleSize,
           fetchConcurrency: createDto.fetchConcurrency,
+          testRunIdAttribute: createDto.testRunIdAttribute,
+          requestNameAttribute: createDto.requestNameAttribute,
           organizationId: sut.organization_id,
         });
 
@@ -232,6 +234,12 @@ export class TracingServicesService {
         }),
         ...(updateDto.fetchConcurrency !== undefined && {
           fetchConcurrency: updateDto.fetchConcurrency,
+        }),
+        ...(updateDto.testRunIdAttribute !== undefined && {
+          testRunIdAttribute: updateDto.testRunIdAttribute,
+        }),
+        ...(updateDto.requestNameAttribute !== undefined && {
+          requestNameAttribute: updateDto.requestNameAttribute,
         }),
         ...(updateDto.sampleSize !== undefined && {
           sampleSize: updateDto.sampleSize,

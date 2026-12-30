@@ -5,6 +5,7 @@ import {
   parseFetchConcurrency,
   parseSampleSize,
   serviceToFormData,
+  traceAttributeError,
   TRACE_FETCH_CONCURRENCY,
   TRACE_SAMPLE_SIZE,
 } from '../distributed-tracing.types';
@@ -100,6 +101,21 @@ describe('parseFetchConcurrency', () => {
 
   it('keeps the bounds the API enforces', () => {
     expect(TRACE_FETCH_CONCURRENCY).toEqual({ DEFAULT: 5, MIN: 1, MAX: 20 });
+  });
+});
+
+describe('span attribute names in the form and payload', () => {
+  it('round-trips a stored name, and sends null for a blank one so clearing resets to the default', () => {
+    const form = serviceToFormData(service({ testRunIdAttribute: 'messaging.header.perfana_test_run_id' }));
+    const payload = formDataToPayload(form, 'sut-1');
+    expect(payload).toHaveProperty('testRunIdAttribute', 'messaging.header.perfana_test_run_id');
+    expect(payload).toHaveProperty('requestNameAttribute', null);
+  });
+
+  it('refuses what the API refuses', () => {
+    expect(traceAttributeError(' perfana-test-run-id ')).toBeNull();
+    expect(traceAttributeError('')).toBeNull();
+    expect(traceAttributeError('a" || "b')).not.toBeNull();
   });
 });
 

@@ -27,6 +27,12 @@ export const TRACE_SAMPLE_SIZE = { DEFAULT: 20, MIN: 5, MAX: 100 } as const;
  */
 export const TRACE_FETCH_CONCURRENCY = { DEFAULT: 5, MIN: 1, MAX: 20 } as const;
 
+/**
+ * What a configured span attribute name may look like. The name is placed inside a TraceQL or
+ * Elasticsearch query, so quotes, spaces and backslashes are refused. Mirrored by the web form.
+ */
+export const TRACE_ATTRIBUTE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/;
+
 @Entity('tracing_services')
 @Index(['systemUnderTestId', 'testEnvironment', 'workload', 'tracingInstanceId'], { unique: true })
 export class TracingService {
@@ -40,6 +46,8 @@ export class TracingService {
     'serviceNames',
     'sampleSize',
     'fetchConcurrency',
+    'testRunIdAttribute',
+    'requestNameAttribute',
   ] as const;
 
   @PrimaryGeneratedColumn('uuid')
@@ -73,6 +81,14 @@ export class TracingService {
 
   @Column({ type: 'integer', nullable: true, name: 'fetch_concurrency' })
   fetchConcurrency!: number | null;
+
+  /** Span attribute holding the test run id. NULL means the backend's default name. */
+  @Column({ type: 'varchar', length: 255, nullable: true, name: 'test_run_id_attribute' })
+  testRunIdAttribute!: string | null;
+
+  /** Span attribute holding `scenario|transaction|sampler`. NULL means the backend's default name. */
+  @Column({ type: 'varchar', length: 255, nullable: true, name: 'request_name_attribute' })
+  requestNameAttribute!: string | null;
 
   // Ownership tracking (RBAC Phase 2)
   @Column({ type: 'uuid', name: 'organization_id' })

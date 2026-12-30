@@ -289,6 +289,8 @@ export function DistributedTracingExpandedContent({
           events={events}
           sampleSize={currentService.sampleSize ?? undefined}
           fetchConcurrency={currentService.fetchConcurrency ?? undefined}
+          testRunIdAttribute={currentService.testRunIdAttribute ?? undefined}
+          requestNameAttribute={currentService.requestNameAttribute ?? undefined}
           window={timeWindow}
           onWindowChange={onTimeWindowChange}
           traceLink={traceLink}
@@ -326,6 +328,8 @@ export function DistributedTracingExpandedContent({
           events={events}
           sampleSize={currentService.sampleSize ?? undefined}
           fetchConcurrency={currentService.fetchConcurrency ?? undefined}
+          testRunIdAttribute={currentService.testRunIdAttribute ?? undefined}
+          requestNameAttribute={currentService.requestNameAttribute ?? undefined}
           onDiffStateChange={(st) => { diffState.current = st; }}
           restore={diffRestore?.value ?? null}
           traceLink={traceLink}

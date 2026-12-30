@@ -82,6 +82,8 @@ export class TraceAnalysisService {
           sampler: dto.sampler,
           minDurationMs: dto.minDurationMs,
           maxDurationMs: dto.maxDurationMs,
+          testRunIdAttribute: dto.testRunIdAttribute,
+          requestNameAttribute: dto.requestNameAttribute,
           startTime: dto.currentStartTime,
           endTime: dto.currentEndTime,
           sampleSize: dto.sampleSize,
@@ -96,6 +98,8 @@ export class TraceAnalysisService {
           sampler: dto.sampler,
           minDurationMs: dto.minDurationMs,
           maxDurationMs: dto.maxDurationMs,
+          testRunIdAttribute: dto.testRunIdAttribute,
+          requestNameAttribute: dto.requestNameAttribute,
           startTime: dto.baselineStartTime,
           endTime: dto.baselineEndTime,
           sampleSize: dto.sampleSize,
@@ -148,6 +152,7 @@ export class TraceAnalysisService {
           currentTraces,
           baselineTraces,
           summary,
+          dto.requestNameAttribute,
         );
         if (samplerBreakdown.length === 0) {
           samplerBreakdown = undefined;
@@ -196,6 +201,8 @@ export class TraceAnalysisService {
       sampler: dto.sampler,
       minDurationMs: dto.minDurationMs,
       maxDurationMs: dto.maxDurationMs,
+      testRunIdAttribute: dto.testRunIdAttribute,
+      requestNameAttribute: dto.requestNameAttribute,
       startTime: dto.runStartTime,
       endTime: dto.runEndTime,
       limit: TraceAnalysisService.RUN_HINT_LIMIT,
@@ -231,6 +238,8 @@ export class TraceAnalysisService {
       sampler: dto.sampler,
       minDurationMs: dto.minDurationMs,
       maxDurationMs: dto.maxDurationMs,
+      testRunIdAttribute: dto.testRunIdAttribute,
+      requestNameAttribute: dto.requestNameAttribute,
       startTime: dto.startTime,
       endTime: dto.endTime,
       sampleSize: dto.sampleSize,

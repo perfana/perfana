@@ -97,3 +97,30 @@ describe('Tempo links', () => {
     expect(new URL(url).searchParams.get('var-perfanaRequestName')).toBe('S\\\\|T\\\\|X');
   });
 });
+
+describe('configured span attribute names', () => {
+  const configured = (ui: 'tempo' | 'jaeger' | 'elastic') => {
+    const params = base(ui, 'https://t', { requestFilter: complete });
+    return { ...params, tracingService: { ...params.tracingService, testRunIdAttribute: 'messaging.header.run_id', requestNameAttribute: 'messaging.header.request' } };
+  };
+
+  it('replace the Jaeger tags', () => {
+    expect(JSON.parse(new URL(generateJaegerUrl(configured('jaeger'))).searchParams.get('tags')!)).toEqual({
+      'messaging.header.run_id': 'Shop-acc-load-00009',
+      'messaging.header.request': 'Checkout flow|Pay|POST /pay',
+    });
+  });
+
+  it('replace the Elastic labels, with the dots APM Server turns into underscores', () => {
+    const query = new URL(generateElasticUrl(configured('elastic'))).searchParams.get('query')!;
+    expect(query).toContain('labels.messaging_header_run_id: "Shop-acc-load-00009"');
+    expect(query).toContain('labels.messaging_header_request: ');
+  });
+
+  it('reach the Tempo dashboard as variables, only when set', () => {
+    const set = new URL(generateTempoUrl(configured('tempo'))).searchParams;
+    expect(set.get('var-perfanaTestRunIdAttribute')).toBe('messaging.header.run_id');
+    expect(set.get('var-perfanaRequestNameAttribute')).toBe('messaging.header.request');
+    expect(generateTempoUrl(base('tempo', 'https://t'))).not.toContain('Attribute');
+  });
+});

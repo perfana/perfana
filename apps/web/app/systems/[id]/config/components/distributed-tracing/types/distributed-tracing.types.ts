@@ -35,6 +35,9 @@ export interface TracingServiceFormData {
   sample_size: string;
   /** Text as typed; blank means the default. Parsed by parseFetchConcurrency. */
   fetch_concurrency: string;
+  /** Span attribute names; blank means the default. Checked by traceAttributeError. */
+  test_run_id_attribute: string;
+  request_name_attribute: string;
 }
 
 /**
@@ -84,6 +87,17 @@ function parseBoundedWhole(
 }
 
 /**
+ * What is wrong with a span attribute name, or null. Mirrors TRACE_ATTRIBUTE_NAME in
+ * @perfana/shared: the name goes into a search query, so quotes and spaces are refused.
+ */
+export function traceAttributeError(raw: string): string | null {
+  const text = raw.trim();
+  return text === '' || /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/.test(text)
+    ? null
+    : 'Use letters, digits, dots, hyphens and underscores only';
+}
+
+/**
  * Initial form data for a new tracing service
  */
 export const INITIAL_FORM_DATA: TracingServiceFormData = {
@@ -94,6 +108,8 @@ export const INITIAL_FORM_DATA: TracingServiceFormData = {
   service_names: [],
   sample_size: '',
   fetch_concurrency: '',
+  test_run_id_attribute: '',
+  request_name_attribute: '',
 };
 
 /**
@@ -156,6 +172,8 @@ export function serviceToFormData(service: TracingService): TracingServiceFormDa
     service_names: service.serviceNames,
     sample_size: service.sampleSize == null ? '' : String(service.sampleSize),
     fetch_concurrency: service.fetchConcurrency == null ? '' : String(service.fetchConcurrency),
+    test_run_id_attribute: service.testRunIdAttribute ?? '',
+    request_name_attribute: service.requestNameAttribute ?? '',
   };
 }
 
@@ -178,5 +196,7 @@ export function formDataToPayload(
     // An invalid value is never sent: the dialog and the save both refuse it first.
     sampleSize: sample.ok ? sample.value : undefined,
     fetchConcurrency: concurrency.ok ? concurrency.value : undefined,
+    testRunIdAttribute: formData.test_run_id_attribute.trim() || null,
+    requestNameAttribute: formData.request_name_attribute.trim() || null,
   };
 }

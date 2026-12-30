@@ -1,8 +1,32 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsDateString, IsUUID, IsInt, IsNumber, Min } from 'class-validator';
+import { IsString, IsOptional, IsDateString, IsUUID, IsInt, IsNumber, Matches, Min } from 'class-validator';
+import { TRACE_ATTRIBUTE_NAME } from '@perfana/shared/entities';
+
+/** The span attributes a tracing service is configured with. Omitted means the backend's default names. */
+export class TraceAttributeNamesDto {
+  @ApiPropertyOptional({ description: 'Span attribute that holds the test run id, from the tracing service' })
+  @IsOptional()
+  @Matches(TRACE_ATTRIBUTE_NAME)
+  testRunIdAttribute?: string;
+
+  @ApiPropertyOptional({ description: 'Span attribute that holds the request name, from the tracing service' })
+  @IsOptional()
+  @Matches(TRACE_ATTRIBUTE_NAME)
+  requestNameAttribute?: string;
+}
+
+/** A tracing service row's attribute names as request fields. */
+export function traceAttributesOf(
+  service: { testRunIdAttribute?: string | null; requestNameAttribute?: string | null } | undefined,
+): TraceAttributeNamesDto {
+  return {
+    testRunIdAttribute: service?.testRunIdAttribute ?? undefined,
+    requestNameAttribute: service?.requestNameAttribute ?? undefined,
+  };
+}
 
 /** The card's Min/Max Duration filter, taken by every request that searches traces. */
-export class TraceDurationRangeDto {
+export class TraceDurationRangeDto extends TraceAttributeNamesDto {
   @ApiPropertyOptional({ description: 'Only traces that took at least this long, in milliseconds', minimum: 0 })
   @IsOptional()
   @IsNumber()

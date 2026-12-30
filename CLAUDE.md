@@ -484,6 +484,8 @@ Symptom index. Each entry names the cause and points at the file that explains i
 
 87. **Every read of a system under test, and of a test run with its system, fails with `column "jira_project_keys" does not exist` (or `confluence_space_keys`) right after a deploy** → the services reached v0.2.97.198 before migration 1868 ran, the same shape as #77. Run the migration; nothing in the data is wrong.
 
+88. **Every tracing-service read fails with `column "test_run_id_attribute" does not exist` (or `request_name_attribute`) right after a deploy, or the trace Summary finds nothing although the backend holds the run's traces** → two different things. The first is the API reaching v0.2.97.206 before migration 1869 ran, the same shape as #77. The second is the spans holding the Perfana headers under another name: the OpenTelemetry agent records them as `http.request.header.<name>` or `messaging.header.<name>`. Set the two attribute names on the tracing service; see "Span attribute names" in `docs/reference/Features/Trace Analysis.md`.
+
 ## Health Stack
 
 - typecheck: turbo run type-check
