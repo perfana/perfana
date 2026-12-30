@@ -638,8 +638,10 @@ export class TestRunsDataSourcesService {
       return [];
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    const instance = tracingServices[0]!.tracingInstance;
+    const chosen = (service && tracingServices.find((ts) => ts.serviceNames?.includes(service)))
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+      || tracingServices[0]!;
+    const instance = chosen.tracingInstance;
     if (!instance?.tracingApiUrl) {
       this.logger.warn(`TracingInstance ${instance?.id} has no tracingApiUrl`);
       return [];
@@ -652,7 +654,7 @@ export class TestRunsDataSourcesService {
       return this.searchElasticTraces(instance.id, {
         serviceName: service,
         ...(scenario && transaction && service
-          ? { testRunId: testRun.testRunId, request: { scenario, transaction }, ...traceAttributesOf(tracingServices[0]) }
+          ? { testRunId: testRun.testRunId, request: { scenario, transaction }, ...traceAttributesOf(chosen) }
           : {}),
         startTime: start.toISOString(),
         endTime: endTime.toISOString(),
@@ -671,7 +673,7 @@ export class TestRunsDataSourcesService {
           testRunId: testRun.testRunId,
           scenario,
           transaction,
-          ...traceAttributesOf(tracingServices[0]),
+          ...traceAttributesOf(chosen),
           startTime: start.toISOString(),
           endTime: endTime.toISOString(),
           limit: Math.min(limit * 3, 100),

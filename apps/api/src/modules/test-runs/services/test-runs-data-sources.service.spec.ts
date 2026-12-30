@@ -172,6 +172,7 @@ describe('TestRunsDataSourcesService — trace summary and compare', () => {
   const tracingServiceRepo = createMockRepository<TracingService>();
   const traceAnalysis = { summarizeTraces: jest.fn(), compareTraces: jest.fn() };
   const queryService = { findOne: jest.fn() };
+  const tempo = { searchTraces: jest.fn() };
 
   const current = makeTestRun({
     startTime: new Date('2026-12-01T10:00:00Z'),
@@ -211,7 +212,7 @@ describe('TestRunsDataSourcesService — trace summary and compare', () => {
         { provide: getRepositoryToken(MetricsSource), useValue: createMockRepository<MetricsSource>() },
         { provide: getRepositoryToken(DynatraceConfig), useValue: createMockRepository<DynatraceConfig>() },
         { provide: getRepositoryToken(DsMetricStatistics), useValue: createMockRepository<DsMetricStatistics>() },
-        { provide: TempoService, useValue: {} },
+        { provide: TempoService, useValue: tempo },
         { provide: ProxyResolverService, useValue: { resolve: jest.fn() } },
         { provide: TraceAnalysisService, useValue: traceAnalysis },
         { provide: TestRunsQueryService, useValue: queryService },
@@ -256,6 +257,23 @@ describe('TestRunsDataSourcesService — trace summary and compare', () => {
       startTime: '2026-12-01T10:15:00.000Z',
       endTime: '2026-12-01T11:00:00.000Z',
       runStartTime: '2026-12-01T10:00:00.000Z',
+    }));
+  });
+
+  it('searches slow traces on the instance, and by the attribute names, of the tracing service that lists the service', async () => {
+    const instance = (id: string) => ({ id, tracingApiUrl: 'http://tempo', tracingUi: 'tempo' });
+    tracingServiceRepo.find.mockResolvedValue([
+      { tracingInstance: instance('ti-gateway'), serviceNames: ['gateway'], testEnvironment: null },
+      { tracingInstance: instance('ti-checkout'), serviceNames: ['checkout'], testRunIdAttribute: 'msg.run', requestNameAttribute: 'msg.req', testEnvironment: null },
+    ] as unknown as TracingService[]);
+    tempo.searchTraces.mockResolvedValue({ traces: [] });
+
+    await service.getSlowTraces(current.testRunId, 'checkout', 10, 'user-1', [], 'Checkout', 'T04');
+
+    expect(tempo.searchTraces).toHaveBeenCalledWith(expect.objectContaining({
+      tracingInstanceId: 'ti-checkout',
+      testRunIdAttribute: 'msg.run',
+      requestNameAttribute: 'msg.req',
     }));
   });
 

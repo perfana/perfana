@@ -45,14 +45,16 @@ Perfana finds the traces of a run and of a request by two span attributes. What 
 | Your services copy the headers to their spans under the same name | blank | blank |
 | HTTP headers, OpenTelemetry agent, Tempo or Jaeger | `http.request.header.perfana-test-run-id` | `http.request.header.perfana-request-name` |
 | HTTP headers, OpenTelemetry agent, Elastic APM | blank | blank |
-| Kafka headers, OpenTelemetry agent | `messaging.header.perfana-test-run-id` | `messaging.header.perfana-request-name` |
-| IBM MQ or other JMS message properties, OpenTelemetry agent | `messaging.header.perfana_test_run_id` | `messaging.header.perfana_request_name` |
+| Kafka headers, IBM MQ or other JMS message properties, OpenTelemetry Java agent 2.x | `messaging.header.perfana_test_run_id` | `messaging.header.perfana_request_name` |
+| Kafka headers, OpenTelemetry Java agent 3.0 or later | `messaging.header.perfana-test-run-id` | `messaging.header.perfana-request-name` |
 
-A JMS property name cannot contain a hyphen, so an IBM MQ load test sends `perfana_test_run_id` and `perfana_request_name`. For Kafka and JMS, the OpenTelemetry Java agent records the headers of your services with:
+A JMS property name cannot contain a hyphen, so an IBM MQ load test sends `perfana_test_run_id` and `perfana_request_name`. Version 2.x of the agent also writes the hyphens of a Kafka header as underscores in the attribute name, so there one tracing service covers both. For Kafka and JMS, the OpenTelemetry Java agent records the headers of your services with:
 
 ```bash
 OTEL_INSTRUMENTATION_MESSAGING_EXPERIMENTAL_CAPTURE_HEADERS=perfana-test-run-id,perfana-request-name,perfana_test_run_id,perfana_request_name
 ```
+
+Version 3.0 of the agent replaces this setting with `OTEL_INSTRUMENTATION_COMMON_MESSAGING_HEADERS_INCLUDED`, with the same value.
 
 On Tempo, the Summary, **Traces Diff** and the report section use these names directly. The embedded view is your own Grafana dashboard, whose query names the attributes itself. Perfana passes the names you set as the dashboard variables `perfanaTestRunIdAttribute` and `perfanaRequestNameAttribute`. To use them, add both as variables with the default names as their value, and write `."$perfanaTestRunIdAttribute" = "$perfanaTestRunId"` in the query.
 

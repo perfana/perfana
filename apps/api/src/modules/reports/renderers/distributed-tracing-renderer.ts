@@ -406,12 +406,17 @@ export class DistributedTracingRenderer {
       + chart;
   }
 
-  /** The run's most specific tracing service that lists `serviceName`, else its first one. */
-  private async resolveTracingService(testRun: TestRun, serviceName: string): Promise<TracingService | undefined> {
+  /** The run's most specific tracing service that lists `serviceName`, else its first one; only those on `tracingInstanceId` when given. */
+  private async resolveTracingService(
+    testRun: TestRun,
+    serviceName: string,
+    tracingInstanceId?: string,
+  ): Promise<TracingService | undefined> {
     const all = await withRequestEm(this.tracingServiceRepo).find({
       where: { systemUnderTestId: testRun.systemUnderTestId },
     });
-    const scoped = tracingServicesForRun(all, testRun);
+    const scoped = tracingServicesForRun(all, testRun)
+      .filter((ts) => !tracingInstanceId || ts.tracingInstanceId === tracingInstanceId);
     return scoped.find((ts) => ts.serviceNames?.includes(serviceName)) ?? scoped[0];
   }
 
@@ -440,7 +445,7 @@ export class DistributedTracingRenderer {
     }
 
     // Read even when the section names an instance: the attribute names are set on the service.
-    const tracingService = await this.resolveTracingService(testRun, settings.serviceName);
+    const tracingService = await this.resolveTracingService(testRun, settings.serviceName, settings.tracingInstanceId);
     const tracingInstanceId = settings.tracingInstanceId ?? tracingService?.tracingInstanceId;
     if (!tracingInstanceId) {
       return wrap(emptyState(t("No tracing service is set up for this run's system and environment.")));
