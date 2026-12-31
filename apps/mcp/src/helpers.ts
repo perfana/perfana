@@ -1,5 +1,6 @@
 // Types re-exported from perfana-client (single source of truth)
 import type {
+  AvailablePanel,
   TransactionStats,
   ErrorSummary,
   ErrorByCode,
@@ -267,6 +268,121 @@ export function buildErrorAnalysis(
     errorsByCode: byCode,
     topErrorsByTransaction: byTransaction.slice(0, 20),
   };
+}
+
+// ─── Available metrics helper ───────────────────────────────────────────────
+
+/** Largest get_available_metrics answer, in characters. The model re-reads it on every later call. */
+export const AVAILABLE_METRICS_MAX_CHARS = 12_000;
+/** Series names listed per panel, tried in order until the answer fits. */
+const NAME_CAPS = [Infinity, 40, 10, 3];
+
+const lower = (s: string | null | undefined) => (s ?? '').trim().toLowerCase();
+
+interface AvailablePanelEntry {
+  panel_title: string;
+  panel_id: number;
+  unit?: string;
+  metric_count: number;
+  metric_names: string[];
+}
+
+interface AvailableDashboard {
+  dashboard_label: string;
+  application_dashboard_id?: string;
+  application_dashboard_ids?: string[];
+  panels: AvailablePanelEntry[];
+}
+
+/**
+ * What a run recorded, as compact JSON of at most AVAILABLE_METRICS_MAX_CHARS. Each dashboard's label
+ * and ids are named once. When the whole list does not fit, series names are cut first, then the panels
+ * are reduced to title and series count, then to a count per dashboard; `note` says so and how to see
+ * the rest. Throws, naming the dashboards, when nothing matches.
+ */
+export function buildAvailableMetrics(
+  rows: AvailablePanel[],
+  filter: { dashboard?: string; search?: string } = {},
+): string {
+  if (rows.length === 0) return JSON.stringify({ dashboards: [], note: 'No metrics are stored for this run.' });
+
+  const labels = [...new Set(rows.map((r) => r.dashboard_label))];
+  const dashboardsHint = `Dashboards: ${labels.slice(0, 50).join(' | ')}${labels.length > 50 ? ` | and ${labels.length - 50} more` : ''}`;
+
+  let selected = rows;
+  if (filter.dashboard?.trim()) {
+    const wanted = lower(filter.dashboard);
+    const exact = rows.filter((r) => lower(r.dashboard_label) === wanted);
+    selected = exact.length > 0 ? exact : rows.filter((r) => lower(r.dashboard_label).includes(wanted));
+    if (selected.length === 0) throw new Error(`No dashboard "${filter.dashboard}" on this run. ${dashboardsHint}`);
+  }
+  if (filter.search?.trim()) {
+    const term = lower(filter.search);
+    selected = selected.flatMap((r) => {
+      // A dashboard or panel that matches keeps every series; otherwise only the series that match.
+      if (lower(r.dashboard_label).includes(term) || lower(r.panel_title).includes(term)) return [r];
+      const names = (r.metric_names ?? []).filter((n) => lower(n).includes(term));
+      return names.length > 0 ? [{ ...r, metric_names: names }] : [];
+    });
+    if (selected.length === 0) throw new Error(`Nothing matches "${filter.search}" on this run. ${dashboardsHint}`);
+  }
+
+  const byLabel = new Map<string, AvailableDashboard>();
+  for (const r of selected) {
+    let dashboard = byLabel.get(r.dashboard_label);
+    if (!dashboard) {
+      dashboard = {
+        dashboard_label: r.dashboard_label,
+        ...(r.application_dashboard_id
+          ? { application_dashboard_id: r.application_dashboard_id }
+          : r.application_dashboard_ids?.length ? { application_dashboard_ids: r.application_dashboard_ids } : {}),
+        panels: [],
+      };
+      byLabel.set(r.dashboard_label, dashboard);
+    }
+    const names = r.metric_names ?? [];
+    dashboard.panels.push({
+      panel_title: r.panel_title,
+      panel_id: r.panel_id,
+      ...(r.unit ? { unit: r.unit } : {}),
+      metric_count: names.length,
+      metric_names: names,
+    });
+  }
+  const dashboards = [...byLabel.values()];
+  const more = 'Call again with `dashboard` (a dashboard_label) and/or `search` (part of a panel or series name) for the rest.';
+
+  for (const cap of NAME_CAPS) {
+    const text = JSON.stringify({
+      ...(cap === Infinity ? {} : { note: `Shortened: at most ${cap} metric_names per panel, of the metric_count it has. ${more}` }),
+      dashboards: dashboards.map((d) => ({ ...d, panels: d.panels.map((p) => ({ ...p, metric_names: p.metric_names.slice(0, cap) })) })),
+    });
+    if (text.length <= AVAILABLE_METRICS_MAX_CHARS) return text;
+  }
+
+  // Panel title -> number of series. Two panels with one title (or one panel split by unit) add up.
+  const titles = JSON.stringify({
+    note: `Shortened: panel titles with their number of series, no series names. ${more}`,
+    dashboards: dashboards.map((d) => {
+      const panels = new Map<string, number>();
+      for (const p of d.panels) panels.set(p.panel_title, (panels.get(p.panel_title) ?? 0) + p.metric_count);
+      return { dashboard_label: d.dashboard_label, panels: Object.fromEntries(panels) };
+    }),
+  });
+  if (titles.length <= AVAILABLE_METRICS_MAX_CHARS) return titles;
+
+  // Dashboard label -> number of panels; past the limit even for that, the first that fit.
+  const counts: Record<string, number> = {};
+  let size = 400;
+  for (const d of dashboards) {
+    size += JSON.stringify(d.dashboard_label).length + 8;
+    if (size > AVAILABLE_METRICS_MAX_CHARS) break;
+    counts[d.dashboard_label] = d.panels.length;
+  }
+  return JSON.stringify({
+    note: `Shortened: ${Object.keys(counts).length} of ${dashboards.length} dashboards, with their number of panels. ${more}`,
+    dashboards: counts,
+  });
 }
 
 // ─── Adapt results summary helper ──────────────────────────────────────────

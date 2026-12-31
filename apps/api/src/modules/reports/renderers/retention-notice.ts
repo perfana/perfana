@@ -1,5 +1,5 @@
 import type { TestRun } from '@perfana/shared';
-import { escapeHtml, REPORT_COLORS, sectionHeader } from './report-style';
+import { appendToSection, escapeHtml, REPORT_COLORS, sectionHeader } from './report-style';
 import { t } from './i18n';
 
 /**
@@ -65,6 +65,5 @@ export function applyRetentionNotice(sectionHtml: string, title: string, notice:
   if (notice.replace) {
     return `<section class="retention-section">\n${sectionHeader(title)}\n${note}\n</section>`;
   }
-  const end = sectionHtml.lastIndexOf('</section>');
-  return end === -1 ? `${sectionHtml}\n${note}` : `${sectionHtml.slice(0, end)}${note}\n${sectionHtml.slice(end)}`;
+  return appendToSection(sectionHtml, note);
 }

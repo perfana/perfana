@@ -6,7 +6,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { loadSkills } from '@modelcontextprotocol/server/ext/skills/node';
 import { z } from 'zod';
 import { PerfanaClient } from './perfana-client.js';
-import { diffConfigs, buildComparison, buildPerformanceRanking, buildErrorAnalysis, buildAdaptSummary, buildTrackedRegressionsPage, analysisWindowSeconds, ADAPT_DEFAULT_REGRESSIONS, ADAPT_DEFAULT_IMPROVEMENTS, ADAPT_DEFAULT_CHANGES, ADAPT_MAX_LIMIT, TRACKED_DEFAULT_LIMIT, TRACKED_MAX_LIMIT, trimTraceComparison } from './helpers.js';
+import { diffConfigs, buildComparison, buildPerformanceRanking, buildErrorAnalysis, buildAvailableMetrics, buildAdaptSummary, buildTrackedRegressionsPage, analysisWindowSeconds, ADAPT_DEFAULT_REGRESSIONS, ADAPT_DEFAULT_IMPROVEMENTS, ADAPT_DEFAULT_CHANGES, ADAPT_MAX_LIMIT, TRACKED_DEFAULT_LIMIT, TRACKED_MAX_LIMIT, trimTraceComparison } from './helpers.js';
 import type { RankingDimension } from './helpers.js';
 import {
   COMMENT_TAG_VALUES,
@@ -92,7 +92,7 @@ function tool(name: string, description: string, shape: z.ZodRawShape, handler: 
 
 tool(
   'get_test_run',
-  'Get metadata and overview for a specific Perfana test run',
+  'Get metadata and overview for a specific Perfana test run. For an aborted run, `abort_message` says why it was aborted: the alert that fired, or who stopped it.',
   { testRunId: z.string().describe('The test run ID (e.g. "perfana-gatling-abc-1234567890")') },
   safeTool(async ({ testRunId }) => {
     const run = await client.getTestRun(testRunId);
@@ -288,7 +288,7 @@ tool(
 
 tool(
   'get_error_analysis',
-  'Get comprehensive error analysis for a test run: error summary, errors grouped by HTTP status code, and errors grouped by transaction/sampler. Identifies which endpoints are failing and why.',
+  'Get comprehensive error analysis for a test run: error summary, errors grouped by HTTP status code, and errors grouped by transaction/sampler. Identifies which endpoints are failing and why. `errorRate` is failed requests as a percentage of all requests; a transaction can hold several requests, so it differs from the failed transactions in get_transaction_stats.',
   { testRunId: z.string().describe('The test run ID') },
   safeTool(async ({ testRunId }) => {
     const [summary, byCode, byTransaction] = await Promise.all([
@@ -332,11 +332,16 @@ tool(
 
 tool(
   'get_available_metrics',
-  'List all available dashboards, panels, and metric names for a test run. Use this first to discover what metrics can be queried with get_metric_trends. Returns dashboards like "Docker container metrics", "HTTP server requests", "Hikari Connection Pool" etc. with their panels and metric names.',
-  { testRunId: z.string().describe('The test run ID') },
-  safeTool(async ({ testRunId }) => {
+  'List all available dashboards, panels, and metric names for a test run. Use this first to discover what metrics can be queried with get_metric_trends. Returns dashboards like "Docker container metrics", "HTTP server requests", "Hikari Connection Pool" etc. with their panels and metric names. ' +
+    'On a large run the list is shortened and `note` says how; pass `dashboard` and/or `search` to get the exact names you need instead of the whole list.',
+  {
+    testRunId: z.string().describe('The test run ID'),
+    dashboard: z.string().optional().describe('Only this dashboard: its label, or part of it'),
+    search: z.string().optional().describe('Only panels and series whose name contains this text, e.g. "cpu", "hikari" or a transaction name'),
+  },
+  safeTool(async ({ testRunId, dashboard, search }) => {
     const panels = await client.getAvailableMetrics(testRunId);
-    return { content: [{ type: 'text', text: JSON.stringify(panels, null, 2) }] };
+    return { content: [{ type: 'text', text: buildAvailableMetrics(panels, { dashboard, search }) }] };
   }),
 );
 

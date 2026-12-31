@@ -57,6 +57,7 @@ export const TABLES: Record<string, string> = {
   'Investigations': 'Onderzoeken',
   'No test run data available for comments.': 'Geen testrungegevens beschikbaar voor opmerkingen.',
   'No comments on the selected cards of this test run.': 'Geen opmerkingen bij de geselecteerde kaarten van deze testrun.',
+  'All comments are shown in the sections they were made on.': 'Alle opmerkingen staan in de secties waarbij ze zijn geplaatst.',
   'No comments on this test run.': 'Geen opmerkingen bij deze testrun.',
   '{count} thread': '{count} discussie',
   '{count} threads': '{count} discussies',

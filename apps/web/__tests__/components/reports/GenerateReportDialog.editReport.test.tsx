@@ -125,6 +125,23 @@ describe('GenerateReportDialog opened on a generated report', () => {
     }));
   });
 
+  it('includes comments unless switched off, on sections that have a card', async () => {
+    (generateAdHocReport as jest.Mock).mockResolvedValue({ report_id: 'report-2', job_id: 'job-2' });
+    openOn({ ...reportToEdit, focusSectionIndex: 0 });
+    expect(screen.queryByRole('switch', { name: 'Include comments' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Apdex overview'));
+    const toggle = screen.getByRole('switch', { name: 'Include comments' });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Report' }));
+    await waitFor(() => expect(generateAdHocReport).toHaveBeenCalled());
+    const { sections } = (generateAdHocReport as jest.Mock).mock.calls[0][0];
+    expect(sections[1].config).toEqual({ includeComments: false });
+  });
+
   it('still starts at the starting point for a new report', () => {
     openOn(null);
 
