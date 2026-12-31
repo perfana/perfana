@@ -42,8 +42,10 @@ than listing everything that could be.
      the symptom is often the whole cause, and one that does not fit is not a cause.
    - compare_runs against it. Anomaly detection compares with all its baseline runs together, so when
      baseline.runs shows one with problems, its percentages can be wrong: a normal time then looks like
-     an improvement, and a real regression looks smaller. Check a regression or an improvement here
-     before you report it, and never advise to keep an improvement this comparison does not show.
+     an improvement, and a real regression looks smaller. Check a regression or an improvement
+     before you report it, and never advise to keep an improvement this check does not show.
+     compare_runs has whole transactions only. For a single request, call get_metric_trends with
+     summary true on the panel "Request RT Avg" of both runs.
    - get_metric_trends with summary true for the panel "Transaction RT Avg" of the dashboard
      "Performance test metrics <scenario>" (scenario_name in get_transaction_stats). Averages over the
      whole run and anomaly detection can both miss a slowdown that starts halfway. A clear rise
@@ -74,7 +76,8 @@ than listing everything that could be.
    no direction set, so anomaly detection could not call them a regression or an improvement. Judge each one
    yourself (more errors, latency, CPU, memory or GC is usually worse; more throughput at the same
    load usually better) and treat a harmful one like a regression. Collapse closely linked changes
-   into one finding instead of listing each: p90/p95/p99 or mean/max of the same series, the error
+   into one finding instead of listing each. Before you call a slower transaction a separate problem,
+   look at which of its requests got slower: when they call the same endpoint, it is the same problem. Linked are: p90/p95/p99 or mean/max of the same series, the error
    count next to its error rate, a transaction next to its own sub-requests.
 5. Investigate the hypotheses with list_connected_sources first, then only the sources that are
    connected: for traces (the Distributed tracing card), start with get_trace_summary for the request

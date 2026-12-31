@@ -595,7 +595,7 @@ export function buildBaselineSummary(group: ControlGroup | null): BaselineSummar
   });
   const suggested = runs.find((r) => !r.problems)?.testRunId ?? null;
   const pooled = runs.some((r) => r.problems)
-    ? ' The verdict and percentages below are against all of these runs together, including those with problems, so a normal value can show as an improvement. Check one with compare_runs before you report it.'
+    ? ' The verdict and percentages below are against all of these runs together, including those with problems, so a normal value can show as an improvement. Check one before you report it: a transaction with compare_runs, a single request with get_metric_trends (summary, panel "Request RT Avg") on both runs.'
     : '';
   return {
     runs,
