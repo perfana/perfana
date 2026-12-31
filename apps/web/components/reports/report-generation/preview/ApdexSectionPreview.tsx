@@ -36,14 +36,8 @@ export default function ApdexSectionPreview({ testRunId, config, text }: ApdexSe
             type: 'apdex',
             order: 0,
             text,
-            config: {
-              showSummary: config.showSummary,
-              showTransactionLevel: config.showTransactionLevel,
-              includeDistributionChart: config.includeDistributionChart,
-              errorThreshold: config.errorThreshold,
-              warningThreshold: config.warningThreshold,
-              excludeRampUp: config.excludeRampUp,
-            },
+            // Whole, never key by key: a key left out here previews something the report will not print.
+            config: { ...config },
           },
           testRunId,
           undefined,

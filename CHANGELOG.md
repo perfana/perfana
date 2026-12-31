@@ -9,6 +9,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 - **Ask Perfana uses Claude's prompt cache.** With the provider **Anthropic**, the instructions, the tool definitions and the conversation so far are read from the cache on every further model call of an answer, at a fraction of the normal input price. Writing to the cache costs 25% more than normal input. The instructions and tools are also shared between questions in an organization that are asked within five minutes of each other. There is nothing to configure, and the answers are made with the same instructions and tools as before. Other providers are unchanged; a Claude subscription already cached.
 
+## [0.2.97.209] - 2026-12-31
+
+### Added
+- **Comments appear in the report section they belong to.** A report section now prints the comments made on the matching card of the run page, as text at the end of the section, with replies, author and the row each comment is about. **Include comments** in the section's settings turns this off per section.
+
+### Changed
+- **Existing report templates include comments from now on.** The setting is on by default, also for templates saved earlier, so new reports show comments to everyone who can open them, including through a share link. Turn **Include comments** off in a section to leave them out.
+- **The Comments section lists only what no other section shows**, such as comments on Configuration or Dashboards. It also keeps the comments on graph markers, with their charts. In a report without a Comments section, **Custom Graphs** prints a marker's comment with the chart's name and time only. The **Investigations** layout is unchanged.
+
 ## [0.2.97.208] - 2026-12-31
 
 ### Added

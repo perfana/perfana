@@ -6,6 +6,9 @@ import {
   describeConfigCommentView,
   describeDiffCommentView,
   commentsSectionLayout,
+  includesComments,
+  sectionTakesComment,
+  sectionTakesComments,
   COMMENT_TAG_LABELS,
   type CommentCardKey,
   type ConfigCommentView,
@@ -47,6 +50,14 @@ const STORY_CHART_INDEX_OFFSET = 500;
 interface Thread {
   root: ReportCommentRow;
   replies: ReportCommentRow[];
+}
+
+/** Comments printed inside the sections they were made on. */
+export interface PlacedComments {
+  /** The comments block per section, by its position in the array that was passed in. */
+  html: Map<number, string>;
+  /** The root ids printed there, which the Comments section then leaves out. */
+  rootIds: Set<string>;
 }
 
 /** ① .. ⑳ for the numbers the run page draws as pins; past twenty, "#21". */
@@ -95,6 +106,8 @@ export class CommentsRenderer {
     testRun: TestRun | null,
     userId: string = '',
     roles: string[] = [],
+    /** Roots already printed inside their own section (`placeComments`). */
+    placed: ReadonlySet<string> = new Set(),
   ): Promise<string> {
     // A stories-layout section reads as "Investigations", the name the app uses (PR7).
     const title = section.title || t(commentsSectionLayout(section.config) === 'stories' ? 'Investigations' : 'Comments');
@@ -107,7 +120,11 @@ export class CommentsRenderer {
     }
 
     const rows = await this.dataFetcher.getTestRunComments(testRun, cards, userId, roles);
-    const threads = this.buildThreads(rows);
+    const all = this.buildThreads(rows);
+    const threads = all.filter((thread) => !placed.has(thread.root.id));
+    if (all.length > 0 && threads.length === 0) {
+      return this.wrap(title, text, emptyState(t('All comments are shown in the sections they were made on.')));
+    }
     if (threads.length === 0) {
       return this.wrap(title, text, emptyState(t(cards
         ? 'No comments on the selected cards of this test run.'
@@ -153,6 +170,57 @@ export class CommentsRenderer {
     `;
   }
 
+  /**
+   * The run's threads as text inside the sections they were made on. Each thread is printed once,
+   * in the first section of the report that takes it and has `includeComments` on; one no section
+   * takes is left for the Comments section. So is a Graphs marker when the report has a Comments
+   * section listing that card: its chart is drawn there, and only described in words here.
+   */
+  async placeComments(
+    sections: readonly ReportSectionConfig[],
+    testRun: TestRun | null,
+    userId: string = '',
+    roles: string[] = [],
+  ): Promise<PlacedComments> {
+    const placed: PlacedComments = { html: new Map(), rootIds: new Set() };
+    const takes = sections.map((s) => sectionTakesComments(s.type) && includesComments(s.config));
+    if (!testRun || !takes.includes(true)) return placed;
+
+    const drawsMarkers = sections.some((s) => s.type === 'comments' && commentsSectionLayout(s.config) === 'by-card'
+      && (selectedCards(s.config)?.includes('graphs') ?? true));
+    const bySection = new Map<number, Thread[]>();
+    for (const thread of this.buildThreads(await this.dataFetcher.getTestRunComments(testRun, null, userId, roles))) {
+      const { id, cardKey, itemKey, deletedAt } = thread.root;
+      // A deleted marker or investigation step nobody replied to has nothing left to say here.
+      if (deletedAt !== null && thread.replies.length === 0) continue;
+      if (drawsMarkers && this.isGraphsMarker(thread.root)) continue;
+      const index = sections.findIndex((s, i) => takes[i] && sectionTakesComment(s.type, cardKey, itemKey));
+      if (index === -1) continue;
+      placed.rootIds.add(id);
+      bySection.set(index, [...(bySection.get(index) ?? []), thread]);
+    }
+    for (const [index, threads] of bySection) {
+      placed.html.set(index, `
+        <div class="section-comments section-text" style="margin:24px 0 0;">
+          ${groupHeader(t('Comments'))}
+          ${threads.map((thread) => this.threadHtml(thread, this.markerView(thread.root), false)).join('\n')}
+        </div>
+      `);
+    }
+    return placed;
+  }
+
+  /** The chart title and moment of a marker, in words: its number alone says nothing without the chart. */
+  private markerView(root: ReportCommentRow): string {
+    if (root.markerSeq === null || root.deletedAt !== null) return '';
+    const title = root.chartContext?.title;
+    const parts = [
+      typeof title === 'string' ? title.trim() : '',
+      root.markerTime ? formatTimestamp(root.markerTime) : '',
+    ].filter(Boolean);
+    return parts.length ? this.note(`${t('Marker {glyph}', { glyph: markerGlyph(root.markerSeq) })}: ${parts.join(' · ')}`) : '';
+  }
+
   /** Roots in created order, each with its replies; a reply whose root is not here is dropped. */
   private buildThreads(rows: ReportCommentRow[]): Thread[] {
     const threads: Thread[] = [];
@@ -187,14 +255,22 @@ export class CommentsRenderer {
     const chart = this.isGraphsMarker(thread.root)
       ? await this.renderMarkerChart(thread.root, testRun, chartIdx, userId, roles)
       : '';
+    return this.threadHtml(thread, chart);
+  }
+
+  /**
+   * A thread, with `lead` (a marker's chart, or its description) above the first comment: a box in
+   * the Comments section, plain paragraphs (`boxed` false) where it reads as part of a section.
+   */
+  private threadHtml(thread: Thread, lead: string, boxed = true): string {
     const replies = thread.replies.length
-      ? `<div style="margin-left:24px; padding-left:14px; border-left:2px solid ${REPORT_COLORS.cardBorder};">
+      ? `<div style="margin-left:24px;${boxed ? ` padding-left:14px; border-left:2px solid ${REPORT_COLORS.cardBorder};` : ''}">
           ${thread.replies.map((r) => this.renderComment(r)).join('')}
         </div>`
       : '';
     return `
-      <div class="comment-thread" style="margin:0 0 18px; padding:14px 16px; background:${REPORT_COLORS.cardBg}; border:1px solid ${REPORT_COLORS.cardBorder}; border-radius:6px; break-inside:avoid-page;">
-        ${chart}
+      <div class="comment-thread" style="${boxed ? `margin:0 0 18px; padding:14px 16px; background:${REPORT_COLORS.cardBg}; border:1px solid ${REPORT_COLORS.cardBorder}; border-radius:6px;` : 'margin:0 0 12px;'} break-inside:avoid-page;">
+        ${lead}
         ${this.renderComment(thread.root)}
         ${this.renderConfigView(thread.root)}
         ${replies}

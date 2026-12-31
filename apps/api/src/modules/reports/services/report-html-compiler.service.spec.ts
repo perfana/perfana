@@ -191,6 +191,7 @@ describe('ReportHtmlCompilerService', () => {
           provide: CommentsRenderer,
           useValue: {
             renderCommentsSection: jest.fn().mockResolvedValue('<div>comments</div>'),
+            placeComments: jest.fn().mockResolvedValue({ html: new Map(), rootIds: new Set() }),
           },
         },
         {
@@ -377,9 +378,29 @@ describe('ReportHtmlCompilerService', () => {
         const sections = [makeSection('comments', 0)];
         const result = await service.renderSections(sections, testRun, null, 'user-1', ['user']);
 
-        expect(commentsRenderer.renderCommentsSection).toHaveBeenCalledWith(sections[0], testRun, 'user-1', ['user']);
+        expect(commentsRenderer.renderCommentsSection).toHaveBeenCalledWith(sections[0], testRun, 'user-1', ['user'], new Set());
         expect(result).toContain('<div>comments</div>');
         expect(placeholderRenderer.renderPlaceholderSection).not.toHaveBeenCalled();
+      });
+
+      it('prints placed comments inside their section, also when it fails, and tells the Comments section', async () => {
+        commentsRenderer.placeComments.mockResolvedValue({
+          html: new Map([[0, '<i>on slo</i>'], [1, '<i>on apdex</i>']]), rootIds: new Set(['c1', 'c2']),
+        });
+        sloRenderer.renderSloSection.mockResolvedValue('<section>slo</section>');
+        apdexRenderer.renderApdexSection.mockRejectedValue(new Error('boom'));
+        const sections = [makeSection('slo', 0), makeSection('apdex', 1), makeSection('comments', 2)];
+        const html = await service.renderSections(sections, makeTestRun(), null, 'user-1', ['user']);
+
+        expect(html).toMatch(/<section>slo<i>on slo<\/i>\s*<\/section>/);
+        expect(html).toMatch(/boom[\s\S]*<i>on apdex<\/i>/);
+        expect(commentsRenderer.renderCommentsSection.mock.calls[0]![4]).toEqual(new Set(['c1', 'c2']));
+      });
+
+      it('still renders the report when the comments cannot be read', async () => {
+        commentsRenderer.placeComments.mockRejectedValue(new Error('db down'));
+        const html = await service.renderSections([makeSection('slo', 0)], makeTestRun(), null);
+        expect(html).toContain('slo');
       });
 
       it('wires CommentsRenderer into ReportsModule, since the compiler takes it @Optional', () => {
