@@ -26,7 +26,7 @@ The card appears when the system has a Pyroscope instance. There is a tab for ea
 
     Narrow it with **Symbol Filter**, for example `com.example.` for your own code. It matches the function and its callers.
 
-A function is listed when it has at least 1% of either profile, its share changed by half a percentage point or more, and it also uses at least 10% more or less per second. So a longer run does not look worse because it is longer, and a function is not a decrease only because another one grew. When the totals changed but no function is listed, the whole application used more or less.
+A function is listed when it has at least 1% of either profile, its share changed by one percentage point or more, and it also uses at least 10% more or less per second. So a longer run does not look worse because it is longer, and a function is not a decrease only because another one grew. When the totals changed but no function is listed, the whole application used more or less.
 
 The analysis is done by the Perfana server. It uses the Pyroscope connection's **Backend API URL**, or its Pyroscope URL, and the connection's username and password if it has them.
 

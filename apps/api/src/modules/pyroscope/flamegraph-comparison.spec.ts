@@ -53,6 +53,12 @@ describe('compareProfiles', () => {
     expect(result.newHotspots).toEqual([]);
   });
 
+  it('leaves out a share that moved less than a point, as between two good runs', () => {
+    const result = compareProfiles(profile({ multiply: 90, rest: 910 }), profile({ multiply: 76, rest: 834 }), 'nanoseconds');
+
+    expect(result.topFunctionChanges).toEqual([]);
+  });
+
   it('marks new and removed functions, and reads the callers of a removed one from the baseline', () => {
     const result = compareProfiles(
       profile({ rest: 900, old: 100 }, 100, 'Old.caller'),

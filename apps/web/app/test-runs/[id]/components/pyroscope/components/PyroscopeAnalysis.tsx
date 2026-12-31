@@ -337,7 +337,7 @@ export function PyroscopeAnalysis({
 
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
               Totals are per second of each run or range. Listed are functions with at least 1% of either
-              profile whose share changed by half a point or more, and that also use more or less per second.
+              profile whose share changed by one point or more, and that also use at least 10% more or less per second.
             </Typography>
 
             {(analysis.regressions && analysis.regressions.length > 0) ||

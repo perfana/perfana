@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **Ask Perfana can compare two profiles.** The new tool `compare_flamegraphs`, on `GET /test-runs/:testRunId/flamegraph/compare`, returns the functions that changed between a run and a baseline run and what called them, instead of two full profiles. It is also in the MCP server.
 
 ### Changed
-- **The flame graph comparison compares shares, not totals.** A longer run or range no longer makes every function look worse. Listed are functions with at least 1% of either profile whose share changed by half a point or more, and that also use at least 10% more or less per second. A single stray sample no longer gets a **NEW** or **REMOVED** badge, and a function is not listed as a decrease only because another one grew.
+- **The flame graph comparison compares shares, not totals.** A longer run or range no longer makes every function look worse. Listed are functions with at least 1% of either profile whose share changed by one percentage point or more, and that also use at least 10% more or less per second. A single stray sample no longer gets a **NEW** or **REMOVED** badge, and a function is not listed as a decrease only because another one grew.
 - **Readable numbers in the comparison.** Totals and functions show CPU time or memory per second, such as 83.6 ms/s, instead of raw nanoseconds.
 - `POST /pyroscope/analyze-flamegraphs` ignores `significanceThreshold`, and its lists are now ordered by change of share.
 

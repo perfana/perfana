@@ -11,8 +11,8 @@ export interface ProfileWindow {
 
 /** A function that stays under this share of both profiles is noise, not a change. */
 const MIN_SHARE = 1;
-/** Percentage points a function's share has to move. */
-const MIN_POINTS = 0.5;
+/** Percentage points a function's share has to move. Two good runs of one version differ by up to about half a point. */
+const MIN_POINTS = 1;
 /**
  * How much a function's use per second has to move the same way as its share. Shares add up to 100, so
  * one function that grows pushes every other share down; without this those would all be listed as
@@ -86,7 +86,7 @@ export function compareProfiles(
         deltaPoints,
         baselinePerSecond,
         currentPerSecond,
-        significance: points >= 5 ? 'high' : points >= 1 ? 'medium' : 'low',
+        significance: points >= 5 ? 'high' : 'medium',
         changeType: grew
           ? baselineSamples === 0 ? 'new' : 'regression'
           : currentSamples === 0 ? 'removed' : 'improvement',
