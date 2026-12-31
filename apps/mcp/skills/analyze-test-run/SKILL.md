@@ -13,13 +13,14 @@ Work from the verdict down. Each step narrows where to look next, so do not jump
 2. `get_check_results`: which SLOs failed. A result with no pass/fail ("too few" samples) is not a failure.
 3. `get_adapt_results`: Perfana's regression analysis against the baseline. Start from its classified regressions, causal chains and hypotheses rather than re-deriving them. It lists the 25 largest regressions and counts all of them per dashboard; pass `dashboard` and a larger `limit` to see the rest. Always check `unclassifiedChanges` as well: significant increases and decreases on panels with no direction set, which ADAPT could not label good or bad. Judge each and treat a harmful one like a regression. Collapse closely linked changes into one finding (p90/p95/p99 or mean/max of the same series, an error count next to its rate, a transaction next to its sub-requests).
 
-If the SLOs pass and Adapt reports no regression, say so and stop, unless the user asked about something specific.
+If the SLOs pass and Adapt reports no regression, check the configuration difference and the trend during the run (step 2); if those are clean too, say so and stop, unless the user asked about something specific.
 
 ## 2. Locate: which transactions, against what baseline?
 
 - `get_performance_rankings` with `highest_impact` (average x count) shows what matters most to users. Use `slowest` or `highest_error_rate` when the question is about those.
 - `get_transaction_stats` gives response times, throughput, errors and Apdex per transaction.
-- For a baseline, `get_recent_runs` (same system, environment and workload), then `compare_runs` and `get_config_diff` between the baseline and this run. A config change (heap size, pool size, thread count, application version) is often the whole explanation.
+- For a baseline, use `baseline.suggestedBaselineRunId` from `get_adapt_results`: the newest run the analysis compared with that had no problems of its own. Use that one run for `compare_runs`, `get_config_diff`, `compare_traces` and `compare_flamegraphs`. When every baseline run has problems, say so. Always run `get_config_diff`. A config change (heap size, pool size, thread count, application version) is often the whole explanation.
+- `get_metric_trends` with `summary: true` on the panel `Transaction RT Avg` of the `Performance test metrics <scenario>` dashboard shows whether response times changed during the run, which averages and the verdict can miss.
 - If errors are involved, `get_error_analysis`, then `get_error_details` for the worst transaction or URL.
 
 ## 3. Explain: why?

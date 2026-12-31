@@ -319,6 +319,8 @@ export class MetricsController {
     summary: 'The control group behind a test run\'s anomaly detection',
     description:
       'The earlier runs anomaly detection compares this run against, as named by its latest conclusion. ' +
+      '`runs` lists them newest first with their own outcome (SLOs, anomaly detection verdict, aborted), because a ' +
+      'run with a regression of its own can be in the group. ' +
       'When the run has no control group yet (a first run, or anomaly detection has not run) or the caller ' +
       'cannot see the run, the handler returns null, which Nest sends as a 200 with an EMPTY body ' +
       '(no JSON): read the body as text and treat an empty one as "no group".',

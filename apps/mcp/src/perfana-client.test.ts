@@ -41,6 +41,13 @@ describe('PerfanaClient', () => {
     globalThis.fetch = originalFetch;
   });
 
+  it('reads an empty control group answer as no baseline runs', async () => {
+    mockFetch(200, null, '');
+    assert.equal(await client.getControlGroup('run 1'), null);
+    mockFetch(500, null, 'boom');
+    await assert.rejects(client.getControlGroup('run 1'), /500/);
+  });
+
   // ─── Auth headers ──────────────────────────────────────────────────────────
 
   describe('authentication', () => {

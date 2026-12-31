@@ -106,6 +106,67 @@ export async function loadControlGroupForRun(
   };
 }
 
+/** One run of a control group, with what tells whether it is itself a sound baseline. */
+export interface ControlGroupRun {
+  test_run_id: string;
+  start_time: string | null;
+  application_release: string | null;
+  aborted: boolean;
+  /** null when no SLO judged the run. */
+  slos_passed: boolean | null;
+  /** The run's own anomaly detection verdict, null when it has none. */
+  anomaly_verdict: string | null;
+  regression_count: number;
+  /** A person accepted the run's differences, so its regression is the new normal. */
+  differences_accepted: boolean;
+}
+
+/**
+ * The runs of a control group, newest first, each with its own outcome.
+ *
+ * Membership does not make a run a good baseline: `ControlGroupsPipeline` leaves out runs that
+ * failed their SLOs, but a run with a regression of its own is still taken in when its SLOs
+ * passed or it has none. The verdict is read from `ds_adapt_conclusion` rather than from
+ * `consolidated_result.adaptTestRunOK`, which is always true in BASELINE mode.
+ *
+ * Limited to the system, environment and workload of the run the group was built for, which the
+ * caller has authorized. `ds_control_groups.system_under_test_id` is a varchar, hence the casts.
+ */
+export const CONTROL_GROUP_RUNS_SQL = `/* control-group:runs */
+SELECT t.test_run_id, t.start_time, t.application_release,
+       COALESCE(t.abort, false) AS aborted,
+       (t.consolidated_result->>'meetsRequirement')::boolean AS slos_passed,
+       c.conclusion AS anomaly_verdict,
+       COALESCE(cardinality(c.regressions), 0) AS regression_count,
+       COALESCE(t.adapt_config->>'differencesAccepted' = 'ACCEPTED', false) AS differences_accepted
+FROM ds_control_groups g
+JOIN test_runs t
+  ON t.test_run_id = ANY(g.test_runs)
+ AND t.system_under_test_id::text = g.system_under_test_id::text
+ AND t.test_environment = g.test_environment
+ AND t.workload = g.workload
+LEFT JOIN LATERAL (
+  SELECT a.conclusion, a.regressions
+  FROM ds_adapt_conclusion a
+  WHERE a.test_run_id = t.test_run_id
+  ORDER BY a.updated_at DESC
+  LIMIT 1
+) c ON true
+WHERE g.control_group_id = $1
+ORDER BY t.start_time DESC`;
+
+export async function loadControlGroupRuns(
+  q: ControlGroupSqlRunner,
+  controlGroupId: string,
+): Promise<ControlGroupRun[]> {
+  const rows: Array<Omit<ControlGroupRun, 'start_time'> & { start_time: Date | string | null }> =
+    await q.query(CONTROL_GROUP_RUNS_SQL, [controlGroupId]);
+  return (rows ?? []).map((r) => ({
+    ...r,
+    start_time: r.start_time instanceof Date ? r.start_time.toISOString() : r.start_time,
+  }));
+}
+
 /**
  * The control group's statistics, optionally narrowed to one panel.
  *

@@ -11,6 +11,8 @@ import {
   pctChange,
   regression,
   buildAdaptSummary,
+  buildBaselineSummary,
+  buildTrendSummary,
   buildTrackedRegressionsPage,
   trimTraceComparison,
 } from './helpers.js';
@@ -606,5 +608,72 @@ describe('buildAvailableMetrics', () => {
 
   it('says so when the run has no metrics', () => {
     assert.match(JSON.parse(buildAvailableMetrics([])).note, /No metrics/);
+  });
+});
+
+describe('buildBaselineSummary', () => {
+  const run = (test_run_id: string, over = {}) => ({
+    test_run_id, start_time: null, application_release: null, aborted: false, slos_passed: true,
+    anomaly_verdict: 'PASSED', regression_count: 0, differences_accepted: false, ...over,
+  });
+  const group = (runs?: ReturnType<typeof run>[]) => ({ control_group_id: 'r9', test_runs: ['r8', 'r7'], ...(runs ? { runs } : {}) });
+
+  it('skips a newer run with a regression of its own and says what was wrong with it', () => {
+    const out = buildBaselineSummary(group([run('r8', { anomaly_verdict: 'REGRESSION', regression_count: 3 }), run('r7')]))!;
+    assert.equal(out.suggestedBaselineRunId, 'r7');
+    assert.deepEqual(out.runs[0]!.problems, ['anomaly detection found 3 regressions']);
+    assert.equal(out.runs[1]!.problems, undefined);
+  });
+
+  it('accepts a regression a person accepted, and a run no SLO judged', () => {
+    const out = buildBaselineSummary(group([run('r8', { anomaly_verdict: 'REGRESSION', regression_count: 1, differences_accepted: true, slos_passed: null })]))!;
+    assert.equal(out.suggestedBaselineRunId, 'r8');
+  });
+
+  it('suggests none when every run was aborted or failed its SLOs', () => {
+    const out = buildBaselineSummary(group([run('r8', { aborted: true }), run('r7', { slos_passed: false })]))!;
+    assert.equal(out.suggestedBaselineRunId, null);
+    assert.match(out.note, /Every one has problems/);
+  });
+
+  it('suggests none for an older API that does not say how the runs went', () => {
+    const out = buildBaselineSummary(group())!;
+    assert.deepEqual(out.runs, [{ testRunId: 'r8' }, { testRunId: 'r7' }]);
+    assert.equal(out.suggestedBaselineRunId, null);
+    assert.match(out.note, /does not say/);
+  });
+
+  it('is absent without baseline runs', () => {
+    assert.equal(buildBaselineSummary(null), undefined);
+    assert.equal(buildBaselineSummary({ control_group_id: 'r1', test_runs: [] }), undefined);
+  });
+});
+
+describe('buildTrendSummary', () => {
+  const series = (metric_name: string, values: (number | null)[]) => values.map((value, i) => ({
+    time: new Date(i * 60_000).toISOString(), metric_name, value, timestep: i * 60, ramp_up: false, unit: 'ms',
+  }));
+
+  it('shows a slowdown that starts during the run, largest change first', () => {
+    const out = buildTrendSummary([
+      ...series('steady', [100, 100, 100, 100, 100, 100, 100, 100, 100]),
+      ...series('payment', [100, 100, 100, 100, 200, 300, 300, 300, 300]),
+    ]);
+    assert.deepEqual(out.series[0], { metric: 'payment', unit: 'ms', firstThird: 100, middleThird: 200, lastThird: 300, changePct: 200 });
+    assert.equal(out.series[1]!.changePct, 0);
+  });
+
+  it('puts a rise from zero first, ignores empty points and says which series were too short', () => {
+    const out = buildTrendSummary([
+      ...series('big', [1, 1, 1, 1, 1, 1, 9, 9, 9]),
+      ...series('errors', [0, 0, 0, 0, 0, 0, 5, 5, 5]),
+      ...series('gaps', [null, null, null, null, null, null, null, 1, 1]),
+    ]);
+    assert.deepEqual(out.series.map(s => [s.metric, s.changePct]), [['errors', null], ['big', 800]]);
+    assert.match(out.note, /1 series with too few points/);
+  });
+
+  it('answers no data with no series', () => {
+    assert.deepEqual(buildTrendSummary([]).series, []);
   });
 });

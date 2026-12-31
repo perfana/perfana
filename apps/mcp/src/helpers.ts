@@ -7,6 +7,9 @@ import type {
   ErrorByTransaction,
   AdaptMetricSummary,
   AdaptConclusion,
+  ControlGroup,
+  ControlGroupRun,
+  MetricDataPoint,
   TrackedRegression,
   TrackedRegressionsResponse,
   TraceComparison,
@@ -545,6 +548,124 @@ function detectCausalChains(groups: DashboardGroup[]): CausalChain[] {
   }
 
   return chains;
+}
+
+// ─── Baseline runs ───────────────────────────────────────────────────────────
+
+export interface BaselineSummary {
+  /** Newest first. `problems` is absent on a run that had none of its own. */
+  runs: { testRunId: string; startTime?: string | null; version?: string; problems?: string[] }[];
+  /** The newest run without problems of its own; null when every run has one. */
+  suggestedBaselineRunId: string | null;
+  note: string;
+}
+
+function baselineProblems(r: ControlGroupRun): string[] {
+  const problems: string[] = [];
+  if (r.aborted) problems.push('aborted');
+  if (r.slos_passed === false) problems.push('SLOs failed');
+  if (r.anomaly_verdict?.toUpperCase() === 'REGRESSION' && !r.differences_accepted) {
+    problems.push(`anomaly detection found ${r.regression_count} regression${r.regression_count === 1 ? '' : 's'}`);
+  }
+  return problems;
+}
+
+/**
+ * The runs anomaly detection compared a run with, and the one to compare it with side by side.
+ * A run with a regression of its own can be among them, and an agent that picked one of those
+ * explained the difference between two problems. Undefined when there is nothing to choose from.
+ */
+export function buildBaselineSummary(group: ControlGroup | null): BaselineSummary | undefined {
+  if (!group || group.test_runs.length === 0) return undefined;
+  if (!group.runs) {
+    return {
+      runs: group.test_runs.map((testRunId) => ({ testRunId })),
+      suggestedBaselineRunId: null,
+      note: 'The runs anomaly detection compared this run with. This Perfana version does not say whether they had problems of their own: check a run with get_test_run before you use it as the baseline.',
+    };
+  }
+  const runs = group.runs.map((r) => {
+    const problems = baselineProblems(r);
+    return {
+      testRunId: r.test_run_id,
+      startTime: r.start_time,
+      ...(r.application_release ? { version: r.application_release } : {}),
+      ...(problems.length ? { problems } : {}),
+    };
+  });
+  const suggested = runs.find((r) => !r.problems)?.testRunId ?? null;
+  return {
+    runs,
+    suggestedBaselineRunId: suggested,
+    note: suggested
+      ? 'The runs anomaly detection compared this run with, newest first. Use suggestedBaselineRunId as the baseline in every comparison: it is the newest one without problems of its own.'
+      : 'The runs anomaly detection compared this run with, newest first. Every one has problems of its own, so a comparison with any of them can hide or invert a change. Say so in the answer.',
+  };
+}
+
+// ─── Change within a run ─────────────────────────────────────────────────────
+
+export const TREND_SUMMARY_MAX_SERIES = 30;
+const TREND_SUMMARY_MIN_POINTS = 6;
+
+export interface TrendSummary {
+  note: string;
+  series: { metric: string; unit?: string; firstThird: number; middleThird: number; lastThird: number; changePct: number | null }[];
+}
+
+/**
+ * Each series' mean in the first, middle and last third of the time range, largest change first.
+ * It shows a slowdown that starts during the run, which a whole-run average hides, for a fraction
+ * of the tokens of the points. The thirds are of the time range of all series together, so a
+ * series that starts late is not cut at different moments than the rest.
+ */
+export function buildTrendSummary(data: MetricDataPoint[]): TrendSummary {
+  const points = data
+    .filter((p) => p.value !== null && Number.isFinite(p.value))
+    .map((p) => ({ metric: p.metric_name ?? 'unknown', unit: p.unit, value: p.value as number, t: Date.parse(p.time) }))
+    .filter((p) => Number.isFinite(p.t));
+  let start = Infinity;
+  let end = -Infinity;
+  for (const p of points) {
+    if (p.t < start) start = p.t;
+    if (p.t > end) end = p.t;
+  }
+  const third = (end - start) / 3;
+
+  const bySeries = new Map<string, { unit?: string; count: number; sums: number[]; counts: number[] }>();
+  for (const p of points) {
+    const s = bySeries.get(p.metric) ?? { unit: p.unit, count: 0, sums: [0, 0, 0], counts: [0, 0, 0] };
+    const i = third > 0 ? Math.min(2, Math.floor((p.t - start) / third)) : 0;
+    s.sums[i]! += p.value;
+    s.counts[i]! += 1;
+    s.count += 1;
+    bySeries.set(p.metric, s);
+  }
+
+  const round = (v: number) => Number(v.toPrecision(4));
+  const series: TrendSummary['series'] = [];
+  for (const [metric, s] of bySeries) {
+    if (s.count < TREND_SUMMARY_MIN_POINTS || s.counts.includes(0)) continue;
+    const [a, b, c] = s.sums.map((sum, i) => sum / s.counts[i]!) as [number, number, number];
+    series.push({
+      metric,
+      ...(s.unit ? { unit: s.unit } : {}),
+      firstThird: round(a), middleThird: round(b), lastThird: round(c),
+      changePct: a === 0 ? null : Number((((c - a) / Math.abs(a)) * 100).toFixed(1)),
+    });
+  }
+  // A rise from zero has no percentage; it goes first rather than last.
+  const size = (s: { changePct: number | null; lastThird: number }) =>
+    s.changePct === null ? (s.lastThird === 0 ? 0 : Infinity) : Math.abs(s.changePct);
+  series.sort((x, y) => { const d = size(y) - size(x); return Number.isNaN(d) ? 0 : d; });
+
+  const shown = series.slice(0, TREND_SUMMARY_MAX_SERIES);
+  const skipped = bySeries.size - series.length;
+  return {
+    note: `Mean per series in the first, middle and last third of the time range; changePct is last against first. Showing ${shown.length} of ${series.length} series, largest change first.`
+      + (skipped ? ` ${skipped} series with too few points to split were left out.` : ''),
+    series: shown,
+  };
 }
 
 export function buildAdaptSummary(

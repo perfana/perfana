@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.214] - 2026-12-31
+
+### Added
+- **Anomaly detection results name their baseline runs.** The `get_adapt_results` tool of Ask Perfana and the MCP server returns `baseline`: the earlier runs this run was compared with, which of them were aborted, failed their SLOs or had a regression of their own, and the newest one without such problems (`suggestedBaselineRunId`). `GET /metrics/control-group/:testRunId` returns the same runs in `runs`.
+- **`get_metric_trends` can summarise.** With `summary`, it returns each series' average in the first, middle and last third of the run instead of all points.
+
+### Changed
+- **Ask Perfana compares with one sound baseline.** It could pick a run that had a problem of its own, because it took the baseline of the newest run of the workload instead of the baseline of the run in question. It now uses the suggested baseline run in every comparison, and says so when every baseline run has problems.
+- **Ask Perfana always checks the configuration difference and the course of the run**, also when the run passed. An organization that edited the built-in skill keeps its own text, and has to add this itself.
+
 ## [0.2.97.213] - 2026-12-31
 
 ### Added
