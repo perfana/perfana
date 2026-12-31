@@ -2,6 +2,7 @@
 
 import type { Config, Data, Layout } from 'plotly.js';
 import React, { useMemo } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   Box,
   Typography,
@@ -10,6 +11,8 @@ import {
   IconButton,
   Divider,
   Collapse,
+  Link,
+  Tooltip,
 } from '@mui/material';
 import {
   Info,
@@ -23,6 +26,7 @@ import { TestRun } from '@/types/test-runs';
 import CurrentTestRunChart from '../../../compare/CurrentTestRunChart';
 import type { AggregatedMetricSource } from '../../../compare/current-test-run-chart/types';
 import MetricConfigForm from '../../../configuration-comparison/MetricConfigForm';
+import { buildTestRunHref } from '../../../shared/metric-card-links';
 import { createTrendsPlot } from '../utils/trends-plot-utils';
 import { StatisticalDrawerContent } from './StatisticalDrawerContent';
 import { buildFormConfig } from '../utils/metric-config-prefill';
@@ -101,6 +105,7 @@ export function AnomalyExpandedContent({
   onResetSelectedTestRun,
 }: AnomalyExpandedContentProps) {
   const theme = useTheme();
+  const searchParams = useSearchParams();
 
   const aggregatedMetricSource = useMemo(
     () => parseAggregatedMetricSource(row.metric_name, row.source_type),
@@ -263,9 +268,21 @@ export function AnomalyExpandedContent({
           <Box sx={{ mt: 3 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                {selectedTestRunIdForRow && selectedTestRunIdForRow !== testRunId
-                  ? `Selected Test Run: ${selectedTestRunIdForRow}`
-                  : 'Current Test Run Details'}
+                {selectedTestRunIdForRow && selectedTestRunIdForRow !== testRunId ? (
+                  <>
+                    Selected Test Run:{' '}
+                    <Tooltip title="Open test run details in new tab" describeChild>
+                      <Link
+                        href={buildTestRunHref(selectedTestRunIdForRow, searchParams)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        sx={{ color: 'readable.primary', cursor: 'pointer' }}
+                      >
+                        {selectedTestRunIdForRow}
+                      </Link>
+                    </Tooltip>
+                  </>
+                ) : 'Current Test Run Details'}
               </Typography>
               {selectedTestRunIdForRow && selectedTestRunIdForRow !== testRunId && (
                 <Button
