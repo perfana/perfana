@@ -6,6 +6,8 @@ import {
   buildPerformanceRanking,
   analysisWindowSeconds,
   buildErrorAnalysis,
+  buildAvailableMetrics,
+  AVAILABLE_METRICS_MAX_CHARS,
   pctChange,
   regression,
   buildAdaptSummary,
@@ -13,6 +15,7 @@ import {
   trimTraceComparison,
 } from './helpers.js';
 import type { TransactionStats } from './helpers.js';
+import type { AvailablePanel } from './perfana-client.js';
 
 // ─── pctChange ───────────────────────────────────────────────────────────────
 
@@ -529,5 +532,79 @@ describe('trimTraceComparison', () => {
     assert.deepEqual(out.rootCauses, []);
     assert.deepEqual(out.errors.newErrors, []);
     assert.equal(out.error, 'Analysis failed');
+  });
+});
+
+// ─── buildAvailableMetrics ───────────────────────────────────────────────────
+
+describe('buildAvailableMetrics', () => {
+  const panel = (dashboard: string, title: string, id: number, names: string[]): AvailablePanel => ({
+    dashboard_label: dashboard, panel_title: title, panel_id: id, unit: 'ms', metric_count: String(names.length),
+    metric_names: names, application_dashboard_id: `id-${dashboard}`, application_dashboard_ids: [`id-${dashboard}`],
+    source: 'grafana', metrics_source_id: null,
+  });
+  const series = (n: number, prefix = 'GET /employees/department') => Array.from({ length: n }, (_, i) => `${prefix}/${i}`);
+  /** `d` dashboards of `p` panels of `n` series. */
+  const many = (d: number, p: number, n: number) =>
+    Array.from({ length: d }, (_, i) => Array.from({ length: p }, (_, j) => panel(`Dashboard ${i}`, `Panel ${j}`, j, series(n)))).flat();
+  const small = [panel('JVM', 'Heap', 1, ['used', 'max']), panel('JVM', 'Threads', 2, ['live']), panel('Hikari', 'Connections', 1, ['active', 'max'])];
+
+  it('returns every name of a small run, with no note', () => {
+    const out = JSON.parse(buildAvailableMetrics(small));
+    assert.equal(out.note, undefined);
+    assert.deepEqual(out.dashboards[0], {
+      dashboard_label: 'JVM',
+      application_dashboard_id: 'id-JVM',
+      panels: [
+        { panel_title: 'Heap', panel_id: 1, unit: 'ms', metric_count: 2, metric_names: ['used', 'max'] },
+        { panel_title: 'Threads', panel_id: 2, unit: 'ms', metric_count: 1, metric_names: ['live'] },
+      ],
+    });
+  });
+
+  it('stays under the limit at every size, and says it was shortened', () => {
+    for (const rows of [many(2, 5, 60), many(5, 10, 100), many(20, 20, 20), many(300, 20, 5), many(3000, 1, 1)]) {
+      const text = buildAvailableMetrics(rows);
+      assert.ok(text.length <= AVAILABLE_METRICS_MAX_CHARS, `${text.length} characters`);
+      assert.match(JSON.parse(text).note, /Shortened/);
+    }
+  });
+
+  it('keeps the full series count of a panel whose names are cut', () => {
+    const p = JSON.parse(buildAvailableMetrics(many(2, 5, 60))).dashboards[0].panels[0];
+    assert.equal(p.metric_count, 60);
+    assert.ok(p.metric_names.length < 60);
+  });
+
+  it('gets exact names back for one dashboard of a run that is shortened', () => {
+    const out = JSON.parse(buildAvailableMetrics([...many(20, 20, 20), ...small], { dashboard: 'jvm' }));
+    assert.equal(out.note, undefined);
+    assert.deepEqual(out.dashboards.map((d: { dashboard_label: string }) => d.dashboard_label), ['JVM']);
+  });
+
+  it('prefers an exact dashboard label over a partial one', () => {
+    const out = JSON.parse(buildAvailableMetrics([panel('JVM', 'a', 1, ['x']), panel('JVM extra', 'b', 1, ['y'])], { dashboard: 'JVM' }));
+    assert.equal(out.dashboards.length, 1);
+  });
+
+  it('search keeps every series of a matching panel, and only the matching series elsewhere', () => {
+    const byPanel = JSON.parse(buildAvailableMetrics(small, { search: 'heap' }));
+    assert.deepEqual(byPanel.dashboards[0].panels[0].metric_names, ['used', 'max']);
+    const bySeries = JSON.parse(buildAvailableMetrics(small, { search: 'MAX' }));
+    assert.deepEqual(bySeries.dashboards.map((d: { panels: { metric_names: string[] }[] }) => d.panels[0]!.metric_names), [['max'], ['max']]);
+  });
+
+  it('names the dashboards when nothing matches', () => {
+    assert.throws(() => buildAvailableMetrics(small, { dashboard: 'Kafka' }), /No dashboard "Kafka".*JVM \| Hikari/);
+    assert.throws(() => buildAvailableMetrics(small, { search: 'kafka' }), /Nothing matches "kafka".*JVM \| Hikari/);
+  });
+
+  it('lists every candidate id when a label is ambiguous', () => {
+    const row = { ...panel('JVM', 'Heap', 1, ['used']), application_dashboard_id: null, application_dashboard_ids: ['a', 'b'] };
+    assert.deepEqual(JSON.parse(buildAvailableMetrics([row])).dashboards[0].application_dashboard_ids, ['a', 'b']);
+  });
+
+  it('says so when the run has no metrics', () => {
+    assert.match(JSON.parse(buildAvailableMetrics([])).note, /No metrics/);
   });
 });

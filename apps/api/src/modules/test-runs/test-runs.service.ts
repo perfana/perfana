@@ -50,6 +50,8 @@ export interface TestRun {
   analysis_end_offset?: number;
   completed: boolean;
   abort?: boolean;
+  /** Why the run was aborted: the alert that fired, or who stopped it. */
+  abort_message?: string;
   is_stale?: boolean;
   stale_detected_at?: string;
   completion_percentage?: number;

@@ -46,6 +46,7 @@ export class TestRunsMapperService {
       analysis_end_offset: entity.analysisEndOffset,
       completed: entity.completed || false,
       abort: entity.abort,
+      abort_message: entity.abortMessage,
       is_stale: entity.isStale,
       stale_detected_at: entity.staleDetectedAt?.toISOString(),
       completion_percentage: this.calculateCompletionPercentage(entity),

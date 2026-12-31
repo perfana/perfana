@@ -84,7 +84,7 @@ describe('TestRunsErrorAnalysisService', () => {
 
   describe('getErrorSummary', () => {
     /**
-     * #287: total-requests now comes from test_run_transaction_stats when the
+     * #287: total-requests now comes from test_run_sampler_stats when the
      * rollup is populated, with a fallback to COUNT(*) FROM requests_raw for
      * in-progress runs. Tests that exercise the legacy fallback need the
      * existence check to return an empty result.
@@ -172,7 +172,7 @@ describe('TestRunsErrorAnalysisService', () => {
         expect(mockQuery.mock.calls[3][1][0]).toBe(TEST_RUN_ID);
       });
 
-      it('should read total requests from test_run_transaction_stats when the rollup is populated (#287)', async () => {
+      it('should read total requests from test_run_sampler_stats when the rollup is populated (#287)', async () => {
         // Arrange — rollup hit: SUM(total_count) returns 5000.
         mockQuery
           .mockResolvedValueOnce([
@@ -187,12 +187,15 @@ describe('TestRunsErrorAnalysisService', () => {
         // Assert — 100/5000 * 100 = 2% from the rollup.
         expect(result.totalRequests).toBe(5000);
         expect(result.errorRate).toBe(2);
-        // The third call must hit test_run_transaction_stats, not requests_raw.
+        // The third call must hit test_run_sampler_stats, not requests_raw.
         const totalRequestsSql = mockQuery.mock.calls[3][0] as string;
-        expect(totalRequestsSql).toContain('FROM test_run_transaction_stats');
+        expect(totalRequestsSql).toContain('FROM test_run_sampler_stats');
         expect(totalRequestsSql).toContain('SUM(total_count)');
         expect(totalRequestsSql).toContain('ramp_up_excluded = false');
         expect(totalRequestsSql).not.toContain('FROM requests_raw');
+        // Failed requests over transactions is not an error rate.
+        const allSql = mockQuery.mock.calls.map(([sql]) => sql as string).join('\n');
+        expect(allSql).not.toContain('test_run_transaction_stats');
       });
     });
 
@@ -1070,7 +1073,7 @@ describe('TestRunsErrorAnalysisService', () => {
       mockQuery.mockReset();
       mockQuery.mockImplementation((sql: string) => {
         if (sql.includes('FROM test_runs')) return Promise.resolve(TEST_RUN_ROW);
-        if (sql.includes('FROM test_run_transaction_stats')) return Promise.resolve([]);
+        if (sql.includes('FROM test_run_sampler_stats')) return Promise.resolve([]);
         return Promise.resolve([{ totalErrors: '1', uniqueResponseCodes: '1', transactionsWithErrors: '1', uniqueErrorUrls: '1', total: '1' }]);
       });
 

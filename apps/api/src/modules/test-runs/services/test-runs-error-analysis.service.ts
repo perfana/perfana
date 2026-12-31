@@ -45,7 +45,7 @@ function buildScenarioFilter(
 }
 
 /**
- * Variant of buildScenarioFilter for the test_run_transaction_stats rollup,
+ * Variant of buildScenarioFilter for the test_run_sampler_stats rollup,
  * where scenario_name is `text NOT NULL DEFAULT ''` (the empty string represents
  * "no scenario", not NULL).
  */
@@ -216,7 +216,7 @@ export class TestRunsErrorAnalysisService {
     };
 
     // Calculate total request count for error rate. Prefer the per-test-run
-    // rollup table (test_run_transaction_stats) — a tens-of-rows scan — over
+    // rollup table (test_run_sampler_stats) — a few hundred rows — over
     // COUNT(*) FROM requests_raw, which scans the active hypertable chunk and
     // can take seconds on populated TimescaleDB. #287
     try {
@@ -234,8 +234,12 @@ export class TestRunsErrorAnalysisService {
 
   /**
    * Read total request count for a test run. Reads from
-   * test_run_transaction_stats (rollup) when populated; falls back to
+   * test_run_sampler_stats (rollup) when populated; falls back to
    * COUNT(*) FROM requests_raw when the rollup hasn't been computed yet.
+   *
+   * Never from test_run_transaction_stats: requests_error holds one row per failed
+   * request, and a transaction holds many requests, so dividing by transactions
+   * overstates the rate (5.7% where 1.2% of the requests failed).
    *
    * Returns null when neither path produces a value (e.g., test run still
    * ingesting and rollup not yet built — caller skips the errorRate field).
@@ -251,7 +255,7 @@ export class TestRunsErrorAnalysisService {
     // the toggle so numerator (errors) and denominator (requests) share a window.
     const rollupExcluded = excludeRampUp ? 'true' : 'false';
     const rollupExists = await this.dataSource.query(
-      `SELECT 1 FROM test_run_transaction_stats WHERE test_run_id = $1 LIMIT 1`,
+      `SELECT 1 FROM test_run_sampler_stats WHERE test_run_id = $1 LIMIT 1`,
       [testRunId],
     );
 
@@ -259,7 +263,7 @@ export class TestRunsErrorAnalysisService {
       const rollupFilter = buildScenarioFilterForRollup(scenarios, 2);
       const rollupQuery = `
         SELECT COALESCE(SUM(total_count), 0)::bigint AS total
-        FROM test_run_transaction_stats
+        FROM test_run_sampler_stats
         WHERE test_run_id = $1
           AND ramp_up_excluded = ${rollupExcluded}
           ${rollupFilter.clause}
