@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.209] - 2026-12-31
+
+### Added
+- **Comments appear in the report section they belong to.** A report section now prints the comments made on the matching card of the run page, as text at the end of the section, with replies, author and the row each comment is about. **Include comments** in the section's settings turns this off per section.
+
+### Changed
+- **Existing report templates include comments from now on.** The setting is on by default, also for templates saved earlier, so new reports show comments to everyone who can open them, including through a share link. Turn **Include comments** off in a section to leave them out.
+- **The Comments section lists only what no other section shows**, such as comments on Configuration or Dashboards. A graph marker's comment in **Custom Graphs** names its chart and time without drawing the chart; turn the setting off there to get the chart in the Comments section. The **Investigations** layout is unchanged.
+
 ## [0.2.97.207] - 2026-12-30
 
 ### Added

@@ -26,6 +26,7 @@ import {
   useMediaQuery,
   Tooltip,
 } from '@mui/material';
+import { includesComments, sectionTakesComments } from '@perfana/shared/constants/comment-cards';
 import { REPORT_LANGUAGES, REPORT_LANGUAGE_LABELS, type ReportLanguage } from '@perfana/shared/types';
 import { ReportLanguageContext } from './preview/report-language-context';
 import {
@@ -1618,6 +1619,21 @@ function SectionConfigPane({
           Section Configuration
         </Typography>
       </Box>
+      {sectionTakesComments(section.type) && (
+        <Tooltip describeChild title="Comments made on the matching card of the run page are printed as text at the end of this section.">
+          <FormControlLabel
+            sx={{ mb: 1 }}
+            control={
+              <Switch
+                checked={includesComments(section.config as Record<string, unknown> | undefined)}
+                // On is the default and is stored as no key, so switching off and on again is no change.
+                onChange={(e) => onConfigChange({ ...section.config, includeComments: e.target.checked ? undefined : false })}
+              />
+            }
+            label="Include comments"
+          />
+        </Tooltip>
+      )}
       <SectionTitleProvider value={section.title}>{renderConfigForm()}</SectionTitleProvider>
     </Box>
   );
