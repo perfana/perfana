@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.212] - 2026-12-31
+
+### Fixed
+- **Ask Perfana can read CPU profiles again.** The flame graph tool (`get_flamegraph`) failed on every test run with "Perfana API returned invalid JSON". `GET /test-runs/:testRunId/flamegraph` sent plain text; it now returns JSON with the hottest functions, how many are returned, whether the list was cut, and the total samples of the profile. MCP servers that are already installed work once the API is upgraded. A script that reads this endpoint as text has to read `collapsedStacks` instead.
+
 ## [0.2.97.208] - 2026-12-31
 
 ### Added

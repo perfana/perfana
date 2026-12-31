@@ -526,7 +526,7 @@ tool(
 
 tool(
   'get_flamegraph',
-  'Get CPU flamegraph data from Pyroscope for a service during a test run. Returns collapsed-stack format (one line per stack path with sample count) — ideal for identifying hot methods and GC pressure.',
+  'Get CPU flamegraph data from Pyroscope for a service during a test run. Returns the hottest functions, one line each with its self samples (nanoseconds of CPU time for a Java CPU profile), plus the total samples of the profile — ideal for identifying hot methods and GC pressure. Call paths are not included.',
   {
     testRunId: z.string().describe('The test run ID'),
     service: z.string().describe('Application/service name as configured in Pyroscope'),
@@ -534,7 +534,7 @@ tool(
       .enum(['summary', 'full'])
       .optional()
       .default('summary')
-      .describe('summary = top 50 stacks (~5KB), full = top 200 stacks (~20KB)'),
+      .describe('summary = top 50 functions (~5KB), full = top 200 functions (~20KB)'),
   },
   safeTool(async ({ testRunId, service, detailLevel }) => {
     const result = await client.getFlamegraph(testRunId, service, detailLevel);

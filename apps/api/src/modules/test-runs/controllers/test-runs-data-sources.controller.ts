@@ -15,6 +15,7 @@ import {
   ConnectedSourcesResult,
   TraceSearchResult,
   TraceDetailsResult,
+  FlamegraphResult,
   HotspotEntry,
   DashboardSnapshotResult,
   DynatraceProblem,
@@ -309,21 +310,29 @@ export class TestRunsDataSourcesController {
   @ApiOperation({
     summary: 'Get CPU flamegraph for a service during a test run',
     description:
-      'Fetches profiling data from Pyroscope for the test run time window and returns it as ' +
-      'collapsed-stack format (one line per function + sample count). The detailLevel parameter ' +
-      "controls the number of stacks returned: 'summary' returns top 50, 'full' returns top 200.",
+      'Fetches profiling data from Pyroscope for the test run time window and returns its ' +
+      'hottest functions, one line per function with its sample count. The detailLevel parameter ' +
+      "controls how many are returned: 'summary' returns the top 50 functions, 'full' the top 200.",
   })
   @ApiQuery({ name: 'service', required: true, type: String, description: 'Application/service name in Pyroscope (matches pyroscope_configurations.application)' })
   @ApiQuery({
     name: 'detailLevel',
     required: false,
     enum: ['summary', 'full'],
-    description: "Detail level: 'summary' (top 50 stacks) or 'full' (top 200 stacks, default)",
+    description: "Detail level: 'summary' (top 50 functions) or 'full' (top 200 functions, default)",
   })
   @ApiResponse({
     status: 200,
-    description: 'Collapsed-stack flamegraph text (newline-delimited)',
-    content: { 'text/plain': { schema: { type: 'string' } } },
+    description: 'The hottest functions of the profile',
+    schema: {
+      type: 'object',
+      properties: {
+        collapsedStacks: { type: 'string', description: 'One line per function, "<function> <samples>", hottest first' },
+        stackCount: { type: 'number', description: 'Lines returned' },
+        truncated: { type: 'boolean', description: 'True when the profile holds more functions than returned' },
+        totalSamples: { type: 'number', description: 'Samples of the whole profile' },
+      },
+    },
   })
   @ApiResponse({ status: 404, description: 'Test run or Pyroscope instance not found' })
   async getFlamegraph(
@@ -331,7 +340,7 @@ export class TestRunsDataSourcesController {
     @UserCtx() ctx: UserContext,
     @Query('service') service: string,
     @Query('detailLevel') detailLevel = 'full',
-  ): Promise<string> {
+  ): Promise<FlamegraphResult> {
     this.logger.debug(`Getting flamegraph for test run ${testRunId}, service=${service}, detailLevel=${detailLevel}`);
     return this.dataSourcesService.getFlamegraph(testRunId, service, detailLevel, ctx.userId, ctx.roles);
   }

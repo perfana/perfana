@@ -81,6 +81,22 @@ export interface HotspotEntry {
   percentage: number;
 }
 
+/**
+ * The hottest functions of a CPU profile. JSON on purpose, never a bare string: Nest sends a returned
+ * string as text/html, which every JSON client (the MCP server's `get_flamegraph`) fails to parse.
+ * apps/mcp keeps a copy of this shape in `perfana-client.ts`.
+ */
+export interface FlamegraphResult {
+  /** One line per function, `<function> <self samples>`, hottest first. */
+  collapsedStacks: string;
+  /** Lines in `collapsedStacks`. */
+  stackCount: number;
+  /** True when the profile holds more functions than `detailLevel` returns. */
+  truncated: boolean;
+  /** Samples of the whole profile, including the functions left out. */
+  totalSamples: number;
+}
+
 interface PanelSummary {
   panelId: number;
   title: string;
@@ -319,31 +335,13 @@ export class TestRunsDataSourcesService {
   }
 
   /**
-   * Parse flamebearer into collapsed-stack format (for getFlamegraph).
-   * Returns lines of the form: "frame1;frame2;frame3 <sampleCount>"
-   * This replicates the "collapsed" format that many flamegraph tools understand.
-   *
-   * Because the flamebearer format encodes levels (not full stacks), we reconstruct
-   * approximate stacks by collecting the name of every non-zero-sample frame at each
-   * depth level and joining them. For a single-run flamegraph the self-sample approach
-   * (one line per leaf function) is the simplest faithful representation.
+   * One line per function, `<function> <self samples>`, hottest first. These are functions, not call
+   * paths: a Java stack is a hundred frames deep, too large to send per line.
    */
-  private parseFlamebearerToCollapsed(profile: PyroscopeProfile): string[] {
-    const samples = this.parseFlamebearerToSamples(profile);
-    const lines: string[] = [];
-
-    for (const [fn, count] of samples) {
-      lines.push(`${fn} ${count}`);
-    }
-
-    // Sort by count descending
-    lines.sort((a, b) => {
-      const countA = parseInt(a.split(' ').pop() ?? '0', 10);
-      const countB = parseInt(b.split(' ').pop() ?? '0', 10);
-      return countB - countA;
-    });
-
-    return lines;
+  private toCollapsedLines(samples: Map<string, number>): string[] {
+    return Array.from(samples.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([fn, count]) => `${fn} ${count}`);
   }
 
   /**
@@ -863,7 +861,7 @@ export class TestRunsDataSourcesService {
   }
 
   /**
-   * Fetch a flamegraph from Pyroscope and return it as collapsed-stack text.
+   * Fetch a flamegraph from Pyroscope and return its hottest functions, one line each.
    */
   async getFlamegraph(
     testRunId: string,
@@ -871,7 +869,7 @@ export class TestRunsDataSourcesService {
     detailLevel: string,
     userId: string,
     roles: string[],
-  ): Promise<string> {
+  ): Promise<FlamegraphResult> {
     const testRun = await this.loadTestRunWithSut(testRunId, userId, roles);
     const sut = testRun.systemUnderTest;
 
@@ -912,9 +910,16 @@ export class TestRunsDataSourcesService {
     );
 
     const maxStacks = detailLevel === 'summary' ? 50 : 200;
-    const lines = this.parseFlamebearerToCollapsed(profile).slice(0, maxStacks);
+    const samples = this.parseFlamebearerToSamples(profile);
+    const lines = this.toCollapsedLines(samples);
+    const returned = lines.slice(0, maxStacks);
 
-    return lines.join('\n');
+    return {
+      collapsedStacks: returned.join('\n'),
+      stackCount: returned.length,
+      truncated: lines.length > returned.length,
+      totalSamples: Array.from(samples.values()).reduce((a, b) => a + b, 0),
+    };
   }
 
   /**
