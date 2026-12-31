@@ -86,6 +86,8 @@ than listing everything that could be.
 5. Investigate the hypotheses with only the sources that list_connected_sources shows as
    connected, the one that can settle the main hypothesis first. Stop when the cause of the main regression has
    High confidence (step 6) and you know what changed; more of the same evidence adds cost, not certainty.
+   When traces are connected, open one trace first (get_trace_detail): of a slow request, or of a failed one when
+   there are errors. Its attributes and error text say how much work the call did or what it waited for.
    For traces (the Distributed tracing card), start with get_trace_summary for the request
    the regression is on: where the time goes, the error spans that recur, and the same summary for a
    window (startTime/endTime) where latency rose, to see whether the slow spans sit in that window only.
