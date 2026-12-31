@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.211] - 2026-12-31
+
+### Fixed
+- **The Request Error Rate no longer reads too high.** The **Error Analysis** card and the `get_error_analysis` tool of Ask Perfana and the MCP server divided the failed requests by the number of transactions. They now divide by the number of requests, as the report already did. On a run with several requests per transaction the old figure was several times too high.
+- **Ask Perfana can say why a run was aborted.** The test run API and the `get_test_run` tool now return the stored abort message, such as the alert that fired.
+
+### Changed
+- **Ask Perfana reads a much shorter list of metrics.** The `get_available_metrics` tool returned every series name of a run, over 100,000 characters on a large one, and the model read it again on every later step. The answer is now at most 12,000 characters. The tool has two new options, `dashboard` and `search`, to get the exact names of one dashboard, panel or series.
+
 ## [0.2.97.210] - 2026-12-31
 
 ### Changed

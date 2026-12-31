@@ -90,7 +90,7 @@ Then point the client at the built file instead of `npx`: use `"command": "node"
 | `get_adapt_results` | The anomaly detection verdict, classified regressions and hypotheses |
 | `get_test_run_configs` / `get_config_diff` | Configuration captured during a run, and the difference between two runs |
 | `get_error_analysis` / `get_error_details` | Errors grouped by status code and transaction, and individual errors with headers and body |
-| `get_available_metrics` / `get_metric_trends` | The dashboards, panels and series of a run, and a series over time |
+| `get_available_metrics` / `get_metric_trends` | The dashboards, panels and series of a run (shortened on a large run; narrow it with `dashboard` or `search`), and a series over time |
 | `get_deep_links` | The run's deep links |
 
 ### Investigate root cause
