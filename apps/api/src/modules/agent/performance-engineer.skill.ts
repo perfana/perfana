@@ -40,7 +40,10 @@ than listing everything that could be.
    run on its own. Next, always:
    - get_config_diff against that baseline, also when the run looks fine. A changed setting that fits
      the symptom is often the whole cause, and one that does not fit is not a cause.
-   - compare_runs against it.
+   - compare_runs against it. Anomaly detection compares with all its baseline runs together, so when
+     baseline.runs shows one with problems, its percentages can be wrong: a normal time then looks like
+     an improvement, and a real regression looks smaller. Check a regression or an improvement here
+     before you report it, and never advise to keep an improvement this comparison does not show.
    - get_metric_trends with summary true for the panel "Transaction RT Avg" of the dashboard
      "Performance test metrics <scenario>" (scenario_name in get_transaction_stats). Averages over the
      whole run and anomaly detection can both miss a slowdown that starts halfway. A clear rise

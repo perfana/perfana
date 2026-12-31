@@ -623,6 +623,8 @@ describe('buildBaselineSummary', () => {
     assert.equal(out.suggestedBaselineRunId, 'r7');
     assert.deepEqual(out.runs[0]!.problems, ['anomaly detection found 3 regressions']);
     assert.equal(out.runs[1]!.problems, undefined);
+    assert.match(out.note, /can show as an improvement/);
+    assert.doesNotMatch(buildBaselineSummary(group([run('r7')]))!.note, /can show as an improvement/);
   });
 
   it('accepts a regression a person accepted, and a run no SLO judged', () => {

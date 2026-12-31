@@ -594,12 +594,15 @@ export function buildBaselineSummary(group: ControlGroup | null): BaselineSummar
     };
   });
   const suggested = runs.find((r) => !r.problems)?.testRunId ?? null;
+  const pooled = runs.some((r) => r.problems)
+    ? ' The verdict and percentages below are against all of these runs together, including those with problems, so a normal value can show as an improvement. Check one with compare_runs before you report it.'
+    : '';
   return {
     runs,
     suggestedBaselineRunId: suggested,
-    note: suggested
+    note: (suggested
       ? 'The runs anomaly detection compared this run with, newest first. Use suggestedBaselineRunId as the baseline in every comparison: it is the newest one without problems of its own.'
-      : 'The runs anomaly detection compared this run with, newest first. Every one has problems of its own, so a comparison with any of them can hide or invert a change. Say so in the answer.',
+      : 'The runs anomaly detection compared this run with, newest first. Every one has problems of its own, so a comparison with any of them can hide or invert a change. Say so in the answer.') + pooled,
   };
 }
 

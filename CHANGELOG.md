@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **`get_metric_trends` can summarise.** With `summary`, it returns each series' average in the first, middle and last third of the run instead of all points.
 
 ### Changed
-- **Ask Perfana compares with one sound baseline.** It could pick a run that had a problem of its own, because it took the baseline of the newest run of the workload instead of the baseline of the run in question. It now uses the suggested baseline run in every comparison, and says so when every baseline run has problems.
+- **Ask Perfana compares with one sound baseline.** It could pick a run that had a problem of its own, because it took the baseline of the newest run of the workload instead of the baseline of the run in question. It now uses the suggested baseline run in every comparison, and says so when every baseline run has problems. It also checks regressions and improvements against that run before reporting them, because a problem run among the baseline runs can make a normal response time look like an improvement.
 - **Ask Perfana always checks the configuration difference and the course of the run**, also when the run passed. An organization that edited the built-in skill keeps its own text, and has to add this itself.
 
 ## [0.2.97.213] - 2026-12-31
