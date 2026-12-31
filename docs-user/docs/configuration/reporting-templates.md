@@ -119,7 +119,7 @@ A section prints the [comments](../test-runs/comments.md) made on the matching c
 | Distributed tracing, Loki, Elasticsearch, AWR report | the section of the same name |
 
 - Each thread is printed once, in the first section of the report that matches and has the setting on.
-- A comment on a graph marker names the marker, its chart and its time. The chart itself is drawn only in a Comments section: turn off **Include comments** in the Custom Graphs section to get it there.
+- A comment on a graph marker is printed with its chart in the Comments section, when the report has one that lists the Graphs card. Otherwise it is printed in **Custom Graphs**, which names the marker, its chart and its time without drawing the chart.
 - Comments with no matching section in the report, such as those on Configuration or Dashboards, are printed only if you add a Comments section.
 - Comments are visible to everyone who can open the report, including through a share link.
 

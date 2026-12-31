@@ -427,12 +427,33 @@ describe('CommentsRenderer.placeComments', () => {
     expect(dataFetcher.getTestRunComments).not.toHaveBeenCalled();
   });
 
+  it('leaves a deleted comment out unless it has replies', async () => {
+    const gone = graphsMarker({ body: '', chartContext: null, deletedAt: new Date('2026-11-21T00:00:00Z') });
+    const answered = graphsMarker({ body: '', chartContext: null, deletedAt: new Date('2026-11-21T00:00:00Z') });
+    const { renderer } = setup([gone, answered, row({ cardKey: 'graphs', parentId: answered.id, body: 'still relevant' })]);
+    const { html, rootIds } = await renderer.placeComments(sections(['graphs']), testRun);
+    expect([...rootIds]).toEqual([answered.id]);
+    expect(html.get(0)).toContain('still relevant');
+  });
+
   it('describes a marker in words instead of drawing its chart', async () => {
     const { renderer, graphs } = setup([graphsMarker()], [panel()]);
     const html = (await renderer.placeComments(sections(['graphs']), testRun)).html.get(0)!;
     expect(html).toContain('Heap under load · 2026-11-20 10:30 UTC');
     expect(html).not.toContain('<svg');
     expect(graphs.fetchPresetSeries).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['lists every card', {}, 0],
+    ['lists the Graphs card', { cards: ['graphs'] }, 0],
+    ['lists other cards only', { cards: ['slo'] }, 1],
+    ['prints investigations', { layout: 'stories' }, 1],
+  ])('leaves a marker to a Comments section that draws its chart: one that %s', async (_name, config, placed) => {
+    const { renderer } = setup([graphsMarker(), row({ cardKey: 'graphs', body: 'plain' })]);
+    const { html, rootIds } = await renderer.placeComments(sections(['graphs'], ['comments', config]), testRun);
+    expect(html.get(0)).toContain('plain');
+    expect(rootIds.size).toBe(1 + placed);
   });
 
   it('leaves placed threads out of the Comments section, and says so when none remain', async () => {

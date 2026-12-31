@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 - **Existing report templates include comments from now on.** The setting is on by default, also for templates saved earlier, so new reports show comments to everyone who can open them, including through a share link. Turn **Include comments** off in a section to leave them out.
-- **The Comments section lists only what no other section shows**, such as comments on Configuration or Dashboards. A graph marker's comment in **Custom Graphs** names its chart and time without drawing the chart; turn the setting off there to get the chart in the Comments section. The **Investigations** layout is unchanged.
+- **The Comments section lists only what no other section shows**, such as comments on Configuration or Dashboards. It also keeps the comments on graph markers, with their charts. In a report without a Comments section, **Custom Graphs** prints a marker's comment with the chart's name and time only. The **Investigations** layout is unchanged.
 
 ## [0.2.97.207] - 2026-12-30
 

@@ -173,7 +173,8 @@ export class CommentsRenderer {
   /**
    * The run's threads as text inside the sections they were made on. Each thread is printed once,
    * in the first section of the report that takes it and has `includeComments` on; one no section
-   * takes is left for the Comments section. A Graphs marker's chart is not drawn here.
+   * takes is left for the Comments section. So is a Graphs marker when the report has a Comments
+   * section listing that card: its chart is drawn there, and only described in words here.
    */
   async placeComments(
     sections: readonly ReportSectionConfig[],
@@ -185,9 +186,14 @@ export class CommentsRenderer {
     const takes = sections.map((s) => sectionTakesComments(s.type) && includesComments(s.config));
     if (!testRun || !takes.includes(true)) return placed;
 
+    const drawsMarkers = sections.some((s) => s.type === 'comments' && commentsSectionLayout(s.config) === 'by-card'
+      && (selectedCards(s.config)?.includes('graphs') ?? true));
     const bySection = new Map<number, Thread[]>();
     for (const thread of this.buildThreads(await this.dataFetcher.getTestRunComments(testRun, null, userId, roles))) {
-      const { id, cardKey, itemKey } = thread.root;
+      const { id, cardKey, itemKey, deletedAt } = thread.root;
+      // A deleted marker or investigation step nobody replied to has nothing left to say here.
+      if (deletedAt !== null && thread.replies.length === 0) continue;
+      if (drawsMarkers && this.isGraphsMarker(thread.root)) continue;
       const index = sections.findIndex((s, i) => takes[i] && sectionTakesComment(s.type, cardKey, itemKey));
       if (index === -1) continue;
       placed.rootIds.add(id);
