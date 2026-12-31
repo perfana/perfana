@@ -664,6 +664,12 @@ export function groupTitle(label: string): string {
   return `<h3 style="margin:0; font-size:17px; font-weight:700; color:${REPORT_COLORS.headingInk}; padding-left:14px; border-left:4px solid ${ACCENT};">${escapeHtml(label)}</h3>`;
 }
 
+/** Appends HTML inside a rendered section's own element; after it when there is none to close. */
+export function appendToSection(sectionHtml: string, html: string): string {
+  const end = sectionHtml.lastIndexOf('</section>');
+  return end === -1 ? `${sectionHtml}\n${html}` : `${sectionHtml.slice(0, end)}${html}\n${sectionHtml.slice(end)}`;
+}
+
 /**
  * Group header inside a section (h3): source label + chips (host, metric count),
  * right-aligned summary chips.

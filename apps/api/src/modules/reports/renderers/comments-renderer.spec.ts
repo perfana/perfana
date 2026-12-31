@@ -384,3 +384,86 @@ describe('CommentsRenderer stories layout', () => {
     expect(html).toContain('No published investigations for this run.');
   });
 });
+
+describe('CommentsRenderer.placeComments', () => {
+  const sections = (...list: Array<[ReportSectionConfig['type'], Record<string, unknown>?]>): ReportSectionConfig[] =>
+    list.map(([type, config], order) => ({ type, order, config }));
+
+  it('puts each thread, replies included, once in the first section that takes it', async () => {
+    const root = row({ body: 'root <b>', itemKey: '["s","T01"]' });
+    const rows = [
+      root, row({ parentId: root.id, body: 'the reply' }),
+      row({ body: 'error group', itemKey: 'errors:["T","s"]' }),
+      row({ body: 'top ten', itemKey: 'top10:urls:["P95","/x"]' }),
+      row({ body: 'an slo', cardKey: 'slo' }),
+      row({ body: 'a service', cardKey: 'dynatrace', itemKey: 'service:S1' }),
+      row({ body: 'a host', cardKey: 'dynatrace', itemKey: 'host:H1' }),
+      row({ body: 'a config', cardKey: 'config' }),
+    ];
+    const { renderer } = setup(rows);
+    const { html, rootIds } = await renderer.placeComments(
+      sections(['header'], ['error_analysis'], ['apdex'], ['transaction_response_times'], ['top_10_lists'], ['slo'], ['dynatrace_hosts']),
+      testRun,
+    );
+    expect([...html.keys()].sort()).toEqual([1, 2, 4, 5, 6]);
+    expect(html.get(1)).toContain('error group');
+    expect(html.get(2)).toContain('root &lt;b&gt;');
+    expect(html.get(2)).toContain('the reply');
+    expect(html.get(2)).not.toMatch(/background:|border:1px/); // paragraphs, not the Comments section's boxes
+    expect(html.get(4)).toContain('top ten');
+    expect(html.get(5)).toContain('an slo');
+    expect(html.get(6)).toContain('a host');
+    expect(html.get(6)).not.toContain('a service');
+    expect(rootIds.size).toBe(5);
+  });
+
+  it('skips a section that is switched off, and reads nothing when none is on', async () => {
+    const { renderer, dataFetcher } = setup([row({ cardKey: 'graphs', body: 'g' })]);
+    const two = await renderer.placeComments(sections(['graphs', { includeComments: false }], ['graphs']), testRun);
+    expect([...two.html.keys()]).toEqual([1]);
+    dataFetcher.getTestRunComments.mockClear();
+    const off = await renderer.placeComments(sections(['graphs', { includeComments: false }], ['header']), testRun);
+    expect(off.html.size).toBe(0);
+    expect(dataFetcher.getTestRunComments).not.toHaveBeenCalled();
+  });
+
+  it('leaves a deleted comment out unless it has replies', async () => {
+    const gone = graphsMarker({ body: '', chartContext: null, deletedAt: new Date('2026-11-21T00:00:00Z') });
+    const answered = graphsMarker({ body: '', chartContext: null, deletedAt: new Date('2026-11-21T00:00:00Z') });
+    const { renderer } = setup([gone, answered, row({ cardKey: 'graphs', parentId: answered.id, body: 'still relevant' })]);
+    const { html, rootIds } = await renderer.placeComments(sections(['graphs']), testRun);
+    expect([...rootIds]).toEqual([answered.id]);
+    expect(html.get(0)).toContain('still relevant');
+  });
+
+  it('describes a marker in words instead of drawing its chart', async () => {
+    const { renderer, graphs } = setup([graphsMarker()], [panel()]);
+    const html = (await renderer.placeComments(sections(['graphs']), testRun)).html.get(0)!;
+    expect(html).toContain('Heap under load · 2026-11-20 10:30 UTC');
+    expect(html).not.toContain('<svg');
+    expect(graphs.fetchPresetSeries).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['lists every card', {}, 0],
+    ['lists the Graphs card', { cards: ['graphs'] }, 0],
+    ['lists other cards only', { cards: ['slo'] }, 1],
+    ['prints investigations', { layout: 'stories' }, 1],
+  ])('leaves a marker to a Comments section that draws its chart: one that %s', async (_name, config, placed) => {
+    const { renderer } = setup([graphsMarker(), row({ cardKey: 'graphs', body: 'plain' })]);
+    const { html, rootIds } = await renderer.placeComments(sections(['graphs'], ['comments', config]), testRun);
+    expect(html.get(0)).toContain('plain');
+    expect(rootIds.size).toBe(1 + placed);
+  });
+
+  it('leaves placed threads out of the Comments section, and says so when none remain', async () => {
+    const a = row({ body: 'placed one' });
+    const b = row({ body: 'left over', cardKey: 'config' });
+    const { renderer } = setup([a, b]);
+    const some = await renderer.renderCommentsSection(section(), testRun, '', [], new Set([a.id]));
+    expect(some).toContain('left over');
+    expect(some).not.toContain('placed one');
+    const none = await renderer.renderCommentsSection(section(), testRun, '', [], new Set([a.id, b.id]));
+    expect(none).toContain('All comments are shown in the sections they were made on.');
+  });
+});

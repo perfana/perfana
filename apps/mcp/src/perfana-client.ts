@@ -569,6 +569,9 @@ export interface TestRun {
   start_time: string;
   end_time: string | null;
   completed: boolean;
+  abort?: boolean;
+  /** Why the run was aborted: the alert that fired, or who stopped it. */
+  abort_message?: string | null;
   duration: number | null;
   duration_seconds: number | null;
   /** Ramp-up / ramp-down seconds the analysis window leaves out (`ramp_up` / `ramp_down`). */

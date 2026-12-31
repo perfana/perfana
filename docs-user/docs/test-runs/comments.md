@@ -63,7 +63,7 @@ A tag says what a thread is in an analysis, so a reader can tell the symptom fro
 - **When you write it**: pick a tag in **Add tag**, at the left of the composer's buttons. **No tag** clears it. A thread can have one tag, or none.
 - **Later**: click **Edit** under your own first comment and change or remove the tag. Only the author can change a tag. Changing only the tag does not mark the comment **(edited)**.
 
-The tag is shown above the thread's text in the panel, and before the comment in the report's Comments section. A deleted comment keeps its tag.
+The tag is shown above the thread's text in the panel, and before the comment in a report. A deleted comment keeps its tag.
 
 A thread whose first comment is a step of an investigation you can see shows a chip per investigation under it in the panel, such as **In: Checkout latency after deploy** (two at most, then **+N**), the same as in the Comments dialog. An investigation you can see is a published one, your own draft, or an AI agent's draft. Click one to open that investigation in the reader.
 
@@ -125,4 +125,4 @@ Opening it expands the card, opens its comments panel and highlights the thread.
 - [Mark a chart](chart-markers.md)
 - [Comments from AI agents](ai-agent-comments.md)
 - [Send notifications to Slack, Teams or Mattermost](../configuration/notifications.md): including posts when comments are added
-- [Generate and share a report](generate-report.md): the **Comments** report section
+- [Generate and share a report](generate-report.md): comments are printed in the matching report sections

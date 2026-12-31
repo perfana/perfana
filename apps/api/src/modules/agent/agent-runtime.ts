@@ -1,11 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { LanguageModel, ToolSet } from 'ai';
+import type { Instructions, LanguageModel, LanguageModelMiddleware, ToolSet } from 'ai';
 import { isIP } from 'node:net';
 import { createGuardedLookup, isBlockedAddress } from '../notifications/webhook-target-guard';
 import { isHostAllowlisted, normalizeHostname, parseAllowedHosts } from '../../common/security';
 import type { AgentConfig } from './agent-config';
+import { AgentInstructions, joinInstructions } from './performance-engineer.skill';
 
 /**
  * Everything that touches the AI SDK. The SDK packages are ESM-only and apps/api is CommonJS, so
@@ -99,13 +100,13 @@ export interface AgentRun {
   model: LanguageModel;
   tools?: ToolSet;
   /** Pass as streamText `instructions`; undefined when the provider takes it in its own settings. */
-  instructions?: string;
+  instructions?: Instructions;
   close: () => Promise<void>;
 }
 
 /** Builds the model and its tools for one chat. Call `close` when the stream ends. */
-export async function startAgentRun(config: AgentConfig, mcp: PerfanaMcpSpec, instructions: string): Promise<AgentRun> {
-  if (config.provider === 'claude-code') return startClaudeCode(config, mcp, instructions);
+export async function startAgentRun(config: AgentConfig, mcp: PerfanaMcpSpec, instructions: AgentInstructions): Promise<AgentRun> {
+  if (config.provider === 'claude-code') return startClaudeCode(config, mcp, joinInstructions(instructions));
 
   const fetchImpl = config.baseUrl ? await guardedFetch() : undefined;
   const model = await providerModel(config, fetchImpl);
@@ -115,19 +116,51 @@ export async function startAgentRun(config: AgentConfig, mcp: PerfanaMcpSpec, in
   const client = await createMCPClient({ transport: new StdioMCPTransport(mcp) as never });
   try {
     const tools = (await client.tools()) as ToolSet;
-    return { model, tools, instructions, close: () => client.close() };
+    return { model, tools, instructions: instructionsFor(config.provider, instructions), close: () => client.close() };
   } catch (err) {
     await client.close();
     throw err;
   }
 }
 
+const CACHE_MARK = { anthropic: { cacheControl: { type: 'ephemeral' as const } } };
+
+/**
+ * Claude caches a prompt only up to a marker, and tools come before the instructions, so a marker on
+ * the shared instructions caches both for every chat in the organization. Other providers get the
+ * one text they always got.
+ */
+export function instructionsFor(provider: AgentConfig['provider'], instructions: AgentInstructions): Instructions {
+  if (provider !== 'anthropic') return joinInstructions(instructions);
+  return [
+    { role: 'system', content: instructions.shared, providerOptions: CACHE_MARK },
+    { role: 'system', content: instructions.context },
+  ];
+}
+
+/**
+ * Marks the end of the conversation on every model call, so the next call of the same answer reads
+ * everything before its new tool results from the cache. A middleware and not `prepareStep`, whose
+ * messages carry over to later steps: the marks would pile up past the four Claude accepts. Explicit
+ * marks and not the request-level setting, which a proxy in front of Amazon Bedrock refuses.
+ */
+export const cacheConversation: LanguageModelMiddleware = {
+  specificationVersion: 'v4',
+  transformParams: async ({ params }) => {
+    const last = params.prompt.at(-1);
+    if (!last || last.role === 'system') return params;
+    const marked = { ...last, providerOptions: { ...last.providerOptions, anthropic: { ...last.providerOptions?.anthropic, ...CACHE_MARK.anthropic } } };
+    return { ...params, prompt: [...params.prompt.slice(0, -1), marked] };
+  },
+};
+
 async function providerModel(config: AgentConfig, fetchImpl?: typeof fetch): Promise<LanguageModel> {
   const common = { apiKey: config.apiKey, ...(config.baseUrl ? { baseURL: config.baseUrl } : {}), ...(fetchImpl ? { fetch: fetchImpl } : {}) };
   switch (config.provider) {
     case 'anthropic': {
       const { createAnthropic } = await load<typeof import('@ai-sdk/anthropic')>('@ai-sdk/anthropic');
-      return createAnthropic(common)(config.model);
+      const { wrapLanguageModel } = await load<typeof import('ai')>('ai');
+      return wrapLanguageModel({ model: createAnthropic(common)(config.model), middleware: cacheConversation });
     }
     case 'openai': {
       const { createOpenAI } = await load<typeof import('@ai-sdk/openai')>('@ai-sdk/openai');

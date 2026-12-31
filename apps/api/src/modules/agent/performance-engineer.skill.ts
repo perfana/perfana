@@ -213,13 +213,27 @@ function customSkillsSection(custom: PromptSkills['custom']): string {
   );
 }
 
+/** The system instructions in two parts, so a prompt cache can keep the first across chats. */
+export interface AgentInstructions {
+  /** The skills and the fixed rules: the same for every chat in an organization. */
+  shared: string;
+  /** The date and the run the user is looking at. Anything that differs per chat goes here. */
+  context: string;
+}
+
+/** The parts as one text, for a provider that takes a single system prompt. */
+export const joinInstructions = (i: AgentInstructions): string => i.shared + i.context;
+
 /** The system instructions for one chat: the skills, the fixed rules, and where the user is. */
-export function buildAgentInstructions(ctx: { testRunId?: string; webUrl: string; today: Date; skills?: PromptSkills }): string {
+export function buildAgentInstructions(ctx: { testRunId?: string; webUrl: string; today: Date; skills?: PromptSkills }): AgentInstructions {
   const where = ctx.testRunId
     ? `The user is looking at test run "${ctx.testRunId}" (${ctx.webUrl}/test-runs/${encodeURIComponent(ctx.testRunId)}). "This run" means that one.`
     : 'The user has not opened a particular test run; ask which one, or use get_recent_runs.';
   const base = ctx.skills?.base ?? PERFORMANCE_ENGINEER_SKILL;
-  return `${base}${customSkillsSection(ctx.skills?.custom ?? [])}\n\n${FIXED_RULES}\n\n## Context\n\nToday is ${ctx.today.toISOString().slice(0, 10)}. ${where}`;
+  return {
+    shared: `${base}${customSkillsSection(ctx.skills?.custom ?? [])}\n\n${FIXED_RULES}`,
+    context: `\n\n## Context\n\nToday is ${ctx.today.toISOString().slice(0, 10)}. ${where}`,
+  };
 }
 
 const VIEW_STATE_MAX_CHARS = 6000;

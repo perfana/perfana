@@ -4105,11 +4105,12 @@ export class ReportDataFetcherService {
     const orgFilter = await this.resolveOrgFilter(userId, roles, params.length + 1, 'tr');
     const rows: Array<{
       id: string; card_key: string; parent_id: string | null; body: string; author_name: string;
+      item_key: string | null;
       item_label: string | null; marker_seq: number | null; marker_time: Date | null;
       chart_context: Record<string, unknown> | null; created_at: Date; edited_at: Date | null;
       deleted_at: Date | null; tag: string | null; author_kind: string | null;
     }> = await withRequestEm(this.testRunRepo).query(
-      `SELECT c.id, c.card_key, c.parent_id, c.body, c.author_name, c.item_label,
+      `SELECT c.id, c.card_key, c.parent_id, c.body, c.author_name, c.item_key, c.item_label,
               c.marker_seq, c.marker_time, c.chart_context, c.created_at, c.edited_at, c.deleted_at, c.tag,
               c.author_kind
          FROM test_run_comments c
@@ -4129,6 +4130,7 @@ export class ReportDataFetcherService {
       body: r.body,
       authorName: r.author_name,
       authorKind: r.author_kind === 'agent' ? 'agent' : 'user',
+      itemKey: r.item_key,
       itemLabel: r.item_label,
       markerSeq: r.marker_seq,
       markerTime: r.marker_time ? new Date(r.marker_time) : null,

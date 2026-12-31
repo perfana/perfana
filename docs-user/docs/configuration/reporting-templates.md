@@ -102,11 +102,32 @@ The **Graphs** and **Comparisons** sections draw the run's [events](../test-runs
 
 Both switches are on for new and existing sections. A report keeps what it was generated with, so regenerate an older report to add the events.
 
+## Comments in the report sections
+
+A section prints the [comments](../test-runs/comments.md) made on the matching card of the run page, as text at the end of the section. **Include comments** in the section's settings is on by default, also for templates saved before the setting existed. Turn it off to leave them out of that section.
+
+| Comments on | Go in |
+|---|---|
+| Service level objectives | **SLO Summary** |
+| Performance analysis: a transaction | **Apdex Scores** or **Response Times** |
+| Performance analysis: a Top 10 row | **Top 10 Lists** |
+| Performance analysis: an error group | **Error Analysis** |
+| Performance analysis: the whole card | any of these four sections |
+| Anomaly detection | **Anomaly Detection** |
+| Compare, Graphs, Trends | **Test Comparisons**, **Custom Graphs**, **Trend Charts** |
+| Dynatrace: a host or the whole card | **Dynatrace Hosts** |
+| Distributed tracing, Loki, Elasticsearch, AWR report | the section of the same name |
+
+- Each thread is printed once, in the first section of the report that matches and has the setting on.
+- A comment on a graph marker is printed with its chart in the Comments section, when the report has one that lists the Graphs card. Otherwise it is printed in **Custom Graphs**, which names the marker, its chart and its time without drawing the chart.
+- Comments with no matching section in the report, such as those on Configuration or Dashboards, are printed only if you add a Comments section.
+- Comments are visible to everyone who can open the report, including through a share link.
+
 ## The Comments section
 
-Add a **Comments** section to a template to put the team's [discussion of a run](../test-runs/comments.md) in its report.
+Add a **Comments** section to a template to print the comments that are not already shown in another section.
 
-- **Which comments**: by default the section lists the comments on every card. To narrow it, pick one or more cards in the section's settings; only threads on those cards are included.
+- **Which comments**: by default the section lists the comments on every card, except those already printed in [their own section](#comments-in-the-report-sections). A section preview lists them all. To narrow it, pick one or more cards in the section's settings; only threads on those cards are included.
 - **How they are laid out**: threads are grouped by card. Each thread shows its first comment and its replies in the order they were written, each with the author and the time in UTC, and **(edited)** where a comment was changed. A thread's [tag](../test-runs/comments.md#tag-a-thread), such as **Root cause**, is printed before its first comment.
 - **Graph markers**: a thread started with a [marker](../test-runs/chart-markers.md#pin-a-marker) on the Graphs card is headed by the chart it was placed on, drawn from the series and time range recorded with it, with the marker's number called out at its moment. Series that no longer have data are left out of that chart and counted in a note under it.
 - **Configuration items**: a thread on a [configuration item](../test-runs/comments.md#comment-on-a-row) prints the comparison it was written against under its first comment, for example *Compared with run Shop-acc-load-00041: 4 → 8 (changed)*, so it stays readable after the card compares with another run.

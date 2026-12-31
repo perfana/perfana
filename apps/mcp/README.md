@@ -18,7 +18,7 @@ MCP server that exposes Perfana test run data to Claude Desktop (or any MCP-comp
 | `get_performance_rankings` | Top N transactions ranked by slowest, highest throughput, highest impact, or highest error rate |
 | `get_error_analysis` | Error summary, errors grouped by HTTP status code and by transaction |
 | `get_error_details` | Detailed error instances for a specific transaction — request/response headers and body |
-| `get_available_metrics` | List all dashboards, panels, and metric names available for a test run |
+| `get_available_metrics` | List the dashboards, panels, and metric names of a test run, at most 12,000 characters. A large run is shortened (`note` says how); `dashboard` and `search` narrow it to exact names |
 | `get_metric_trends` | Time-series data for a specific metric during a test run |
 | `list_connected_sources` | Discover connected data sources: Grafana, Tempo, Pyroscope, Dynatrace |
 | `get_grafana_dashboard_snapshot` | Min/max/avg/last summary for all panels in a Grafana dashboard |
