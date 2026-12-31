@@ -311,7 +311,8 @@ export class TestRunsDataSourcesController {
     summary: 'Get CPU flamegraph for a service during a test run',
     description:
       'Fetches profiling data from Pyroscope for the test run time window and returns its ' +
-      'hottest functions, one line per function with its sample count. The detailLevel parameter ' +
+      'hottest functions, one line per function with its sample count, ' +
+      'and which code called the functions with at least 1% of the profile. The detailLevel parameter ' +
       "controls how many are returned: 'summary' returns the top 50 functions, 'full' the top 200.",
   })
   @ApiQuery({ name: 'service', required: true, type: String, description: 'Application/service name in Pyroscope (matches pyroscope_configurations.application)' })
@@ -331,6 +332,27 @@ export class TestRunsDataSourcesController {
         stackCount: { type: 'number', description: 'Lines returned' },
         truncated: { type: 'boolean', description: 'True when the profile holds more functions than returned' },
         totalSamples: { type: 'number', description: 'Samples of the whole profile' },
+        callers: {
+          type: 'array',
+          description: 'What called the hottest functions (at least 1% of the profile), at most two paths each',
+          items: {
+            type: 'object',
+            properties: {
+              function: { type: 'string' },
+              percentage: { type: 'number', description: 'Share of the whole profile' },
+              calledFrom: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    percentage: { type: 'number', description: "Share of this function's samples" },
+                    path: { type: 'string', description: 'Nearest callers, outermost first, "a > b"; "..." marks a cut path. Reflection frames are left out' },
+                  },
+                },
+              },
+            },
+          },
+        },
       },
     },
   })

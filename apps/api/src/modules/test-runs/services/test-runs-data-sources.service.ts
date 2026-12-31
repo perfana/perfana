@@ -14,8 +14,15 @@ import { pyroscopeAuthHeaders, pyroscopeServerUrl } from '../../pyroscope/pyrosc
 import { TraceAnalysisService } from '../../trace-analysis/trace-analysis.service';
 import type { TraceAnalysisResponseDto, TraceRunSummary } from '../../trace-analysis/dto/trace-analysis.dto';
 import { TestRunsQueryService } from './test-runs-query.service';
+import { hottestCallers, type FlamegraphCallers } from './flamegraph-callers';
 
 const DOWNSTREAM_TIMEOUT_MS = 10_000;
+
+/** How much of the callers `getFlamegraph` returns: a few KB, because an AI agent pays for it on every later step. */
+const CALLER_LIMITS = {
+  summary: { functions: 5, depth: 6 },
+  full: { functions: 10, depth: 12 },
+};
 import {
   TestRun,
   SystemUnderTest,
@@ -95,6 +102,8 @@ export interface FlamegraphResult {
   truncated: boolean;
   /** Samples of the whole profile, including the functions left out. */
   totalSamples: number;
+  /** Which code called the hottest functions, for those with at least 1% of the profile. */
+  callers: FlamegraphCallers[];
 }
 
 interface PanelSummary {
@@ -336,7 +345,7 @@ export class TestRunsDataSourcesService {
 
   /**
    * One line per function, `<function> <self samples>`, hottest first. These are functions, not call
-   * paths: a Java stack is a hundred frames deep, too large to send per line.
+   * paths: a Java stack is a hundred frames deep. `callers` has the nearest ones for the hottest functions.
    */
   private toCollapsedLines(samples: Map<string, number>): string[] {
     return Array.from(samples.entries())
@@ -861,7 +870,7 @@ export class TestRunsDataSourcesService {
   }
 
   /**
-   * Fetch a flamegraph from Pyroscope and return its hottest functions, one line each.
+   * Fetch a flamegraph from Pyroscope and return its hottest functions, one line each, and what called them.
    */
   async getFlamegraph(
     testRunId: string,
@@ -919,6 +928,7 @@ export class TestRunsDataSourcesService {
       stackCount: returned.length,
       truncated: lines.length > returned.length,
       totalSamples: Array.from(samples.values()).reduce((a, b) => a + b, 0),
+      callers: hottestCallers(profile.flamebearer, samples, CALLER_LIMITS[detailLevel === 'summary' ? 'summary' : 'full']),
     };
   }
 

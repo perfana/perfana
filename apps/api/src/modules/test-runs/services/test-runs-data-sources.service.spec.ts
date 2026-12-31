@@ -433,6 +433,12 @@ describe('TestRunsDataSourcesService — getFlamegraph', () => {
       stackCount: 3,
       truncated: false,
       totalSamples: 6,
+      // Called straight from the root: there is no caller to name.
+      callers: [3, 2, 1].map(n => ({
+        function: `com/acme/Service.method${n}`,
+        percentage: [16.7, 33.3, 50][n - 1],
+        calledFrom: [],
+      })),
     });
   });
 
@@ -443,7 +449,10 @@ describe('TestRunsDataSourcesService — getFlamegraph', () => {
 
     expect(body).toMatchObject({ stackCount: 50, truncated: true, totalSamples: 1830 });
     expect(body.collapsedStacks.split('\n')).toHaveLength(50);
-    expect((await get('full')).body).toMatchObject({ stackCount: 60, truncated: false });
+    expect(body.callers).toHaveLength(5);
+    const full = (await get('full')).body;
+    expect(full).toMatchObject({ stackCount: 60, truncated: false });
+    expect(full.callers).toHaveLength(10);
   });
 
   it('answers JSON for a profile without samples', async () => {
@@ -451,6 +460,6 @@ describe('TestRunsDataSourcesService — getFlamegraph', () => {
 
     const res = await get('summary').expect(200);
 
-    expect(res.body).toEqual({ collapsedStacks: '', stackCount: 0, truncated: false, totalSamples: 0 });
+    expect(res.body).toEqual({ collapsedStacks: '', stackCount: 0, truncated: false, totalSamples: 0, callers: [] });
   });
 });

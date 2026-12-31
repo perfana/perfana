@@ -526,7 +526,7 @@ tool(
 
 tool(
   'get_flamegraph',
-  'Get CPU flamegraph data from Pyroscope for a service during a test run. Returns the hottest functions, one line each with its self samples (nanoseconds of CPU time for a Java CPU profile), plus the total samples of the profile — ideal for identifying hot methods and GC pressure. Call paths are not included.',
+  'Get CPU flamegraph data from Pyroscope for a service during a test run. Returns the hottest functions, one line each with its self samples (nanoseconds of CPU time for a Java CPU profile), plus the total samples of the profile — ideal for identifying hot methods and GC pressure. `callers` shows which code called the functions with at least 1% of the profile: the nearest callers, outermost first, so the last one calls the function.',
   {
     testRunId: z.string().describe('The test run ID'),
     service: z.string().describe('Application/service name as configured in Pyroscope'),
@@ -534,7 +534,7 @@ tool(
       .enum(['summary', 'full'])
       .optional()
       .default('summary')
-      .describe('summary = top 50 functions (~5KB), full = top 200 functions (~20KB)'),
+      .describe('summary = top 50 functions (~5KB, up to ~3KB of callers), full = top 200 functions with more and longer caller paths (~25KB)'),
   },
   safeTool(async ({ testRunId, service, detailLevel }) => {
     const result = await client.getFlamegraph(testRunId, service, detailLevel);
@@ -546,7 +546,7 @@ tool(
 
 tool(
   'get_hotspots',
-  'Get the top N hottest methods from Pyroscope for a service during a test run — sorted by CPU sample count. Faster than get_flamegraph for a quick overview of where CPU time is spent.',
+  'Get the top N hottest methods from Pyroscope for a service during a test run — sorted by CPU sample count. Smaller than get_flamegraph, for a quick overview of where CPU time is spent; it does not show what called them.',
   {
     testRunId: z.string().describe('The test run ID'),
     service: z.string().describe('Application/service name as configured in Pyroscope'),
