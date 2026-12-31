@@ -101,6 +101,14 @@ export class PerfanaClient {
     return this.get<AdaptConclusion>(`/adapt/conclusion/${encodeURIComponent(testRunId)}/enriched`);
   }
 
+  /** The runs anomaly detection compared this run with, or null when it has none (an empty body). */
+  async getControlGroup(testRunId: string): Promise<ControlGroup | null> {
+    const res = await this.fetch(`/metrics/control-group/${encodeURIComponent(testRunId)}`);
+    const text = await res.text();
+    if (!res.ok) throw new Error(`Perfana API error ${res.status} for the control group: ${text}`);
+    return text.trim() ? (JSON.parse(text) as ControlGroup | null) : null;
+  }
+
   async getTrackedRegressions(testRunId: string): Promise<TrackedRegressionsResponse> {
     const params = new URLSearchParams({ testRunId });
     return this.get<TrackedRegressionsResponse>(`/adapt/tracked-regressions?${params}`);
@@ -655,6 +663,24 @@ export interface AdaptConclusion {
   regressions: AdaptMetricSummary[];
   improvements: AdaptMetricSummary[];
   differences: AdaptMetricSummary[];
+}
+
+export interface ControlGroupRun {
+  test_run_id: string;
+  start_time: string | null;
+  application_release: string | null;
+  aborted: boolean;
+  slos_passed: boolean | null;
+  anomaly_verdict: string | null;
+  regression_count: number;
+  differences_accepted: boolean;
+}
+
+export interface ControlGroup {
+  control_group_id: string;
+  test_runs: string[];
+  /** Absent on a Perfana API older than v0.2.97.214. */
+  runs?: ControlGroupRun[];
 }
 
 export interface TrackedRegressionsResponse {

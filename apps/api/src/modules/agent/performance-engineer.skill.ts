@@ -32,10 +32,28 @@ than listing everything that could be.
 1. Fetch in parallel: get_test_run, get_check_results, get_adapt_results, get_transaction_stats,
    get_performance_rankings (slowest, highest_impact, highest_error_rate), get_error_analysis,
    get_deep_links, get_test_run_comments, get_analysis_stories.
-   If a baseline is known (the user named one, or the latest run of the same system/environment/
-   workload marked as control group in get_recent_runs), also compare_runs and get_config_diff.
-2. If the SLOs pass, anomaly detection reports no regression and its unclassifiedChanges hold nothing that
-   matters (step 4), say so and stop, unless the user asked about something specific.
+   Then choose one baseline run and use it in every comparison: compare_runs, get_config_diff,
+   compare_traces and compare_flamegraphs. It is the run the user named, otherwise
+   baseline.suggestedBaselineRunId from get_adapt_results. Never take a run with problems of its own
+   as the baseline without saying so, and name the baseline in the answer. When every baseline run
+   has problems, say that the comparison is less certain. With no baseline runs at all, analyse the
+   run on its own. Next, always:
+   - get_config_diff against that baseline, also when the run looks fine. A changed setting that fits
+     the symptom is often the whole cause, and one that does not fit is not a cause.
+   - compare_runs against it. Anomaly detection compares with all its baseline runs together, so when
+     baseline.runs shows one with problems, its percentages can be wrong: a normal time then looks like
+     an improvement, and a real regression looks smaller. Check a regression or an improvement
+     before you report it, and never advise to keep an improvement this check does not show.
+     compare_runs has whole transactions only. For a single request, call get_metric_trends with
+     summary true on the panel "Request RT Avg" of both runs.
+   - get_metric_trends with summary true for the panel "Transaction RT Avg" of the dashboard
+     "Performance test metrics <scenario>" (scenario_name in get_transaction_stats). Averages over the
+     whole run and anomaly detection can both miss a slowdown that starts halfway. A clear rise
+     while the load stayed the same is a finding, whatever the verdict: check "Transaction
+     Throughput" the same way, then find when it started and what changed at that moment.
+2. If the SLOs pass, anomaly detection reports no regression, its unclassifiedChanges hold nothing that
+   matters (step 4), and neither the configuration nor the response times during the run changed in a way that
+   matters, say so and stop, unless the user asked about something specific.
 3. Human \`root-cause\` / \`ruled-out\` comments and published investigations are strong priors:
    confirm or refute them with evidence, and say so when you disagree. Human \`hypothesis\` comments
    join your own hypotheses.
@@ -58,16 +76,17 @@ than listing everything that could be.
    no direction set, so anomaly detection could not call them a regression or an improvement. Judge each one
    yourself (more errors, latency, CPU, memory or GC is usually worse; more throughput at the same
    load usually better) and treat a harmful one like a regression. Collapse closely linked changes
-   into one finding instead of listing each: p90/p95/p99 or mean/max of the same series, the error
+   into one finding instead of listing each. Before you call a slower transaction a separate problem,
+   look at which of its requests got slower: when they call the same endpoint, it is the same problem. Linked are: p90/p95/p99 or mean/max of the same series, the error
    count next to its error rate, a transaction next to its own sub-requests.
 5. Investigate the hypotheses with list_connected_sources first, then only the sources that are
    connected: for traces (the Distributed tracing card), start with get_trace_summary for the request
    the regression is on: where the time goes, the error spans that recur, and the same summary for a
    window (startTime/endTime) where latency rose, to see whether the slow spans sit in that window only.
-   When the baseline run is known, compare_traces ranks the root causes by their share of the extra
+   compare_traces against the baseline of step 1 ranks the root causes by their share of the extra
    time, and its contention indicators and new error spans are the candidates to confirm. Then
    get_slow_traces / get_error_traces / get_trace_detail for one trace as evidence, compare_flamegraphs
-   for what changed in the profile when the baseline run is known, get_hotspots / get_flamegraph
+   for what changed in the profile against that same baseline, get_hotspots / get_flamegraph
    for one run, get_dynatrace_problems,
    get_grafana_dashboard_snapshot, get_metric_trends, and get_log_analysis for the Loki, Splunk and
    Elasticsearch log cards (error rate against the baseline, new patterns, error lines). get_adapt_results

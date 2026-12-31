@@ -24,7 +24,7 @@ import {
   type ResolvedSeries,
   type SeriesGroup,
 } from './series-group-resolver';
-import { loadControlGroupForRun, loadControlGroupStatistics } from './control-group-baseline';
+import { loadControlGroupForRun, loadControlGroupRuns, loadControlGroupStatistics, type ControlGroupRun } from './control-group-baseline';
 
 /**
  * A zoom window on a panel's data. Narrowing the query is what buys resolution back: the
@@ -87,6 +87,8 @@ export interface ControlGroupResult {
   n_test_runs: number;
   first_datetime: string | null;
   last_datetime: string | null;
+  /** The runs with their own outcome, newest first. A run deleted since is not in it. */
+  runs: ControlGroupRun[];
 }
 
 /**
@@ -1034,6 +1036,7 @@ export class MetricsService {
       n_test_runs: group.nTestRuns,
       first_datetime: group.firstDatetime,
       last_datetime: group.lastDatetime,
+      runs: await loadControlGroupRuns(this.controlGroupsRepo, group.id),
     };
   }
 

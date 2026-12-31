@@ -6,7 +6,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { loadSkills } from '@modelcontextprotocol/server/ext/skills/node';
 import { z } from 'zod';
 import { PerfanaClient } from './perfana-client.js';
-import { diffConfigs, buildComparison, buildPerformanceRanking, buildErrorAnalysis, buildAvailableMetrics, buildAdaptSummary, buildTrackedRegressionsPage, analysisWindowSeconds, ADAPT_DEFAULT_REGRESSIONS, ADAPT_DEFAULT_IMPROVEMENTS, ADAPT_DEFAULT_CHANGES, ADAPT_MAX_LIMIT, TRACKED_DEFAULT_LIMIT, TRACKED_MAX_LIMIT, trimTraceComparison } from './helpers.js';
+import { diffConfigs, buildComparison, buildPerformanceRanking, buildErrorAnalysis, buildAvailableMetrics, buildAdaptSummary, buildBaselineSummary, buildTrendSummary, buildTrackedRegressionsPage, analysisWindowSeconds, ADAPT_DEFAULT_REGRESSIONS, ADAPT_DEFAULT_IMPROVEMENTS, ADAPT_DEFAULT_CHANGES, ADAPT_MAX_LIMIT, TRACKED_DEFAULT_LIMIT, TRACKED_MAX_LIMIT, trimTraceComparison } from './helpers.js';
 import type { RankingDimension } from './helpers.js';
 import {
   COMMENT_TAG_VALUES,
@@ -122,7 +122,7 @@ tool(
 
 tool(
   'get_recent_runs',
-  'Get a list of recent test runs for a given system under test, environment, and workload — useful for trend comparison',
+  'Get a list of recent test runs for a given system under test, environment, and workload — useful for trend comparison. Do not pick a baseline from it: is_control_group marks the baseline of the newest run of the workload, not of the run you analyse. get_adapt_results names the baseline of a run.',
   {
     systemUnderTest: z.string().describe('System under test name'),
     testEnvironment: z.string().describe('Test environment (e.g. "performance", "staging")'),
@@ -203,16 +203,18 @@ tool(
 
 tool(
   'get_adapt_results',
-  'Get pre-analysed anomaly detection results for a test run. Returns: overall verdict, totals, regressions grouped by dashboard/data-source (byDashboard counts every regression), detected causal chains across sources, hypotheses, tracked regression counts (unresolved and total; list them with get_tracked_regressions), and the classified regressions and improvements with the largest change (25 and 10 by default), and unclassifiedChanges: significant increases and decreases anomaly detection could not call good or bad because the panel has no direction set (25 by default; check them, they can be a regression nobody labelled). `truncated` says when a list was cut. This is the primary pass/fail signal. To see more of one area, call again with `dashboard` (a name from byDashboard) and/or a larger `limit`.',
+  'Get pre-analysed anomaly detection results for a test run. Returns: overall verdict, `baseline` (the earlier runs it was compared with, which of them had problems of their own, and suggestedBaselineRunId: the run to pass to compare_runs, get_config_diff, compare_traces and compare_flamegraphs), totals, regressions grouped by dashboard/data-source (byDashboard counts every regression), detected causal chains across sources, hypotheses, tracked regression counts (unresolved and total; list them with get_tracked_regressions), and the classified regressions and improvements with the largest change (25 and 10 by default), and unclassifiedChanges: significant increases and decreases anomaly detection could not call good or bad because the panel has no direction set (25 by default; check them, they can be a regression nobody labelled). `truncated` says when a list was cut. This is the primary pass/fail signal. To see more of one area, call again with `dashboard` (a name from byDashboard) and/or a larger `limit`.',
   {
     testRunId: z.string().describe('The test run ID'),
     dashboard: z.string().optional().describe('Only list regressions and improvements from this dashboard (a name from byDashboard)'),
     limit: z.number().int().optional().describe(`How many regressions, improvements and unclassified changes to list, largest change first (default ${ADAPT_DEFAULT_REGRESSIONS}, ${ADAPT_DEFAULT_IMPROVEMENTS} and ${ADAPT_DEFAULT_CHANGES}, max ${ADAPT_MAX_LIMIT})`),
   },
   safeTool(async ({ testRunId, dashboard, limit }) => {
-    const [conclusionResult, trackedResult] = await Promise.allSettled([
+    const [conclusionResult, trackedResult, groupResult] = await Promise.allSettled([
       client.getAdaptConclusion(testRunId),
       client.getTrackedRegressions(testRunId),
+      // Only on the first look: a call for one dashboard's rows follows one that had it.
+      dashboard ? Promise.resolve(null) : client.getControlGroup(testRunId),
     ]);
 
     if (conclusionResult.status === 'rejected') throw conclusionResult.reason;
@@ -223,8 +225,11 @@ tool(
       : { regressions: [], unresolvedCount: 0, totalTracked: 0 };
 
     const summary = buildAdaptSummary(conclusion, tracked, { dashboard, limit });
+    const baseline = groupResult.status === 'fulfilled'
+      ? buildBaselineSummary(groupResult.value)
+      : { note: 'The baseline runs could not be read.' };
     // Compact JSON: indentation was ~30% of this answer's size.
-    return { content: [{ type: 'text', text: JSON.stringify(summary) }] };
+    return { content: [{ type: 'text', text: JSON.stringify(baseline ? { baseline, ...summary } : summary) }] };
   }),
 );
 
@@ -349,16 +354,19 @@ tool(
 
 tool(
   'get_metric_trends',
-  'Get time-series data for a specific metric during a test run. Use get_available_metrics first to discover valid dashboard/panel/metric combinations. Returns timestamped values for trend analysis (e.g. CPU usage over time, response time trends, throughput patterns).',
+  'Get time-series data for a specific metric during a test run. Use get_available_metrics first to discover valid dashboard/panel/metric combinations. Returns timestamped values for trend analysis (e.g. CPU usage over time, response time trends, throughput patterns). With `summary` it returns only the mean of each series in the first, middle and last third of the run: use that first to see whether anything changed during the run.',
   {
     testRunId: z.string().describe('The test run ID'),
     dashboardLabel: z.string().describe('Dashboard label (e.g. "Docker container metrics perfana-demo-afterburner-fe-1")'),
     panelTitle: z.string().describe('Panel title (e.g. "CPU", "Memory", "Requests response times")'),
     metricName: z.string().optional().describe('Specific metric name within the panel (omit to get all metrics in the panel)'),
     excludeRampUp: z.boolean().optional().default(true).describe('Exclude ramp-up period data (default: true)'),
+    summary: z.boolean().optional().default(false).describe('Return the mean per series in the first, middle and last third instead of the points. Far smaller; works for a whole panel at once'),
   },
-  safeTool(async ({ testRunId, dashboardLabel, panelTitle, metricName, excludeRampUp }) => {
+  safeTool(async ({ testRunId, dashboardLabel, panelTitle, metricName, excludeRampUp, summary }) => {
     const data = await client.getMetricTimeSeries(testRunId, dashboardLabel, panelTitle, metricName, excludeRampUp);
+
+    if (summary) return { content: [{ type: 'text', text: JSON.stringify(buildTrendSummary(data)) }] };
 
     // For LLM consumption, summarize if there are too many data points
     if (data.length > 200) {

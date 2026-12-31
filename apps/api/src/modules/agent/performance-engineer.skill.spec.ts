@@ -19,6 +19,11 @@ describe('PERFORMANCE_ENGINEER_SKILL trace tools', () => {
     expect(PERFORMANCE_ENGINEER_SKILL).toContain('compare_traces');
   });
 
+  it('takes the baseline from the anomaly detection results, not from the list of recent runs', () => {
+    expect(PERFORMANCE_ENGINEER_SKILL).toContain('baseline.suggestedBaselineRunId');
+    expect(PERFORMANCE_ENGINEER_SKILL).not.toContain('marked as control group');
+  });
+
   it('names the profile comparison tool', () => {
     expect(PERFORMANCE_ENGINEER_SKILL).toContain('compare_flamegraphs');
   });

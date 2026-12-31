@@ -127,9 +127,14 @@ describe('MetricsService — control group', () => {
 
   it('answers the group in the controller\'s snake_case', async () => {
     const { service, controlGroupsRepo } = build();
-    controlGroupsRepo.query.mockResolvedValueOnce([groupRow]);
+    const run = {
+      test_run_id: 'run-4', start_time: new Date('2026-11-04T10:00:00Z'), application_release: '1.2', aborted: false,
+      slos_passed: true, anomaly_verdict: 'REGRESSION', regression_count: 2, differences_accepted: false,
+    };
+    controlGroupsRepo.query.mockResolvedValueOnce([groupRow]).mockResolvedValueOnce([run]);
 
     expect(await service.findControlGroup('run-7', 'u', ['user'])).toEqual({
+      runs: [{ ...run, start_time: '2026-11-04T10:00:00.000Z' }],
       control_group_id: 'run-7',
       test_runs: ['run-2', 'run-3', 'run-4'],
       n_test_runs: 3,

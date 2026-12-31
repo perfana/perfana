@@ -13,13 +13,13 @@ MCP server that exposes Perfana test run data to Claude Desktop (or any MCP-comp
 | `get_test_run_configs` | Configuration items captured during a run (JVM flags, pool sizes, feature flags, etc.) |
 | `get_config_diff` | Diff configuration items between two runs — highlights added/removed/changed keys |
 | `get_check_results` | SLO / requirements check results — which objectives passed or failed |
-| `get_adapt_results` | Adapt regression analysis: overall verdict, totals and per-dashboard counts, causal chains, hypotheses, and the 25 regressions, 10 improvements and 25 unclassified changes (`unclassifiedChanges`: increases and decreases on panels with no direction set) with the largest change (`dashboard` and `limit` list more) |
+| `get_adapt_results` | Adapt regression analysis: overall verdict, the baseline runs it was compared with (`baseline`: which had problems of their own, and `suggestedBaselineRunId`), totals and per-dashboard counts, causal chains, hypotheses, and the 25 regressions, 10 improvements and 25 unclassified changes (`unclassifiedChanges`: increases and decreases on panels with no direction set) with the largest change (`dashboard` and `limit` list more) |
 | `get_deep_links` | Resolved dashboard/tool links associated with a test run |
 | `get_performance_rankings` | Top N transactions ranked by slowest, highest throughput, highest impact, or highest error rate |
 | `get_error_analysis` | Error summary, errors grouped by HTTP status code and by transaction |
 | `get_error_details` | Detailed error instances for a specific transaction — request/response headers and body |
 | `get_available_metrics` | List the dashboards, panels, and metric names of a test run, at most 12,000 characters. A large run is shortened (`note` says how); `dashboard` and `search` narrow it to exact names |
-| `get_metric_trends` | Time-series data for a specific metric during a test run |
+| `get_metric_trends` | Time-series data for a specific metric during a test run; `summary` returns only each series' mean in the first, middle and last third |
 | `list_connected_sources` | Discover connected data sources: Grafana, Tempo, Pyroscope, Dynatrace |
 | `get_grafana_dashboard_snapshot` | Min/max/avg/last summary for all panels in a Grafana dashboard |
 | `get_trace_summary` | A run's distributed traces for one service/scenario/transaction: counts, duration percentiles, error rate, the spans where time goes and the recurring error spans. Pass `startTime`/`endTime` to summarise one window of the run |

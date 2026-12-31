@@ -87,10 +87,10 @@ Then point the client at the built file instead of `npx`: use `"command": "node"
 | `get_performance_rankings` | Top transactions by slowest, highest throughput, highest impact or highest error rate |
 | `compare_runs` | A side-by-side diff of two runs |
 | `get_check_results` | SLO results: which objectives passed or failed |
-| `get_adapt_results` | The anomaly detection verdict, classified regressions and hypotheses |
+| `get_adapt_results` | The anomaly detection verdict, the baseline runs it was compared with and which of them had problems of their own, classified regressions and hypotheses |
 | `get_test_run_configs` / `get_config_diff` | Configuration captured during a run, and the difference between two runs |
 | `get_error_analysis` / `get_error_details` | Errors grouped by status code and transaction, and individual errors with headers and body |
-| `get_available_metrics` / `get_metric_trends` | The dashboards, panels and series of a run (shortened on a large run; narrow it with `dashboard` or `search`), and a series over time |
+| `get_available_metrics` / `get_metric_trends` | The dashboards, panels and series of a run (shortened on a large run; narrow it with `dashboard` or `search`), and a series over time (`summary` gives only its average in the first, middle and last third of the run) |
 | `get_deep_links` | The run's deep links |
 
 ### Investigate root cause
