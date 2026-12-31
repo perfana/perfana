@@ -43,15 +43,21 @@ export interface MetricSeriesRef {
 /** The page's own params, which useTestRunData scopes the run by: a new tab needs them too. */
 const KEEP_PARAMS = ['system', 'environment', 'workload', 'organizationId'];
 
-export function buildCardLink(testRunId: string, card: LinkableCard, ref: MetricSeriesRef, keep?: URLSearchParams): string {
-  const q = new URLSearchParams({ card, dashboard: ref.dashboardLabel });
-  if (ref.panelId !== undefined) q.set('panel', String(ref.panelId));
-  if (ref.metricName !== undefined) q.set('metric', ref.metricName);
+/** A run's own page, scoped by the current page's params (the run must be of the same workload). */
+export function buildTestRunHref(testRunId: string, keep?: { get(name: string): string | null }, q = new URLSearchParams()): string {
   for (const key of KEEP_PARAMS) {
     const value = keep?.get(key);
     if (value) q.set(key, value);
   }
-  return `/test-runs/${encodeURIComponent(testRunId)}?${q.toString()}`;
+  const query = q.toString();
+  return `/test-runs/${encodeURIComponent(testRunId)}${query ? `?${query}` : ''}`;
+}
+
+export function buildCardLink(testRunId: string, card: LinkableCard, ref: MetricSeriesRef, keep?: URLSearchParams): string {
+  const q = new URLSearchParams({ card, dashboard: ref.dashboardLabel });
+  if (ref.panelId !== undefined) q.set('panel', String(ref.panelId));
+  if (ref.metricName !== undefined) q.set('metric', ref.metricName);
+  return buildTestRunHref(testRunId, keep, q);
 }
 
 /** The URL params the cascade preselects from, or null when the link is for another card. */

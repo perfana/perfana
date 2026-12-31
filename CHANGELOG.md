@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **Existing report templates include comments from now on.** The setting is on by default, also for templates saved earlier, so new reports show comments to everyone who can open them, including through a share link. Turn **Include comments** off in a section to leave them out.
 - **The Comments section lists only what no other section shows**, such as comments on Configuration or Dashboards. It also keeps the comments on graph markers, with their charts. In a report without a Comments section, **Custom Graphs** prints a marker's comment with the chart's name and time only. The **Investigations** layout is unchanged.
 
+## [0.2.97.208] - 2026-12-31
+
+### Added
+- **Open an earlier test run from the anomaly trend chart.** In an expanded row of the **Anomaly Detection** card, select an earlier run in the trend chart: its id after **Selected Test Run** is now a link that opens that run's details in a new tab.
+
 ## [0.2.97.207] - 2026-12-30
 
 ### Added
