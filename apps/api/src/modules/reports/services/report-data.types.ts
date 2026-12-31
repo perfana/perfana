@@ -628,6 +628,8 @@ export interface ReportCommentRow {
   authorName: string;
   /** `agent` when an AI agent wrote it through an API key (migration 1831); printed as an AI chip. */
   authorKind?: 'user' | 'agent';
+  /** What on the card the comment is anchored to; absent on a story step's comment. */
+  itemKey?: string | null;
   itemLabel: string | null;
   markerSeq: number | null;
   markerTime: Date | null;

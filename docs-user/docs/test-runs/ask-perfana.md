@@ -77,6 +77,8 @@ The API can send an [OpenTelemetry](https://opentelemetry.io/) trace of every an
 
 The other standard `OTEL_EXPORTER_OTLP_*` variables, `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` work too. Every span also has the test run (`perfana.test_run_id`), the organization (`perfana.organization_id`) and the conversation (`gen_ai.conversation.id`), but not who asked.
 
+With the provider **Anthropic**, most input tokens are cached: the first model call writes the instructions and tools to Claude's prompt cache, and later calls read them back at a fraction of the price. Cached tokens that stay at zero on the later calls of an answer mean that something between Perfana and Claude, such as a proxy, drops the cache markers.
+
 When the agent runs on a Claude subscription, Claude Code makes the model calls itself. A trace then has one token total for the whole answer instead of one per model call.
 
 If no traces arrive, look for `Agent tracing` in the API log.

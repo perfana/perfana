@@ -2217,7 +2217,7 @@ export function CommentsConfigForm({ config, onChange, text, onTextChange, testR
         <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
           {layout === 'stories'
             ? 'Every published investigation of the run, step by step. Comments in no investigation are left out.'
-            : 'Every comment thread, grouped by the card it was written on.'}
+            : 'Every comment thread not already shown in its own section, grouped by the card it was written on. A preview lists them all.'}
         </Typography>
       </FormControl>
       {layout === 'by-card' && <Autocomplete
