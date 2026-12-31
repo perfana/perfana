@@ -506,6 +506,21 @@ describe('PerfanaClient', () => {
     });
   });
 
+  // ─── compareFlamegraphs ───────────────────────────────────────────────────
+
+  describe('compareFlamegraphs', () => {
+    it('sends the baseline and service, and the profiler only when given', async () => {
+      const fetchMock = mockFetch(200, { increases: [], decreases: [] });
+      await client.compareFlamegraphs('run-2', 'run-1', 'my-app');
+      await client.compareFlamegraphs('run-2', 'run-1', 'my-app', 'memory:x');
+
+      const urls = fetchMock.mock.calls.map((c) => (c as { arguments: unknown[] }).arguments[0] as string);
+      assert.ok(urls[0]?.includes('/test-runs/run-2/flamegraph/compare?baselineTestRunId=run-1&service=my-app'));
+      assert.ok(!urls[0]?.includes('profiler'));
+      assert.ok(urls[1]?.includes('profiler=memory%3Ax'));
+    });
+  });
+
   // ─── getHotspots ──────────────────────────────────────────────────────────
 
   describe('getHotspots', () => {

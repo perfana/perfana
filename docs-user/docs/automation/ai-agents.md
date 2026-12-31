@@ -102,6 +102,7 @@ Then point the client at the built file instead of `npx`: use `"command": "node"
 | `get_trace_summary` / `compare_traces` | A run's traces for one request: where the time goes and which errors recur, optionally for one window of the run; and the same request against a baseline run, with root causes ranked |
 | `get_slow_traces` / `get_error_traces` / `get_trace_detail` | Slow or failing traces from Tempo or Jaeger, and a trace's spans |
 | `get_flamegraph` / `get_hotspots` | CPU profile data and the hottest methods from Pyroscope |
+| `compare_flamegraphs` | The functions that take a larger or smaller share of the profile than in a baseline run, and which code called them |
 | `get_dynatrace_problems` | Problems Dynatrace detected during the run |
 
 ### Comments and investigations

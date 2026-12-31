@@ -547,6 +547,23 @@ tool(
   }),
 );
 
+// ─── Tool: compare_flamegraphs ───────────────────────────────────────────────
+
+tool(
+  'compare_flamegraphs',
+  "Compare a service's Pyroscope profile between a test run and a baseline run of the same system: the functions whose share of the profile grew (`increases`) or shrank (`decreases`), at most 10 each, with the code that called them. Use it instead of reading two flamegraphs. Shares are percentages; the per-second values are in `unit` (nanoseconds of CPU time for a CPU profile) and do not depend on how long each run was. Functions under 1% of both profiles are left out. Empty lists with a changed total mean the whole service used more or less, not one function.",
+  {
+    testRunId: z.string().describe('The test run to analyse'),
+    baselineTestRunId: z.string().describe('The baseline run to compare against'),
+    service: z.string().describe('Application/service name as configured in Pyroscope'),
+    profiler: z.string().optional().describe('Profiler from list_connected_sources pyroscope.configurations, for example for memory allocation; default: the first one of the service'),
+  },
+  safeTool(async ({ testRunId, baselineTestRunId, service, profiler }) => {
+    const result = await client.compareFlamegraphs(testRunId, baselineTestRunId, service, profiler);
+    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+  }),
+);
+
 // ─── Tool: get_hotspots ──────────────────────────────────────────────────────
 
 tool(

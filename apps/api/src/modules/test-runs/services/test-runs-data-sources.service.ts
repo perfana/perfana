@@ -14,9 +14,14 @@ import { pyroscopeAuthHeaders, pyroscopeServerUrl } from '../../pyroscope/pyrosc
 import { TraceAnalysisService } from '../../trace-analysis/trace-analysis.service';
 import type { TraceAnalysisResponseDto, TraceRunSummary } from '../../trace-analysis/dto/trace-analysis.dto';
 import { TestRunsQueryService } from './test-runs-query.service';
-import { hottestCallers, type FlamegraphCallers } from './flamegraph-callers';
+import { hottestCallers, type FlamegraphCallers } from '../../pyroscope/flamegraph-callers';
+import { PyroscopeAnalysisService } from '../../pyroscope/pyroscope-analysis.service';
+import type { FlamegraphDiffDto } from '../../pyroscope/dto/pyroscope-analysis.dto';
 
 const DOWNSTREAM_TIMEOUT_MS = 10_000;
+
+/** Per direction. The answer goes to an AI agent, which pays for it on every later step. */
+const MAX_COMPARED_FUNCTIONS = 10;
 
 /** How much of the callers `getFlamegraph` returns: a few KB, because an AI agent pays for it on every later step. */
 const CALLER_LIMITS = {
@@ -106,6 +111,28 @@ export interface FlamegraphResult {
   callers: FlamegraphCallers[];
 }
 
+/** A function in a profile comparison, trimmed to what an AI agent needs. */
+export interface FlamegraphChange {
+  function: string;
+  /** Share of each profile, in percent. */
+  baselineShare: number;
+  currentShare: number;
+  /** Use per second of the run, in the comparison's unit. */
+  baselinePerSecond: number;
+  currentPerSecond: number;
+  calledFrom: Array<{ percentage: number; path: string }>;
+}
+
+export interface FlamegraphComparisonResult {
+  testRunId: string;
+  baselineTestRunId: string;
+  profiler: string;
+  unit: string;
+  totals: { baselinePerSecond: number; currentPerSecond: number; changePercent: number };
+  increases: FlamegraphChange[];
+  decreases: FlamegraphChange[];
+}
+
 interface PanelSummary {
   panelId: number;
   title: string;
@@ -174,6 +201,7 @@ export class TestRunsDataSourcesService {
     private readonly traceAnalysisService: TraceAnalysisService,
     // Access gate for the trace analysis methods below: the same check as the run page.
     private readonly testRunsQueryService: TestRunsQueryService,
+    private readonly pyroscopeAnalysisService: PyroscopeAnalysisService,
   ) {}
 
   // ─── Private helpers ──────────────────────────────────────────────────────
@@ -929,6 +957,89 @@ export class TestRunsDataSourcesService {
       truncated: lines.length > returned.length,
       totalSamples: Array.from(samples.values()).reduce((a, b) => a + b, 0),
       callers: hottestCallers(profile.flamebearer, samples, CALLER_LIMITS[detailLevel === 'summary' ? 'summary' : 'full']),
+    };
+  }
+
+  /**
+   * Compare a service's profile with that of a baseline run: the comparison the Pyroscope card's Diff
+   * View shows, trimmed for an AI agent.
+   */
+  async compareFlamegraphs(
+    testRunId: string,
+    baselineTestRunId: string,
+    service: string,
+    profiler: string | undefined,
+    userId: string,
+    roles: string[],
+  ): Promise<FlamegraphComparisonResult> {
+    const current = await this.loadTestRunWithSut(testRunId, userId, roles);
+    const baseline = await this.loadTestRunWithSut(baselineTestRunId, userId, roles);
+    const sut = current.systemUnderTest;
+    // Both profiles are read with the current run's Pyroscope settings.
+    if (baseline.systemUnderTest.id !== sut.id) {
+      throw new BadRequestException('Both test runs must be of the same system under test');
+    }
+    if (!sut.pyroscope_instance_id) {
+      throw new NotFoundException(`No Pyroscope instance configured for system under test "${sut.name}"`);
+    }
+    const configs = sut.pyroscope_configurations ?? [];
+    const config = configs.find(c => c.application === service && (!profiler || c.profiler === profiler));
+    if (!config) {
+      const available = configs.map(c => `${c.application} (${c.profiler})`).join(', ');
+      throw new NotFoundException(
+        `No Pyroscope configuration found for service "${service}"${profiler ? ` and profiler "${profiler}"` : ''}. ` +
+          `Available: ${available || '(none)'}`,
+      );
+    }
+
+    const currentWindow = this.runWindow(current);
+    const baselineWindow = this.runWindow(baseline);
+    const analysis = await this.pyroscopeAnalysisService.analyzeFlamegraphs(
+      {
+        pyroscopeInstanceId: sut.pyroscope_instance_id,
+        application: config.application,
+        profilerLabel: config.profiler,
+        baselineStartTime: Date.parse(baselineWindow.start),
+        baselineEndTime: Date.parse(baselineWindow.end),
+        currentStartTime: Date.parse(currentWindow.start),
+        currentEndTime: Date.parse(currentWindow.end),
+      },
+      userId,
+      roles,
+    );
+    if (analysis.error) throw new BadGatewayException(`Failed to compare profiles: ${analysis.error}`);
+    // Pyroscope answers an unknown or expired window with an empty profile, which is not "no change".
+    for (const [run, total] of [
+      [baseline, analysis.summary.baselineTotal],
+      [current, analysis.summary.currentTotal],
+    ] as const) {
+      if (total === 0) {
+        throw new NotFoundException(`Pyroscope has no ${config.profiler} samples of "${service}" for test run ${run.testRunId}`);
+      }
+    }
+
+    const round = (value: number): number => Math.round(value * 10) / 10;
+    const toChange = (d: FlamegraphDiffDto): FlamegraphChange => ({
+      function: d.function,
+      baselineShare: round(d.baselinePercent),
+      currentShare: round(d.currentPercent),
+      baselinePerSecond: Math.round(d.baselinePerSecond),
+      currentPerSecond: Math.round(d.currentPerSecond),
+      calledFrom: d.calledFrom,
+    });
+    const { summary } = analysis;
+    return {
+      testRunId: current.testRunId,
+      baselineTestRunId: baseline.testRunId,
+      profiler: config.profiler,
+      unit: summary.unit,
+      totals: {
+        baselinePerSecond: Math.round(summary.baselinePerSecond),
+        currentPerSecond: Math.round(summary.currentPerSecond),
+        changePercent: round(summary.perSecondDeltaPercent),
+      },
+      increases: (analysis.regressions ?? []).slice(0, MAX_COMPARED_FUNCTIONS).map(toChange),
+      decreases: (analysis.improvements ?? []).slice(0, MAX_COMPARED_FUNCTIONS).map(toChange),
     };
   }
 

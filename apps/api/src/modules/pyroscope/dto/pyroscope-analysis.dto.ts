@@ -78,11 +78,11 @@ export class AnalyzeFlamegraphDto {
   currentEndTime: number;
 
   @ApiProperty({
-    description: 'Minimum sample count delta to be considered significant',
-    example: 100,
+    description: 'Ignored. Changes are judged by share of the profile; still accepted from older clients.',
+    deprecated: true,
     required: false,
-    default: 100
   })
+  @IsOptional()
   @IsNumber()
   @Min(0)
   significanceThreshold?: number;
@@ -147,18 +147,43 @@ export class FlamegraphDiffDto {
   changeType: 'regression' | 'improvement' | 'new' | 'removed' | 'stable';
 
   @ApiProperty({
-    description: 'Proportion of baseline total samples (%)',
-    example: 15.0,
-    required: false
+    description: 'Share of the baseline profile (%)',
+    example: 8.4,
   })
-  baselinePercent?: number;
+  baselinePercent: number;
 
   @ApiProperty({
-    description: 'Proportion of current total samples (%)',
-    example: 15.3,
-    required: false
+    description: 'Share of the current profile (%)',
+    example: 71.4,
   })
-  currentPercent?: number;
+  currentPercent: number;
+
+  @ApiProperty({
+    description: 'Change of the share, in percentage points. The lists are ordered by it.',
+    example: 63.0,
+  })
+  deltaPoints: number;
+
+  @ApiProperty({
+    description: 'Samples per second of the baseline window, in summary.unit',
+    example: 2982455,
+  })
+  baselinePerSecond: number;
+
+  @ApiProperty({
+    description: 'Samples per second of the current window, in summary.unit',
+    example: 83618416,
+  })
+  currentPerSecond: number;
+
+  @ApiProperty({
+    description:
+      'What called the function, at most two paths: `percentage` of its samples and the nearest callers, ' +
+      'outermost first. Read from the current profile for an increase and from the baseline for a decrease.',
+    type: 'array',
+    items: { type: 'object', properties: { percentage: { type: 'number' }, path: { type: 'string' } } },
+  })
+  calledFrom: Array<{ percentage: number; path: string }>;
 }
 
 /**
@@ -188,6 +213,24 @@ export class FlamegraphSummaryDto {
     example: 50.0
   })
   totalDeltaPercent: number;
+
+  @ApiProperty({
+    description: 'What the samples count; empty when the profile type does not say',
+    example: 'nanoseconds',
+  })
+  unit: string;
+
+  @ApiProperty({ description: 'Samples per second of the baseline window', example: 35679822 })
+  baselinePerSecond: number;
+
+  @ApiProperty({ description: 'Samples per second of the current window', example: 117105256 })
+  currentPerSecond: number;
+
+  @ApiProperty({
+    description: 'Change per second (%), which does not depend on the length of the windows',
+    example: 228.2,
+  })
+  perSecondDeltaPercent: number;
 }
 
 /**
@@ -201,7 +244,7 @@ export class FlamegraphAnalysisResponseDto {
   summary: FlamegraphSummaryDto;
 
   @ApiProperty({
-    description: 'Top function changes (sorted by absolute delta)',
+    description: 'Largest changes: functions with at least 1% of either profile, by change of their share',
     type: [FlamegraphDiffDto]
   })
   topFunctionChanges: FlamegraphDiffDto[];
@@ -236,7 +279,7 @@ export class FlamegraphAnalysisResponseDto {
 
   @ApiProperty({
     description: 'Formatted markdown table report',
-    example: '| Function | Baseline | Current | Delta | % Change | Significance |\\n|---|---|---|---|---|---|\\n| ... | ... | ... | ... | ... | ... |'
+    example: '| Function | Type | Baseline share | Current share | Points |\\n|---|---|---|---|---|\\n| ... | ... | ... | ... | ... |'
   })
   tableReport: string;
 

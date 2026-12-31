@@ -6,6 +6,7 @@ import { TestRunsDataSourcesController } from '../controllers/test-runs-data-sou
 import { TestRunsDataSourcesService } from './test-runs-data-sources.service';
 import { TraceAnalysisService } from '../../trace-analysis/trace-analysis.service';
 import { TestRunsQueryService } from './test-runs-query.service';
+import { PyroscopeAnalysisService } from '../../pyroscope/pyroscope-analysis.service';
 import {
   TestRun,
   SystemUnderTest,
@@ -103,6 +104,7 @@ describe('TestRunsDataSourcesService — getConnectedSources (Dynatrace)', () =>
         { provide: ProxyResolverService, useValue: { resolve: jest.fn().mockResolvedValue(null) } },
         { provide: TraceAnalysisService, useValue: { summarizeTraces: jest.fn(), compareTraces: jest.fn() } },
         { provide: TestRunsQueryService, useValue: { findOne: jest.fn() } },
+        { provide: PyroscopeAnalysisService, useValue: { analyzeFlamegraphs: jest.fn() } },
       ],
     }).compile();
 
@@ -218,6 +220,7 @@ describe('TestRunsDataSourcesService — trace summary and compare', () => {
         { provide: ProxyResolverService, useValue: { resolve: jest.fn() } },
         { provide: TraceAnalysisService, useValue: traceAnalysis },
         { provide: TestRunsQueryService, useValue: queryService },
+        { provide: PyroscopeAnalysisService, useValue: { analyzeFlamegraphs: jest.fn() } },
       ],
     }).compile();
 
@@ -406,6 +409,7 @@ describe('TestRunsDataSourcesService — getFlamegraph', () => {
         { provide: ProxyResolverService, useValue: {} },
         { provide: TraceAnalysisService, useValue: {} },
         { provide: TestRunsQueryService, useValue: queryService },
+        { provide: PyroscopeAnalysisService, useValue: { analyzeFlamegraphs: jest.fn() } },
       ],
     }).compile();
     app = module.createNestApplication();
@@ -461,5 +465,135 @@ describe('TestRunsDataSourcesService — getFlamegraph', () => {
     const res = await get('summary').expect(200);
 
     expect(res.body).toEqual({ collapsedStacks: '', stackCount: 0, truncated: false, totalSamples: 0, callers: [] });
+  });
+});
+
+describe('TestRunsDataSourcesService — compareFlamegraphs', () => {
+  const testRunRepo = createMockRepository<TestRun>();
+  const queryService = { findOne: jest.fn() };
+  const analysis = { analyzeFlamegraphs: jest.fn() };
+  let service: TestRunsDataSourcesService;
+
+  const CPU = 'process_cpu:cpu:nanoseconds:cpu:nanoseconds';
+  const MEMORY = 'memory:alloc_in_new_tlab_bytes:bytes:space:bytes';
+  const sut = {
+    id: SUT_ID,
+    name: 'afterburner',
+    pyroscope_instance_id: 'pyro-1',
+    pyroscope_configurations: [
+      { application: 'fe', profiler: CPU },
+      { application: 'fe', profiler: MEMORY },
+    ],
+  } as unknown as TestRun['systemUnderTest'];
+  const run = (id: string, day: string, systemUnderTest = sut) =>
+    makeTestRun({
+      id,
+      testRunId: id,
+      systemUnderTest,
+      startTime: new Date(`2026-12-${day}T10:00:00Z`),
+      endTime: new Date(`2026-12-${day}T11:00:00Z`),
+    });
+  const runs = [run('current', '02'), run('baseline', '01'), run('elsewhere', '01', { ...sut, id: 'other' } as typeof sut)];
+
+  const diff = {
+    function: 'hot', baselineSamples: 1, currentSamples: 2, delta: 1, deltaPercent: 100, significance: 'high',
+    changeType: 'regression', baselinePercent: 8.3589, currentPercent: 71.4045, deltaPoints: 63.05,
+    baselinePerSecond: 2982455.97, currentPerSecond: 83618416.37, calledFrom: [{ percentage: 100, path: 'a > b' }],
+  };
+  const answer = (overrides = {}) => ({
+    summary: {
+      baselineTotal: 10, currentTotal: 20, totalDelta: 10, totalDeltaPercent: 100, unit: 'nanoseconds',
+      baselinePerSecond: 35679822.5, currentPerSecond: 117105256.6, perSecondDeltaPercent: 228.2114,
+    },
+    topFunctionChanges: [], regressions: Array(12).fill(diff), improvements: [],
+    newHotspots: [], improvedFunctions: [], tableReport: '',
+    ...overrides,
+  });
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    queryService.findOne.mockResolvedValue({});
+    analysis.analyzeFlamegraphs.mockResolvedValue(answer());
+    testRunRepo.findOne.mockImplementation(async opts => {
+      const { where } = opts as { where: { testRunId?: string } };
+      return runs.find(r => r.testRunId === where.testRunId) ?? null;
+    });
+    const repo = () => createMockRepository();
+    const module = await Test.createTestingModule({
+      providers: [
+        TestRunsDataSourcesService,
+        { provide: getRepositoryToken(TestRun), useValue: testRunRepo },
+        ...[TracingService, PyroscopeInstance, ApplicationDashboard, MetricsSource, DynatraceConfig, DsMetricStatistics].map(
+          entity => ({ provide: getRepositoryToken(entity), useValue: repo() }),
+        ),
+        ...[TempoService, ProxyResolverService, TraceAnalysisService].map(provide => ({ provide, useValue: {} })),
+        { provide: TestRunsQueryService, useValue: queryService },
+        { provide: PyroscopeAnalysisService, useValue: analysis },
+      ],
+    }).compile();
+    service = module.get(TestRunsDataSourcesService);
+  });
+
+  const compare = (baseline = 'baseline', profiler?: string) =>
+    service.compareFlamegraphs('current', baseline, 'fe', profiler, 'user-1', []);
+
+  it('compares the whole of both runs and returns a short, rounded list', async () => {
+    const result = await compare();
+
+    expect(analysis.analyzeFlamegraphs).toHaveBeenCalledWith(
+      {
+        pyroscopeInstanceId: 'pyro-1',
+        application: 'fe',
+        profilerLabel: CPU,
+        baselineStartTime: Date.parse('2026-12-01T10:00:00Z'),
+        baselineEndTime: Date.parse('2026-12-01T11:00:00Z'),
+        currentStartTime: Date.parse('2026-12-02T10:00:00Z'),
+        currentEndTime: Date.parse('2026-12-02T11:00:00Z'),
+      },
+      'user-1',
+      [],
+    );
+    expect(result).toMatchObject({
+      testRunId: 'current',
+      baselineTestRunId: 'baseline',
+      profiler: CPU,
+      unit: 'nanoseconds',
+      totals: { baselinePerSecond: 35679823, currentPerSecond: 117105257, changePercent: 228.2 },
+      decreases: [],
+    });
+    expect(result.increases).toHaveLength(10);
+    expect(result.increases[0]).toEqual({
+      function: 'hot', baselineShare: 8.4, currentShare: 71.4,
+      baselinePerSecond: 2982456, currentPerSecond: 83618416, calledFrom: [{ percentage: 100, path: 'a > b' }],
+    });
+  });
+
+  it('uses the named profiler', async () => {
+    expect((await compare('baseline', MEMORY)).profiler).toBe(MEMORY);
+    await expect(compare('baseline', 'nope')).rejects.toThrow(/Available: fe \(process_cpu/);
+  });
+
+  it('checks access to both runs', async () => {
+    queryService.findOne.mockImplementation(async (id: string) => {
+      if (id === 'baseline') throw new NotFoundException('Test run not found');
+      return {};
+    });
+
+    await expect(compare()).rejects.toBeInstanceOf(NotFoundException);
+    expect(analysis.analyzeFlamegraphs).not.toHaveBeenCalled();
+  });
+
+  it('refuses a baseline of another system', async () => {
+    await expect(compare('elsewhere')).rejects.toThrow(/same system under test/);
+  });
+
+  it('reports a Pyroscope failure and a run without samples instead of "no change"', async () => {
+    analysis.analyzeFlamegraphs.mockResolvedValueOnce(answer({ error: 'refused' }));
+    await expect(compare()).rejects.toThrow('Failed to compare profiles: refused');
+
+    const empty = answer();
+    empty.summary.baselineTotal = 0;
+    analysis.analyzeFlamegraphs.mockResolvedValueOnce(empty);
+    await expect(compare()).rejects.toThrow(/no .* samples of "fe" for test run baseline/);
   });
 });

@@ -28,7 +28,7 @@ Call `list_connected_sources` first and use only the tools it says are connected
 
 - Metrics: `get_available_metrics` (pass `dashboard` or `search` when you know what you look for), then `get_grafana_dashboard_snapshot` for a fast overview of a dashboard, and `get_metric_trends` for the shape over time. Look at CPU, memory, GC, connection pools and thread pools around the slow transactions.
 - Traces (Tempo/Jaeger): `get_trace_summary` for where the time goes and which error spans recur (pass `startTime`/`endTime` for the window where latency rose). With a baseline run, `compare_traces` ranks the root causes. Then `get_slow_traces` or `get_error_traces` with scenario, transaction and service when you have them, and `get_trace_detail` on one trace.
-- Profiles (Pyroscope): `get_hotspots` for a quick view, `get_flamegraph` to see which code called them.
+- Profiles (Pyroscope): with a baseline run, `compare_flamegraphs` first; it lists only the functions that changed. `get_hotspots` for a quick view, `get_flamegraph` to see which code called them.
 - Dynatrace: `get_dynatrace_problems` for infrastructure problems in the run's time window.
 - Logs: `get_log_analysis` reads the Loki, Splunk and Elasticsearch cards: the error rate against the baseline, top log patterns and error lines. A pattern absent from the baseline is strong evidence.
 

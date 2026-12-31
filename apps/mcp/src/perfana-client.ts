@@ -242,6 +242,18 @@ export class PerfanaClient {
     );
   }
 
+  async compareFlamegraphs(
+    testRunId: string,
+    baselineTestRunId: string,
+    service: string,
+    profiler?: string,
+  ): Promise<FlamegraphComparison> {
+    const params = new URLSearchParams({ baselineTestRunId, service, ...(profiler ? { profiler } : {}) });
+    return this.get<FlamegraphComparison>(
+      `/test-runs/${encodeURIComponent(testRunId)}/flamegraph/compare?${params}`,
+    );
+  }
+
   async getHotspots(
     testRunId: string,
     service: string,
@@ -891,6 +903,25 @@ export interface FlamegraphResponse {
     percentage: number;
     calledFrom: Array<{ percentage: number; path: string }>;
   }>;
+}
+
+export interface FlamegraphChange {
+  function: string;
+  baselineShare: number;
+  currentShare: number;
+  baselinePerSecond: number;
+  currentPerSecond: number;
+  calledFrom: Array<{ percentage: number; path: string }>;
+}
+
+export interface FlamegraphComparison {
+  testRunId: string;
+  baselineTestRunId: string;
+  profiler: string;
+  unit: string;
+  totals: { baselinePerSecond: number; currentPerSecond: number; changePercent: number };
+  increases: FlamegraphChange[];
+  decreases: FlamegraphChange[];
 }
 
 export interface HotspotEntry {

@@ -16,6 +16,7 @@ import {
   TraceSearchResult,
   TraceDetailsResult,
   FlamegraphResult,
+  FlamegraphComparisonResult,
   HotspotEntry,
   DashboardSnapshotResult,
   DynatraceProblem,
@@ -365,6 +366,37 @@ export class TestRunsDataSourcesController {
   ): Promise<FlamegraphResult> {
     this.logger.debug(`Getting flamegraph for test run ${testRunId}, service=${service}, detailLevel=${detailLevel}`);
     return this.dataSourcesService.getFlamegraph(testRunId, service, detailLevel, ctx.userId, ctx.roles);
+  }
+
+  @Get(':testRunId/flamegraph/compare')
+  @ApiParam({ name: 'testRunId', description: 'Current test run UUID or testRunId string' })
+  @ApiOperation({
+    summary: "Compare a service's profile with that of a baseline run",
+    description:
+      'The functions whose share of the profile grew or shrank, at most 10 each, with what called them. Only ' +
+      'functions with at least 1% of either profile that also moved per second of the run are listed, so runs ' +
+      'of different length compare fairly. The Pyroscope card shows the same comparison.',
+  })
+  @ApiQuery({ name: 'baselineTestRunId', required: true, type: String, description: 'Baseline test run ID, of the same system' })
+  @ApiQuery({ name: 'service', required: true, type: String, description: 'Application/service name in Pyroscope' })
+  @ApiQuery({ name: 'profiler', required: false, type: String, description: 'Profiler as configured on the system; default: the first one of the service' })
+  @ApiResponse({ status: 200, description: 'Profile comparison' })
+  @ApiResponse({ status: 400, description: 'Missing baseline or service, or runs of different systems' })
+  @ApiResponse({ status: 404, description: 'A run not found or not visible to the caller, no matching Pyroscope configuration, or no samples for a run' })
+  @ApiResponse({ status: 502, description: 'Pyroscope could not be read' })
+  async compareFlamegraphs(
+    @Param('testRunId') testRunId: string,
+    @UserCtx() ctx: UserContext,
+    @Query('baselineTestRunId') baselineTestRunId?: string,
+    @Query('service') service?: string,
+    @Query('profiler') profiler?: string,
+  ): Promise<FlamegraphComparisonResult> {
+    if (!baselineTestRunId || !service) {
+      throw new BadRequestException('baselineTestRunId and service are required');
+    }
+    return this.dataSourcesService.compareFlamegraphs(
+      testRunId, baselineTestRunId, service, profiler || undefined, ctx.userId, ctx.roles,
+    );
   }
 
   @Get(':testRunId/hotspots')

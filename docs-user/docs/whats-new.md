@@ -45,6 +45,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### Changed
 
+- **A clearer flame graph comparison.** **Flamegraph Analysis** on the Pyroscope card now compares each function's share of the profile, leaves out functions under 1%, shows use per second in readable units and names the code that called each function. Ask Perfana can use the same comparison. See [The Pyroscope card](test-runs/pyroscope-card.md#diff-view) (v0.2.97.213).
 - **Action needed: allow a Confluence on an internal address.** Perfana now refuses a Confluence connection whose host has a private address, as it does for Jira. Existing connections stop working after the upgrade until your Perfana administrator adds the host to `INTEGRATION_ALLOWED_HOSTS` on the API and restarts it. See [Connect Confluence](integrations/connect-confluence.md) (v0.2.97.203).
 - **A Compare preset opens with the baseline it was saved with.** A preset that is not locked used to keep the run you had already picked. You can still choose another one after opening it (v0.2.97.202).
 - **ADAPT is now called Anomaly detection.** The app, reports and this guide use one name. The settings tab of a system is **Anomaly detection**, and ADAPT templates are **Anomaly detection templates**. API fields, environment variables and web addresses keep their names. Reports generated earlier keep the old name (v0.2.97.192).

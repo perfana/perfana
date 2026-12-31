@@ -112,6 +112,10 @@ const mockFlamegraphAnalysis: FlamegraphAnalysis = {
     currentTotal: 1200,
     totalDelta: 200,
     totalDeltaPercent: 20,
+    unit: 'nanoseconds',
+    baselinePerSecond: 10,
+    currentPerSecond: 12,
+    perSecondDeltaPercent: 20,
   },
   topFunctionChanges: [
     {
@@ -122,6 +126,12 @@ const mockFlamegraphAnalysis: FlamegraphAnalysis = {
       deltaPercent: 50,
       significance: 'high',
       changeType: 'regression',
+      baselinePercent: 5,
+      currentPercent: 10,
+      deltaPoints: 5,
+      baselinePerSecond: 1,
+      currentPerSecond: 2,
+      calledFrom: [],
     },
   ],
   regressions: [
@@ -133,6 +143,12 @@ const mockFlamegraphAnalysis: FlamegraphAnalysis = {
       deltaPercent: 140,
       significance: 'high',
       changeType: 'regression',
+      baselinePercent: 5,
+      currentPercent: 10,
+      deltaPoints: 5,
+      baselinePerSecond: 1,
+      currentPerSecond: 2,
+      calledFrom: [{ percentage: 100, path: 'org/spring/Handler.invoke > com/acme/CpuBurner.check' }],
     },
   ],
   improvements: [
@@ -144,6 +160,12 @@ const mockFlamegraphAnalysis: FlamegraphAnalysis = {
       deltaPercent: -62.5,
       significance: 'medium',
       changeType: 'improvement',
+      baselinePercent: 5,
+      currentPercent: 10,
+      deltaPoints: 5,
+      baselinePerSecond: 1,
+      currentPerSecond: 2,
+      calledFrom: [],
     },
   ],
   newHotspots: ['newHotFn'],
@@ -989,7 +1011,6 @@ describe('usePyroscopeData', () => {
       const body = JSON.parse(options.body as string);
       expect(body.application).toBe('my-app');
       expect(body.profilerLabel).toBe('process_cpu/cpu');
-      expect(body.significanceThreshold).toBe(100);
       expect(body.backendUrl).toBeDefined();
     });
 
@@ -1151,6 +1172,17 @@ describe('usePyroscopeData', () => {
 
       act(() => {
         result.current.setSymbolFilter('slowFn');
+      });
+
+      expect(result.current.flamegraphAnalysis?.regressions).toHaveLength(1);
+      expect(result.current.flamegraphAnalysis?.improvements).toHaveLength(0);
+    });
+
+    it('should match a caller, with the dots people type for the slashes in the profile', async () => {
+      const result = await getHookWithAnalysis();
+
+      act(() => {
+        result.current.setSymbolFilter('com.acme.');
       });
 
       expect(result.current.flamegraphAnalysis?.regressions).toHaveLength(1);
