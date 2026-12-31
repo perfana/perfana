@@ -20,6 +20,24 @@ import {
 } from '../../shared/WithinRunWindowsPicker';
 import { useTestRunChange } from '../../../hooks/useTestRunChange';
 
+const failedAnalysis = (error: string): FlamegraphAnalysis => ({
+  summary: {
+    baselineTotal: 0,
+    currentTotal: 0,
+    totalDelta: 0,
+    totalDeltaPercent: 0,
+    unit: '',
+    baselinePerSecond: 0,
+    currentPerSecond: 0,
+    perSecondDeltaPercent: 0,
+  },
+  topFunctionChanges: [],
+  newHotspots: [],
+  improvedFunctions: [],
+  tableReport: '',
+  error,
+});
+
 export function usePyroscopeData({ testRun, expanded }: UsePyroscopeDataProps) {
   const theme = useTheme();
 
@@ -94,9 +112,11 @@ export function usePyroscopeData({ testRun, expanded }: UsePyroscopeDataProps) {
       return flamegraphAnalysis;
     }
 
-    const filterPattern = symbolFilter.trim().toLowerCase();
+    // Pyroscope writes Java names with slashes (com/example/Service.method); people type dots.
+    const normalize = (name: string) => name.toLowerCase().replace(/\//g, '.');
+    const filterPattern = normalize(symbolFilter.trim());
     const filterFn = (diff: FlamegraphDiff) =>
-      diff.function.toLowerCase().includes(filterPattern);
+      [diff.function, ...diff.calledFrom.map(c => c.path)].some(name => normalize(name).includes(filterPattern));
 
     return {
       ...flamegraphAnalysis,
@@ -362,7 +382,6 @@ export function usePyroscopeData({ testRun, expanded }: UsePyroscopeDataProps) {
         baselineEndTime: baselineEndTimeMs,
         currentStartTime: currentStartTimeMs,
         currentEndTime: currentEndTimeMs,
-        significanceThreshold: 100,
       };
 
       const response = await authenticatedFetch('/pyroscope/analyze-flamegraphs', {
@@ -381,39 +400,12 @@ export function usePyroscopeData({ testRun, expanded }: UsePyroscopeDataProps) {
         const errorData = await response.json();
         if (seq !== analysisSeq.current) return;
         console.error('Failed to analyze flamegraphs:', errorData);
-        setFlamegraphAnalysis({
-          summary: {
-            baselineTotal: 0,
-            currentTotal: 0,
-            totalDelta: 0,
-            totalDeltaPercent: 0,
-          },
-          topFunctionChanges: [],
-          newHotspots: [],
-          improvedFunctions: [],
-          tableReport: '',
-          error: errorData.message || 'Failed to analyze flamegraphs',
-        });
+        setFlamegraphAnalysis(failedAnalysis(errorData.message || 'Failed to analyze flamegraphs'));
       }
     } catch (err) {
       if (seq !== analysisSeq.current) return;
       console.error('Error analyzing flamegraphs:', err);
-      setFlamegraphAnalysis({
-        summary: {
-          baselineTotal: 0,
-          currentTotal: 0,
-          totalDelta: 0,
-          totalDeltaPercent: 0,
-        },
-        topFunctionChanges: [],
-        newHotspots: [],
-        improvedFunctions: [],
-        tableReport: '',
-        error:
-          err && typeof err === 'object' && 'message' in err
-            ? (err as Error).message
-            : 'An error occurred while analyzing flamegraphs',
-      });
+      setFlamegraphAnalysis(failedAnalysis(err && typeof err === 'object' && 'message' in err ? (err as Error).message : 'An error occurred while analyzing flamegraphs'));
     } finally {
       if (seq === analysisSeq.current) setAnalysingFlamegraph(false);
     }

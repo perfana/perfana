@@ -21,10 +21,12 @@ The card appears when the system has a Pyroscope instance. There is a tab for ea
     - **Two time ranges in this run**: drag the **Baseline range** and **Compare range** sliders. Each slider shows its offset from the start of the run and the clock time. They start at the first and last third of the run.
 2. Read the comparison flame graph.
 3. Expand **Flamegraph Analysis** for numbers:
-    - **Baseline Total**, **Current Total**, **Delta** and **% Change**;
-    - **Top Increases** and **Top Decreases**, the functions that changed most.
+    - **Baseline**, **Current**, **Change** and **% Change**: what the whole application used per second, such as CPU time or allocated memory;
+    - **Top Increases** and **Top Decreases**: the functions whose share of the profile changed most, with the share and the use per second on both sides, and the code that called them. Point at **Called from** to see the path to the function.
 
-    Narrow it with **Symbol Filter**, for example `com.example.` for your own code.
+    Narrow it with **Symbol Filter**, for example `com.example.` for your own code. It matches the function and its callers.
+
+A function is listed when it has at least 1% of either profile, its share changed by half a percentage point or more, and it also uses at least 10% more or less per second. So a longer run does not look worse because it is longer, and a function is not a decrease only because another one grew. When the totals changed but no function is listed, the whole application used more or less.
 
 The analysis is done by the Perfana server. It uses the Pyroscope connection's **Backend API URL**, or its Pyroscope URL, and the connection's username and password if it has them.
 

@@ -4,7 +4,6 @@ import { In, Repository } from 'typeorm';
 import {
   AnalyzeFlamegraphDto,
   FlamegraphAnalysisResponseDto,
-  FlamegraphDiffDto,
 } from './dto/pyroscope-analysis.dto';
 import { validateExternalUrl } from '../../common/security/url-validator';
 import { withRequestEm } from '../../common/db/request-em';
@@ -13,6 +12,7 @@ import { PyroscopeInstance } from '../../entities';
 import { ProxyResolverService } from '../proxy/proxy-resolver.service';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { pyroscopeAuthHeaders } from './pyroscope-auth';
+import { compareProfiles } from './flamegraph-comparison';
 
 /**
  * Pyroscope profile structure (flamebearer format)
@@ -26,6 +26,22 @@ interface PyroscopeProfile {
   };
   metadata?: Record<string, unknown>;
 }
+
+/** The web sends a short label such as `process_cpu/cpu`; Pyroscope wants the full profile type. */
+const PROFILE_TYPES: Record<string, string> = {
+  'process_cpu/cpu': 'process_cpu:cpu:nanoseconds:cpu:nanoseconds',
+  'memory/alloc_in_new_tlab_bytes': 'memory:alloc_in_new_tlab_bytes:bytes:space:bytes',
+  'memory/alloc_in_new_tlab_objects': 'memory:alloc_in_new_tlab_objects:count:space:bytes',
+  'mutex/contentions': 'mutex:contentions:count:mutex:count',
+  'mutex/delay': 'mutex:delay:nanoseconds:mutex:count',
+  'block/contentions': 'block:contentions:count:block:count',
+  'block/delay': 'block:delay:nanoseconds:block:count',
+};
+
+const fullProfileType = (profilerLabel: string): string => PROFILE_TYPES[profilerLabel] || profilerLabel;
+
+/** What the samples count, the third part of a profile type: `nanoseconds`, `bytes`, `count`. */
+const profileUnit = (profilerLabel: string): string => fullProfileType(profilerLabel).split(':')[2] ?? '';
 
 /**
  * Service for analyzing Pyroscope flamegraphs
@@ -57,7 +73,6 @@ export class PyroscopeAnalysisService {
       baselineEndTime,
       currentStartTime,
       currentEndTime,
-      significanceThreshold = 100,
     } = params;
 
     try {
@@ -140,17 +155,18 @@ export class PyroscopeAnalysisService {
         ),
       ]);
 
-      // Parse profiles to function samples
-      const baselineSamples = this.parseFlamebearerToSamples(baselineProfile);
-      const currentSamples = this.parseFlamebearerToSamples(currentProfile);
-
-      // Compare profiles
-      const analysis = this.compareFlamegraphs(
-        baselineSamples,
-        currentSamples,
-        baselineProfile.flamebearer.numTicks,
-        currentProfile.flamebearer.numTicks,
-        significanceThreshold
+      const analysis = compareProfiles(
+        {
+          flamebearer: baselineProfile.flamebearer,
+          samples: this.parseFlamebearerToSamples(baselineProfile),
+          seconds: (baselineEndTime - baselineStartTime) / 1000,
+        },
+        {
+          flamebearer: currentProfile.flamebearer,
+          samples: this.parseFlamebearerToSamples(currentProfile),
+          seconds: (currentEndTime - currentStartTime) / 1000,
+        },
+        profileUnit(profilerLabel),
       );
 
       this.logger.log(
@@ -182,6 +198,10 @@ export class PyroscopeAnalysisService {
         currentTotal: 0,
         totalDelta: 0,
         totalDeltaPercent: 0,
+        unit: '',
+        baselinePerSecond: 0,
+        currentPerSecond: 0,
+        perSecondDeltaPercent: 0,
       },
       topFunctionChanges: [],
       regressions: [],
@@ -252,19 +272,7 @@ export class PyroscopeAnalysisService {
     dispatcher?: unknown,
     authHeaders: Record<string, string> = {},
   ): Promise<PyroscopeProfile> {
-    // Map profilerLabel back to full profile type
-    // profilerLabel is like "process_cpu/cpu", need to convert to full type
-    const profileTypeMap: Record<string, string> = {
-      'process_cpu/cpu': 'process_cpu:cpu:nanoseconds:cpu:nanoseconds',
-      'memory/alloc_in_new_tlab_bytes': 'memory:alloc_in_new_tlab_bytes:bytes:space:bytes',
-      'memory/alloc_in_new_tlab_objects': 'memory:alloc_in_new_tlab_objects:count:space:bytes',
-      'mutex/contentions': 'mutex:contentions:count:mutex:count',
-      'mutex/delay': 'mutex:delay:nanoseconds:mutex:count',
-      'block/contentions': 'block:contentions:count:block:count',
-      'block/delay': 'block:delay:nanoseconds:block:count',
-    };
-
-    const profileType = profileTypeMap[profilerLabel] || profilerLabel;
+    const profileType = fullProfileType(profilerLabel);
 
     // Build Pyroscope query: profile-type{label-matchers}
     const query = `${profileType}{service_name="${application}"}`;
@@ -399,179 +407,5 @@ export class PyroscopeAnalysisService {
     this.logger.log(`Top 5 functions: ${JSON.stringify(topFunctions.map(([name, count]) => [name.substring(0, 50), count]))}`);
 
     return samples;
-  }
-
-  /**
-   * Compare flamegraphs and identify significant function-level changes
-   *
-   * @param baselineSamples - Function samples from baseline
-   * @param currentSamples - Function samples from current test
-   * @param baselineTotal - Total samples in baseline
-   * @param currentTotal - Total samples in current test
-   * @param significanceThreshold - Minimum absolute delta to be considered significant
-   * @returns Flamegraph analysis with differences
-   */
-  private compareFlamegraphs(
-    baselineSamples: Map<string, number>,
-    currentSamples: Map<string, number>,
-    baselineTotal: number,
-    currentTotal: number,
-    significanceThreshold: number
-  ): FlamegraphAnalysisResponseDto {
-    // Calculate total delta
-    const totalDelta = currentTotal - baselineTotal;
-    const totalDeltaPercent = baselineTotal > 0 ? (totalDelta / baselineTotal) * 100 : 0;
-
-    // Collect all function names
-    const allFunctions = new Set([...baselineSamples.keys(), ...currentSamples.keys()]);
-
-    // Calculate per-function deltas
-    const functionDiffs: FlamegraphDiffDto[] = [];
-
-    for (const func of allFunctions) {
-      const baselineCount = baselineSamples.get(func) || 0;
-      const currentCount = currentSamples.get(func) || 0;
-      const delta = currentCount - baselineCount;
-
-      // Skip if delta is too small (unless it's a new or removed function)
-      if (Math.abs(delta) < 10 && baselineCount > 0 && currentCount > 0) {
-        continue;
-      }
-
-      const deltaPercent = baselineCount > 0 ? (delta / baselineCount) * 100 : 0;
-      const baselinePercent = baselineTotal > 0 ? (baselineCount / baselineTotal) * 100 : 0;
-      const currentPercent = currentTotal > 0 ? (currentCount / currentTotal) * 100 : 0;
-
-      // Classify significance based on absolute delta
-      let significance: 'high' | 'medium' | 'low';
-      const absDelta = Math.abs(delta);
-
-      if (absDelta >= significanceThreshold * 2) {
-        significance = 'high';
-      } else if (absDelta >= significanceThreshold) {
-        significance = 'medium';
-      } else {
-        significance = 'low';
-      }
-
-      // Classify change type (Differential Flame Graph classification)
-      let changeType: 'regression' | 'improvement' | 'new' | 'removed' | 'stable';
-
-      if (baselineCount === 0 && currentCount >= significanceThreshold) {
-        // NEW: Completely new hot path (red in DFG)
-        changeType = 'new';
-        significance = 'high'; // New hotspots are always significant
-      } else if (currentCount === 0 && baselineCount >= significanceThreshold) {
-        // REMOVED: Function completely removed (blue in DFG)
-        changeType = 'removed';
-        significance = 'high'; // Removed hotspots are always significant
-      } else if (delta > 0 && (significance !== 'low' || deltaPercent > 20)) {
-        // REGRESSION: Widened hot path (red in DFG)
-        // Function is taking more CPU time
-        changeType = 'regression';
-      } else if (delta < 0 && (significance !== 'low' || Math.abs(deltaPercent) > 20)) {
-        // IMPROVEMENT: Narrowed path (blue in DFG)
-        // Function is taking less CPU time
-        changeType = 'improvement';
-      } else {
-        // STABLE: Minor change
-        changeType = 'stable';
-      }
-
-      functionDiffs.push({
-        function: func,
-        baselineSamples: baselineCount,
-        currentSamples: currentCount,
-        delta,
-        deltaPercent,
-        significance,
-        changeType,
-        baselinePercent,
-        currentPercent,
-      });
-    }
-
-    // Sort by absolute delta (largest first)
-    functionDiffs.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
-
-    // Extract regressions (red - widened or new hot paths)
-    const regressions = functionDiffs
-      .filter(diff => diff.changeType === 'regression' || diff.changeType === 'new')
-      .filter(diff => diff.significance !== 'low')
-      .slice(0, 20); // Top 20 regressions
-
-    // Extract improvements (blue - narrowed or removed paths)
-    const improvements = functionDiffs
-      .filter(diff => diff.changeType === 'improvement' || diff.changeType === 'removed')
-      .filter(diff => diff.significance !== 'low')
-      .slice(0, 20); // Top 20 improvements
-
-    // Identify new hotspots (new wide towers)
-    const newHotspots = functionDiffs
-      .filter(diff => diff.changeType === 'new')
-      .slice(0, 10)
-      .map(diff => diff.function);
-
-    // Identify improved functions (significantly narrowed)
-    const improvedFunctions = functionDiffs
-      .filter(diff =>
-        (diff.changeType === 'improvement' || diff.changeType === 'removed') &&
-        diff.significance !== 'low'
-      )
-      .slice(0, 10)
-      .map(diff => diff.function);
-
-    // Take top 20 changes for the report (prioritize regressions and improvements)
-    const topFunctionChanges = functionDiffs
-      .filter(diff => diff.changeType !== 'stable')
-      .slice(0, 20);
-
-    // Generate markdown table
-    const tableReport = this.generateMarkdownTable(topFunctionChanges);
-
-    return {
-      summary: {
-        baselineTotal,
-        currentTotal,
-        totalDelta,
-        totalDeltaPercent,
-      },
-      topFunctionChanges,
-      regressions,
-      improvements,
-      newHotspots,
-      improvedFunctions,
-      tableReport,
-    };
-  }
-
-  /**
-   * Generate markdown table from function differences
-   *
-   * @param diffs - Function differences
-   * @returns Formatted markdown table
-   */
-  private generateMarkdownTable(diffs: FlamegraphDiffDto[]): string {
-    const header =
-      '| Function | Type | Baseline | Current | Delta | % Change | Significance |\n' +
-      '|----------|------|----------|---------|-------|----------|--------------|';
-
-    const rows = diffs.map((diff) => {
-      const funcName = diff.function.length > 50 ? diff.function.substring(0, 47) + '...' : diff.function;
-      const deltaStr = diff.delta > 0 ? `+${diff.delta}` : diff.delta.toString();
-      const percentStr = diff.deltaPercent > 0 ? `+${diff.deltaPercent.toFixed(1)}%` : `${diff.deltaPercent.toFixed(1)}%`;
-
-      // Color-code change types: 🔴 regression/new (red), 🔵 improvement/removed (blue)
-      const typeEmoji =
-        diff.changeType === 'regression' ? '🔴 Wider' :
-        diff.changeType === 'new' ? '🔴 New' :
-        diff.changeType === 'improvement' ? '🔵 Narrower' :
-        diff.changeType === 'removed' ? '🔵 Removed' :
-        '⚪ Stable';
-
-      return `| ${funcName} | ${typeEmoji} | ${diff.baselineSamples} | ${diff.currentSamples} | ${deltaStr} | ${percentStr} | ${diff.significance} |`;
-    });
-
-    return `${header}\n${rows.join('\n')}`;
   }
 }

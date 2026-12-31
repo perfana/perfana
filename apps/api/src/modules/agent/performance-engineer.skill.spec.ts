@@ -18,6 +18,10 @@ describe('PERFORMANCE_ENGINEER_SKILL trace tools', () => {
     expect(PERFORMANCE_ENGINEER_SKILL).toContain('get_trace_summary');
     expect(PERFORMANCE_ENGINEER_SKILL).toContain('compare_traces');
   });
+
+  it('names the profile comparison tool', () => {
+    expect(PERFORMANCE_ENGINEER_SKILL).toContain('compare_flamegraphs');
+  });
 });
 
 describe('buildAgentInstructions with skills', () => {

@@ -46,8 +46,16 @@ export interface FlamegraphDiff {
   deltaPercent: number;
   significance: 'high' | 'medium' | 'low';
   changeType: 'regression' | 'improvement' | 'new' | 'removed' | 'stable';
-  baselinePercent?: number;
-  currentPercent?: number;
+  /** Share of each profile, in percent. */
+  baselinePercent: number;
+  currentPercent: number;
+  /** Change of the share, in percentage points. */
+  deltaPoints: number;
+  /** In `FlamegraphSummary.unit`. */
+  baselinePerSecond: number;
+  currentPerSecond: number;
+  /** Nearest callers, outermost first (`a > b`), with their share of the function's samples. */
+  calledFrom: Array<{ percentage: number; path: string }>;
 }
 
 export interface FlamegraphSummary {
@@ -55,6 +63,11 @@ export interface FlamegraphSummary {
   currentTotal: number;
   totalDelta: number;
   totalDeltaPercent: number;
+  /** What the samples count: `nanoseconds`, `bytes`, `count`, or empty when unknown. */
+  unit: string;
+  baselinePerSecond: number;
+  currentPerSecond: number;
+  perSecondDeltaPercent: number;
 }
 
 export interface FlamegraphAnalysis {

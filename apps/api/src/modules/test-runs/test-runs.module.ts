@@ -61,6 +61,7 @@ import { CommonModule } from '../../common/common.module';
 import { AuditModule } from '../audit/audit.module';
 import { AuditResourceRegistry } from '../audit/audit-resource-registry';
 import { ProxyModule } from '../proxy/proxy.module';
+import { PyroscopeModule } from '../pyroscope/pyroscope.module';
 import {
   TestRun,
   TestRunConfiguration,
@@ -140,6 +141,7 @@ import {
     TraceAnalysisModule, // Provides TraceAnalysisService for the trace summary and compare routes
     AuditModule, // Phase 5a: provides AuditService + AuditResourceRegistry
     ProxyModule, // Provides ProxyResolverService for per-org proxy routing
+    PyroscopeModule, // Provides PyroscopeAnalysisService for the profile comparison
   ],
   controllers: [
     // Specific routes MUST come before parameterized routes

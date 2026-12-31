@@ -18,6 +18,7 @@ import {
   OpenInNew,
 } from '@mui/icons-material';
 import { FlamegraphAnalysis, FlamegraphDiff } from '../types';
+import { directCaller, formatPerSecond } from '../utils/pyroscope-formatters';
 
 interface PyroscopeAnalysisProps {
   analysis: FlamegraphAnalysis | null;
@@ -38,9 +39,11 @@ interface PyroscopeAnalysisProps {
 
 function FunctionChangeItem({
   change,
+  unit,
   isRegression,
 }: {
   change: FlamegraphDiff;
+  unit: string;
   isRegression: boolean;
 }) {
   const color = isRegression ? 'error' : 'success';
@@ -93,35 +96,46 @@ function FunctionChangeItem({
           </Tooltip>
         </Box>
       </Box>
-      <Box sx={{ display: 'flex', gap: 2, fontSize: '0.75rem' }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2 }}>
         <Typography variant="caption">
-          Baseline: {change.baselineSamples.toLocaleString()}
+          Share: {change.baselinePercent.toFixed(1)}% → {change.currentPercent.toFixed(1)}%{' '}
+          <Box component="span" sx={{ color: `${color}.main`, fontWeight: 600 }}>
+            ({change.deltaPoints > 0 ? '+' : ''}{change.deltaPoints.toFixed(1)} points)
+          </Box>
         </Typography>
-        <Typography variant="caption">
-          Current: {change.currentSamples.toLocaleString()}
-        </Typography>
-        <Typography
-          variant="caption"
-          sx={{
-            color: `${color}.main`,
-            fontWeight: 600,
-          }}
-        >
-          {isRegression ? '+' : ''}{change.delta.toLocaleString()} ({isRegression ? '+' : ''}
-          {change.deltaPercent.toFixed(1)}%)
+        <Typography variant="caption" color="text.secondary">
+          {formatPerSecond(change.baselinePerSecond, unit)} → {formatPerSecond(change.currentPerSecond, unit)}
         </Typography>
       </Box>
+      {change.calledFrom.map((caller) => (
+        <Tooltip key={caller.path} title={caller.path}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            noWrap
+            sx={{ display: 'block' }}
+          >
+            Called from{' '}
+            <Box component="span" sx={{ fontFamily: 'monospace' }}>
+              {directCaller(caller.path)}
+            </Box>{' '}
+            ({caller.percentage}%)
+          </Typography>
+        </Tooltip>
+      ))}
     </Box>
   );
 }
 
 function FunctionChangeList({
   changes,
+  unit,
   isRegression,
   showAll,
   onToggleShowAll,
 }: {
   changes: FlamegraphDiff[];
+  unit: string;
   isRegression: boolean;
   showAll: boolean;
   onToggleShowAll: () => void;
@@ -161,7 +175,7 @@ function FunctionChangeList({
               borderColor: `${color}.light`,
             }}
           >
-            <FunctionChangeItem change={change} isRegression={isRegression} />
+            <FunctionChangeItem change={change} unit={unit} isRegression={isRegression} />
           </Box>
         ))}
         {changes.length > 5 && (
@@ -191,27 +205,8 @@ function FunctionChangeList({
   );
 }
 
-function SummaryStatBox({
-  label,
-  value,
-  showSign = false,
-}: {
-  label: string;
-  value: number | string;
-  showSign?: boolean;
-}) {
-  const numValue = typeof value === 'number' ? value : 0;
-  const color =
-    showSign && numValue !== 0
-      ? numValue > 0
-        ? 'error.main'
-        : 'success.main'
-      : 'text.primary';
-
-  const displayValue =
-    typeof value === 'number'
-      ? (showSign && value > 0 ? '+' : '') + value.toLocaleString()
-      : value;
+function SummaryStatBox({ label, value, change = 0 }: { label: string; value: string; change?: number }) {
+  const color = change > 0 ? 'error.main' : change < 0 ? 'success.main' : 'text.primary';
 
   return (
     <Box
@@ -227,7 +222,7 @@ function SummaryStatBox({
         {label}
       </Typography>
       <Typography variant="h6" sx={{ fontFamily: 'monospace', color }}>
-        {displayValue}
+        {value}
       </Typography>
     </Box>
   );
@@ -249,6 +244,9 @@ export function PyroscopeAnalysis({
   hasBaseline,
   onOpenExternal,
 }: PyroscopeAnalysisProps) {
+  const summary = analysis?.summary;
+  const perSecondDelta = summary ? summary.currentPerSecond - summary.baselinePerSecond : 0;
+
   return (
     <Box sx={{ mb: 3 }}>
       <Box
@@ -276,7 +274,7 @@ export function PyroscopeAnalysis({
             placeholder="Filter by symbol/function name (e.g., 'java.', 'com.example.')"
             value={symbolFilter}
             onChange={(e) => onSymbolFilterChange(e.target.value)}
-            helperText="Filter functions by pattern"
+            helperText="Matches the function and its callers"
             sx={{ flex: 1 }}
             InputProps={{
               endAdornment: symbolFilter && (
@@ -312,7 +310,7 @@ export function PyroscopeAnalysis({
           <Alert severity="error" sx={{ mb: 2 }}>
             {analysis.error}
           </Alert>
-        ) : analysis ? (
+        ) : analysis && summary ? (
           <Box>
             {/* Summary Statistics */}
             <Box
@@ -323,14 +321,24 @@ export function PyroscopeAnalysis({
                 mb: 3,
               }}
             >
-              <SummaryStatBox label="Baseline Total" value={analysis.summary.baselineTotal} />
-              <SummaryStatBox label="Current Total" value={analysis.summary.currentTotal} />
-              <SummaryStatBox label="Delta" value={analysis.summary.totalDelta} showSign />
+              <SummaryStatBox label="Baseline" value={formatPerSecond(summary.baselinePerSecond, summary.unit)} />
+              <SummaryStatBox label="Current" value={formatPerSecond(summary.currentPerSecond, summary.unit)} />
+              <SummaryStatBox
+                label="Change"
+                value={`${perSecondDelta > 0 ? '+' : ''}${formatPerSecond(perSecondDelta, summary.unit)}`}
+                change={perSecondDelta}
+              />
               <SummaryStatBox
                 label="% Change"
-                value={`${analysis.summary.totalDeltaPercent > 0 ? '+' : ''}${analysis.summary.totalDeltaPercent.toFixed(1)}%`}
+                value={`${perSecondDelta > 0 ? '+' : ''}${summary.perSecondDeltaPercent.toFixed(1)}%`}
+                change={perSecondDelta}
               />
             </Box>
+
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Totals are per second of each run or range. Listed are functions with at least 1% of either
+              profile whose share changed by half a point or more, and that also use more or less per second.
+            </Typography>
 
             {(analysis.regressions && analysis.regressions.length > 0) ||
             (analysis.improvements && analysis.improvements.length > 0) ||
@@ -346,6 +354,7 @@ export function PyroscopeAnalysis({
                 {analysis.regressions && analysis.regressions.length > 0 && (
                   <FunctionChangeList
                     changes={analysis.regressions}
+                    unit={analysis.summary.unit}
                     isRegression
                     showAll={showAllRegressions}
                     onToggleShowAll={onToggleAllRegressions}
@@ -356,13 +365,22 @@ export function PyroscopeAnalysis({
                 {analysis.improvements && analysis.improvements.length > 0 && (
                   <FunctionChangeList
                     changes={analysis.improvements}
+                    unit={analysis.summary.unit}
                     isRegression={false}
                     showAll={showAllImprovements}
                     onToggleShowAll={onToggleAllImprovements}
                   />
                 )}
               </Box>
-            ) : null}
+            ) : (
+              <Typography variant="body2" color="text.secondary">
+                {summary.baselineTotal === 0 || summary.currentTotal === 0
+                  ? 'Pyroscope has no samples for one of the two sides, so there is nothing to compare.'
+                  : symbolFilter.trim()
+                    ? 'No changed function matches the filter.'
+                    : 'No single function changed its share of the profile.'}
+              </Typography>
+            )}
           </Box>
         ) : null}
       </Collapse>

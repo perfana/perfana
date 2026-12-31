@@ -92,3 +92,25 @@ export function dateToMs(dateString: string): number {
 export function validateTimestamps(...timestamps: number[]): boolean {
   return timestamps.every((ts) => !isNaN(ts));
 }
+
+const PER_SECOND_UNITS: Record<string, Array<[number, string]>> = {
+  nanoseconds: [[1e9, 's'], [1e6, 'ms'], [1e3, 'µs'], [1, 'ns']],
+  bytes: [[1024 ** 3, 'GiB'], [1024 ** 2, 'MiB'], [1024, 'KiB'], [1, 'B']],
+};
+
+/**
+ * A profile's use per second in a readable unit: "83.6 ms/s" of CPU time, "12.0 MiB/s" allocated.
+ * A unit it does not know is shown as a plain number per second.
+ */
+export function formatPerSecond(value: number, unit: string): string {
+  const scale = PER_SECOND_UNITS[unit]?.find(([size]) => Math.abs(value) >= size);
+  const scaled = scale ? value / scale[0] : value;
+  const digits = scaled === 0 || Math.abs(scaled) >= 100 ? 0 : 1;
+  const text = scaled.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${text}${scale ? ` ${scale[1]}` : ''}/s`;
+}
+
+/** The function that made the call: the last one of a caller path. */
+export function directCaller(path: string): string {
+  return path.split(' > ').pop() ?? path;
+}
