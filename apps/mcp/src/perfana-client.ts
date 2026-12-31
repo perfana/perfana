@@ -600,7 +600,15 @@ export interface TestRunListItem {
   start_time: string;
   end_time: string | null;
   completed: boolean;
-  duration_seconds: number | null;
+  duration?: number | null;
+  duration_seconds?: number | null;
+  abort?: boolean;
+  abort_message?: string | null;
+  application_release?: string | null;
+  annotations?: string[] | string | null;
+  consolidated_result?: { meetsRequirement?: boolean | null; adaptTestRunOK?: boolean | null; overall?: boolean | null } | null;
+  valid?: boolean;
+  reasons_not_valid?: string[] | null;
 }
 
 export interface TransactionStats {
@@ -630,14 +638,30 @@ export interface TestRunConfigItem {
   category?: string;
 }
 
+export interface CheckResultTarget {
+  target: string;
+  value: number | string | null;
+  /** null when the SLO's pattern left the series out. */
+  meets_requirement: boolean | null;
+  weak_trend?: boolean;
+}
+
+/** One `check_results` row. The API returns every column; these are the ones read here. */
 export interface CheckResult {
   /** The check result's id: what an `slo` comment anchor names (`checkResultId`). */
   id?: string;
-  checkName: string;
-  passed: boolean;
-  description?: string;
-  value?: number | string;
-  threshold?: number | string;
+  dashboard_label?: string | null;
+  panel_title?: string | null;
+  metric_name?: string | null;
+  metric_unit?: string | null;
+  evaluate_type?: string | null;
+  average_all?: boolean;
+  requirement?: unknown;
+  panel_average?: number | string | null;
+  /** null when nothing could be judged. */
+  meets_requirement?: boolean | null;
+  message?: string | null;
+  targets?: CheckResultTarget[] | null;
 }
 
 export interface AdaptMetricSummary {

@@ -8,7 +8,7 @@ import type { PerfanaClient } from './perfana-client.js';
 /** Statuses after which the HTML exists or never will; a copy of the API's REPORT_STATUS_VALUES split. */
 const DONE = new Set(['html_complete', 'pdf_processing', 'pdf_complete', 'failed']);
 
-const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] });
+const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 
 /** The run page; generated reports are listed on its Reports card. */
 export function reportLink(webBase: string, testRunId: string): string {

@@ -6,7 +6,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { loadSkills } from '@modelcontextprotocol/server/ext/skills/node';
 import { z } from 'zod';
 import { PerfanaClient } from './perfana-client.js';
-import { diffConfigs, buildComparison, buildPerformanceRanking, buildErrorAnalysis, buildAvailableMetrics, buildAdaptSummary, buildBaselineSummary, buildTrendSummary, buildTrackedRegressionsPage, analysisWindowSeconds, ADAPT_DEFAULT_REGRESSIONS, ADAPT_DEFAULT_IMPROVEMENTS, ADAPT_DEFAULT_CHANGES, ADAPT_MAX_LIMIT, TRACKED_DEFAULT_LIMIT, TRACKED_MAX_LIMIT, trimTraceComparison } from './helpers.js';
+import { diffConfigs, buildComparison, buildPerformanceRanking, buildErrorAnalysis, buildAvailableMetrics, buildAdaptSummary, buildBaselineSummary, buildTrendSummary, buildTrackedRegressionsPage, analysisWindowSeconds, ADAPT_DEFAULT_REGRESSIONS, ADAPT_DEFAULT_IMPROVEMENTS, ADAPT_DEFAULT_CHANGES, ADAPT_MAX_LIMIT, TRACKED_DEFAULT_LIMIT, TRACKED_MAX_LIMIT, trimTraceComparison, buildSloSummary, summarizeRecentRun, toText } from './helpers.js';
 import type { RankingDimension } from './helpers.js';
 import {
   COMMENT_TAG_VALUES,
@@ -96,7 +96,7 @@ tool(
   { testRunId: z.string().describe('The test run ID (e.g. "perfana-gatling-abc-1234567890")') },
   safeTool(async ({ testRunId }) => {
     const run = await client.getTestRun(testRunId);
-    return { content: [{ type: 'text', text: JSON.stringify(run, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(run) }] };
   }),
 );
 
@@ -114,7 +114,7 @@ tool(
   },
   safeTool(async ({ testRunId, sinceMinutes }) => {
     const stats = await client.getTransactionStats(testRunId, sinceMinutes);
-    return { content: [{ type: 'text', text: JSON.stringify(stats, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(stats) }] };
   }),
 );
 
@@ -122,7 +122,7 @@ tool(
 
 tool(
   'get_recent_runs',
-  'Get a list of recent test runs for a given system under test, environment, and workload — useful for trend comparison. Do not pick a baseline from it: is_control_group marks the baseline of the newest run of the workload, not of the run you analyse. get_adapt_results names the baseline of a run.',
+  'Get a list of recent test runs for a given system under test, environment, and workload — useful for trend comparison. One short row per run: version, annotations, and whether its SLOs and anomaly detection passed (null: nothing judged it). get_adapt_results names the baseline of a run.',
   {
     systemUnderTest: z.string().describe('System under test name'),
     testEnvironment: z.string().describe('Test environment (e.g. "performance", "staging")'),
@@ -131,7 +131,7 @@ tool(
   },
   safeTool(async ({ systemUnderTest, testEnvironment, workload, limit }) => {
     const runs = await client.getRecentRuns(systemUnderTest, testEnvironment, workload, limit);
-    return { content: [{ type: 'text', text: JSON.stringify(runs, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(runs.map(summarizeRecentRun)) }] };
   }),
 );
 
@@ -151,7 +151,7 @@ tool(
     ]);
 
     const comparison = buildComparison(current, baseline);
-    return { content: [{ type: 'text', text: JSON.stringify(comparison, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(comparison) }] };
   }),
 );
 
@@ -163,7 +163,7 @@ tool(
   { testRunId: z.string().describe('The test run ID') },
   safeTool(async ({ testRunId }) => {
     const configs = await client.getTestRunConfigs(testRunId);
-    return { content: [{ type: 'text', text: JSON.stringify(configs, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(configs) }] };
   }),
 );
 
@@ -183,7 +183,7 @@ tool(
     ]);
 
     const diff = diffConfigs(current, baseline);
-    return { content: [{ type: 'text', text: JSON.stringify(diff, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(diff) }] };
   }),
 );
 
@@ -191,11 +191,14 @@ tool(
 
 tool(
   'get_check_results',
-  'Get SLO / requirements check results for a test run — shows which service level objectives passed or failed (e.g. p95 < 500ms, error rate < 1%). Each result carries its id, which an slo comment anchor names (checkResultId).',
-  { testRunId: z.string().describe('The test run ID') },
-  safeTool(async ({ testRunId }) => {
+  'Get SLO / requirements check results for a test run — shows which service level objectives passed or failed (e.g. p95 < 500ms, error rate < 1%). Failed and not-judged SLOs come with their limit, their failed series furthest from it, and their id, which an slo comment anchor names (checkResultId). Passed ones are one line each; includePassed gives those in full too.',
+  {
+    testRunId: z.string().describe('The test run ID'),
+    includePassed: z.boolean().optional().default(false).describe('Return passed SLOs in full, with their ids'),
+  },
+  safeTool(async ({ testRunId, includePassed }) => {
     const results = await client.getCheckResults(testRunId);
-    return { content: [{ type: 'text', text: JSON.stringify(results, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(buildSloSummary(results, includePassed)) }] };
   }),
 );
 
@@ -229,7 +232,7 @@ tool(
       ? buildBaselineSummary(groupResult.value)
       : { note: 'The baseline runs could not be read.' };
     // Compact JSON: indentation was ~30% of this answer's size.
-    return { content: [{ type: 'text', text: JSON.stringify(baseline ? { baseline, ...summary } : summary) }] };
+    return { content: [{ type: 'text', text: toText(baseline ? { baseline, ...summary } : summary) }] };
   }),
 );
 
@@ -247,7 +250,7 @@ tool(
   safeTool(async ({ testRunId, status, limit, offset }) => {
     const tracked = await client.getTrackedRegressions(testRunId);
     const page = buildTrackedRegressionsPage(testRunId, tracked, { status, limit, offset });
-    return { content: [{ type: 'text', text: JSON.stringify(page) }] };
+    return { content: [{ type: 'text', text: toText(page) }] };
   }),
 );
 
@@ -259,7 +262,7 @@ tool(
   { testRunId: z.string().describe('The test run ID') },
   safeTool(async ({ testRunId }) => {
     const links = await client.getDeepLinks(testRunId);
-    return { content: [{ type: 'text', text: JSON.stringify(links, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(links) }] };
   }),
 );
 
@@ -285,7 +288,7 @@ tool(
     const result = buildPerformanceRanking(stats, durationSeconds, dimension as RankingDimension, limit);
     result.testRunId = testRunId;
 
-    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(result) }] };
   }),
 );
 
@@ -303,7 +306,7 @@ tool(
     ]);
 
     const result = buildErrorAnalysis(testRunId, summary, byCode, byTransaction);
-    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(result) }] };
   }),
 );
 
@@ -329,7 +332,7 @@ tool(
         : d.responseData,
     }));
 
-    return { content: [{ type: 'text', text: JSON.stringify(truncated, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(truncated) }] };
   }),
 );
 
@@ -366,7 +369,7 @@ tool(
   safeTool(async ({ testRunId, dashboardLabel, panelTitle, metricName, excludeRampUp, summary }) => {
     const data = await client.getMetricTimeSeries(testRunId, dashboardLabel, panelTitle, metricName, excludeRampUp);
 
-    if (summary) return { content: [{ type: 'text', text: JSON.stringify(buildTrendSummary(data)) }] };
+    if (summary) return { content: [{ type: 'text', text: toText(buildTrendSummary(data)) }] };
 
     // For LLM consumption, summarize if there are too many data points
     if (data.length > 200) {
@@ -388,15 +391,15 @@ tool(
       return {
         content: [{
           type: 'text',
-          text: JSON.stringify({
+          text: toText({
             note: `Downsampled from ${data.length} to ${downsampled.length} points for readability`,
             data: downsampled,
-          }, null, 2),
+          }),
         }],
       };
     }
 
-    return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(data) }] };
   }),
 );
 
@@ -408,7 +411,7 @@ tool(
   { testRunId: z.string().describe('The test run ID') },
   safeTool(async ({ testRunId }) => {
     const sources = await client.getConnectedSources(testRunId);
-    return { content: [{ type: 'text', text: JSON.stringify(sources, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(sources) }] };
   }),
 );
 
@@ -423,7 +426,7 @@ tool(
   },
   safeTool(async ({ testRunId, dashboard }) => {
     const snapshot = await client.getDashboardSnapshot(testRunId, dashboard);
-    return { content: [{ type: 'text', text: JSON.stringify(snapshot, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(snapshot) }] };
   }),
 );
 
@@ -441,7 +444,7 @@ tool(
   },
   safeTool(async ({ testRunId, service, scenario, transaction, limit }) => {
     const traces = await client.getSlowTraces(testRunId, service, Math.min(limit, 50), scenario, transaction);
-    return { content: [{ type: 'text', text: JSON.stringify(traces, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(traces) }] };
   }),
 );
 
@@ -463,15 +466,15 @@ tool(
       return {
         content: [{
           type: 'text',
-          text: JSON.stringify({
+          text: toText({
             ...detail,
             note: `Truncated from ${detail.spanCount} to 100 spans for readability`,
-          }, null, 2),
+          }),
         }],
       };
     }
 
-    return { content: [{ type: 'text', text: JSON.stringify(detail, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(detail) }] };
   }),
 );
 
@@ -489,7 +492,7 @@ tool(
   },
   safeTool(async ({ testRunId, service, scenario, transaction, limit }) => {
     const traces = await client.getErrorTraces(testRunId, service, Math.min(limit, 50), scenario, transaction);
-    return { content: [{ type: 'text', text: JSON.stringify(traces, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(traces) }] };
   }),
 );
 
@@ -515,7 +518,7 @@ tool(
     const summary = await client.getTraceSummary(testRunId, { service, scenario, transaction, sampler, startTime, endTime });
     // The sampled trace list is for plotting; an answer needs its count, not every id.
     const { samples, ...rest } = summary;
-    return { content: [{ type: 'text', text: JSON.stringify({ ...rest, sampledTraces: samples.length }, null, 2) }] };
+    return { content: [{ type: 'text', text: toText({ ...rest, sampledTraces: samples.length }) }] };
   }),
 );
 
@@ -531,7 +534,7 @@ tool(
   },
   safeTool(async ({ testRunId, baselineTestRunId, service, scenario, transaction, sampler }) => {
     const result = await client.compareTraces(testRunId, baselineTestRunId, { service, scenario, transaction, sampler });
-    return { content: [{ type: 'text', text: JSON.stringify(trimTraceComparison(result), null, 2) }] };
+    return { content: [{ type: 'text', text: toText(trimTraceComparison(result)) }] };
   }),
 );
 
@@ -551,7 +554,7 @@ tool(
   },
   safeTool(async ({ testRunId, service, detailLevel }) => {
     const result = await client.getFlamegraph(testRunId, service, detailLevel);
-    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(result) }] };
   }),
 );
 
@@ -568,7 +571,7 @@ tool(
   },
   safeTool(async ({ testRunId, baselineTestRunId, service, profiler }) => {
     const result = await client.compareFlamegraphs(testRunId, baselineTestRunId, service, profiler);
-    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(result) }] };
   }),
 );
 
@@ -584,7 +587,7 @@ tool(
   },
   safeTool(async ({ testRunId, service, limit }) => {
     const hotspots = await client.getHotspots(testRunId, service, limit);
-    return { content: [{ type: 'text', text: JSON.stringify(hotspots, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(hotspots) }] };
   }),
 );
 
@@ -596,7 +599,7 @@ tool(
   { testRunId: z.string().describe('The test run ID') },
   safeTool(async ({ testRunId }) => {
     const problems = await client.getDynatraceProblems(testRunId);
-    return { content: [{ type: 'text', text: JSON.stringify(problems, null, 2) }] };
+    return { content: [{ type: 'text', text: toText(problems) }] };
   }),
 );
 

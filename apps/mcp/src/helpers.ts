@@ -1,6 +1,9 @@
 // Types re-exported from perfana-client (single source of truth)
 import type {
   AvailablePanel,
+  CheckResult,
+  CheckResultTarget,
+  TestRunListItem,
   TransactionStats,
   ErrorSummary,
   ErrorByCode,
@@ -103,10 +106,133 @@ export function diffConfigs(current: ConfigItem[], baseline: ConfigItem[]): Conf
   return { added, removed, changed, unchanged };
 }
 
+// ─── Text for the model ──────────────────────────────────────────────────────
+
+/**
+ * A tool result as text. No indentation, which was about a third of a large answer, and no more
+ * than six significant digits: a stored 41.283950617283 costs the model several tokens and says
+ * nothing more than 41.284. Whole numbers and large ones (timestamps, bytes) are left alone.
+ */
+export function toText(value: unknown): string {
+  return JSON.stringify(value, (_key, v) =>
+    typeof v === 'number' && !Number.isInteger(v) && Math.abs(v) < 1e6 ? Number(v.toPrecision(6)) : v);
+}
+
+// ─── Recent runs ─────────────────────────────────────────────────────────────
+
+/** A run in one short row. The list endpoint returns every column, about 1,800 tokens a run. */
+export function summarizeRecentRun(run: TestRunListItem) {
+  const result = run.consolidated_result ?? {};
+  const annotations = Array.isArray(run.annotations) ? run.annotations : run.annotations ? [run.annotations] : [];
+  return {
+    test_run_id: run.test_run_id,
+    start_time: run.start_time,
+    duration_seconds: run.duration ?? run.duration_seconds ?? null,
+    ...(run.completed ? {} : { completed: false }),
+    ...(run.application_release ? { version: run.application_release } : {}),
+    ...(annotations.length ? { annotations } : {}),
+    slos_passed: result.meetsRequirement ?? null,
+    anomaly_detection_passed: result.adaptTestRunOK ?? null,
+    overall_passed: result.overall ?? null,
+    ...(run.abort ? { aborted: run.abort_message || true } : {}),
+    ...(run.valid === false ? { not_valid: run.reasons_not_valid ?? true } : {}),
+  };
+}
+
+// ─── SLO results ─────────────────────────────────────────────────────────────
+
+export const SLO_MAX_TARGETS = 10;
+
+export interface SloDetail {
+  id?: string;
+  slo: string;
+  requirement: unknown;
+  evaluateType?: string;
+  unit?: string;
+  message?: string;
+  /** Only when the SLO judges the average of its series; otherwise the stored value is one arbitrary series. */
+  average?: number | string | null;
+  seriesCount: number;
+  failedSeriesCount?: number;
+  /** The failed series furthest from the limit, at most SLO_MAX_TARGETS. */
+  failedSeries?: { series: string; value: number | string | null }[];
+}
+
+export interface SloSummary {
+  total: number;
+  passed: number;
+  failed: number;
+  notJudged: number;
+  failedSlos: SloDetail[];
+  notJudgedSlos: SloDetail[];
+  /** Names and limits only, unless passed SLOs were asked for in full. */
+  passedSlos: (string | SloDetail)[];
+}
+
+const sloName = (r: CheckResult): string =>
+  [r.dashboard_label, r.panel_title, r.metric_name].filter(Boolean).join(' / ') || 'SLO';
+
+function requirementOf(r: CheckResult): { operator?: unknown; value?: unknown } | null {
+  return r.requirement && typeof r.requirement === 'object' ? r.requirement : null;
+}
+
+function sloDetail(r: CheckResult): SloDetail {
+  const targets: CheckResultTarget[] = Array.isArray(r.targets) ? r.targets : [];
+  const limit = Number(requirementOf(r)?.value);
+  const distance = (t: CheckResultTarget) => {
+    const d = t.value === null ? NaN : Math.abs(Number(t.value) - limit);
+    return Number.isFinite(d) ? d : -1;
+  };
+  const failed = targets.filter((t) => t.meets_requirement === false).sort((a, b) => distance(b) - distance(a));
+  return {
+    ...(r.id ? { id: r.id } : {}),
+    slo: sloName(r),
+    requirement: r.requirement ?? null,
+    ...(r.evaluate_type ? { evaluateType: r.evaluate_type } : {}),
+    ...(r.metric_unit ? { unit: r.metric_unit } : {}),
+    ...(r.message ? { message: r.message } : {}),
+    ...(r.average_all ? { average: r.panel_average ?? null } : {}),
+    seriesCount: targets.length,
+    ...(failed.length
+      ? {
+          failedSeriesCount: failed.length,
+          failedSeries: failed.slice(0, SLO_MAX_TARGETS).map((t) => ({ series: t.target, value: t.value })),
+        }
+      : {}),
+  };
+}
+
+/**
+ * The SLO results with the failed ones in full and the passed ones as a line each. Every row used
+ * to carry all its columns and all its series, so the answer grew with each SLO and each
+ * transaction, mostly for SLOs that passed.
+ */
+export function buildSloSummary(results: CheckResult[], includePassed = false): SloSummary {
+  const failed = results.filter((r) => r.meets_requirement === false);
+  const passed = results.filter((r) => r.meets_requirement === true);
+  const notJudged = results.filter((r) => r.meets_requirement !== true && r.meets_requirement !== false);
+  const line = (r: CheckResult): string => {
+    const req = requirementOf(r);
+    const limit = req?.operator != null && req.value != null ? `: ${r.evaluate_type ?? 'value'} ${String(req.operator)} ${String(req.value)}` : '';
+    return `${sloName(r)}${limit}${limit && r.metric_unit ? ` ${r.metric_unit}` : ''}`;
+  };
+  return {
+    total: results.length,
+    passed: passed.length,
+    failed: failed.length,
+    notJudged: notJudged.length,
+    failedSlos: failed.map(sloDetail),
+    notJudgedSlos: notJudged.map(sloDetail),
+    passedSlos: passed.map((r) => (includePassed ? sloDetail(r) : line(r))),
+  };
+}
+
 // ─── Comparison helper ────────────────────────────────────────────────────────
 
 export interface ComparisonResult {
   transaction: string;
+  /** The dashboard of this run's own series is "Performance test metrics <scenario>". */
+  scenario?: string;
   status: string;
   current?: TransactionStats;
   p95?: { baseline: number; current: number; changePct: number };
@@ -135,6 +261,7 @@ export function buildComparison(
 
     return {
       transaction: curr.transaction_name,
+      ...(curr.scenario_name ? { scenario: curr.scenario_name } : {}),
       status: regression(p95Delta, apdexDelta),
       p95: { baseline: base.p95_response_time, current: curr.p95_response_time, changePct: p95Delta },
       p99: { baseline: base.p99_response_time, current: curr.p99_response_time, changePct: pctChange(base.p99_response_time, curr.p99_response_time) },
@@ -713,12 +840,15 @@ export function buildAdaptSummary(
     dashboardMap.get(key)!.push(r);
   }
 
+  // A regression already listed below is not repeated here: it was paid for twice.
+  const listed = new Set(scopedRegressions.slice(0, classifiedRegressions.length));
   const byDashboard: DashboardGroup[] = [...dashboardMap.entries()]
     .map(([dashboard, metrics]) => ({
       dashboard,
       sourceType: inferSourceType(dashboard),
       regressionCount: metrics.length,
-      topMetrics: [...metrics]
+      topMetrics: metrics
+        .filter((m) => !listed.has(m))
         .sort(bySizeOfChange)
         .slice(0, 5)
         .map(m => ({

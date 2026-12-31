@@ -29,9 +29,12 @@ than listing everything that could be.
 
 ## Analysing a run
 
-1. Fetch in parallel: get_test_run, get_check_results, get_adapt_results, get_transaction_stats,
-   get_performance_rankings (slowest, highest_impact, highest_error_rate), get_error_analysis,
-   get_deep_links, get_test_run_comments, get_analysis_stories.
+1. Start small. Fetch in parallel: get_test_run, get_adapt_results, get_check_results, get_error_analysis,
+   get_test_run_comments, get_analysis_stories, list_connected_sources. Everything you fetch is read
+   again at every later step, so fetch the rest only when a question needs it:
+   get_transaction_stats and get_performance_rankings when the user asks about them or the results do
+   not show which transaction matters, get_recent_runs for a history, get_deep_links when you
+   give such a link.
    Then choose one baseline run and use it in every comparison: compare_runs, get_config_diff,
    compare_traces and compare_flamegraphs. It is the run the user named, otherwise
    baseline.suggestedBaselineRunId from get_adapt_results. Never take a run with problems of its own
@@ -47,7 +50,7 @@ than listing everything that could be.
      compare_runs has whole transactions only. For a single request, call get_metric_trends with
      summary true on the panel "Request RT Avg" of both runs.
    - get_metric_trends with summary true for the panel "Transaction RT Avg" of the dashboard
-     "Performance test metrics <scenario>" (scenario_name in get_transaction_stats). Averages over the
+     "Performance test metrics <scenario>" (the name is in byDashboard, or scenario in compare_runs). Averages over the
      whole run and anomaly detection can both miss a slowdown that starts halfway. A clear rise
      while the load stayed the same is a finding, whatever the verdict: check "Transaction
      Throughput" the same way, then find when it started and what changed at that moment.
@@ -77,10 +80,13 @@ than listing everything that could be.
    yourself (more errors, latency, CPU, memory or GC is usually worse; more throughput at the same
    load usually better) and treat a harmful one like a regression. Collapse closely linked changes
    into one finding instead of listing each. Before you call a slower transaction a separate problem,
-   look at which of its requests got slower: when they call the same endpoint, it is the same problem. Linked are: p90/p95/p99 or mean/max of the same series, the error
-   count next to its error rate, a transaction next to its own sub-requests.
-5. Investigate the hypotheses with list_connected_sources first, then only the sources that are
-   connected: for traces (the Distributed tracing card), start with get_trace_summary for the request
+   look at which of its requests got slower: when they call the same endpoint, it is the same problem.
+   Closely linked are p90/p95/p99 or mean/max of the same series, the error count next to its error rate,
+   and a transaction next to its own sub-requests.
+5. Investigate the hypotheses with only the sources that list_connected_sources shows as
+   connected, the one that can settle the main hypothesis first. Stop when the cause of the main regression has
+   High confidence (step 6) and you know what changed; more of the same evidence adds cost, not certainty.
+   For traces (the Distributed tracing card), start with get_trace_summary for the request
    the regression is on: where the time goes, the error spans that recur, and the same summary for a
    window (startTime/endTime) where latency rose, to see whether the slow spans sit in that window only.
    compare_traces against the baseline of step 1 ranks the root causes by their share of the extra
@@ -88,8 +94,8 @@ than listing everything that could be.
    get_slow_traces / get_error_traces / get_trace_detail for one trace as evidence, compare_flamegraphs
    for what changed in the profile against that same baseline, get_hotspots / get_flamegraph
    for one run, get_dynatrace_problems,
-   get_grafana_dashboard_snapshot, get_metric_trends, and get_log_analysis for the Loki, Splunk and
-   Elasticsearch log cards (error rate against the baseline, new patterns, error lines). get_adapt_results
+   get_grafana_dashboard_snapshot, get_metric_trends, and, when there are errors or the cause is
+   still unclear, get_log_analysis for the Loki, Splunk and Elasticsearch log cards (error rate against the baseline, new patterns, error lines). get_adapt_results
    lists the 25 largest regressions; narrow with dashboard and limit for the rest. Tracked regressions (status across runs) come from get_tracked_regressions when get_adapt_results reports any unresolved. Use other connected MCP servers (Grafana,
    Loki, Tempo) the same way when they are available.
    A source that is not configured for this test run is not one you try, and you do not mention it:

@@ -13,6 +13,9 @@ import {
   buildAdaptSummary,
   buildBaselineSummary,
   buildTrendSummary,
+  buildSloSummary,
+  summarizeRecentRun,
+  toText,
   buildTrackedRegressionsPage,
   trimTraceComparison,
 } from './helpers.js';
@@ -404,9 +407,17 @@ describe('buildAdaptSummary', () => {
     );
     assert.equal(out.classifiedRegressions[0]!.applicationDashboardId, 'ad-1');
     assert.equal(out.classifiedRegressions[0]!.panelId, 7);
-    assert.deepEqual(out.byDashboard[0]!.topMetrics[0], {
+    // Listed above already, so not repeated per dashboard.
+    assert.deepEqual(out.byDashboard[0]!.topMetrics, []);
+    const cut = buildAdaptSummary(
+      { test_run_id: 't', conclusion: 'REGRESSION', updated_at: 'now', regressions: [{ ...r, metric_name: 'larger', change_pct: 9999 }, r], improvements: [], differences: [] },
+      { unresolvedCount: 0, totalTracked: 0 },
+      { limit: 1 },
+    );
+    assert.equal(cut.byDashboard[0]!.regressionCount, 2);
+    assert.deepEqual(cut.byDashboard[0]!.topMetrics, [{
       metric_name: 'order_confirmation_pdf_gen', change_pct: 2313, panel: 'Heap', applicationDashboardId: 'ad-1', panelId: 7,
-    });
+    }]);
     assert.equal(out.truncated, undefined);
   });
 
@@ -677,5 +688,80 @@ describe('buildTrendSummary', () => {
 
   it('answers no data with no series', () => {
     assert.deepEqual(buildTrendSummary([]).series, []);
+  });
+});
+
+describe('buildSloSummary', () => {
+  const slo = (over: object) => ({
+    id: 'c1', dashboard_label: 'JVM', panel_title: 'Heap', metric_unit: 'MB', evaluate_type: 'avg', average_all: false,
+    requirement: { operator: 'lt', value: 500 }, panel_average: 1, meets_requirement: true, targets: [], ...over,
+  });
+
+  it('gives a failed SLO its series furthest from the limit, not the arbitrary stored average', () => {
+    const targets = [
+      { target: 'ok', value: 0, meets_requirement: true },
+      { target: 'near', value: 510, meets_requirement: false },
+      { target: 'far', value: 900, meets_requirement: false },
+      { target: 'excluded', value: 9999, meets_requirement: null },
+    ];
+    const out = buildSloSummary([slo({ meets_requirement: false, targets })]);
+    assert.deepEqual(out.failedSlos[0]!.failedSeries, [{ series: 'far', value: 900 }, { series: 'near', value: 510 }]);
+    assert.equal(out.failedSlos[0]!.id, 'c1');
+    assert.equal(out.failedSlos[0]!.average, undefined);
+    assert.equal(buildSloSummary([slo({ meets_requirement: false, average_all: true })]).failedSlos[0]!.average, 1);
+  });
+
+  it('counts all failed series when it lists ten', () => {
+    const targets = Array.from({ length: 25 }, (_, i) => ({ target: `t${i}`, value: 600 + i, meets_requirement: false }));
+    const d = buildSloSummary([slo({ meets_requirement: false, targets })]).failedSlos[0]!;
+    assert.equal(d.failedSeriesCount, 25);
+    assert.equal(d.failedSeries!.length, 10);
+    assert.equal(d.failedSeries![0]!.series, 't24');
+  });
+
+  it('puts a passed SLO on one line, or in full on request, and never calls an unjudged one passed', () => {
+    const rows = [slo({}), slo({ id: 'c2', meets_requirement: null, message: 'too few samples' })];
+    const out = buildSloSummary(rows);
+    assert.deepEqual(out.passedSlos, ['JVM / Heap: avg lt 500 MB']);
+    assert.deepEqual([out.total, out.passed, out.failed, out.notJudged], [2, 1, 0, 1]);
+    assert.equal(out.notJudgedSlos[0]!.message, 'too few samples');
+    assert.equal((buildSloSummary(rows, true).passedSlos[0] as { id?: string }).id, 'c1');
+  });
+
+  it('survives a row without requirement or targets', () => {
+    const out = buildSloSummary([{ id: 'x', meets_requirement: false, targets: null }]);
+    assert.equal(out.failedSlos[0]!.slo, 'SLO');
+    assert.equal(out.failedSlos[0]!.seriesCount, 0);
+  });
+});
+
+describe('summarizeRecentRun', () => {
+  const run = {
+    test_run_id: 'r1', system_under_test_id: 's', test_environment: 'acc', workload: 'load', start_time: 'then', end_time: null,
+    completed: true, duration: 360,
+  };
+
+  it('says whether the run passed and drops the rest', () => {
+    const row = summarizeRecentRun({
+      ...run, application_release: '1.2', annotations: ['cpu'], consolidated_result: { meetsRequirement: true, adaptTestRunOK: false, overall: false },
+    });
+    assert.deepEqual(row, {
+      test_run_id: 'r1', start_time: 'then', duration_seconds: 360, version: '1.2', annotations: ['cpu'],
+      slos_passed: true, anomaly_detection_passed: false, overall_passed: false,
+    });
+  });
+
+  it('keeps an unjudged run apart from a passed one, and names an abort and an unfinished run', () => {
+    const row = summarizeRecentRun({ ...run, completed: false, abort: true, abort_message: 'CPU alert' });
+    assert.equal(row.slos_passed, null);
+    assert.equal(row.aborted, 'CPU alert');
+    assert.equal(row.completed, false);
+  });
+});
+
+describe('toText', () => {
+  it('shortens fractions and leaves whole and large numbers alone', () => {
+    assert.equal(toText({ a: 41.283950617283, b: 0.000123456789, c: 1735671234567, d: 1735671234.567, e: '1.23456789' }),
+      '{"a":41.284,"b":0.000123457,"c":1735671234567,"d":1735671234.567,"e":"1.23456789"}');
   });
 });
