@@ -485,6 +485,53 @@ export function commentsSectionLayout(config: Record<string, unknown> | undefine
   return config?.layout === 'stories' ? 'stories' : 'by-card';
 }
 
+/**
+ * The card each report section reports on, so a section can print the comments made there. A
+ * section type that is not here (header, text block, index, comments) takes none, and a card no
+ * section reports on (Configuration, Dashboards, Splunk, ...) is left to the Comments section.
+ */
+const REPORT_SECTION_CARD: Readonly<Record<string, CommentCardKey>> = Object.freeze({
+  slo: 'slo',
+  apdex: 'performance',
+  transaction_response_times: 'performance',
+  top_10_lists: 'performance',
+  error_analysis: 'performance',
+  regressions: 'anomaly',
+  awr: 'awr',
+  trends: 'trends',
+  comparisons: 'compare',
+  graphs: 'graphs',
+  dynatrace_hosts: 'dynatrace',
+  loki_logs: 'loki',
+  elasticsearch_logs: 'elasticsearch',
+  distributed_tracing: 'distributed-tracing',
+});
+
+/** Whether a section of this type can print comments, i.e. has the `includeComments` switch. */
+export function sectionTakesComments(sectionType: string): boolean {
+  return Object.hasOwn(REPORT_SECTION_CARD, sectionType);
+}
+
+/** A section's `config.includeComments`: on unless it was switched off. */
+export function includesComments(config: Record<string, unknown> | undefined): boolean {
+  return config?.includeComments !== false;
+}
+
+/**
+ * Whether a comment belongs in a section of this type. Several sections share the Performance
+ * analysis card and the Dynatrace card has more on it than hosts, so the item a comment is
+ * anchored to decides there; its prefixes are the web's (`comment-item-keys.ts`, `HostsOverviewTable`).
+ */
+export function sectionTakesComment(sectionType: string, cardKey: string, itemKey: string | null | undefined): boolean {
+  if (!sectionTakesComments(sectionType) || REPORT_SECTION_CARD[sectionType] !== cardKey) return false;
+  if (!itemKey) return true;
+  if (cardKey === 'dynatrace') return itemKey.startsWith('host:');
+  if (cardKey !== 'performance') return true;
+  if (itemKey.startsWith('errors:')) return sectionType === 'error_analysis';
+  if (itemKey.startsWith('top10:')) return sectionType === 'top_10_lists';
+  return sectionType === 'apdex' || sectionType === 'transaction_response_times';
+}
+
 /** Stored in `test_run_stories.status` and mirrored by its CHECK. */
 export const STORY_STATUSES = Object.freeze(['draft', 'published'] as const);
 export type StoryStatus = (typeof STORY_STATUSES)[number];

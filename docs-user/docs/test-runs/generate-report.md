@@ -174,7 +174,7 @@ Changing sharing needs edit rights on the run; a viewer can read reports but not
 | **Trend Charts** | How metrics developed over a series of runs. |
 | **Dynatrace Hosts** | Per-host CPU, memory, disk and network averages from Dynatrace. |
 | **AWR Analysis** | An uploaded Oracle AWR report; see [Upload an Oracle AWR report](awr-reports.md). |
-| **Comments** | The run's comment threads, or its published investigations. |
+| **Comments** | The run's comment threads that are not already shown in another section, or its published investigations. See [Comments in the report sections](../configuration/reporting-templates.md#comments-in-the-report-sections). |
 | **Loki Logs** / **Elasticsearch Logs** | Log error rate against the baseline, applications and top log patterns. |
 
 Settings specific to a section type are described in

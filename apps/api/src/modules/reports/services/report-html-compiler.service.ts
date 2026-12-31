@@ -33,14 +33,14 @@ import { GraphsRenderer } from '../renderers/graphs-renderer';
 import { Top10ListsRenderer } from '../renderers/top-10-lists-renderer';
 import { ErrorAnalysisRenderer } from '../renderers/error-analysis-renderer';
 import { DynatraceHostsRenderer } from '../renderers/dynatrace-hosts-renderer';
-import { CommentsRenderer } from '../renderers/comments-renderer';
+import { CommentsRenderer, type PlacedComments } from '../renderers/comments-renderer';
 import { LokiLogsRenderer } from '../renderers/loki-logs-renderer';
 import { ElasticsearchLogsRenderer } from '../renderers/elasticsearch-logs-renderer';
 import { DistributedTracingRenderer } from '../renderers/distributed-tracing-renderer';
 import { PlaceholderRenderer } from '../renderers/placeholder-renderer';
 import { IndexRenderer } from '../renderers/index-renderer';
 import { applyRetentionNotice, retentionNotice } from '../renderers/retention-notice';
-import { REPORT_DETAILS_CSS, REPORT_GROUP_FILTER_CSS } from '../renderers/report-style';
+import { appendToSection, REPORT_DETAILS_CSS, REPORT_GROUP_FILTER_CSS } from '../renderers/report-style';
 import { CHART_HOVER_CSS } from '../renderers/chart-tokens';
 import { t, reportLanguage, reportLocale } from '../renderers/i18n';
 import {
@@ -337,11 +337,16 @@ export class ReportHtmlCompilerService {
         : `${marker}${html}`;
     };
 
+    const placed = await this.placeComments(resolvedSections, testRun, userId, roles);
+
     const renderedSections: string[] = [];
 
     for (let i = 0; i < sortedSections.length; i++) {
       const authored = sortedSections[i]!;
       const section = resolvedSections[i]!;
+      const comments = placed.html.get(i);
+      // A section that failed to render still prints its comments: nothing else in the report will.
+      const withComments = (html: string) => (comments ? appendToSection(html, comments) : html);
       onProgress?.(i, sortedSections.length, authored.title || this.utils.getSectionTitle(authored.type));
       try {
         // A run past data retention keeps its stored results; a section that reads raw data
@@ -358,11 +363,12 @@ export class ReportHtmlCompilerService {
             roles,
             anchors,
             authored,
+            placed.rootIds,
           );
         renderedSections.push(withAnchor(
           i,
           authored,
-          notice && !notice.replace ? applyRetentionNotice(sectionHtml, sectionTitle, notice) : sectionHtml,
+          withComments(notice && !notice.replace ? applyRetentionNotice(sectionHtml, sectionTitle, notice) : sectionHtml),
         ));
       } catch (error) {
         this.logger.warn(
@@ -372,13 +378,29 @@ export class ReportHtmlCompilerService {
           withAnchor(
             i,
             authored,
-            this.placeholderRenderer.renderErrorSection(section, (error as Error).message),
+            withComments(this.placeholderRenderer.renderErrorSection(section, (error as Error).message)),
           ),
         );
       }
     }
 
     return renderedSections.join('\n');
+  }
+
+  /** Which comments go in which section. A failed read leaves the report without them, not failed. */
+  private async placeComments(
+    sections: ReportSectionConfig[],
+    testRun: TestRun | null,
+    userId: string,
+    roles: string[],
+  ): Promise<PlacedComments> {
+    const none: PlacedComments = { html: new Map(), rootIds: new Set() };
+    try {
+      return (await this.commentsRenderer?.placeComments(sections, testRun, userId, roles)) ?? none;
+    } catch (error) {
+      this.logger.warn(`Could not place comments in their sections: ${(error as Error).message}`);
+      return none;
+    }
   }
 
   /**
@@ -583,6 +605,8 @@ export class ReportHtmlCompilerService {
     // authored objects, so the index has to exclude itself by that identity —
     // `section` here is the resolved copy and would never match.
     authored: ReportSectionConfig = section,
+    // Comments already printed in their own section; the Comments section leaves them out.
+    placedComments: ReadonlySet<string> = new Set(),
   ): Promise<string> {
     const sectionTitle = section.title || this.utils.displaySectionTitle(section.type);
 
@@ -615,7 +639,7 @@ export class ReportHtmlCompilerService {
         return await this.dynatraceHostsRenderer.renderDynatraceHostsSection(section, testRun);
       case 'comments':
         return this.commentsRenderer
-          ? await this.commentsRenderer.renderCommentsSection(section, testRun, userId, roles)
+          ? await this.commentsRenderer.renderCommentsSection(section, testRun, userId, roles, placedComments)
           : this.placeholderRenderer.renderPlaceholderSection(sectionTitle, section.type);
       case 'loki_logs':
         return this.lokiLogsRenderer
