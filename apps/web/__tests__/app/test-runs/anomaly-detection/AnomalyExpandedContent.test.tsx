@@ -17,6 +17,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { useSearchParams } from 'next/navigation';
 import { AnomalyExpandedContent } from '@/app/test-runs/[id]/components/anomaly-detection/components/table-components/AnomalyExpandedContent';
 import { AnomalyData } from '@/app/test-runs/[id]/components/anomaly-detection/types';
 
@@ -63,7 +64,7 @@ const baseRow: AnomalyData = {
 const noop = () => {};
 const asyncNoop = async () => {};
 
-function renderExpanded(row: AnomalyData) {
+function renderExpanded(row: AnomalyData, selectedTestRunIdForRow?: string) {
   return render(
     <AnomalyExpandedContent
       row={row}
@@ -79,6 +80,7 @@ function renderExpanded(row: AnomalyData) {
       drawerData={undefined}
       drawerLoading={false}
       showConfigForm={false}
+      selectedTestRunIdForRow={selectedTestRunIdForRow}
       onDrawerToggle={noop}
       onConfigFormToggle={noop}
       onConfigSave={asyncNoop}
@@ -128,5 +130,29 @@ describe('AnomalyExpandedContent — Current Test Run chart', () => {
 
     expect(screen.getByTestId('mock-current-test-run-chart')).toBeInTheDocument();
     expect(chartProps[0].aggregatedMetricSource).toBeUndefined();
+  });
+});
+
+describe('AnomalyExpandedContent — selected test run link', () => {
+  it('links the selected run to its details page in a new tab, keeping the workload scope', () => {
+    (useSearchParams as jest.Mock).mockReturnValueOnce(
+      new URLSearchParams('system=BMS&environment=acc&workload=loadTest&card=graphs'),
+    );
+    renderExpanded(baseRow, 'BMS-acc-loadTest-00001');
+
+    const link = screen.getByRole('link', { name: 'BMS-acc-loadTest-00001' });
+    expect(link).toHaveAttribute(
+      'href',
+      '/test-runs/BMS-acc-loadTest-00001?system=BMS&environment=acc&workload=loadTest',
+    );
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('title', 'Open test run details in new tab');
+  });
+
+  it('shows no link while the current run is selected', () => {
+    renderExpanded(baseRow, 'BMS-acc-loadTest-00002');
+
+    expect(screen.getByText('Current Test Run Details')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });
