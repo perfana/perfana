@@ -1,4 +1,4 @@
-import { PERFORMANCE_ENGINEER_SKILL, buildAgentInstructions, formatViewState, withViewState } from './performance-engineer.skill';
+import { PERFORMANCE_ENGINEER_SKILL, buildAgentInstructions, formatViewState, joinInstructions, withViewState } from './performance-engineer.skill';
 
 describe('PERFORMANCE_ENGINEER_SKILL', () => {
   // Guards the skill against drifting from the MCP tools it describes (apps/mcp, GRAPH_CHART_TYPES
@@ -20,24 +20,34 @@ describe('PERFORMANCE_ENGINEER_SKILL trace tools', () => {
   });
 });
 
+describe('buildAgentInstructions for a prompt cache', () => {
+  it('keeps everything that differs per chat out of the shared part', () => {
+    const a = buildAgentInstructions({ testRunId: 'run-1', webUrl: 'https://x', today: new Date('2026-12-13') });
+    const b = buildAgentInstructions({ webUrl: 'https://y', today: new Date('2026-12-14') });
+    expect(a.shared).toBe(b.shared);
+    expect(a.context).toContain('run-1');
+    expect(a.context).toContain('2026-12-13');
+  });
+});
+
 describe('buildAgentInstructions with skills', () => {
   const ctx = { testRunId: 'run-1', webUrl: 'https://x', today: new Date('2026-12-25') };
 
   it('uses the built-in skill and mentions no load_skill list when the organization has none', () => {
-    const text = buildAgentInstructions({ ...ctx, skills: { custom: [] } });
+    const text = joinInstructions(buildAgentInstructions({ ...ctx, skills: { custom: [] } }));
     expect(text.startsWith(PERFORMANCE_ENGINEER_SKILL)).toBe(true);
     expect(text).not.toContain('## Skills of this organization');
   });
 
   it("replaces the built-in skill with the organization's version and keeps the fixed rules after it", () => {
-    const text = buildAgentInstructions({ ...ctx, skills: { base: 'Follow the log lines.', custom: [] } });
+    const text = joinInstructions(buildAgentInstructions({ ...ctx, skills: { base: 'Follow the log lines.', custom: [] } }));
     expect(text).not.toContain('You are a senior performance engineer');
     expect(text.indexOf('## Rules that always apply')).toBeGreaterThan(text.indexOf('Follow the log lines.'));
     expect(text).toContain('test run "run-1"');
   });
 
   it('lists each skill on one line by id and description, without its content', () => {
-    const text = buildAgentInstructions({ ...ctx, skills: { custom: [{ id: 'id-1', name: 'Checkout', description: 'When asked\nabout checkout' }] } });
+    const text = joinInstructions(buildAgentInstructions({ ...ctx, skills: { custom: [{ id: 'id-1', name: 'Checkout', description: 'When asked\nabout checkout' }] } }));
     expect(text).toContain('- Checkout (id id-1): When asked about checkout');
   });
 });
@@ -63,7 +73,7 @@ describe('withViewState', () => {
   });
 
   it('keeps the view state out of the system instructions', () => {
-    const instructions = buildAgentInstructions({ testRunId: 'run-1', webUrl: 'https://x', today: new Date('2026-12-13') });
+    const instructions = joinInstructions(buildAgentInstructions({ testRunId: 'run-1', webUrl: 'https://x', today: new Date('2026-12-13') }));
     expect(instructions).not.toContain('The page as the user left it');
   });
 });

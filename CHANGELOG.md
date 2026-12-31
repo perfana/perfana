@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.210] - 2026-12-31
+
+### Changed
+- **Ask Perfana uses Claude's prompt cache.** With the provider **Anthropic**, the instructions, the tool definitions and the conversation so far are read from the cache on every further model call of an answer, at a fraction of the normal input price. Writing to the cache costs 25% more than normal input. The instructions and tools are also shared between questions in an organization that are asked within five minutes of each other. There is nothing to configure, and the answers are made with the same instructions and tools as before. Other providers are unchanged; a Claude subscription already cached.
+
 ## [0.2.97.209] - 2026-12-31
 
 ### Added
