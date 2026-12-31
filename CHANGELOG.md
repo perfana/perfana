@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.212] - 2026-12-31
+
+### Added
+- **Ask Perfana sees which code called a hot function.** The flame graph tool (`get_flamegraph`) also returns the nearest callers of every function that takes at least 1% of the profile, so an answer can name the controller or client behind a hot method. Java reflection frames are left out, and the list is kept short to limit token use.
+
+### Fixed
+- **Ask Perfana can read CPU profiles again.** The flame graph tool (`get_flamegraph`) failed on every test run with "Perfana API returned invalid JSON". `GET /test-runs/:testRunId/flamegraph` sent plain text; it now returns JSON with the hottest functions, how many are returned, whether the list was cut, the total samples of the profile, and the callers. MCP servers that are already installed work once the API is upgraded. A script that reads this endpoint as text has to read `collapsedStacks` instead.
+
 ## [0.2.97.211] - 2026-12-31
 
 ### Fixed

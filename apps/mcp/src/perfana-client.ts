@@ -885,6 +885,12 @@ export interface FlamegraphResponse {
   stackCount: number;
   truncated: boolean;
   totalSamples: number;
+  /** Absent on an API older than v0.2.97.212. */
+  callers?: Array<{
+    function: string;
+    percentage: number;
+    calledFrom: Array<{ percentage: number; path: string }>;
+  }>;
 }
 
 export interface HotspotEntry {

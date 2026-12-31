@@ -62,6 +62,7 @@ The changes in each Perfana release that you will notice or need to act on, newe
 
 ### Fixed
 
+- **Ask Perfana reads CPU profiles again.** Its flame graph tool failed on every test run with "invalid JSON". AI agents that use the Perfana MCP server had the same problem, and work again once the API is upgraded. The tool now also shows which code called the hottest functions (v0.2.97.212).
 - **Request Error Rate on the Error Analysis card was too high.** It divided the failed requests by the number of transactions. It now divides by the number of requests, as the report does, so expect a lower figure on runs with several requests per transaction. No re-evaluate is needed. Ask Perfana now also knows why a run was aborted (v0.2.97.211).
 - **An alert event's link opens the series that fired.** The eye icon on a Grafana alert event used to open the alert's dashboard with its variables empty or on their defaults. It now passes the alert's labels, such as `system_under_test`, `test_environment` and `service`, as dashboard variables, and opens on the test run's time range (to now while the run is going) instead of the hour before the alert.
 - **Alerts from Grafana and Alertmanager appear as events again.** Since v0.2.97.39 the alert webhook matched an alert to its running test but could not save the event, so the Events card showed nothing and the API logged `Failed to create alert event ... System under test not found`. Alert events are still recorded as created by `system:alerts`, so only an admin can edit or delete them.

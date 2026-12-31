@@ -1,6 +1,8 @@
-import { NotFoundException } from '@nestjs/common';
+import { INestApplication, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import request from 'supertest';
+import { TestRunsDataSourcesController } from '../controllers/test-runs-data-sources.controller';
 import { TestRunsDataSourcesService } from './test-runs-data-sources.service';
 import { TraceAnalysisService } from '../../trace-analysis/trace-analysis.service';
 import { TestRunsQueryService } from './test-runs-query.service';
@@ -341,5 +343,123 @@ describe('TestRunsDataSourcesService — trace summary and compare', () => {
       baselineStartTime: '2026-11-30T10:00:00.000Z',
       baselineEndTime: '2026-11-30T10:30:00.000Z',
     }));
+  });
+});
+
+describe('TestRunsDataSourcesService — getFlamegraph', () => {
+  const testRunRepo = createMockRepository<TestRun>();
+  const pyroscopeInstanceRepo = createMockRepository<PyroscopeInstance>();
+  const queryService = { findOne: jest.fn() };
+  let app: INestApplication;
+  let fetchSpy: jest.SpyInstance;
+
+  /** A profile of `count` functions under the root; function i has i + 1 self samples. */
+  function profile(count: number) {
+    const samples = Array.from({ length: count }, (_, i) => i + 1);
+    const total = samples.reduce((a, b) => a + b, 0);
+    return {
+      flamebearer: {
+        names: ['total', ...samples.map(n => `com/acme/Service.method${n}`)],
+        levels: [[0, total, 0, 0], samples.flatMap((n, i) => [0, n, n, i + 1])],
+        numTicks: total,
+        maxSelf: count,
+      },
+    };
+  }
+
+  function pyroscopeAnswers(body: unknown) {
+    fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async () => new Response(JSON.stringify(body)));
+  }
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    queryService.findOne.mockResolvedValue({});
+    testRunRepo.findOne.mockResolvedValue(
+      makeTestRun({
+        startTime: new Date('2026-12-01T10:00:00Z'),
+        endTime: new Date('2026-12-01T11:00:00Z'),
+        systemUnderTest: {
+          id: SUT_ID,
+          name: 'afterburner',
+          pyroscope_instance_id: 'pyro-1',
+          pyroscope_configurations: [{ application: 'afterburner-fe', profiler: 'process_cpu/cpu' }],
+        } as unknown as TestRun['systemUnderTest'],
+      }),
+    );
+    pyroscopeInstanceRepo.findOne.mockResolvedValue({
+      id: 'pyro-1',
+      pyroscopeUrl: 'https://pyroscope.example.com',
+    } as PyroscopeInstance);
+
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [TestRunsDataSourcesController],
+      providers: [
+        TestRunsDataSourcesService,
+        { provide: getRepositoryToken(TestRun), useValue: testRunRepo },
+        { provide: getRepositoryToken(TracingService), useValue: createMockRepository<TracingService>() },
+        { provide: getRepositoryToken(PyroscopeInstance), useValue: pyroscopeInstanceRepo },
+        { provide: getRepositoryToken(ApplicationDashboard), useValue: createMockRepository<ApplicationDashboard>() },
+        { provide: getRepositoryToken(MetricsSource), useValue: createMockRepository<MetricsSource>() },
+        { provide: getRepositoryToken(DynatraceConfig), useValue: createMockRepository<DynatraceConfig>() },
+        { provide: getRepositoryToken(DsMetricStatistics), useValue: createMockRepository<DsMetricStatistics>() },
+        { provide: TempoService, useValue: {} },
+        { provide: ProxyResolverService, useValue: {} },
+        { provide: TraceAnalysisService, useValue: {} },
+        { provide: TestRunsQueryService, useValue: queryService },
+      ],
+    }).compile();
+    app = module.createNestApplication();
+    await app.init();
+  });
+
+  afterEach(async () => {
+    fetchSpy.mockRestore();
+    await app.close();
+  });
+
+  const get = (detailLevel: string) =>
+    request(app.getHttpServer())
+      .get(`/test-runs/${TEST_RUN_UUID}/flamegraph`)
+      .query({ service: 'afterburner-fe', detailLevel });
+
+  // Over HTTP: a returned string goes out as text/html, which the MCP client cannot parse.
+  it('answers JSON with the hottest functions first', async () => {
+    pyroscopeAnswers(profile(3));
+
+    const res = await get('summary').expect(200).expect('Content-Type', /application\/json/);
+
+    expect(res.body).toEqual({
+      collapsedStacks: 'com/acme/Service.method3 3\ncom/acme/Service.method2 2\ncom/acme/Service.method1 1',
+      stackCount: 3,
+      truncated: false,
+      totalSamples: 6,
+      // Called straight from the root: there is no caller to name.
+      callers: [3, 2, 1].map(n => ({
+        function: `com/acme/Service.method${n}`,
+        percentage: [16.7, 33.3, 50][n - 1],
+        calledFrom: [],
+      })),
+    });
+  });
+
+  it('marks a cut list and still counts the samples of the whole profile', async () => {
+    pyroscopeAnswers(profile(60));
+
+    const { body } = await get('summary').expect(200);
+
+    expect(body).toMatchObject({ stackCount: 50, truncated: true, totalSamples: 1830 });
+    expect(body.collapsedStacks.split('\n')).toHaveLength(50);
+    expect(body.callers).toHaveLength(5);
+    const full = (await get('full')).body;
+    expect(full).toMatchObject({ stackCount: 60, truncated: false });
+    expect(full.callers).toHaveLength(10);
+  });
+
+  it('answers JSON for a profile without samples', async () => {
+    pyroscopeAnswers({ flamebearer: { names: ['total'], levels: [[0, 0, 0, 0]], numTicks: 0, maxSelf: 0 } });
+
+    const res = await get('summary').expect(200);
+
+    expect(res.body).toEqual({ collapsedStacks: '', stackCount: 0, truncated: false, totalSamples: 0, callers: [] });
   });
 });
