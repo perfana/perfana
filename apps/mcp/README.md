@@ -8,11 +8,11 @@ MCP server that exposes Perfana test run data to Claude Desktop (or any MCP-comp
 |---|---|
 | `get_test_run` | Metadata, status, and configuration for a test run |
 | `get_transaction_stats` | Response times (avg/p95/p99), throughput, error rates, Apdex scores |
-| `get_recent_runs` | Recent runs for a SUT/environment/workload — for trend comparison |
+| `get_recent_runs` | Recent runs for a SUT/environment/workload, one short row each: version, annotations, and whether SLOs and anomaly detection passed |
 | `compare_runs` | Side-by-side regression diff between two runs |
 | `get_test_run_configs` | Configuration items captured during a run (JVM flags, pool sizes, feature flags, etc.) |
 | `get_config_diff` | Diff configuration items between two runs — highlights added/removed/changed keys |
-| `get_check_results` | SLO / requirements check results — which objectives passed or failed |
+| `get_check_results` | SLO results: failed ones with their limit and worst series, passed ones as one line each (`includePassed` gives those in full) |
 | `get_adapt_results` | Adapt regression analysis: overall verdict, the baseline runs it was compared with (`baseline`: which had problems of their own, and `suggestedBaselineRunId`), totals and per-dashboard counts, causal chains, hypotheses, and the 25 regressions, 10 improvements and 25 unclassified changes (`unclassifiedChanges`: increases and decreases on panels with no direction set) with the largest change (`dashboard` and `limit` list more) |
 | `get_deep_links` | Resolved dashboard/tool links associated with a test run |
 | `get_performance_rankings` | Top N transactions ranked by slowest, highest throughput, highest impact, or highest error rate |

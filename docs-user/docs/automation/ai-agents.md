@@ -82,11 +82,11 @@ Then point the client at the built file instead of `npx`: use `"command": "node"
 | Tool | Returns |
 |---|---|
 | `get_test_run` | Metadata, status and configuration of a run |
-| `get_recent_runs` | Recent runs of a system, environment and workload |
+| `get_recent_runs` | Recent runs of a system, environment and workload, and whether each passed |
 | `get_transaction_stats` | Response times (average, P95, P99), throughput, error rate and Apdex per transaction |
 | `get_performance_rankings` | Top transactions by slowest, highest throughput, highest impact or highest error rate |
 | `compare_runs` | A side-by-side diff of two runs |
-| `get_check_results` | SLO results: which objectives passed or failed |
+| `get_check_results` | SLO results: the failed objectives with their worst series, and a line for each passed one (`includePassed` gives those in full) |
 | `get_adapt_results` | The anomaly detection verdict, the baseline runs it was compared with and which of them had problems of their own, classified regressions and hypotheses |
 | `get_test_run_configs` / `get_config_diff` | Configuration captured during a run, and the difference between two runs |
 | `get_error_analysis` / `get_error_details` | Errors grouped by status code and transaction, and individual errors with headers and body |

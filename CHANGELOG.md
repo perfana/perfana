@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.97.215] - 2026-12-31
+
+### Changed
+- **Ask Perfana reads less to answer the same question.** It starts with the verdict, the anomalies, the SLOs and the errors, and fetches rankings, transaction statistics, recent runs and logs only when it needs them. It stops when two independent sources agree on the cause. An organization that edited the built-in skill keeps its own text.
+- **Shorter tool results in Ask Perfana and the MCP server.**
+    - `get_check_results` returns the failed SLOs with their limit and their ten worst series, and one line for each passed SLO. The new option `includePassed` returns the passed ones in full. The answer is now an object with counts instead of a list of database rows.
+    - `get_recent_runs` returns one short row per run: version, annotations, and whether its SLOs and anomaly detection passed.
+    - `get_adapt_results` no longer repeats a listed regression under its dashboard.
+    - `compare_runs` names the scenario of each transaction.
+    - Results have no indentation, and fractions have at most six significant digits.
+
 ## [0.2.97.214] - 2026-12-31
 
 ### Added

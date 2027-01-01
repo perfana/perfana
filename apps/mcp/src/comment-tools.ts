@@ -94,7 +94,7 @@ export function defaultClientRef(parts: unknown[]): string {
   return `mcp-${createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 40)}`;
 }
 
-const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] });
+const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 
 /** One comment as an agent needs it: who (and whether an AI wrote it), what it is on, and the text. */
 function summarize(c: RunComment) {
